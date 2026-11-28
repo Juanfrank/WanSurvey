@@ -9,18 +9,27 @@ export function isTimeZone(tz: unknown): tz is string {
   }
 }
 
+const partsFormats = new Map<string, Intl.DateTimeFormat>();
+
 /** The wall-clock parts of an instant in a time zone. */
 export function zonedParts(at: Date, tz: string) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(at);
+  // One formatter per zone: building one is far slower than using it (deadlines of a whole
+  // project are computed in a loop).
+  let f = partsFormats.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    partsFormats.set(tz, f);
+  }
+  const parts = f.formatToParts(at);
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
   return {
     year: get('year'),

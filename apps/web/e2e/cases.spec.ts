@@ -206,7 +206,10 @@ test('bulk-assign cases; the clerk sees only theirs, with the personal data of t
     );
     const settings = JSON.parse((project!.settings as string | null) ?? '{}');
     await db.run(`update projects set settings = ? where id = ?`, [
-      JSON.stringify({ ...settings, fieldwork: { ...settings.fieldwork, caseExpiryHours: 72 } }),
+      JSON.stringify({
+        ...settings,
+        fieldwork: { ...settings.fieldwork, caseExpiry: null, caseExpiryHours: 72 },
+      }),
       project!.id,
     ]);
     await page.reload();

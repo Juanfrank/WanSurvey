@@ -50,6 +50,8 @@ export interface Project {
   languages: string[];
   modesEnabled: string[];
   settings: ProjectSettings;
+  /** IANA time zone of the project (its dates and deadlines). */
+  timezone?: string;
   /** When the logo last changed; null: no logo. */
   logoUpdatedAt?: string | null;
 }

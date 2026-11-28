@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CatiSettings } from './cati.js';
 import { EarlyExitSettings } from './exit-reasons.js';
+import { CaseExpiry, caseExpiryOf } from './case-expiry.js';
 
 /** How cases reach interviewers: handed out by a supervisor or rules, or claimed from a pool. */
 export const ASSIGNMENT_MODES = ['assigned', 'pool'] as const;
@@ -173,15 +174,31 @@ export const FieldworkSettings = z.object({
    * days setting is kept for projects that already use it.
    */
   caseExpiryHours: z.number().int().min(1).max(87_600).nullable().default(null),
+  /**
+   * The deadline with its starting point, business days and time of day (`case-expiry.ts`).
+   * When set it is the one that counts, and the two above are kept only for projects set up
+   * before it; read the deadline with `caseExpiryOf`.
+   */
+  caseExpiry: CaseExpiry.nullable().default(null),
   /** Planned first and last day of fieldwork (project time zone): the dashboard's pace. */
   startsOn: z.iso.date().nullable().default(null),
   endsOn: z.iso.date().nullable().default(null),
 });
 export type FieldworkSettings = z.infer<typeof FieldworkSettings>;
 
-/** The hours a case may stay with an interviewer after assignment, or null when it never expires. */
-export const caseExpiryHours = (f: Pick<FieldworkSettings, 'caseExpiryDays' | 'caseExpiryHours'>) =>
-  f.caseExpiryHours ?? (f.caseExpiryDays ? f.caseExpiryDays * 24 : null);
+/**
+ * The deadline as plain hours from the assignment, for clients that only know that (older
+ * device apps, the integration API); null when cases do not expire or the deadline is not one.
+ */
+export const caseExpiryHours = (
+  f: Pick<FieldworkSettings, 'caseExpiryDays' | 'caseExpiryHours'> &
+    Partial<Pick<FieldworkSettings, 'caseExpiry'>>,
+) => {
+  const e = caseExpiryOf(f);
+  return e && e.from === 'assigned' && e.unit === 'hours' && e.dayKind === 'calendar'
+    ? e.amount
+    : null;
+};
 
 /** Channels a person can be contacted through (the modes of a questionnaire). */
 export const CONTACT_CHANNELS = ['CATI', 'CAPI', 'CAWI', 'PAPI'] as const;

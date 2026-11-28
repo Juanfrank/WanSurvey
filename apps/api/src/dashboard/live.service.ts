@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, NotFoundException, type MessageEvent } from '@nestjs/common';
 import { evaluate, truthy, type Scope, type Value } from '@wansurvey/logic';
-import { caseExpiryHours, projectSettings } from '@wansurvey/schema';
+import { caseExpiryOf, projectSettings } from '@wansurvey/schema';
 import { Observable } from 'rxjs';
 import { LIVE_REPO, type LiveRepo, type LiveTx } from './live-repo.js';
 import { BUS, projectChannel, type Bus } from '../jobs/bus.js';
@@ -185,14 +185,15 @@ export class LiveService {
     return this.repo.inTenant(tenantId, async (t) => {
       const p = await t.project(projectId);
       if (!p) throw new NotFoundException('Project not found');
-      const hours = caseExpiryHours(projectSettings(p?.settings).fieldwork);
+      const rule = caseExpiryOf(projectSettings(p?.settings).fieldwork);
+      if (rule) await t.refreshDue(projectId, 'rule');
       const interviewers = (await t.flaggedByInterviewer(projectId)).filter(
         (r) => r.flagged >= REPEATED_FLAGS,
       );
       return {
         repeatedFlags: REPEATED_FLAGS,
         interviewers,
-        expiringSoon: hours === null ? null : await t.expiringWithin(projectId, hours, SOON_HOURS),
+        expiringSoon: rule === null ? null : await t.expiringWithin(projectId, SOON_HOURS),
         soonHours: SOON_HOURS,
       };
     });

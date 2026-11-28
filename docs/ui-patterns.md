@@ -182,7 +182,7 @@ disclosure); important warnings stay as they are.
 
 ```tsx
 <FoldedHelp id="settings-expiry-help" className="max-w-prose">
-  {t('cases.settings.expiryHelp')}
+  {t('cases.settings.expiryRule.help')}
 </FoldedHelp>
 ```
 

@@ -272,6 +272,10 @@ export interface MssqlSchema {
     substitute_for: string | null;
     inclusion_prob: number | null;
     base_weight: number | null;
+    due_at: InstantOrNull;
+    due_anchor: InstantOrNull;
+    due_rule: string | null;
+    due_restart_at: InstantOrNull;
     created_at: Instant;
     updated_at: Instant;
   };

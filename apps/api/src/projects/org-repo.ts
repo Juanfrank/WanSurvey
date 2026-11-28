@@ -9,6 +9,7 @@ import {
   type ProjectRow,
   type TenantRow,
 } from './projects-store.mssql.js';
+import { refreshDue } from '../cases/due.js';
 
 export type { Closeout };
 
@@ -89,6 +90,8 @@ export interface OrgTx {
   codeTaken(code: string): Promise<boolean>;
   createProject(v: NewProject): Promise<ProjectView>;
   updateProject(id: string, v: ProjectChanges): Promise<ProjectView | null>;
+  /** Brings the deadline of the project's open cases up to date (`cases/due.ts`). */
+  refreshDue(id: string): Promise<number>;
   setLogo(id: string, v: { contentType: string; image: Buffer }): Promise<ProjectView | null>;
   logo(id: string): Promise<{ contentType: string; image: Buffer } | null>;
   removeLogo(id: string): Promise<ProjectView | null>;
@@ -193,6 +196,11 @@ class MssqlOrgTx implements OrgTx {
   async updateProject(id: string, v: ProjectChanges) {
     const p = await this.projectsStore.update(this.tx, id, v);
     return p && toProject(p);
+  }
+
+  refreshDue(id: string) {
+    // A new rule or time zone changes every case's fingerprint: the index finds them.
+    return refreshDue(this.tx, id, undefined, { check: 'rule' });
   }
 
   async setLogo(id: string, v: { contentType: string; image: Buffer }) {

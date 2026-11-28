@@ -15,7 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
-import { caseExpiryHours, MANAGE_PROJECT, MODES } from '@wansurvey/schema';
+import { caseExpiryHours, caseExpiryOf, MANAGE_PROJECT, MODES } from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import {
@@ -165,6 +165,8 @@ export class CasesController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const settings = await this.svc.settings(t, projectId);
+      // Cases written without a deadline (or before a new rule) get theirs before they are read.
+      await t.refreshDue(projectId, 'rule');
       const own = this.svc.restrictedToOwn(ctx, projectId);
       const base: CaseQuery = {
         projectId,
@@ -175,7 +177,7 @@ export class CasesController {
       };
       const pii = await this.svc.piiFields(t, projectId);
       const canSee = this.svc.canSeePii(ctx, projectId);
-      const expiry = caseExpiryHours(settings.fieldwork);
+      const expiry = caseExpiryOf(settings.fieldwork);
       const conds: CaseQuery = {
         ...base,
         status: q.status,
@@ -187,7 +189,6 @@ export class CasesController {
             ? {
                 deadline: {
                   kind: q.quick === 'overdue' ? ('overdue' as const) : ('soon' as const),
-                  hours: expiry,
                   now: new Date(),
                 },
               }
@@ -248,8 +249,10 @@ export class CasesController {
         due,
         fields,
         assignmentMode: settings.assignmentMode,
+        // The deadline rule (null: cases do not expire); each row has its `dueAt`.
+        caseExpiry: expiry,
         caseExpiryDays: settings.fieldwork.caseExpiryDays,
-        caseExpiryHours: expiry,
+        caseExpiryHours: caseExpiryHours(settings.fieldwork),
         piiMasked: pii.size > 0,
         /** The caller's own cases are listed with personal data shown. */
         autoReveal: auto && pii.size > 0,
@@ -273,6 +276,7 @@ export class CasesController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const settings = await this.svc.settings(t, projectId);
       const pool = settings.assignmentMode === 'pool';
+      await t.refreshDue(projectId, 'rule');
       const c = await this.loadCase(t, ctx, projectId, caseId, pool);
       const canSee = this.svc.canSeePii(ctx, projectId);
       const pii = await this.svc.piiFields(t, projectId);
@@ -327,6 +331,7 @@ export class CasesController {
         history,
         pii: { masked: hasPii && !show, canReveal: canSee && hasPii && !show, auto },
         assignmentMode: settings.assignmentMode,
+        caseExpiry: caseExpiryOf(settings.fieldwork),
         caseExpiryDays: settings.fieldwork.caseExpiryDays,
         caseExpiryHours: caseExpiryHours(settings.fieldwork),
         elsewhere,
@@ -861,12 +866,13 @@ export class CasesController {
       const people = await this.svc.assignees(t, projectId);
       const load = await t.workload(projectId);
       const teams = await t.teamsOf(people.map((p) => p.userId));
+      await t.refreshDue(projectId, 'rule');
       // Overdue by the project's case deadline, today by its time zone.
       const now = new Date();
-      const expiry = caseExpiryHours(settings.fieldwork);
+      const expiry = caseExpiryOf(settings.fieldwork);
       const day = dayBounds(localDay(now, project.timezone ?? 'UTC'), project.timezone ?? 'UTC');
       const field = await t.fieldLoad(projectId, {
-        overdueBefore: expiry ? new Date(now.getTime() - expiry * 3_600_000) : null,
+        overdueAt: expiry ? now : null,
         todayFrom: day.from,
         todayTo: day.to,
       });

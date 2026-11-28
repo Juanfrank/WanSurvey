@@ -6,6 +6,7 @@ import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import { refreshDue } from '../cases/due.js';
 
 /**
  * The database side of sample imports and the sampling selector, whichever engine runs (the
@@ -731,6 +732,12 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
         })),
       );
     }
+    // Their deadline, when the project counts it from their addition or a date.
+    await refreshDue(
+      this.mtx,
+      projectId,
+      out.map((c) => c.id),
+    );
     return out;
   }
 

@@ -17,6 +17,33 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Case deadlines with a starting point, business days and the end of the day.** Project
+  settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:
+  a period after they are **assigned** (as before: reassigning starts it again), after they are
+  **added** to the project (created or imported; reassigning does not restart it), after a
+  **date** of the project (optionally with a time; the same for every case), or **on a fixed
+  date**. The period is in hours or days, **calendar or business days** (Monday to Friday minus a
+  list of the project's **holidays**; with hours, only the hours of business days count: Friday
+  18:00 + 12 business hours is Monday 06:00), and with days the deadline is at the same time of
+  day or, with _Count the time of day_ off, at 23:59:59 of the last day, all in the project's
+  time zone. A live example under the fields says when a case would expire. With a deadline from
+  the addition or a date, **unassigned cases expire too** (the period belongs to the case). A case
+  reopened by whoever runs the project (expired, closed with its questionnaire, or given a new
+  round of calls) gets the same period again counted from its reopening; with a fixed date it
+  keeps the date while it is ahead and has none once it has passed. Each open case keeps its
+  deadline, which the list ("expires …"), the case's drawer, the _Due within 48 h_ and _Overdue_
+  filters, the workload, the dashboard's risks, the device app and the hourly expiry job all
+  read. API: `fieldwork.caseExpiry` in the project settings (`from`, `fromDate`, `fromTime`,
+  `amount`, `unit`, `dayKind`, `holidays`, `exactTime`; validated, audited as
+  `project.updated`); case rows and the case add `dueAt`, the case list and the case add
+  `caseExpiry`; `caseExpiryHours`/`caseExpiryDays` are still read and sent for older clients (a
+  client that sends only them replaces a newer rule), and projects that use them keep exactly
+  their deadline. The `expired` case event adds `from`, `amount`, `unit` and `dueAt`.
+  **Upgrade**: migration `0037_case_due_at` adds `due_at`, `due_anchor`, `due_rule` and
+  `due_restart_at` to `cases` with two indexes, and fills `due_at` of the open assigned cases of
+  projects that set hours or days, as they were. The worker then checks every open case's
+  deadline when it starts and every hour (cases written by other means, such as SQL, get theirs
+  then, or when their project's list is next read); no action is needed.
 - **The organisation's look: colours and logo.** Administration › Organisation › Appearance now
   chooses, besides the default theme: a main colour from the palette or the organisation's own
   (`#rrggbb`; the whole scale of the interface is made from it, and a colour white text could

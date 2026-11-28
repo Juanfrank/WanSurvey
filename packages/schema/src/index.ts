@@ -11,6 +11,7 @@ export * from './mapping.js';
 export * from './project.js';
 export * from './cati.js';
 export * from './time.js';
+export * from './case-expiry.js';
 export * from './apikeys.js';
 export * from './theme.js';
 export * from './exit-reasons.js';

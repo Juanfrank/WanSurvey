@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
+import { refreshDue } from '../cases/due.js';
 
 /**
  * The sampling plan, the frame of units, the cases made from the units that were selected, and
@@ -305,6 +306,12 @@ export class SamplingStore {
         })),
       );
     }
+    // Their deadline, when the project counts it from their addition or a date.
+    await refreshDue(
+      tx,
+      v.projectId,
+      made.map((m) => m.caseId),
+    );
     return made;
   }
 

@@ -30,6 +30,8 @@ interface CaseRow {
   checkedOutAt: string | null;
   priority: number;
   assignedAt?: string | null;
+  /** When it expires by the project's deadline; null: it has none. */
+  dueAt?: string | null;
 }
 
 const SYNC_EVERY_MS = 30_000;
@@ -94,10 +96,7 @@ export function DevicePage() {
 
   const mine = useQuery({
     queryKey: ['device-candidates', projectId],
-    queryFn: () =>
-      api<{ rows: CaseRow[]; caseExpiryHours?: number | null }>(
-        `/projects/${projectId}/cases?assignedTo=me&limit=200`,
-      ),
+    queryFn: () => api<{ rows: CaseRow[] }>(`/projects/${projectId}/cases?assignedTo=me&limit=200`),
     enabled: online,
   });
 
@@ -105,14 +104,11 @@ export function DevicePage() {
   useEffect(() => {
     const data = mine.data;
     if (!data || !state?.cases.length) return;
-    const hours = data.caseExpiryHours;
     const details = state.cases.flatMap((c) => {
       const row = data.rows.find((r) => r.id === c.caseId);
       if (!row) return [];
-      const dueAt =
-        hours && row.assignedAt
-          ? new Date(Date.parse(row.assignedAt) + hours * 3_600_000).toISOString()
-          : null;
+      // The deadline the server keeps for the case (its project's rule, time zone, holidays).
+      const dueAt = row.dueAt ? new Date(row.dueAt).toISOString() : null;
       return c.dueAt === dueAt && c.priority === row.priority
         ? []
         : [{ caseId: c.caseId, dueAt, priority: row.priority }];

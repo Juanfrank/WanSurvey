@@ -1,3 +1,5 @@
+import { CaseExpiry, caseDueAt } from '@wansurvey/schema';
+import { connectDb } from './db.js';
 import { expect, test, type Page } from './fixtures.js';
 import {
   expectAccessible,
@@ -31,18 +33,71 @@ test('a deadline for assigned cases, cross-case checks in the plan, and goals pe
 }) => {
   await openProject(page);
 
-  // Cases expire 30 days after assignment; the list says when.
-  await gotoTab(page, 'Project settings');
-  const days = page.getByLabel(/Time an interviewer has to work a case/);
-  await days.fill('30');
-  await shot(page, 'settings-expiry');
-  await saveSettings(page);
-  await page.getByRole('tab', { name: 'Cases', exact: true }).click();
-  await openFilters(page);
-  await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('assigned');
-  await closeFilters(page);
-  await expect(page.locator('[data-col="due"]').first()).toContainText('expires');
-  await shot(page, 'cases-expiry');
+  // Cases expire 3 business days after they were added, at the end of the day; the list says
+  // when. One assigned case was added yesterday (set in the database before the rule is saved,
+  // which computes every open case's deadline).
+  const db = connectDb();
+  const [p] = await db.all(
+    `select id, timezone, settings from projects where name = 'Household Survey 2026'`,
+  );
+  const [c] = await db.all(
+    `select top 1 id, external_id, convert(nvarchar(40), created_at, 127) as created_at
+     from cases where project_id = ? and status = 'assigned' order by external_id`,
+    [p!.id],
+  );
+  const addedAt = new Date(Date.now() - 86_400_000);
+  await db.run(`update cases set created_at = cast(? as datetimeoffset(3)) where id = ?`, [
+    addedAt.toISOString(),
+    c!.id,
+  ]);
+  try {
+    await gotoTab(page, 'Project settings');
+    const expiry = page.getByTestId('case-expiry');
+    await expiry.getByTestId('expiry-from').selectOption('added');
+    await expiry.getByLabel('Period', { exact: true }).fill('3');
+    await expiry.getByLabel('Unit of the time to work a case').selectOption('days');
+    await expiry.getByTestId('expiry-day-kind').selectOption('business');
+    await expiry.getByTestId('expiry-exact-time').uncheck();
+    await expect(expiry.getByTestId('expiry-preview')).toHaveText(
+      /^A case added on .+ is due on .+ 23:59\.$/,
+    );
+    await shot(page, 'settings-expiry');
+    await expectAccessible(page);
+    await saveSettings(page);
+
+    const rule = CaseExpiry.parse({
+      from: 'added',
+      amount: 3,
+      unit: 'days',
+      dayKind: 'business',
+      exactTime: false,
+    });
+    const due = caseDueAt(rule, String(p!.timezone), { assignedAt: null, addedAt })!;
+    // As the list writes it (the interface's format, the browser's clock).
+    const shown = await page.evaluate(
+      (iso) => new Date(iso).toLocaleString('en', { dateStyle: 'short', timeStyle: 'short' }),
+      due.toISOString(),
+    );
+    await page.getByRole('tab', { name: 'Cases', exact: true }).click();
+    await page.getByLabel('Search id or sample data').fill(String(c!.external_id));
+    await expect(
+      page.locator(`tr[data-case="${String(c!.external_id)}"] [data-col="due"]`),
+    ).toHaveText(`· expires ${shown}`);
+    await page.getByLabel('Search id or sample data').fill('');
+    await openFilters(page);
+    await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('assigned');
+    await closeFilters(page);
+    await expect(page.locator('[data-col="due"]').first()).toContainText('expires');
+    await shot(page, 'cases-expiry');
+  } finally {
+    // The demo project and case as they were, for the tests after this one.
+    await db.run(`update projects set settings = ? where id = ?`, [p!.settings, p!.id]);
+    await db.run(`update cases set created_at = cast(? as datetimeoffset(3)) where id = ?`, [
+      c!.created_at,
+      c!.id,
+    ]);
+    await db.end();
+  }
 
   // A cross-case check: not eligible if the same phone answered in any project in 180 days.
   await page.getByRole('tab', { name: 'Sampling selector' }).click();
@@ -164,6 +219,6 @@ test('a deadline for assigned cases, cross-case checks in the plan, and goals pe
   // Back to no deadline, so the demo's old assigned cases do not expire under other tests.
   await gotoTab(page, 'Project settings');
   await page.getByRole('tab', { name: 'Assignment', exact: true }).click();
-  await days.fill('');
+  await page.getByTestId('expiry-from').selectOption('none');
   await saveSettings(page);
 });

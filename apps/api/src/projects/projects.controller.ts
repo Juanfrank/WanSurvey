@@ -243,6 +243,19 @@ export class ProjectsController {
             Object.entries(given).filter(([k]) => Object.hasOwn(sent.fieldwork!, k)),
           ),
         };
+        // A client that only knows the older hours or days sets the deadline with them: the
+        // newer rule, which would win over them, goes.
+        const legacy = ['caseExpiryHours', 'caseExpiryDays'].some((k) =>
+          Object.hasOwn(sent.fieldwork!, k),
+        );
+        if (legacy && !Object.hasOwn(sent.fieldwork, 'caseExpiry'))
+          body.settings.fieldwork.caseExpiry = null;
+        // And the other way: a client that sets the rule (or none) leaves no older hours or days
+        // behind, which would count again once the rule is null.
+        if (!legacy && Object.hasOwn(sent.fieldwork, 'caseExpiry')) {
+          body.settings.fieldwork.caseExpiryHours = null;
+          body.settings.fieldwork.caseExpiryDays = null;
+        }
       }
       const field = body.settings?.fieldwork;
       if (field?.startsOn && field.endsOn && field.endsOn < field.startsOn)
@@ -252,6 +265,8 @@ export class ProjectsController {
         });
       const project = await t.updateProject(id, body);
       if (!project) throw new NotFoundException('Project not found');
+      // The deadline rule or the time zone may have changed: open cases are computed again.
+      if (body.settings?.fieldwork || body.timezone) await t.refreshDue(id);
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'project.updated',

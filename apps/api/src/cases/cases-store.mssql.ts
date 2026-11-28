@@ -4,6 +4,7 @@ import { sql, type Selectable } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { idOrder } from '../db/mssql/order.js';
+import { refreshDue } from './due.js';
 
 /**
  * Cases, contacts, history and assignment on SQL Server (Kysely), for `cases.service.ts` and the
@@ -151,6 +152,8 @@ export class CasesStore {
           ) j`.execute(tx);
       ids.push(...rows.map((r) => r.id));
     }
+    // Their deadline, when the project counts it from their addition or a date.
+    await refreshDue(tx, v.projectId, ids);
     return ids;
   }
 
@@ -333,6 +336,12 @@ export class CasesStore {
         .execute();
       changed = changed.concat(before);
     }
+    // Assigning (or taking back) starts (or ends) a deadline counted from the assignment.
+    await refreshDue(
+      tx,
+      v.projectId,
+      changed.map((c) => c.id),
+    );
     return changed;
   }
 
@@ -357,7 +366,10 @@ export class CasesStore {
       .where('assigned_to', 'is', null)
       .where('status', '=', 'fresh')
       .executeTakeFirst();
-    if (Number(done.numUpdatedRows) > 0) return 'claimed';
+    if (Number(done.numUpdatedRows) > 0) {
+      await refreshDue(tx, v.projectId, [v.caseId]);
+      return 'claimed';
+    }
     const exists = await tx
       .selectFrom('cases')
       .select('id')
@@ -386,7 +398,9 @@ export class CasesStore {
       UPDATE next SET assigned_to = ${v.userId}, assigned_at = SYSDATETIMEOFFSET(),
         status = 'assigned', updated_at = SYSDATETIMEOFFSET()
       OUTPUT inserted.id`.execute(tx);
-    return res.rows[0]?.id.toLowerCase() ?? null;
+    const id = res.rows[0]?.id.toLowerCase() ?? null;
+    if (id) await refreshDue(tx, v.projectId, [id]);
+    return id;
   }
 
   /**

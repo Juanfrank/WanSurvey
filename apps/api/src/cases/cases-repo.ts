@@ -9,6 +9,7 @@ import { instant } from '../db/mssql/instant.js';
 import type { ProjectView } from '../projects/org-repo.js';
 import { CasesStore } from './cases-store.mssql.js';
 import { idOrder } from '../db/mssql/order.js';
+import { OPEN_STATUSES, refreshDue, refreshDueOf } from './due.js';
 
 /**
  * The database side of cases (the pattern of `auth/auth-repo.ts`): the implementation uses
@@ -36,6 +37,8 @@ export interface CaseRowView {
   substituteFor: string | null;
   inclusionProb: number | null;
   baseWeight: number | null;
+  /** When the case expires by the project's deadline (`due.ts`); null: it has none. */
+  dueAt: Date | null;
   /** When the case is due for a callback or appointment, if it is. */
   nextContactAt: Date | null;
   /** An interview of the case was sent back to its interviewer for corrections. */
@@ -63,10 +66,9 @@ export interface CaseQuery {
   /** Held by a member of this team of the organisation. */
   teamId?: string;
   /**
-   * Open held cases by their deadline (assignment plus `hours`): past it, or reaching it within
-   * the next 48 hours.
+   * Open cases by their deadline (`due_at`): past it, or reaching it within the next 48 hours.
    */
-  deadline?: { kind: 'soon' | 'overdue'; hours: number; now: Date };
+  deadline?: { kind: 'soon' | 'overdue'; now: Date };
   /** Assigned cases nobody has tried yet: no call attempt (counted or recorded) and no interview. */
   noAttempt?: boolean;
 }
@@ -256,7 +258,7 @@ export interface CasesTx {
   /** Overdue cases, pending callbacks, today's completes and last contact, per person. */
   fieldLoad(
     projectId: string,
-    v: { overdueBefore: Date | null; todayFrom: Date; todayTo: Date },
+    v: { overdueAt: Date | null; todayFrom: Date; todayTo: Date },
   ): Promise<FieldLoad[]>;
   /**
    * Gives a case closed after its last allowed call attempt a new round: open again (held by
@@ -338,12 +340,18 @@ export interface CasesTx {
     projectId: string,
     pairs: [string, string][],
   ): Promise<{ type: string; value: string; caseId: string; projectId: string; name: string }[]>;
-  /** Overdue assigned cases of the project closed as EXPIRED; returns them. */
+  /**
+   * Brings the deadline of the project's open cases up to date (`due.ts`); returns how many
+   * were computed again.
+   */
+  refreshDue(projectId: string, check?: 'rule' | 'all'): Promise<number>;
+  /** Open cases of the project past their deadline closed as EXPIRED; returns them. */
   expireDue(
     projectId: string,
     now: Date,
-    hours: number,
-  ): Promise<{ id: string; assignedTo: string | null; assignedAt: Date | null }[]>;
+  ): Promise<
+    { id: string; assignedTo: string | null; assignedAt: Date | null; dueAt: Date | null }[]
+  >;
   projectIds(): Promise<string[]>;
   /** Auto-views of personal data already recorded by the person for these cases. */
   piiViewsSeen(actorUserId: string, caseIds: string[]): Promise<Set<string>>;
@@ -549,17 +557,14 @@ export class MssqlCasesTx implements CasesTx {
         ksql<boolean>`c.assigned_to IN (SELECT tm.user_id FROM team_members tm WHERE tm.team_id = ${q.teamId})`,
       );
     if (q.deadline) {
-      const cut = q.deadline.now.getTime() - q.deadline.hours * 3_600_000;
-      b = b
-        .where('c.status', 'in', ['assigned', 'in_progress'])
-        .where('c.assigned_to', 'is not', null)
-        .where('c.assigned_at', 'is not', null);
+      const now = q.deadline.now.getTime();
+      b = b.where('c.status', 'in', [...OPEN_STATUSES]).where('c.due_at', 'is not', null);
       b =
         q.deadline.kind === 'overdue'
-          ? b.where('c.assigned_at', '<', instant(new Date(cut)))
+          ? b.where('c.due_at', '<=', instant(new Date(now)))
           : b
-              .where('c.assigned_at', '>=', instant(new Date(cut)))
-              .where('c.assigned_at', '<', instant(new Date(cut + 48 * 3_600_000)));
+              .where('c.due_at', '>', instant(new Date(now)))
+              .where('c.due_at', '<=', instant(new Date(now + 48 * 3_600_000)));
     }
     if (q.noAttempt)
       b = b
@@ -625,6 +630,7 @@ export class MssqlCasesTx implements CasesTx {
         'c.substitute_for',
         'c.inclusion_prob',
         'c.base_weight',
+        'c.due_at',
       ])
       .$if(order?.by === 'todo', (b) =>
         b
@@ -660,6 +666,7 @@ export class MssqlCasesTx implements CasesTx {
       substituteFor: lowOrNull(r.substitute_for),
       inclusionProb: r.inclusion_prob,
       baseWeight: r.base_weight,
+      dueAt: r.due_at,
       nextContactAt: r.next_contact_at,
       returned: Boolean(r.returned),
       review: (r.review ?? null) as CaseRowView['review'],
@@ -727,7 +734,15 @@ export class MssqlCasesTx implements CasesTx {
       ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
       ...(patch.modePreference !== undefined ? { mode_preference: patch.modePreference } : {}),
       ...(patch.status ? { status: patch.status } : {}),
-      ...(patch.reopen ? { disposition: null, assigned_to: null, assigned_at: null } : {}),
+      // A reopened case gets a new period from now (`caseDueAt`'s `restartedAt`).
+      ...(patch.reopen
+        ? {
+            disposition: null,
+            assigned_to: null,
+            assigned_at: null,
+            due_restart_at: ksql<Date>`SYSDATETIMEOFFSET()`,
+          }
+        : {}),
       ...(patch.sample
         ? {
             sample: JSON.stringify(patch.sample.sample),
@@ -744,6 +759,7 @@ export class MssqlCasesTx implements CasesTx {
     };
     const res = await this.tx.updateTable('cases').set(set).where('id', '=', id).executeTakeFirst();
     if (Number(res.numUpdatedRows) === 0) return null;
+    if (patch.reopen || patch.status) await refreshDueOf(this.tx, [id]);
     const r = await this.tx
       .selectFrom('cases')
       .select(['id', 'status', 'priority'])
@@ -904,6 +920,7 @@ export class MssqlCasesTx implements CasesTx {
       .where('status', '=', 'fresh')
       .executeTakeFirst();
     if (Number(res.numUpdatedRows) === 0) return null;
+    await refreshDue(this.tx, projectId, [caseId]);
     return this.caseRef(caseId);
   }
 
@@ -928,6 +945,7 @@ export class MssqlCasesTx implements CasesTx {
       })
       .where('id', '=', caseId)
       .execute();
+    await refreshDueOf(this.tx, [caseId]);
   }
 
   async openLoad(projectId: string, people: string[]) {
@@ -954,13 +972,13 @@ export class MssqlCasesTx implements CasesTx {
 
   async fieldLoad(
     projectId: string,
-    v: { overdueBefore: Date | null; todayFrom: Date; todayTo: Date },
+    v: { overdueAt: Date | null; todayFrom: Date; todayTo: Date },
   ) {
-    const overdue = v.overdueBefore
+    const overdue = v.overdueAt
       ? await ksql<{ id: string; n: number }>`
           SELECT assigned_to AS id, COUNT(*) AS n FROM cases
           WHERE project_id = ${projectId} AND status IN ('assigned', 'in_progress')
-            AND assigned_to IS NOT NULL AND assigned_at < ${instant(v.overdueBefore)}
+            AND assigned_to IS NOT NULL AND due_at <= ${instant(v.overdueAt)}
           GROUP BY assigned_to`.execute(this.tx)
       : { rows: [] };
     const callbacks = await ksql<{ id: string; n: number }>`
@@ -1004,9 +1022,12 @@ export class MssqlCasesTx implements CasesTx {
       UPDATE cases SET
         status = CASE WHEN assigned_to IS NULL THEN 'fresh' ELSE 'assigned' END,
         assigned_at = CASE WHEN assigned_to IS NULL THEN assigned_at ELSE SYSDATETIMEOFFSET() END,
-        disposition = NULL, attempts = 0, next_contact_at = NULL, updated_at = SYSDATETIMEOFFSET()
+        disposition = NULL, attempts = 0, next_contact_at = NULL, updated_at = SYSDATETIMEOFFSET(),
+        due_restart_at = SYSDATETIMEOFFSET()
       WHERE id = ${id} AND status = 'finalised' AND disposition = 'NON_CONTACT'`.execute(this.tx);
-    return Number(res.numAffectedRows ?? 0) > 0;
+    const done = Number(res.numAffectedRows ?? 0) > 0;
+    if (done) await refreshDueOf(this.tx, [id]);
+    return done;
   }
 
   async heldTotals(projectId: string) {
@@ -1286,15 +1307,26 @@ export class MssqlCasesTx implements CasesTx {
     }));
   }
 
-  async expireDue(projectId: string, now: Date, hours: number) {
-    const res = await ksql<{ id: string; assigned_to: string | null; assigned_at: Date | null }>`
+  refreshDue(projectId: string, check: 'rule' | 'all' = 'all') {
+    // Before a read (`rule`), a project another request is computing is not waited for.
+    return refreshDue(this.tx, projectId, undefined, { check, wait: check === 'all' });
+  }
+
+  async expireDue(projectId: string, now: Date) {
+    // Unassigned cases expire too: with a deadline counted from their addition or a date, the
+    // period belongs to the case, not to whoever holds it.
+    const res = await ksql<{
+      id: string;
+      assigned_to: string | null;
+      assigned_at: Date | null;
+      due_at: Date | null;
+    }>`
       UPDATE c SET status = 'finalised', disposition = 'EXPIRED', next_contact_at = NULL,
                    updated_at = ${instant(now)}
-      OUTPUT inserted.id, inserted.assigned_to, inserted.assigned_at
+      OUTPUT inserted.id, inserted.assigned_to, inserted.assigned_at, inserted.due_at
       FROM cases c
-      WHERE c.project_id = ${projectId} AND c.status IN ('assigned', 'in_progress')
-        AND c.assigned_to IS NOT NULL
-        AND c.assigned_at < ${instant(new Date(now.getTime() - hours * 3_600_000))}
+      WHERE c.project_id = ${projectId} AND c.status IN (${ksql.join([...OPEN_STATUSES])})
+        AND c.due_at IS NOT NULL AND c.due_at <= ${instant(now)}
         AND c.checked_out_device IS NULL
         AND (c.call_lock_until IS NULL OR c.call_lock_until < ${instant(now)})
         AND NOT EXISTS (SELECT 1 FROM interviews iv
@@ -1303,6 +1335,7 @@ export class MssqlCasesTx implements CasesTx {
       id: low(r.id),
       assignedTo: lowOrNull(r.assigned_to),
       assignedAt: r.assigned_at,
+      dueAt: r.due_at,
     }));
   }
 

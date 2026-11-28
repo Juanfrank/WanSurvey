@@ -59,10 +59,6 @@ const stickyEdge = 'shadow-[1px_0_0_rgb(226_232_240)]';
  */
 const SHOW_LATER = false as boolean;
 
-/** When an assigned case expires, if the project sets a deadline. */
-export const dueAt = (at: string, hours: number | null | undefined) =>
-  hours ? new Date(Date.parse(at) + hours * 3_600_000) : null;
-
 /** How long ago a case was assigned: under an hour, hours, then days. */
 export function assignedAge(t: TFunction, at: string, now = Date.now()) {
   const hours = Math.floor((now - Date.parse(at)) / 3_600_000);
@@ -541,12 +537,12 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
             {t('cases.list.quick.label')}
           </span>
           <div className="flex flex-wrap gap-1.5">
-            {QUICK.filter((k) => k === 'no_attempt' || data?.caseExpiryHours).map((k) => (
+            {QUICK.filter((k) => k === 'no_attempt' || data?.caseExpiry).map((k) => (
               <button
                 key={k}
                 type="button"
                 aria-pressed={quick === k}
-                title={t(`cases.list.quick.hint.${k}`, { count: data?.caseExpiryHours ?? 0 })}
+                title={t(`cases.list.quick.hint.${k}`)}
                 data-quick={k}
                 className={`${smallBtn} h-9 whitespace-nowrap aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-ink-700`}
                 onClick={() => setQuick(quick === k ? '' : k)}
@@ -845,14 +841,13 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
                         (r.status === 'assigned' || r.status === 'in_progress')
                           ? assignedAge(t, r.assignedAt)
                           : '—'}
-                        {r.assignedAt &&
-                        (r.status === 'assigned' || r.status === 'in_progress') &&
-                        dueAt(r.assignedAt, data?.caseExpiryHours) ? (
+                        {/* The deadline the server keeps (`due_at`): the same as the filters. */}
+                        {r.dueAt &&
+                        (r.status === 'fresh' ||
+                          r.status === 'assigned' ||
+                          r.status === 'in_progress') ? (
                           <span className="ml-1.5 text-xs text-slate-600" data-col="due">
-                            ·{' '}
-                            {t('cases.list.dueOn', {
-                              date: dateTime(dueAt(r.assignedAt, data?.caseExpiryHours)!),
-                            })}
+                            · {t('cases.list.dueOn', { date: dateTime(r.dueAt) })}
                           </span>
                         ) : null}
                       </td>
@@ -1427,6 +1422,11 @@ function CaseDrawer({
               {c.assignedAt
                 ? ` · ${t('cases.list.assignedOn', { date: dateTime(c.assignedAt), age: assignedAge(t, c.assignedAt) })}`
                 : ''}
+            </span>
+          ) : null,
+          c.dueAt && ['fresh', 'assigned', 'in_progress'].includes(c.status) ? (
+            <span key="due" data-testid="case-due">
+              {t('cases.list.dueOn', { date: dateTime(c.dueAt) })}
             </span>
           ) : null,
         ]

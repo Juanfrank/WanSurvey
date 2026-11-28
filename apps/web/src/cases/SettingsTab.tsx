@@ -16,6 +16,7 @@ import { InfoTip } from './samplingControls.js';
 import { useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
 import { subTabCls } from '../routes/tabs.js';
+import { CaseExpiryEditor } from './CaseExpiryEditor.js';
 import { CleaningEditor } from './CleaningEditor.js';
 import { ContactRulesEditor } from './ContactRulesEditor.js';
 import { useSampleFields } from './hooks.js';
@@ -218,60 +219,11 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                     {t('cases.settings.poolHelp')}
                   </FoldedHelp>
                 </fieldset>
-                <div className="flex flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-2 font-medium">
-                    <label htmlFor="settings-expiry">{t('cases.settings.expiry')}</label>
-                    <input
-                      id="settings-expiry"
-                      type="number"
-                      min={1}
-                      max={form.fieldwork.caseExpiryHours ? 87600 : 3650}
-                      className={`${controlCls} w-24`}
-                      aria-describedby="settings-expiry-help"
-                      value={form.fieldwork.caseExpiryHours ?? form.fieldwork.caseExpiryDays ?? ''}
-                      onChange={(e) => {
-                        const v =
-                          e.target.value === '' ? null : Math.max(1, Number(e.target.value));
-                        // The unit stays as it was: hours when the project counts hours, else days.
-                        setForm({
-                          ...form,
-                          fieldwork: form.fieldwork.caseExpiryHours
-                            ? { ...form.fieldwork, caseExpiryHours: v }
-                            : { ...form.fieldwork, caseExpiryDays: v },
-                        });
-                      }}
-                    />
-                    <select
-                      className={controlCls}
-                      aria-label={t('cases.settings.expiryUnit')}
-                      value={form.fieldwork.caseExpiryHours ? 'hours' : 'days'}
-                      onChange={(e) => {
-                        const v = form.fieldwork.caseExpiryHours ?? form.fieldwork.caseExpiryDays;
-                        setForm({
-                          ...form,
-                          fieldwork:
-                            e.target.value === 'hours'
-                              ? {
-                                  ...form.fieldwork,
-                                  caseExpiryHours: v ?? 48,
-                                  caseExpiryDays: null,
-                                }
-                              : {
-                                  ...form.fieldwork,
-                                  caseExpiryDays: v ? Math.max(1, Math.ceil(v / 24)) : null,
-                                  caseExpiryHours: null,
-                                },
-                        });
-                      }}
-                    >
-                      <option value="hours">{t('cases.settings.hours')}</option>
-                      <option value="days">{t('cases.settings.days')}</option>
-                    </select>
-                  </div>
-                  <FoldedHelp id="settings-expiry-help" className="max-w-prose">
-                    {t('cases.settings.expiryHelp')}
-                  </FoldedHelp>
-                </div>
+                <CaseExpiryEditor
+                  value={form.fieldwork}
+                  timezone={project.timezone ?? 'UTC'}
+                  onChange={(fieldwork) => setForm({ ...form, fieldwork })}
+                />
               </>,
             )}
           </Tabs.Content>

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { CaseExpiry } from '@wansurvey/schema';
 import { api } from '../api.js';
 import type { SampleField } from '../designer/vars.js';
 
@@ -18,6 +19,8 @@ export interface CaseRow {
   updatedAt: string;
   assignedAt?: string | null;
   questionnaireId?: string | null;
+  /** When the case expires by the project's deadline; null: it has none. */
+  dueAt?: string | null;
   /** When a callback or appointment is due, if one is. */
   nextContactAt?: string | null;
   /** An interview of the case was sent back for corrections. */
@@ -41,7 +44,9 @@ export interface CaseList {
   due?: number;
   fields: SampleField[];
   assignmentMode: 'assigned' | 'pool';
-  /** Days a case may stay assigned before it expires; null: no deadline. */
+  /** The project's deadline rule; null: cases do not expire (each row has its `dueAt`). */
+  caseExpiry?: CaseExpiry | null;
+  /** The older settings, still sent for older clients. */
   caseExpiryDays?: number | null;
   caseExpiryHours?: number | null;
   piiMasked: boolean;

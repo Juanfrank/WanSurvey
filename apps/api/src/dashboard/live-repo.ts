@@ -70,8 +70,8 @@ export interface LiveTx extends CasesTx {
       kinds: Partial<Record<(typeof RISK_FLAGS)[number], number>>;
     }[]
   >;
-  /** Assigned cases whose deadline (`hours` after assignment) falls within `within` hours. */
-  expiringWithin(projectId: string, hours: number, within: number): Promise<number>;
+  /** Open cases whose deadline (`cases.due_at`) falls within the next `within` hours. */
+  expiringWithin(projectId: string, within: number): Promise<number>;
 }
 
 /** Quality flags that make an interview risky (the ones `riskOf` weighs). */
@@ -262,21 +262,18 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
     return [...out.values()].sort((a, b) => b.flagged - a.flagged || a.name.localeCompare(b.name));
   }
 
-  async expiringWithin(projectId: string, hours: number, within: number) {
+  async expiringWithin(projectId: string, within: number) {
     // Due from now to `within` hours ahead, among the cases the expiry job would close
-    // (`expireDue`): held by someone and not checked out to a device.
+    // (`expireDue`): open and not checked out to a device.
     const now = Date.now();
-    const from = new Date(now - hours * 3_600_000);
-    const until = new Date(now + (within - hours) * 3_600_000);
     const r = await this.xtx
       .selectFrom('cases')
       .select(ksql<number>`COUNT(*)`.as('n'))
       .where('project_id', '=', projectId)
-      .where('status', 'in', ['assigned', 'in_progress'])
-      .where('assigned_to', 'is not', null)
+      .where('status', 'in', ['fresh', 'assigned', 'in_progress'])
       .where('checked_out_device', 'is', null)
-      .where('assigned_at', '>', instant(from))
-      .where('assigned_at', '<=', instant(until))
+      .where('due_at', '>', instant(new Date(now)))
+      .where('due_at', '<=', instant(new Date(now + within * 3_600_000)))
       .executeTakeFirstOrThrow();
     return r.n;
   }
