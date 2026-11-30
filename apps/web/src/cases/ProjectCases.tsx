@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { subTabCls } from '../routes/tabs.js';
+import { OverflowTabList } from '../routes/tabs.js';
 import { controlCls } from '../designer/fields.js';
 import { api } from '../api.js';
 import { useCan } from '../designer/hooks.js';
@@ -122,13 +122,15 @@ export function ProjectCases({
             onValueChange={(v) => onSub(v as CasesSub)}
             className="flex flex-col gap-4"
           >
-            <Tabs.List aria-label={t('cases.tabs.casesSections')} className="flex flex-wrap gap-1">
-              {subs.map((x) => (
-                <Tabs.Trigger key={x} value={x} className={subTabCls}>
-                  {t(`cases.tabs.${x}`)}
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
+            <div className="flex min-w-0">
+              <OverflowTabList
+                sub
+                label={t('cases.tabs.casesSections')}
+                value={active}
+                onSelect={(v) => onSub(v as CasesSub)}
+                items={subs.map((x) => ({ value: x, label: t(`cases.tabs.${x}`) }))}
+              />
+            </div>
             {/* Keyed by questionnaire, so each one's forms start from its own data. */}
             <Tabs.Content value="sampling">
               <SamplingTab key={current} projectId={projectId} />

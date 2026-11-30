@@ -1,16 +1,19 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MoreMenu } from './MoreMenu.js';
+import { MoreMenu, type MenuEntry } from './MoreMenu.js';
 import { useMedia } from './SideDrawer.js';
 
 /** First level: underlined tabs across the page. */
 export const tabCls =
   '-mb-px border-b-2 border-transparent px-3 py-2 text-sm font-medium text-slate-600 hover:text-navy data-[state=active]:border-indigo-600 data-[state=active]:font-semibold data-[state=active]:text-indigo-ink-600';
 
-/** Second level: soft pills under a tab. */
+/**
+ * Second level: soft pills under a tab. On a touch screen (`pointer: coarse`) they are 44 px
+ * high, a finger's target; with a mouse they keep their size.
+ */
 export const subTabCls =
-  'rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 data-[state=active]:bg-indigo-50 data-[state=active]:font-semibold data-[state=active]:text-indigo-ink-700';
+  '[@media(pointer:coarse)]:min-h-11 rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 data-[state=active]:bg-indigo-50 data-[state=active]:font-semibold data-[state=active]:text-indigo-ink-700';
 
 /** The list of a first-level tab set. */
 export function TabBar({
@@ -67,6 +70,23 @@ export interface OverflowTab {
 const GAP = 4;
 
 /**
+ * A link at the right end of a tab row (the designer's "Distribution →"): in the row when the
+ * tabs and it fit, otherwise an entry of "More ▾" (after the tabs there), so it never cuts a tab.
+ */
+export interface TrailingLink {
+  /** Its text, also its entry in "More". */
+  label: string;
+  /** How it looks in the row (the hidden copy that measures it takes the same classes). */
+  className: string;
+  /** What it is in the row: a link, with `className`. */
+  node: ReactNode;
+  /** Its entry in "More": goes where the link goes. */
+  onSelect(): void;
+  /** A short line under its entry in "More" (the link's title). */
+  hint?: string;
+}
+
+/**
  * A first-level tab list that stays on one line. Tabs marked `rarely` (People, the project's
  * settings) go in a "More ▾" menu after the list, and so do the last tabs that do not fit the
  * width; the open tab is never hidden: when it is one of those, it shows in the row. A phone
@@ -89,6 +109,11 @@ const GAP = 4;
  *     <Tabs.Content value="overview">…</Tabs.Content>
  *   </Tabs.Root>
  *
+ * No tab is ever cut: one goes in the row whole or in "More". `trailing` (a link at the right
+ * end) goes in "More" too when it does not fit beside the tabs. With `minFit`, the row asks for
+ * the width of the open tab and "More" as its minimum, so a parent that wraps (`flex-wrap`) moves
+ * it to a line of its own rather than squeezing the open tab.
+ *
  * In end-to-end tests, `gotoTab(page, name)` (e2e/helpers.ts) opens a tab wherever it is.
  */
 export function OverflowTabList({
@@ -97,6 +122,8 @@ export function OverflowTabList({
   value,
   onSelect,
   end,
+  trailing,
+  minFit = false,
   sub = false,
 }: {
   label: string;
@@ -108,6 +135,10 @@ export function OverflowTabList({
    * Under 640 px they get a row of their own above the tabs.
    */
   end?: ReactNode;
+  /** A link after the tabs, which goes in "More" when it does not fit (see `TrailingLink`). */
+  trailing?: TrailingLink;
+  /** The row's minimum width is what the open tab and "More" need (for a parent that wraps). */
+  minFit?: boolean;
   /** Second level: soft pills (subTabCls), without the line under the row. */
   sub?: boolean;
 }) {
@@ -115,11 +146,47 @@ export function OverflowTabList({
   const { t } = useTranslation();
   const wrap = useRef<HTMLDivElement>(null);
   // `room` is the part of the row the tabs have (all of it but `end`).
-  const { room, measure, narrow, shown, hidden } = useOverflowFit(items, value, GAP);
+  const { room, measure, narrow, shown, hidden, trailingShown, need } = useOverflowFit(
+    items,
+    value,
+    GAP,
+    trailing?.label,
+  );
+  const more = hidden.map((x) => ({
+    type: 'item' as const,
+    id: x.value,
+    label: x.menuLabel ?? x.label,
+    onSelect: () => {
+      x.onClick?.();
+      onSelect(x.value);
+      // The tab picked now shows in the row: the focus goes to it.
+      requestAnimationFrame(() =>
+        wrap.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(),
+      );
+    },
+  }));
+  const entries: MenuEntry[] =
+    trailing && !trailingShown
+      ? [
+          ...more,
+          ...(more.length ? [{ type: 'separator' as const }] : []),
+          {
+            type: 'item' as const,
+            id: '\u0000trailing',
+            label: trailing.label,
+            hint: trailing.hint,
+            onSelect: trailing.onSelect,
+          },
+        ]
+      : more;
   const row = (
     <div
       ref={wrap}
-      className={`relative flex min-w-0 gap-x-3 ${sub ? 'flex-1 items-center' : 'items-end border-b border-slate-200'}`}
+      className={`relative flex min-w-0 gap-x-3 ${sub ? 'flex-1 items-center' : 'items-end border-b border-slate-200'} ${minFit ? '[contain:inline-size]' : ''}`}
+      // Its content does not count in its minimum width (contain), only what the open tab and
+      // "More" need: a parent that wraps moves it to a line of its own just when that is short.
+      style={minFit && need ? { minWidth: need } : undefined}
+      data-tab-row=""
     >
       <div
         ref={room}
@@ -142,36 +209,25 @@ export function OverflowTabList({
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        {hidden.length ? (
+        {entries.length ? (
           <MoreMenu
             label={t('ui.moreSections')}
             unstyled
             className={
               sub
-                ? 'inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 aria-expanded:text-navy'
+                ? '[@media(pointer:coarse)]:min-h-11 inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 aria-expanded:text-navy'
                 : '-mb-px inline-flex flex-none items-center gap-1 whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm font-medium text-slate-600 hover:text-navy aria-expanded:text-navy'
             }
-            entries={hidden.map((x) => ({
-              type: 'item' as const,
-              id: x.value,
-              label: x.menuLabel ?? x.label,
-              onSelect: () => {
-                x.onClick?.();
-                onSelect(x.value);
-                // The tab picked now shows in the row: the focus goes to it.
-                requestAnimationFrame(() =>
-                  wrap.current
-                    ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-                    ?.focus(),
-                );
-              },
-            }))}
+            entries={entries}
           >
             {t('ui.more')}
             <span aria-hidden="true" className="text-xs">
               ▾
             </span>
           </MoreMenu>
+        ) : null}
+        {trailing && trailingShown ? (
+          <div className="ml-auto flex flex-none items-center">{trailing.node}</div>
         ) : null}
       </div>
       {end && !narrow ? <div className="mb-1 flex-none self-center">{end}</div> : null}
@@ -188,6 +244,9 @@ export function OverflowTabList({
           </span>
         ))}
         <span className={`${cls} flex-none`}>{t('ui.more')} ▾</span>
+        {trailing ? (
+          <span className={`${trailing.className} flex-none`}>{trailing.label}</span>
+        ) : null}
       </div>
     </div>
   );
@@ -216,8 +275,18 @@ export interface FitItem {
  * item, in order, styled as in the row, then one for "More ▾". `gap` is the gap between two
  * entries, in pixels. A phone folds the same way; `narrow` (under 640 px) only tells the row
  * to move what sits at its end (`OverflowTabList`'s `end`) to a line of its own.
+ *
+ * With `trailing` (the label of a link after the entries), the hidden copy holds one more child,
+ * after "More": the link shows in the row (`trailingShown`) only when every entry and it fit;
+ * otherwise it goes in "More". `need` is the width the open entry and "More" take together, the
+ * least the row can do with (0 until measured).
  */
-export function useOverflowFit<T extends FitItem>(items: readonly T[], value: string, gap: number) {
+export function useOverflowFit<T extends FitItem>(
+  items: readonly T[],
+  value: string,
+  gap: number,
+  trailing?: string,
+) {
   const { t } = useTranslation();
   const room = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLDivElement>(null);
@@ -235,7 +304,7 @@ export function useOverflowFit<T extends FitItem>(items: readonly T[], value: st
     return () => ro.disconnect();
   }, []);
   // The width of every entry (and of "More", last), measured on a hidden copy of the row.
-  const labels = `${items.map((x) => x.label).join('\u0000')}\u0000${t('ui.more')}`;
+  const labels = `${items.map((x) => x.label).join('\u0000')}\u0000${t('ui.more')}\u0000${trailing ?? ''}`;
   useLayoutEffect(() => {
     const el = measure.current;
     if (!el) return;
@@ -257,14 +326,24 @@ export function useOverflowFit<T extends FitItem>(items: readonly T[], value: st
 
   const kept = items.filter((x) => !x.rarely || x.value === value);
   let shown = kept;
-  const known = sizes.length === items.length + 1 && sizes.every((s) => s > 0);
+  let trailingShown = trailing !== undefined;
+  let need = 0;
+  const count = items.length + 1 + (trailing === undefined ? 0 : 1);
+  const known = sizes.length === count && sizes.every((s) => s > 0);
   if (known && Number.isFinite(width)) {
     const w = (x: T) => sizes[items.indexOf(x)]! + gap;
     const all = kept.reduce((a, x) => a + w(x), 0);
-    if (kept.length < items.length || all > width) {
+    const trail = trailing === undefined ? 0 : sizes[items.length + 1]! + gap;
+    const active = kept.find((x) => x.value === value);
+    need = (active ? w(active) : 0) + sizes[items.length]! + gap;
+    // The link stays in the row only beside every entry (and "More", for a seldom used one);
+    // otherwise it goes in "More".
+    const moreW = kept.length < items.length ? sizes[items.length]! + gap : 0;
+    if (all + moreW + trail > width) trailingShown = false;
+    // "More" is there for a seldom used tab, for the link, or for tabs that do not fit.
+    if (kept.length < items.length || (trailing !== undefined && !trailingShown) || all > width) {
       // Room for "More", then the open entry, then the others in order while they fit.
       let left = width - sizes[items.length]! - gap;
-      const active = kept.find((x) => x.value === value);
       if (active) left -= w(active);
       const fit = new Set(active ? [active.value] : []);
       for (const x of kept) {
@@ -277,5 +356,5 @@ export function useOverflowFit<T extends FitItem>(items: readonly T[], value: st
     }
   }
   const hidden = items.filter((x) => !shown.includes(x));
-  return { room, measure, narrow, shown, hidden };
+  return { room, measure, narrow, shown, hidden, trailingShown, need };
 }
