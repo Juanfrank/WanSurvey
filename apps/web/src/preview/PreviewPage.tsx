@@ -17,7 +17,6 @@ import {
 } from './panels.js';
 import { usePreview } from './usePreview.js';
 import { AsSeenFrame } from './AsSeen.js';
-import { useMedia } from '../routes/SideDrawer.js';
 import { chosenFormatLocale } from '../format.js';
 
 const selectCls = 'max-w-full rounded-md border border-slate-300 bg-white px-2 py-1.5';
@@ -194,8 +193,8 @@ export function PreviewWorkbench({
 }) {
   const { t } = useTranslation();
   // Below 768 px the set-up (source, mode, language, date, quotas, JSON, restart) folds behind
-  // one "Set up the test" line, so the question is on the first screen.
-  const narrow = useMedia('(max-width: 767px)');
+  // one "Set up the test" line, so the question is on the first screen. CSS alone folds it:
+  // nothing is mounted again when the screen turns, so what is open in it stays open.
   const [setupOpen, setSetupOpen] = useState(false);
   const [contextText, setContextText] = useState(() => JSON.stringify(p.options.context, null, 2));
   const [contextError, setContextError] = useState<string | null>(null);
@@ -323,53 +322,50 @@ export function PreviewWorkbench({
   );
   return (
     <>
-      {narrow ? (
-        <>
-          <button
-            type="button"
-            aria-expanded={setupOpen}
-            aria-controls="preview-setup"
-            onClick={() => setSetupOpen(!setupOpen)}
-            className="no-print flex min-h-11 w-full min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-left text-sm shadow-card hover:bg-slate-50"
-            data-testid="preview-setup-toggle"
-          >
-            <span className="flex-none font-medium">{t('preview.setup')}</span>
-            <span
-              aria-hidden="true"
-              className={`flex-none text-xs text-slate-500 ${setupOpen ? 'rotate-90' : ''}`}
-            >
-              ▸
+      <button
+        type="button"
+        aria-expanded={setupOpen}
+        aria-controls="preview-setup"
+        onClick={() => setSetupOpen(!setupOpen)}
+        className="no-print flex min-h-11 w-full min-w-0 items-center gap-2 rounded-xl md:hidden border border-slate-200 bg-white px-4 py-2 text-left text-sm shadow-card hover:bg-slate-50"
+        data-testid="preview-setup-toggle"
+      >
+        <span className="flex-none font-medium">{t('preview.setup')}</span>
+        <span
+          aria-hidden="true"
+          className={`flex-none text-xs text-slate-500 ${setupOpen ? 'rotate-90' : ''}`}
+        >
+          ▸
+        </span>
+        {/* What is set now, so it can stay folded: mode, language and the checks. */}
+        <span className="min-w-0 truncate text-slate-600">
+          {p.options.mode} · {p.options.language}
+          {errors ? (
+            <span className="text-red-ink-800">
+              {' · '}
+              {t('preview.errorsCount', { count: errors })}
             </span>
-            {/* What is set now, so it can stay folded: mode, language and the checks. */}
-            <span className="min-w-0 truncate text-slate-600">
-              {p.options.mode} · {p.options.language}
-              {errors ? (
-                <span className="text-red-ink-800">
-                  {' · '}
-                  {t('preview.errorsCount', { count: errors })}
-                </span>
-              ) : warnings ? (
-                <span className="text-amber-ink-900">
-                  {' · '}
-                  {t('preview.warningsCount', { count: warnings })}
-                </span>
-              ) : null}
-              {/* Test data that is not valid JSON is not used: said here too while folded. */}
-              {contextError ? (
-                <span className="text-red-ink-800">
-                  {' · '}
-                  {t('preview.contextInvalid')}
-                </span>
-              ) : null}
+          ) : warnings ? (
+            <span className="text-amber-ink-900">
+              {' · '}
+              {t('preview.warningsCount', { count: warnings })}
             </span>
-          </button>
-          <div id="preview-setup" hidden={!setupOpen} className="flex flex-col gap-6">
-            {controls}
-          </div>
-        </>
-      ) : (
-        controls
-      )}
+          ) : null}
+          {/* Test data that is not valid JSON is not used: said here too while folded. */}
+          {contextError ? (
+            <span className="text-red-ink-800">
+              {' · '}
+              {t('preview.contextInvalid')}
+            </span>
+          ) : null}
+        </span>
+      </button>
+      <div
+        id="preview-setup"
+        className={`flex min-w-0 flex-col gap-6 ${setupOpen ? '' : 'max-md:hidden'}`}
+      >
+        {controls}
+      </div>
 
       {/* The interview gets the full width (as the field sees it); the tracer sits beside it
           only when there is room for both. */}
@@ -411,7 +407,9 @@ export function PreviewWorkbench({
           <Tabs.Content value="interview" className="focus:outline-none">
             {p.options.mode === 'PAPI' ? (
               <div className="flex flex-col gap-3">
-                <div className="rounded-lg border border-slate-200 shadow-sm print:border-0 print:shadow-none">
+                {/* The printed sheet keeps its width: narrower than it, it scrolls inside its
+                    frame, never the page (R1). */}
+                <div className="max-w-full overflow-x-auto rounded-lg border border-slate-200 shadow-sm print:overflow-visible print:border-0 print:shadow-none">
                   <PaperForm
                     compiled={p.loaded.compiled}
                     lang={p.options.language}

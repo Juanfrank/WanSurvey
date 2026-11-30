@@ -1,6 +1,7 @@
 import { own, type InterviewSession } from '@wansurvey/logic';
 import type { Question } from '@wansurvey/schema';
 import type { TFunction } from 'i18next';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const MASK = '•••';
@@ -42,15 +43,124 @@ export function fieldLabel(t: TFunction, key: string): string {
   return words ? words[0]!.toUpperCase() + words.slice(1) : key;
 }
 
+const prefilledCache = new WeakMap<object, Map<string, string>>();
+
 /** Questions prefilled straight from a sample column (`case.region`), by column. */
 function prefilledFrom(session: InterviewSession): Map<string, string> {
+  // Once per questionnaire: the interview screen renders every second (its clocks).
+  const cached = prefilledCache.get(session.compiled);
+  if (cached) return cached;
   const out = new Map<string, string>();
   for (const node of session.compiled.nodes) {
     if (node.kind !== 'question' || !node.name) continue;
     const m = /^\s*case\.([A-Za-z_][\w]*)\s*$/.exec((node.def as Question).prefill ?? '');
     if (m && !out.has(m[1]!)) out.set(m[1]!, node.name);
   }
+  prefilledCache.set(session.compiled, out);
   return out;
+}
+
+/**
+ * The case's data in one line for the folded "Case details": the current section, then the
+ * sample's values as the list shows them ("Section: Filter · North (1) · Lima").
+ */
+export function caseSummary(
+  session: InterviewSession,
+  data: Record<string, unknown>,
+  section: string | null,
+  t: TFunction,
+): string {
+  const from = prefilledFrom(session);
+  const values = Object.entries(data)
+    .filter(([, v]) => v !== null && v !== undefined && v !== '' && v !== MASK)
+    .map(([k, v]) => {
+      const q = from.get(k);
+      const label =
+        q && (typeof v === 'number' || typeof v === 'string') ? session.labelOf(q, v) : null;
+      return label && label !== String(v) ? `${label} (${String(v)})` : String(v);
+    });
+  return [section ? t('interview.sideSection', { name: section }) : null, ...values]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Where the case details fold: the window (the interview page) or the preview's frame. */
+const FOLD = {
+  // Under 1024 px of window: below the question, folded behind its line.
+  page: {
+    aside: 'lg:order-first',
+    toggle: 'lg:hidden',
+    folded: 'max-lg:hidden',
+    hiddenWide: 'lg:hidden',
+  },
+  // The preview's interviewer frame folds by its own width (a container query, 48 rem).
+  frame: {
+    aside: '@3xl:order-first',
+    toggle: '@3xl:hidden',
+    folded: '@max-3xl:hidden',
+    hiddenWide: '@3xl:hidden',
+  },
+} as const;
+
+/**
+ * The case details beside the question (R9); put after the question in the page, so that it is
+ * also read and reached after it. Wide, a column at the left of the question. Under
+ * 1024 px (or a narrow preview frame) the question comes first and the details go below it,
+ * folded behind one "▸ Case details  Section: … · …" line that opens them in place. Only CSS
+ * decides which: nothing is mounted again when a tablet turns, so what is open stays open.
+ */
+export function CaseDetails({
+  label,
+  summary,
+  open,
+  onToggle,
+  shown = true,
+  fold = 'page',
+  children,
+}: {
+  label: string;
+  /** The folded line's text after the label. */
+  summary: string;
+  /** Unfolded on a narrow screen. */
+  open: boolean;
+  onToggle(): void;
+  /** Wide, shown as a column (the interviewer can hide it there). */
+  shown?: boolean;
+  fold?: keyof typeof FOLD;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const f = FOLD[fold];
+  return (
+    <aside
+      aria-label={label}
+      className={`min-w-0 rounded-xl border border-slate-200 bg-white text-sm shadow-sm ${f.aside} ${
+        shown ? '' : f.hiddenWide
+      }`}
+      data-testid="case-details"
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={onToggle}
+        className={`flex min-h-11 w-full min-w-0 items-center gap-2 rounded-xl px-4 py-2 text-left hover:bg-slate-50 ${f.toggle}`}
+        data-testid="case-details-toggle"
+      >
+        <span
+          aria-hidden="true"
+          className={`flex-none text-xs text-navy transition-transform ${open ? 'rotate-90' : ''}`}
+        >
+          ▸
+        </span>
+        <span className="flex-none font-semibold text-navy">{label}</span>
+        <span className="min-w-0 truncate text-slate-600">{summary}</span>
+      </button>
+      <div id={id} className={`flex flex-col gap-4 p-4 ${open ? '' : f.folded}`}>
+        {children}
+      </div>
+    </aside>
+  );
 }
 
 /** A label above its code, both in one cell, so the eye finds "City" and not `city`. */

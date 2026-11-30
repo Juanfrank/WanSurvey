@@ -283,6 +283,36 @@ instead of a form card above the list or a form at the bottom of the page. `wide
 - **Popovers stay on screen.** The ⓘ bubble (`InfoTip`) moves sideways when it would cross an
   edge of the window and opens above the ⓘ when there is no room under it.
 
+## Work first: the question before its context
+
+On the interview page, in the preview's interviewer frame and in the call form, the work comes
+first under 1024 px (R9):
+
+- **`CaseDetails`** (`interview/side.tsx`): the case's sections, sample data and answers so
+  far. From 1024 px a column at the left of the question (the interviewer can hide it with
+  "Hide case details"); under 1024 px it goes below the question, folded behind one line
+  «▸ Datos del caso · Sección: Filtro · Norte (1) · Lima» that opens it in place. It is put after
+  the question in the page, so it is also read and reached after it; `lg:order-first` brings it
+  to the left when wide. `fold="frame"` folds it by the preview frame's width (a container
+  query, 48 rem) instead of the window's.
+- **The call form** (`cati/CallsTab.tsx`): the number, Call, the script and the outcomes first;
+  under 1024 px the case's data and the earlier calls go to the end of the form, each folded
+  behind a line (`Fold`).
+- **Only CSS decides** which layout applies (`max-lg:hidden`, `lg:hidden`, `sm:hidden`…), never
+  a `useMedia` that swaps one tree for another: turning a tablet then keeps open what was open
+  (the note dialog, the case details, the "⋯" with "Suspend and leave"). The preview's
+  "Set up the test ▸" fold works the same way.
+- **A bar fixed at the bottom keeps its room (R10).** On a phone the interview's Note, Pause
+  and «⋯» are one line fixed at the bottom, clear of the home indicator
+  (`env(safe-area-inset-bottom)`), with 44 px buttons. Its height, measured, is in
+  `--ws-bottom-bar`: the page pads its bottom by it, and the runner's Back and Next (sticky on
+  a touch phone) stand just above it.
+- **Keyboard hints are not shown on a touch screen.** For now a local rule on each hint
+  (`pointer-coarse:hidden [@media(hover:none)]:hidden`): the shortcut texts of Back and Next,
+  the F7/F8 of the special answers, "Keyboard shortcuts", and the CATI `kbd` and footnote. To be
+  replaced by the common attribute for keyboard hints once there is one.
+- **CATI outcomes are 48 px tall** on a touch screen (`pointer-coarse:min-h-12`).
+
 ## Long explanations: FoldedHelp
 
 A paragraph of grey help that is always on screen goes in `FoldedHelp` (`designer/fields.tsx`):

@@ -477,11 +477,15 @@ function Runner(p: InterviewRunnerProps) {
   const percent = Math.round(status.progress * 100);
   // The phone layout has no room for the shortcut hints, and a phone has no keyboard for them.
   const hintCls = narrow ? 'hidden' : '';
-  // Back and Next within reach of the thumb on a narrow touch screen (171).
+  // Back and Next within reach of the thumb on a narrow touch screen (171). A page with its own
+  // bar fixed at the bottom (the interviewer's Note/Pause) gives its height in
+  // --ws-bottom-bar: Back and Next stand just above it (that bar keeps clear of the home
+  // indicator itself).
   const thumbCls = narrow
-    ? 'pointer-coarse:sticky pointer-coarse:bottom-0 pointer-coarse:z-10 pointer-coarse:flex-nowrap pointer-coarse:bg-white pointer-coarse:pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-coarse:pt-3'
+    ? 'flex-nowrap pointer-coarse:sticky pointer-coarse:bottom-[var(--ws-bottom-bar,0px)] pointer-coarse:z-10 pointer-coarse:bg-white pointer-coarse:pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-var(--ws-bottom-bar,0px)))] pointer-coarse:pt-3'
     : '';
-  const thumbBtn = narrow ? 'pointer-coarse:min-h-12 pointer-coarse:flex-1' : '';
+  // On a phone both share the line at a comfortable width.
+  const thumbBtn = narrow ? 'flex-1 pointer-coarse:min-h-12' : '';
 
   return (
     <div
@@ -613,7 +617,7 @@ function Runner(p: InterviewRunnerProps) {
             {/* Shortcut hints help with a keyboard; on a phone or a touch screen they are noise. */}
             <span
               aria-hidden
-              className={`ml-2 text-xs text-slate-500 pointer-coarse:hidden ${hintCls}`}
+              className={`ml-2 text-xs text-slate-500 pointer-coarse:hidden [@media(hover:none)]:hidden ${hintCls}`}
             >
               {t('nav.backKey')}
             </span>
@@ -627,7 +631,7 @@ function Runner(p: InterviewRunnerProps) {
             {t('nav.next')}
             <span
               aria-hidden
-              className={`ml-2 text-xs text-on-fill/80 pointer-coarse:hidden ${hintCls}`}
+              className={`ml-2 text-xs text-on-fill/80 pointer-coarse:hidden [@media(hover:none)]:hidden ${hintCls}`}
             >
               {textOnScreen ? t('nav.nextKeyText') : t('nav.nextKey')}
             </span>

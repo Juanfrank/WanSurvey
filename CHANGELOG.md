@@ -17,6 +17,15 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **The interview's question first on tablets and phones.** Under 1024 px the interview page,
+  the preview's interviewer screen and the call form put the work first: the question with Back
+  and Next (or the number, Call, the script and the outcomes), and below it the case details
+  (sections, sample data, answers so far), or the case's data and earlier calls, folded behind
+  one «▸ Datos del caso» line with a summary. On a phone the Note, Pause and «⋯» bar is fixed at
+  the bottom with 44 px buttons and the page keeps room for it, Back and Next share the line,
+  long question texts wrap instead of widening the page, and no keyboard hints are shown on a
+  touch screen. Call outcomes are 48 px tall on a touch screen. Turning a tablet no longer hides
+  or closes anything open on the interview page.
 - **Dialogs and menus on phones and tablets.** On a phone every dialog and side panel takes the
   whole screen, with the title and a ✕ at the top and the actions at the bottom (the case card,
   _Share out at random_, the personal data of a case…). On a tablet a dialog is never taller

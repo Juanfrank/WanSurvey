@@ -25,6 +25,23 @@ test('a CATI interviewer completes the household survey with the keyboard only',
   // The preview shows the interviewer's own screen around the questions.
   await expect(page.getByTestId('as-seen-interviewer')).toBeVisible();
   await shot(page, 'preview-cati-start');
+  // On a tablet the question shows on opening: in the interviewer's frame it comes first, and
+  // the case details fold below it (R9), as on the interview page.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(page.locator('[data-qkey="A0_CONSENT_TEXT"]')).toBeInViewport();
+  const frameDetails = page
+    .getByTestId('as-seen-interviewer')
+    .getByRole('complementary', { name: 'Case details' });
+  await expect(frameDetails.getByRole('button', { name: /^Case details/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  expect((await frameDetails.boundingBox())!.y).toBeGreaterThan(
+    (await page.locator('[data-qkey="A0_CONSENT_TEXT"]').boundingBox())!.y,
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(frameDetails.getByRole('button', { name: /^Case details/ })).toBeHidden();
+  await expect(page.locator('[data-qkey="A0_CONSENT_TEXT"]')).toBeFocused();
   await press(page, 'Enter'); // consent text
   await typeAndEnter(page, '1'); // A1 consent: Yes
   await expect(current(page)).toContainText('¿Podría decirme su edad, por favor?');

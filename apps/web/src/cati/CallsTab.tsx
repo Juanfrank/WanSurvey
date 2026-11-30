@@ -11,7 +11,7 @@ import {
   type CallOutcome,
   type ExitReason,
 } from '@wansurvey/schema';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, apiFull } from '../api.js';
 import { dateTime, locale, number, timeOnly, wordsLocale } from '../format.js';
@@ -512,7 +512,10 @@ export function CallsTab({
             onClick={() => void next()}
             aria-keyshortcuts="N"
           >
-            {t('cati.next')} <kbd className="ml-1 text-xs opacity-80">N</kbd>
+            {t('cati.next')}{' '}
+            <kbd className="ml-1 text-xs opacity-80 [@media(hover:none)]:hidden pointer-coarse:hidden">
+              N
+            </kbd>
           </button>
         ) : null}
         <div className="ml-auto">
@@ -631,7 +634,7 @@ export function CallsTab({
                 const kind = phoneKind(p.label);
                 return (
                   <div key={p.id} className="flex items-stretch gap-1.5" data-testid="phone">
-                    <label className="flex items-center gap-2 rounded-md border border-slate-300 px-3 py-1.5 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50">
+                    <label className="flex min-w-0 items-center gap-2 rounded-md border border-slate-300 px-3 py-1.5 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 pointer-coarse:min-h-11">
                       <input
                         type="radio"
                         name="phone"
@@ -646,7 +649,7 @@ export function CallsTab({
                         </span>
                       ) : null}
                       {i < 3 ? (
-                        <kbd className="text-xs text-slate-600">
+                        <kbd className="text-xs text-slate-600 [@media(hover:none)]:hidden pointer-coarse:hidden">
                           {t('cati.phoneKey', { n: i + 1 })}
                         </kbd>
                       ) : null}
@@ -664,10 +667,18 @@ export function CallsTab({
               })}
             </fieldset>
 
-            <section aria-labelledby="calls-sample" className="text-sm">
-              <h4 id="calls-sample" className="mb-1 font-semibold">
-                {t('cati.sample')}
-              </h4>
+            {/* Under 1024 px the number, Call and the script come first; the case's data and
+                the earlier calls go to the end, folded behind a line each. */}
+            <Fold
+              // Each case served starts folded.
+              key={`sample-${served.attempt.id}`}
+              id="calls-sample"
+              title={t('cati.sample')}
+              summary={Object.values(served.case.sample)
+                .filter((v) => v !== null && v !== undefined && v !== '')
+                .map((v) => (typeof v === 'object' ? JSON.stringify(v) : String(v)))
+                .join(' · ')}
+            >
               <p className="mb-1 flex items-center text-xs text-slate-600">
                 {t('cases.detail.confidentialShort')}
                 <InfoTip
@@ -692,7 +703,7 @@ export function CallsTab({
                   );
                 })}
               </dl>
-            </section>
+            </Fold>
 
             {interrupted ? (
               <div className="flex flex-col items-start gap-2 rounded-md bg-amber-50 p-3 text-sm">
@@ -764,7 +775,8 @@ export function CallsTab({
                       return (
                         <label
                           key={o}
-                          className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm ${GROUP_CLS[g.id]}`}
+                          // 48 px on a touch screen: the outcome is picked in a hurry (R8).
+                          className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm pointer-coarse:min-h-12 ${GROUP_CLS[g.id]}`}
                         >
                           <input
                             type="radio"
@@ -774,7 +786,11 @@ export function CallsTab({
                             onChange={() => choose(o)}
                             aria-keyshortcuts={key ?? undefined}
                           />
-                          {key ? <kbd className="w-4 text-xs text-slate-600">{key}</kbd> : null}
+                          {key ? (
+                            <kbd className="w-4 text-xs text-slate-600 [@media(hover:none)]:hidden pointer-coarse:hidden">
+                              {key}
+                            </kbd>
+                          ) : null}
                           {t(`cati.outcomes.${o}`)}
                         </label>
                       );
@@ -904,7 +920,9 @@ export function CallsTab({
                 aria-describedby="save-why"
               >
                 {outcome === 'answered' ? t('cati.start') : t('cati.save')}{' '}
-                <kbd className="ml-1 text-xs opacity-80">{t('cati.saveKey')}</kbd>
+                <kbd className="ml-1 text-xs opacity-80 [@media(hover:none)]:hidden pointer-coarse:hidden">
+                  {t('cati.saveKey')}
+                </kbd>
               </Button>
               {!interrupted ? (
                 <button type="button" className={smallBtn} onClick={() => void skip()}>
@@ -926,20 +944,73 @@ export function CallsTab({
               </span>
             </div>
 
-            <section aria-labelledby="calls-history" className="text-sm">
-              <h4 id="calls-history" className="mb-1 font-semibold">
-                {t('cati.history')}
-              </h4>
+            <Fold
+              key={`history-${served.attempt.id}`}
+              id="calls-history"
+              title={t('cati.history')}
+              summary={`(${served.history.filter((h) => h.id !== served.attempt.id).length})`}
+            >
               <CallList rows={served.history.filter((h) => h.id !== served.attempt.id)} />
-            </section>
+            </Fold>
           </form>
         ) : null}
-        {/* The keys, as a footnote: the screen opens with the case, not with a line of help. */}
-        <p className="text-xs text-slate-600" data-testid="calls-keys">
+        {/* The keys, as a footnote: the screen opens with the case, not with a line of help.
+            A touch screen has no keys: not shown there (a local rule until R8's common one). */}
+        <p
+          className="text-xs text-slate-600 [@media(hover:none)]:hidden pointer-coarse:hidden"
+          data-testid="calls-keys"
+        >
           {t('cati.shortcuts')}
         </p>
       </section>
     </div>
+  );
+}
+
+/**
+ * A part of the call form that, under 1024 px, goes to the end of the form folded behind one
+ * line (its title and a summary) that opens it in place; from 1024 px, a titled part as before.
+ * CSS alone decides, so turning a tablet keeps it as it was.
+ */
+function Fold({
+  id,
+  title,
+  summary,
+  children,
+}: {
+  id: string;
+  title: string;
+  summary: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section aria-labelledby={id} className="min-w-0 text-sm max-lg:order-last">
+      <h4 id={id} className="mb-1 font-semibold max-lg:hidden">
+        {title}
+      </h4>
+      <h4 className="lg:hidden">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={`${id}-body`}
+          onClick={() => setOpen(!open)}
+          className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md border border-slate-200 px-3 py-1.5 text-left hover:bg-slate-50"
+        >
+          <span
+            aria-hidden="true"
+            className={`flex-none text-xs text-navy ${open ? 'rotate-90' : ''}`}
+          >
+            ▸
+          </span>
+          <span className="flex-none font-semibold">{title}</span>
+          <span className="min-w-0 truncate font-normal text-slate-600">{summary}</span>
+        </button>
+      </h4>
+      <div id={`${id}-body`} className={open ? 'max-lg:mt-2' : 'max-lg:hidden'}>
+        {children}
+      </div>
+    </section>
   );
 }
 
