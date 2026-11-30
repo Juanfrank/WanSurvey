@@ -11,6 +11,15 @@ export const uiEn = {
   moreSections: 'More sections',
   clearSelection: 'Clear the selection',
   breadcrumb: 'Breadcrumb',
+  /** DataTable: the actions column, tick boxes and the row of hidden columns. */
+  table: {
+    actions: 'Actions',
+    actionsFor: 'Actions for {{name}}',
+    select: 'Select {{name}}',
+    selectAll: 'Select all shown',
+    moreData: 'More data',
+    moreDataFor: 'More data for {{name}}',
+  },
 };
 
 export const uiEs: typeof uiEn = {
@@ -24,4 +33,12 @@ export const uiEs: typeof uiEn = {
   moreSections: 'Más secciones',
   clearSelection: 'Quitar la selección',
   breadcrumb: 'Ruta de navegación',
+  table: {
+    actions: 'Acciones',
+    actionsFor: 'Acciones de {{name}}',
+    select: 'Seleccionar {{name}}',
+    selectAll: 'Seleccionar todos los mostrados',
+    moreData: 'Más datos',
+    moreDataFor: 'Más datos de {{name}}',
+  },
 };

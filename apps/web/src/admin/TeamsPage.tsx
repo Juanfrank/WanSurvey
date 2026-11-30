@@ -9,13 +9,13 @@ import { useMe } from '../routes/AppLayout.js';
 import {
   Button,
   Card,
+  DataTable,
   Drawer,
   ErrorText,
   Field,
-  MoreMenu,
   QueryState,
   PageHeader,
-  TableScroll,
+  type DataColumn,
 } from '../routes/ui.js';
 
 interface Team {
@@ -61,6 +61,39 @@ export function TeamsPage() {
     },
   });
 
+  // On a phone a card each: the name, then the leader, the size and who is in it.
+  const columns: DataColumn<Team>[] = [
+    {
+      id: 'name',
+      header: t('admin.teamsPage.name'),
+      sticky: 'start',
+      maxWidth: '16rem',
+      className: 'font-medium',
+      cell: (team) => team.name,
+    },
+    {
+      id: 'leader',
+      header: t('admin.teamsPage.leader'),
+      cell: (team) =>
+        team.leaderName ?? <span className="text-slate-500">{t('admin.teamsPage.noLeader')}</span>,
+    },
+    {
+      id: 'size',
+      header: t('admin.teamsPage.size'),
+      align: 'end',
+      className: 'tabular-nums whitespace-nowrap',
+      cell: (team) => t('admin.teamsPage.count', { count: team.members.length }),
+    },
+    {
+      id: 'members',
+      header: t('admin.teamsPage.members'),
+      priority: 2,
+      maxWidth: '28rem',
+      className: 'text-slate-600',
+      cell: (team) => team.members.map((m) => m.name).join(', ') || '—',
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -95,81 +128,37 @@ export function TeamsPage() {
         </Card>
       ) : null}
       {teams.data?.length ? (
-        <Card className="p-4!">
-          <TableScroll label={t('admin.teams')}>
-            <table
-              className="w-full text-left text-sm [&_td]:whitespace-nowrap"
-              aria-busy={teams.isFetching}
-            >
-              <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.teamsPage.name')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.teamsPage.leader')}</th>
-                  <th className="py-2 pr-4 text-right font-semibold">
-                    {t('admin.teamsPage.size')}
-                  </th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.teamsPage.members')}</th>
-                  {canManage ? (
-                    <th className="py-2">
-                      <span className="sr-only">{t('admin.teamsPage.actionsHead')}</span>
-                    </th>
-                  ) : null}
-                </tr>
-              </thead>
-              <tbody>
-                {teams.data.map((team) => {
-                  const names = team.members.map((m) => m.name).join(', ');
-                  return (
-                    <tr key={team.id} data-team={team.name} className="border-b border-slate-100">
-                      <td className="py-1.5 pr-4 font-medium" title={team.name}>
-                        <span className="block max-w-[16rem] truncate">{team.name}</span>
-                      </td>
-                      <td className="py-1.5 pr-4">
-                        {team.leaderName ?? (
-                          <span className="text-slate-500">{t('admin.teamsPage.noLeader')}</span>
-                        )}
-                      </td>
-                      <td className="py-1.5 pr-4 text-right tabular-nums">
-                        {t('admin.teamsPage.count', { count: team.members.length })}
-                      </td>
-                      <td className="py-1.5 pr-4 text-slate-600" title={names}>
-                        <span className="block max-w-[28rem] truncate">{names || '—'}</span>
-                      </td>
-                      {canManage ? (
-                        <td className="py-1 text-right">
-                          <MoreMenu
-                            label={t('admin.teamsPage.actionsFor', { name: team.name })}
-                            entries={[
-                              {
-                                type: 'item',
-                                id: 'edit',
-                                label: t('admin.teamsPage.editMenu'),
-                                onSelect: () => setEditing(team),
-                              },
-                              {
-                                type: 'item',
-                                id: 'remove',
-                                label: t('admin.teamsPage.removeMenu'),
-                                onSelect: () => {
-                                  if (
-                                    window.confirm(
-                                      t('admin.teamsPage.confirmRemove', { name: team.name }),
-                                    )
-                                  )
-                                    remove.mutate(team);
-                                },
-                              },
-                            ]}
-                          />
-                        </td>
-                      ) : null}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableScroll>
-        </Card>
+        <DataTable
+          label={t('admin.teams')}
+          rows={teams.data}
+          rowKey={(team) => team.id}
+          rowLabel={(team) => team.name}
+          rowProps={(team) => ({ 'data-team': team.name })}
+          busy={teams.isFetching}
+          columns={columns}
+          moreLabel={(team) => t('admin.teamsPage.actionsFor', { name: team.name })}
+          moreActions={
+            canManage
+              ? (team) => [
+                  {
+                    type: 'item',
+                    id: 'edit',
+                    label: t('admin.teamsPage.editMenu'),
+                    onSelect: () => setEditing(team),
+                  },
+                  {
+                    type: 'item',
+                    id: 'remove',
+                    label: t('admin.teamsPage.removeMenu'),
+                    onSelect: () => {
+                      if (window.confirm(t('admin.teamsPage.confirmRemove', { name: team.name })))
+                        remove.mutate(team);
+                    },
+                  },
+                ]
+              : undefined
+          }
+        />
       ) : null}
       {editing ? (
         <TeamDialog
