@@ -141,6 +141,80 @@ row of Design / Settings), and an item's `badge` (a count) shows after its label
   whole list without a selection (assign every free case by the rules, share them out) go in the
   toolbar's `MoreMenu`.
 
+## Tables: DataTable
+
+`DataTable` (`routes/DataTable.tsx`, on top of `TableScroll`) draws a list of records from
+declared columns, and fits it to the screen:
+
+| Width            | What it shows                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 1024 px and more | The table with every column, as the other tables.                                                                   |
+| 768–1023 px      | The table without the columns of priority 3.                                                                        |
+| 600–767 px       | The table without the columns of priority 2 and 3.                                                                  |
+| under 600 px     | `mobile: 'cards'` (default): one card per row. `mobile: 'scroll'`: the table (priority 1 only), scrolling sideways. |
+
+In the table the first column (`sticky: 'start'`), the tick boxes and the actions column stay in
+view while the rest scrolls, each with a shadow on the side that has more to see. **What a
+narrow screen leaves out** shows under its row, as label and value, with the row's
+"More data" button (⌄) in the actions column. We chose that over sending it to the detail
+because not every list has a detail, and the data stays one tap away, in place. Keep
+what the detail already shows at priority 3, and anything needed to choose the row at
+priority 1.
+
+**Cards** (under 600 px): on top, the title (the sticky column, or `card: 'title'`) and the
+status (`card: 'status'`); the tick box on the left and «⋯» on the right, both 44 px; then
+up to three label/value pairs from the other columns of priority 1–2 (`card: 'hidden'` keeps
+one out), or the screen's own `card(row)`; the other columns (beyond three, or of priority 3) go under the card's
+"More data" (⌄); last, the main action, full width. The list is a
+`ul` named by `label`, and each card a `li` named by `rowLabel`.
+
+**Cells** take at most two lines and are cut with «…»; the whole text goes in the `title` (a
+cell that is a string or a number, or the column's `title(row)`). Give a long column a
+`maxWidth`, so it wraps instead of widening the table.
+
+**When to use which**:
+
+- **`'cards'`**: lists of things to act on, one at a time (cases, people, teams, keys, links).
+  Each row is read on its own.
+- **`'scroll'`**: tables meant to be read across or compared by column (cross tables, metrics,
+  per-question counts). The first column stays fixed.
+
+```tsx
+const columns: DataColumn<Team>[] = [
+  { id: 'name', header: t('teams.name'), sticky: 'start', maxWidth: '16rem', cell: (r) => r.name },
+  { id: 'state', header: t('teams.state'), card: 'status', cell: (r) => <Badge>{r.state}</Badge> },
+  { id: 'leader', header: t('teams.leader'), cell: (r) => r.leaderName ?? '—' },
+  { id: 'size', header: t('teams.size'), align: 'end', cell: (r) => r.members.length },
+  { id: 'members', header: t('teams.members'), priority: 2, maxWidth: '28rem', cell: names },
+  { id: 'created', header: t('teams.created'), priority: 3, cell: (r) => dateTime(r.createdAt) },
+];
+
+<DataTable
+  label={t('teams.title')}            // caption, scroller and list of cards
+  rows={rows.slice(0, more.shown)}    // long lists in blocks (useShowMore), outside
+  rowKey={(r) => r.id}
+  rowLabel={(r) => r.name}            // names the card, its tick box, «⋯» and "More data"
+  rowProps={(r) => ({ 'data-team': r.name })}
+  columns={columns}
+  primaryAction={(r) => <Button size="sm" onClick={() => open(r)}>{t('teams.open')}</Button>}
+  moreActions={(r) => [{ type: 'item', id: 'edit', label: t('teams.edit'), onSelect: () => edit(r) }]}
+  moreLabel={(r) => t('teams.actionsFor', { name: r.name })}  // default "Actions for {name}"
+  selection={{ selected, onChange: setSelected }}             // then a BulkBar
+  empty={<p className="text-slate-600">{t('teams.none')}</p>}
+/>
+<ShowMoreButton more={more} />
+```
+
+- Table or cards is chosen in script (`useMedia`), so the rows are drawn again when the width
+  crosses 600 px: keep a row's dialog **outside** the cells (state on the screen, not in the
+  row), or it closes on rotating the phone.
+- `selection` ticks one box per row (Shift+click ticks a range) and the heading's box ticks every
+  row shown. The selection is the screen's (a `Set` of `rowKey`s), for its `BulkBar`.
+- `className` is the frame (a white box with a border by default; `''` for none, inside a
+  `Card`); `tableClassName` goes on the `table` (e.g. a `min-w-[40rem]`).
+- Ids for end-to-end tests: `data-testid` goes on the table or the list of cards,
+  `rowProps` on each `tr` or `li` (`data-view` says which: `table` or `cards`).
+
 ## Row actions: MoreMenu
 
 ```tsx

@@ -24,12 +24,15 @@ import { appLogoPlace } from '@wansurvey/schema';
  * - `MoreMenu`: "⋯", a menu of secondary actions for a row or a toolbar.
  * - `PageHeader`: the page's title or breadcrumb, on the top row beside the account menu.
  * - `OverflowTabList` (tabs.tsx): first-level tabs on one line, with "More ▾".
+ * - `DataTable`: a list as a table (columns by priority, sticky first and action columns) and,
+ *   on a phone, as cards.
  */
 export { FilterBar, type ActiveFilter } from './FilterBar.js';
 export { BulkBar } from './BulkBar.js';
 export { Drawer } from './Drawer.js';
 export { MoreMenu, type MenuEntry } from './MoreMenu.js';
 export { PageHeader } from './PageHeader.js';
+export { DataTable, type DataColumn, type DataTableProps } from './DataTable.js';
 
 /** Small shared building blocks so screens stay consistent. */
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -365,15 +368,23 @@ export function FileInput({
  * A wide table's horizontal scroller (WCAG 2.1.1, 1.3.1): a named region that takes the
  * keyboard focus while it has hidden columns, so arrow keys scroll it in every browser, and
  * shades the edge that has more to show. `label` names the region for screen readers.
+ *
+ * The scroller is a `group/scroll` with `data-left` / `data-right` while there is more to see
+ * on that side, so a sticky column can cast its own shadow
+ * (`group-data-[left]/scroll:shadow-…`); `stickyEdges` then leaves out the shade drawn over
+ * that edge (DataTable does this for its first and its actions column).
  */
 export function TableScroll({
   label,
   children,
   className = '',
+  stickyEdges,
 }: {
   label: string;
   children: ReactNode;
   className?: string;
+  /** Sides whose sticky column draws its own shadow: no shade is laid over them. */
+  stickyEdges?: { start?: boolean; end?: boolean };
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -404,19 +415,21 @@ export function TableScroll({
         aria-label={label}
         tabIndex={scrolls ? 0 : undefined}
         data-scrolls={scrolls || undefined}
+        data-left={edges.left || undefined}
+        data-right={edges.right || undefined}
         // `relative`: what is laid out absolutely inside (screen-reader text) scrolls with it
         // instead of widening the page.
-        className="relative overflow-x-auto rounded-[inherit]"
+        className="group/scroll relative overflow-x-auto rounded-[inherit]"
       >
         {children}
       </div>
-      {edges.left ? (
+      {edges.left && !stickyEdges?.start ? (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 left-0 z-20 w-3 bg-linear-to-r from-slate-900/10 to-transparent"
         />
       ) : null}
-      {edges.right ? (
+      {edges.right && !stickyEdges?.end ? (
         <div
           aria-hidden="true"
           data-testid="scroll-more"

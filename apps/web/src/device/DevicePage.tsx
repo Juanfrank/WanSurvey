@@ -19,7 +19,15 @@ import {
 } from '../interview/device.js';
 import type { DeviceCase } from '../interview/store.js';
 import { ShowMoreButton, useShowMore } from '../routes/ShowMore.js';
-import { Button, Card, MoreMenu, PageHeader } from '../routes/ui.js';
+import {
+  Badge,
+  Button,
+  Card,
+  DataTable,
+  PageHeader,
+  type DataColumn,
+  type Tone,
+} from '../routes/ui.js';
 import { CloudIcon, tone, useOnline } from './status.js';
 
 interface CaseRow {
@@ -33,6 +41,14 @@ interface CaseRow {
   /** When it expires by the project's deadline; null: it has none. */
   dueAt?: string | null;
 }
+
+/** The colour of a case's state on this device: ready to start, under way, to send, sent. */
+const statusTone: Record<DeviceCase['status'], Tone> = {
+  ready: 'success',
+  started: 'warning',
+  queued: 'info',
+  done: 'neutral',
+};
 
 const SYNC_EVERY_MS = 30_000;
 /** A last sync older than this is pointed out: work may be waiting and cases may change. */
@@ -225,6 +241,66 @@ export function DevicePage() {
     }
   };
 
+  // The cases on this device: on a phone a card each (the case and its state, where, when it is
+  // due and its priority, and the button to start it).
+  const caseColumns: DataColumn<DeviceCase>[] = [
+    {
+      id: 'case',
+      header: t('device.case'),
+      sticky: 'start',
+      className: 'whitespace-nowrap font-medium',
+      cell: (c) => c.externalId,
+    },
+    { id: 'place', header: t('device.place'), maxWidth: '16rem', cell: (c) => place(c) },
+    { id: 'priority', header: t('device.priority'), priority: 2, cell: (c) => c.priority ?? '—' },
+    {
+      id: 'due',
+      header: t('device.due'),
+      cell: (c) => (
+        <span data-testid="due">
+          {c.dueAt === undefined ? (
+            '—'
+          ) : c.dueAt === null ? (
+            <span className="text-slate-600">{t('device.noDue')}</span>
+          ) : Date.parse(c.dueAt) < now ? (
+            <span className="font-medium text-red-ink-800">
+              {t('device.overdue', { date: dateTime(c.dueAt) })}
+            </span>
+          ) : (
+            dateTime(c.dueAt)
+          )}
+        </span>
+      ),
+    },
+    {
+      id: 'state',
+      header: t('device.state'),
+      card: 'status',
+      // The whole of it when cut at two lines: the problem syncing comes last.
+      title: (c) =>
+        [
+          t(`device.status.${c.status}`),
+          c.disposition && c.status !== 'started' ? dispositionLabel(t, c.disposition) : '',
+          c.problem ? t(`device.problems.${c.problem}`, { defaultValue: c.problem }) : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      cell: (c) => (
+        <>
+          <Badge tone={statusTone[c.status]}>{t(`device.status.${c.status}`)}</Badge>
+          {c.disposition && c.status !== 'started'
+            ? ` · ${dispositionLabel(t, c.disposition)}`
+            : ''}
+          {c.problem ? (
+            <span className="block text-red-ink-800">
+              {t(`device.problems.${c.problem}`, { defaultValue: c.problem })}
+            </span>
+          ) : null}
+        </>
+      ),
+    },
+  ];
+
   const name = project.data?.name ?? state?.projectName ?? '';
   const gps = state?.cases.find((c) => c.capi.gps === 'start_end')?.capi;
   const waiting = state?.waiting ?? 0;
@@ -373,83 +449,39 @@ export function DevicePage() {
           </h2>
           {state?.cases.length ? (
             <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm" data-testid="device-cases">
-                  <thead className="text-left text-slate-600">
-                    <tr>
-                      <th scope="col">{t('device.case')}</th>
-                      <th scope="col">{t('device.place')}</th>
-                      <th scope="col">{t('device.priority')}</th>
-                      <th scope="col">{t('device.due')}</th>
-                      <th scope="col">{t('device.state')}</th>
-                      <th scope="col" className="text-right">
-                        {t('device.actions')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {state.cases.map((c) => (
-                      <tr key={c.caseId} data-case={c.externalId} data-status={c.status}>
-                        <td className="whitespace-nowrap py-1.5 font-medium">{c.externalId}</td>
-                        <td>{place(c)}</td>
-                        <td>{c.priority ?? '—'}</td>
-                        <td data-testid="due">
-                          {c.dueAt === undefined ? (
-                            '—'
-                          ) : c.dueAt === null ? (
-                            <span className="text-slate-600">{t('device.noDue')}</span>
-                          ) : Date.parse(c.dueAt) < now ? (
-                            <span className="font-medium text-red-ink-800">
-                              {t('device.overdue', { date: dateTime(c.dueAt) })}
-                            </span>
-                          ) : (
-                            dateTime(c.dueAt)
-                          )}
-                        </td>
-                        <td>
-                          {t(`device.status.${c.status}`)}
-                          {c.disposition && c.status !== 'started'
-                            ? ` · ${dispositionLabel(t, c.disposition)}`
-                            : ''}
-                          {c.problem ? (
-                            <span className="block text-red-ink-800">
-                              {t(`device.problems.${c.problem}`, { defaultValue: c.problem })}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="py-1">
-                          <div className="flex items-center justify-end gap-2">
-                            {c.status === 'ready' || c.status === 'started' ? (
-                              <button
-                                type="button"
-                                className={smallBtn}
-                                onClick={() => void open(c)}
-                              >
-                                {c.status === 'ready' ? t('device.start') : t('device.continue')}
-                                <span className="sr-only"> {c.externalId}</span>
-                              </button>
-                            ) : null}
-                            {c.status === 'ready' && online ? (
-                              <MoreMenu
-                                label={t('device.caseActions', { id: c.externalId })}
-                                entries={[
-                                  {
-                                    type: 'item',
-                                    id: 'return',
-                                    label: t('device.returnCase', { id: c.externalId }),
-                                    disabled: busy,
-                                    onSelect: () => void giveBack(c),
-                                  },
-                                ]}
-                              />
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                data-testid="device-cases"
+                // Inside the card: no frame of its own.
+                className=""
+                label={t('device.casesTable')}
+                rows={state.cases}
+                rowKey={(c) => c.caseId}
+                rowLabel={(c) => c.externalId}
+                rowProps={(c) => ({ 'data-case': c.externalId, 'data-status': c.status })}
+                columns={caseColumns}
+                primaryAction={(c) =>
+                  c.status === 'ready' || c.status === 'started' ? (
+                    <Button type="button" size="sm" onClick={() => void open(c)}>
+                      {c.status === 'ready' ? t('device.start') : t('device.continue')}
+                      <span className="sr-only"> {c.externalId}</span>
+                    </Button>
+                  ) : null
+                }
+                moreActions={(c) =>
+                  c.status === 'ready' && online
+                    ? [
+                        {
+                          type: 'item',
+                          id: 'return',
+                          label: t('device.returnCase', { id: c.externalId }),
+                          disabled: busy,
+                          onSelect: () => void giveBack(c),
+                        },
+                      ]
+                    : []
+                }
+                moreLabel={(c) => t('device.caseActions', { id: c.externalId })}
+              />
               <p className="flex items-center text-xs text-slate-700" data-testid="device-privacy">
                 {t('device.privacyShort')}
                 <InfoTip

@@ -17,6 +17,13 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Lists fit a phone and a tablet (DataTable).** A new shared table shows, under 600 px, one
+  card per row (name and state, two or three data, the main action as a button and the rest
+  under «⋯», with 44 px targets); from 600 px a table whose first and actions columns stay in
+  view while the rest scrolls, with a shadow on the side that has more, and that leaves out its
+  less important columns under 1024 and 768 px (shown under the row with «⌄ More data»). The
+  cases on "My device" and the organisation's teams use it; the rest of the lists follow.
+
 - **Case deadlines with a starting point, business days and the end of the day.** Project
   settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:
   a period after they are **assigned** (as before: reassigning starts it again), after they are
