@@ -1,6 +1,7 @@
 import { expect, overlaysSettled, test, type Browser, type Page } from './fixtures.js';
 import { totp } from '../../api/dist/common/crypto.js';
 import { closeFilters, expectAccessible, login, openFilters, PASSWORD, shot } from './helpers.js';
+import { connectDb } from './db.js';
 import { sentMail } from './mail.js';
 
 const ADMIN = 'admin@demo.wansurvey.test';
@@ -10,6 +11,16 @@ const PABLO = `pablo.${STAMP}@example.org`;
 
 /** Admins enrol a second factor on their first sign-in; the code comes from the key shown. */
 async function signInAdmin(page: Page) {
+  // Whatever ran before (another test may have enrolled the admin), the first sign-in enrols.
+  const db = connectDb();
+  try {
+    await db.run(
+      'UPDATE users SET totp_enabled = 0, totp_secret_enc = NULL, totp_last_step = NULL WHERE email = ?',
+      [ADMIN],
+    );
+  } finally {
+    await db.end();
+  }
   await login(page, ADMIN);
   await page.waitForURL(/\/login\/2fa/);
   if (page.url().includes('/setup')) {
