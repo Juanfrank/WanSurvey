@@ -324,6 +324,18 @@
   color: var(--color-slate-600);
 }
 
+/* The phone's top bar (AppLayout) is in the side panel's colours: the page's title and
+   breadcrumb moved into it (PageHeader) take the bar's text colour instead of their own. */
+[data-topbar] [data-header-body],
+[data-topbar]
+  [data-header-body]
+  :is(h1, a, input, .text-navy, .text-slate-600, .text-slate-700):not([role='tooltip'] *) {
+  color: var(--color-sidebar-fg);
+}
+[data-topbar] :focus-visible:not([data-popover] *) {
+  outline-color: var(--color-sidebar-fg);
+}
+
 @media print {
   .no-print {
     display: none !important;

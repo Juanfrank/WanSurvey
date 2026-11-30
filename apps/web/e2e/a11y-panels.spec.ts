@@ -1,5 +1,5 @@
 import { expect, overlaysSettled, test, type Page } from './fixtures.js';
-import { expectAccessible, login, openAccount } from './helpers.js';
+import { expectAccessible, login, openAccount, shot } from './helpers.js';
 
 /**
  * Side panels and menus, in each state they can be in, with axe (colour contrast included) and
@@ -50,19 +50,64 @@ test('the application side panel: open, compact, opened over the content, by key
   await expect(page.getByRole('button', { name: 'Compact the side panel' })).toBeVisible();
 });
 
-test('the application side panel on a phone is a bar of tabs, and is accessible', async ({
+test('on a phone the top row is one bar: ☰ opens the navigation in a drawer, the avatar the account', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await login(page);
   await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  // One bar of about 56 px: ☰, the title and the avatar; the navigation is not on the page.
+  const burger = page.getByRole('button', { name: 'Open the navigation' });
+  await expect(burger).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
+  const bar = await page.locator('[data-topbar]').boundingBox();
+  expect(bar!.height).toBeLessThanOrEqual(64);
+  expect(bar!.y).toBe(0);
   await expectAccessible(page);
-  // No sideways scrolling at this width.
+  // The bar takes no more than the page's width.
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+
+  // ☰ opens the drawer with the whole navigation; the focus is in it and stays there.
+  await burger.click();
+  await expect(burger).toHaveAttribute('aria-expanded', 'true');
+  const drawer = page.getByRole('dialog', { name: 'Main' });
+  const nav = drawer.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByRole('link', { name: 'Home' })).toBeFocused();
+  await expect(nav.getByRole('list', { name: 'Projects' })).toBeVisible();
+  await expectAccessible(page);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  expect(await drawer.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  // Escape closes it and gives the focus back to ☰.
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await expect(burger).toBeFocused();
+  await expect(burger).toHaveAttribute('aria-expanded', 'false');
+
+  // Following a link goes there and closes the drawer.
+  await burger.click();
+  await nav.getByRole('link', { name: 'Household Survey 2026' }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole('tablist', { name: 'Project sections' })).toBeVisible();
+  // The breadcrumb is "‹ Projects" and the project's name.
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Breadcrumb' })
+      .getByRole('link', { name: 'Back to Projects' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Household Survey 2026');
+  await shot(page, 'phone-top-bar', { fullPage: false });
+
+  // The avatar opens the account menu, with sign out at its foot.
+  await page.getByRole('button', { name: /^Account:/ }).click();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
 });
 
 test('the account menu: opens, is accessible, closes with Escape and returns the focus', async ({

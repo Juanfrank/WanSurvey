@@ -19,10 +19,10 @@ import { PreviewWorkbench } from '../preview/PreviewPage.js';
 import { usePreview } from '../preview/usePreview.js';
 import { ListIcon } from '../routes/icons.js';
 import { MoreMenu } from '../routes/MoreMenu.js';
-import { SideDrawer, useDrawer } from '../routes/SideDrawer.js';
+import { SideDrawer, useDrawer, useMedia } from '../routes/SideDrawer.js';
 import { Button, Card, Drawer } from '../routes/ui.js';
 import { OverflowTabList, tabCls } from '../routes/tabs.js';
-import { PageHeader } from '../routes/PageHeader.js';
+import { HeaderMore, PageHeader } from '../routes/PageHeader.js';
 import { TypeEnvContext } from './context.js';
 import { Dialog } from './Dialog.js';
 import {
@@ -122,8 +122,11 @@ export function DesignerPage() {
   const outline = useDrawer('ws.outline.pinned');
   // The sticky toolbar's height (it wraps when narrow): the pinned outline sticks just under it.
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  // The toolbar is its own sticky row from 1024 px; below, its tools go to the top row.
+  const wideTools = useMedia('(min-width: 1024px)');
   const [toolbarH, setToolbarH] = useState(0);
   useEffect(() => {
+    if (!toolbar) setToolbarH(0);
     if (!toolbar || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => setToolbarH(toolbar.offsetHeight));
     ro.observe(toolbar);
@@ -246,6 +249,81 @@ export function DesignerPage() {
     }
   };
 
+  // The questionnaire's tools: in the sticky toolbar from 1024 px, on the breadcrumb's line
+  // below it, and on a phone the undo, redo and publish buttons in the top bar.
+  const langTool = (
+    <>
+      {draft.languages.length > 1 ? (
+        <label className="flex items-center gap-2 text-sm" title={t('designer.contentLanguage')}>
+          <span className="sr-only">{t('designer.contentLanguage')}</span>
+          <select
+            className="rounded-md border border-slate-300 bg-white px-2 py-1"
+            value={lang}
+            onChange={(e) => setEditLang(e.target.value)}
+          >
+            {/* Codes only, to keep the row short: while translating, each text
+          shows the default language's original beside it. */}
+            {draft.languages.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+    </>
+  );
+  const undoTools = (
+    <>
+      {canEdit ? (
+        <>
+          {/* Undo and redo as two arrows, named and titled (Ctrl+Z, Ctrl+Y). */}
+          <button
+            type="button"
+            className={`${smallBtn} px-2`}
+            disabled={!d.canUndo}
+            onClick={d.undo}
+            aria-label={t('designer.undo')}
+            title={`${t('designer.undo')} (Ctrl+Z)`}
+          >
+            <span aria-hidden="true">↶</span>
+          </button>
+          <button
+            type="button"
+            className={`${smallBtn} px-2`}
+            disabled={!d.canRedo}
+            onClick={d.redo}
+            aria-label={t('designer.redo')}
+            title={`${t('designer.redo')} (Ctrl+Y)`}
+          >
+            <span aria-hidden="true">↷</span>
+          </button>
+        </>
+      ) : null}
+    </>
+  );
+  const publishTool = (
+    <>
+      {canPublish ? (
+        <Button
+          type="button"
+          onClick={() => setPublishing(true)}
+          disabled={d.status === 'conflict'}
+        >
+          {t('designer.publish.open')}
+        </Button>
+      ) : null}
+    </>
+  );
+  const tools = (
+    <>
+      {langTool}
+      <SaveStatus status={d.status} />
+      {undoTools}
+      {publishTool}
+    </>
+  );
+
   const focusEditor = () => {
     outline.setOpen(false);
     const first = editorRef.current?.querySelector<HTMLElement>(
@@ -314,6 +392,21 @@ export function DesignerPage() {
                       <span hidden>{d.name}</span>
                     </>
                   }
+                  actions={wideTools ? null : tools}
+                  // On a phone's bar: the save state only when it is not "saved" (a sign, named),
+                  // undo, redo and Publish; the content language behind «⋯».
+                  phoneActions={
+                    wideTools ? null : (
+                      <>
+                        {d.status === 'saved' ? null : <SaveStatus status={d.status} />}
+                        {draft.languages.length > 1 ? (
+                          <HeaderMore label={t('designer.contentLanguage')}>{langTool}</HeaderMore>
+                        ) : null}
+                        {undoTools}
+                        {publishTool}
+                      </>
+                    )
+                  }
                 />
                 {qState && qState !== 'active' ? (
                   <p
@@ -324,72 +417,20 @@ export function DesignerPage() {
                     {t(`designer.qActions.banner.${qState}`)}
                   </p>
                 ) : null}
-                {/* One toolbar on every tab, kept at the top while scrolling: the language, save
-                state, undo, redo and publish as one group on the right (the name is the h1). */}
-                <div
-                  ref={setToolbar}
-                  className="@container sticky top-0 z-10 -mx-2 flex flex-wrap items-center gap-x-3 gap-y-2 bg-ground px-2 py-1"
-                  data-testid="designer-toolbar"
-                >
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                    {draft.languages.length > 1 ? (
-                      <label
-                        className="flex items-center gap-2 text-sm"
-                        title={t('designer.contentLanguage')}
-                      >
-                        <span className="sr-only">{t('designer.contentLanguage')}</span>
-                        <select
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1"
-                          value={lang}
-                          onChange={(e) => setEditLang(e.target.value)}
-                        >
-                          {/* Codes only, to keep the row short: while translating, each text
-                          shows the default language's original beside it. */}
-                          {draft.languages.map((l) => (
-                            <option key={l} value={l}>
-                              {l}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ) : null}
-                    <SaveStatus status={d.status} />
-                    {canEdit ? (
-                      <>
-                        {/* Undo and redo as two arrows, named and titled (Ctrl+Z, Ctrl+Y). */}
-                        <button
-                          type="button"
-                          className={`${smallBtn} px-2`}
-                          disabled={!d.canUndo}
-                          onClick={d.undo}
-                          aria-label={t('designer.undo')}
-                          title={`${t('designer.undo')} (Ctrl+Z)`}
-                        >
-                          <span aria-hidden="true">↶</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={`${smallBtn} px-2`}
-                          disabled={!d.canRedo}
-                          onClick={d.redo}
-                          aria-label={t('designer.redo')}
-                          title={`${t('designer.redo')} (Ctrl+Y)`}
-                        >
-                          <span aria-hidden="true">↷</span>
-                        </button>
-                      </>
-                    ) : null}
-                    {canPublish ? (
-                      <Button
-                        type="button"
-                        onClick={() => setPublishing(true)}
-                        disabled={d.status === 'conflict'}
-                      >
-                        {t('designer.publish.open')}
-                      </Button>
-                    ) : null}
+                {/* From 1024 px, one toolbar on every tab, kept at the top while scrolling: the
+                language, save state, undo, redo and publish as one group on the right (the name
+                is the h1). Below, the same group is on the breadcrumb's line (PageHeader). */}
+                {wideTools ? (
+                  <div
+                    ref={setToolbar}
+                    className="@container sticky top-0 z-10 -mx-2 flex flex-wrap items-center gap-x-3 gap-y-2 bg-ground px-2 py-1"
+                    data-testid="designer-toolbar"
+                  >
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                      {tools}
+                    </div>
                   </div>
-                </div>
+                ) : null}
                 {!canEdit ? (
                   <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-ink-900">
                     {t('designer.readOnly')}

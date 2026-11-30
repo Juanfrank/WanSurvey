@@ -1,13 +1,23 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError, nextRouteFor, switchTenant as openTenant, type Me } from '../api.js';
 import { TermsGate } from './TermsGate.js';
 import { AccountMenu } from './AccountMenu.js';
-import { HeaderSlotContext } from './PageHeader.js';
+import { HeaderBarContext, HeaderSlotContext } from './PageHeader.js';
 import { adminMenuGroups } from '../admin/sections.js';
-import { CogIcon, FolderIcon, HomeIcon, MenuIcon } from './icons.js';
+import { CloseIcon, CogIcon, FolderIcon, HomeIcon, MenuIcon } from './icons.js';
 import { LogoMark, LogoName, OrgLogoImage, WithWanSurvey } from './Logo.js';
 import { appLogoPlace } from '@wansurvey/schema';
 import { setOrgTheme } from '../org-theme.js';
@@ -81,6 +91,13 @@ export function AppLayout() {
   const me = useMe();
   // Where pages put their title (PageHeader), beside the account menu.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // On a phone the navigation is a drawer opened by ☰ in the top bar.
+  const phone = useMedia(PHONE);
+  const [navOpen, setNavOpen] = useState(false);
+  const burger = useRef<HTMLButtonElement>(null);
+  const navId = useId();
+  // Going to another page, or leaving the phone's width, closes it.
+  useEffect(() => setNavOpen(false), [location.pathname, phone]);
 
   useEffect(() => {
     if (me.error instanceof ApiError && me.error.status === 401) void navigate({ to: '/login' });
@@ -126,6 +143,9 @@ export function AppLayout() {
 
   if (!me.data) return <main className="p-8 text-slate-500" aria-busy="true" />;
   const waiting = me.data.access.state === 'no_role';
+  // The phone's one bar (☰, title, actions, avatar); waiting for a role, there is no navigation
+  // and the logo keeps its own band.
+  const bar = phone && !waiting;
   // Nobody works before accepting the current terms of use and confidentiality undertaking
   // (an answer cached by an older version of the app carries no terms: it does not block).
   // A person with no role yet sees the waiting page first: they accept when they can work.
@@ -140,9 +160,14 @@ export function AppLayout() {
       >
         {t('app.skip')}
       </a>
-      <SidePanel waiting={waiting} />
+      <SidePanel
+        waiting={waiting}
+        drawer={bar ? { id: navId, open: navOpen, onClose: () => setNavOpen(false), burger } : null}
+      />
       <main
         id="main"
+        // While the phone's navigation is open, the page behind it is out of reach.
+        inert={bar && navOpen ? true : undefined}
         className="min-w-0 flex-1 px-4 py-4 min-[900px]:py-5 min-[900px]:pl-[calc(var(--pane-left,0px)+2rem)] min-[900px]:pr-[calc(var(--pane-right,0px)+2rem)]"
       >
         {/* Up to 1600 px: wide screens are used; on very wide ones lines do not drift apart. */}
@@ -151,7 +176,31 @@ export function AppLayout() {
               the account on the right. Side by side in a flex row, never laid over each other:
               laid over the page's first line, the account covered the interview timer, the
               case header and long titles. */}
-          <div className="mb-4 flex items-center justify-between gap-x-4 gap-y-2">
+          {/* On a phone it is the app's one bar (about 56 px, in the side panel's colours): ☰
+              (the navigation, in a drawer), the title, the page's icons and the avatar. */}
+          <div
+            className={`mb-4 flex items-center justify-between gap-x-4 gap-y-2 ${
+              bar
+                ? '-mx-4 -mt-4 min-h-14 gap-x-1 bg-navy-fill py-1.5 pl-1 pr-2 text-sidebar-fg'
+                : ''
+            }`}
+            data-topbar={bar ? '' : undefined}
+          >
+            {bar ? (
+              <button
+                ref={burger}
+                type="button"
+                aria-expanded={navOpen}
+                aria-controls={navId}
+                aria-label={t('app.openNav')}
+                title={t('app.openNav')}
+                onClick={() => setNavOpen(true)}
+                className="no-print grid h-11 w-11 flex-none place-items-center rounded-full hover:bg-sidebar-fg/10"
+                data-testid="nav-burger"
+              >
+                <MenuIcon className="h-6 w-6" />
+              </button>
+            ) : null}
             <div ref={setSlot} className="min-w-0 flex-1" data-testid="page-header-slot" />
             <div className="no-print flex-none">
               <AccountMenu
@@ -162,7 +211,9 @@ export function AppLayout() {
             </div>
           </div>
           <HeaderSlotContext.Provider value={slot}>
-            <Outlet />
+            <HeaderBarContext.Provider value={bar}>
+              <Outlet />
+            </HeaderBarContext.Provider>
           </HeaderSlotContext.Provider>
         </div>
       </main>
@@ -172,14 +223,26 @@ export function AppLayout() {
 
 /** Wide screens with no saved choice start compact on small laptops and tablets. */
 const COMPACT_UP_TO = '(max-width: 1180px)';
+/** A phone: the top row is one bar and the navigation a drawer. */
+const PHONE = '(max-width: 639.98px)';
+
+/** The phone's navigation drawer: its id (for ☰'s aria-controls), state and the ☰ button. */
+interface NavDrawer {
+  id: string;
+  open: boolean;
+  onClose(): void;
+  burger: RefObject<HTMLButtonElement | null>;
+}
 
 /**
  * The navy side panel. On wide screens it is pinned open (296 px) or compact (a 72 px rail of
  * icons that opens over the content while the pointer or keyboard focus is on it); the burger
  * switches between the two and the choice is remembered. Below 900 px it is a top bar with
- * the pages as pill tabs.
+ * the pages as pill tabs; below 640 px (a phone, `drawer`) it is a drawer from the left, opened by
+ * ☰ in the top bar, with the same links as the open panel: the focus stays in it, Escape, ×, a
+ * click beside it or following a link close it, and the focus goes back to ☰.
  */
-function SidePanel({ waiting }: { waiting: boolean }) {
+function SidePanel({ waiting, drawer }: { waiting: boolean; drawer: NavDrawer | null }) {
   const { t } = useTranslation();
   const me = useMe();
   const admin = adminMenuGroups(me.data?.permissions);
@@ -195,6 +258,23 @@ function SidePanel({ waiting }: { waiting: boolean }) {
     enabled: !!me.data && !waiting,
   });
   const wide = useMedia('(min-width: 900px)');
+  const panel = useRef<HTMLDivElement>(null);
+  const open = !!drawer?.open;
+  // The drawer: the focus goes into it (its first link) and back to ☰ when it closes, unless
+  // a link was followed (the new page then has it).
+  const burger = drawer?.burger;
+  const followed = useRef(false);
+  useEffect(() => {
+    if (!open) return;
+    followed.current = false;
+    (
+      panel.current?.querySelector<HTMLElement>('nav a') ?? panel.current?.querySelector('button')
+    )?.focus();
+    const back = burger?.current;
+    return () => {
+      if (!followed.current) back?.focus();
+    };
+  }, [open, burger]);
   const small = useMedia(COMPACT_UP_TO);
   const [compact, setCompact] = useStoredFlag('ws.sidebar.compact', small);
   const [over, setOver] = useState(false);
@@ -210,8 +290,9 @@ function SidePanel({ waiting }: { waiting: boolean }) {
   }, [wide, isCompact]);
 
   // With the panel open, a section's pages are listed under it: the section itself is marked
-  // only on its own page, and in a lighter way while one of its pages is open.
-  const nested = wide && !rail;
+  // only on its own page, and in a lighter way while one of its pages is open. The phone's
+  // drawer is the open panel.
+  const nested = (wide && !rail) || !!drawer;
   const link = (to: string, label: string, icon: ReactNode, exact = false) => {
     const within = to !== '/' && pathname.startsWith(to) && pathname !== to;
     return (
@@ -219,38 +300,108 @@ function SidePanel({ waiting }: { waiting: boolean }) {
         to={to}
         activeOptions={exact || (nested && to !== '/') ? { exact: true } : undefined}
         title={rail ? label : undefined}
-        className={`flex flex-none items-center gap-3 rounded-full border border-sidebar-fg/20 px-3.5 py-1.5 text-sm font-medium text-sidebar hover:bg-sidebar-fg/10 hover:text-sidebar-fg min-[900px]:rounded-lg min-[900px]:border-0 min-[900px]:py-2.5 [&.active]:border-accent [&.active]:bg-accent [&.active]:font-semibold [&.active]:text-on-accent ${
+        className={`flex flex-none items-center gap-3 text-sm font-medium text-sidebar hover:bg-sidebar-fg/10 hover:text-sidebar-fg [&.active]:border-accent [&.active]:bg-accent [&.active]:font-semibold [&.active]:text-on-accent ${
+          drawer
+            ? 'min-h-11 rounded-lg px-3.5 py-2.5'
+            : 'rounded-full border border-sidebar-fg/20 px-3.5 py-1.5 min-[900px]:rounded-lg min-[900px]:border-0 min-[900px]:py-2.5'
+        } ${
           rail
             ? 'min-[900px]:h-10 min-[900px]:w-10 min-[900px]:justify-center min-[900px]:px-0'
             : ''
         } ${nested && within ? 'font-semibold text-sidebar-fg' : ''}`}
       >
-        <span className="hidden min-[900px]:inline">{icon}</span>
+        <span className={drawer ? 'inline' : 'hidden min-[900px]:inline'}>{icon}</span>
         <span className={rail ? 'sr-only' : 'truncate'}>{label}</span>
       </Link>
     );
   };
-  const subCls =
-    'block truncate rounded-md px-2.5 py-1.5 text-sm text-sidebar hover:bg-sidebar-fg/10 hover:text-sidebar-fg [&.active]:bg-sidebar-fg/15 [&.active]:font-semibold [&.active]:text-sidebar-fg';
+  const subCls = `block truncate rounded-md px-2.5 ${drawer ? 'py-2.5' : 'py-1.5'} text-sm text-sidebar hover:bg-sidebar-fg/10 hover:text-sidebar-fg [&.active]:bg-sidebar-fg/15 [&.active]:font-semibold [&.active]:text-sidebar-fg`;
   const shownProjects = (projects.data ?? []).filter((p) => p.status !== 'archived');
   const MAX_PROJECTS = 8;
 
+  // The phone's drawer: Tab and Shift+Tab go round inside it; Escape closes it.
+  const onDrawerKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!drawer) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      drawer.onClose();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const all = [
+      ...e.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not([disabled])'),
+    ].filter((el) => el.offsetParent !== null);
+    const first = all[0];
+    const last = all[all.length - 1];
+    if (!first || !last) return;
+    const at = document.activeElement as HTMLElement | null;
+    if (!at || !all.includes(at)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    } else if (e.shiftKey && at === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <header
-      className={`no-print relative z-30 flex-none bg-navy-fill text-sidebar-fg min-[900px]:transition-[width] min-[900px]:duration-200 ${
-        isCompact ? 'min-[900px]:w-18' : 'min-[900px]:w-74'
-      }`}
-      onMouseEnter={() => setOver(true)}
-      onMouseLeave={() => setOver(false)}
-      onFocus={(e) => setFocused(e.target.matches(':focus-visible'))}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
-      }}
+      className={
+        drawer
+          ? // Closed, it takes no room at all; open, it covers the page with a dimmed backdrop.
+            `no-print ${open ? 'fixed inset-0 z-50' : 'hidden'}`
+          : `no-print relative z-30 flex-none bg-navy-fill text-sidebar-fg min-[900px]:transition-[width] min-[900px]:duration-200 ${
+              isCompact ? 'min-[900px]:w-18' : 'min-[900px]:w-74'
+            }`
+      }
+      onMouseEnter={drawer ? undefined : () => setOver(true)}
+      onMouseLeave={drawer ? undefined : () => setOver(false)}
+      onFocus={drawer ? undefined : (e) => setFocused(e.target.matches(':focus-visible'))}
+      onBlur={
+        drawer
+          ? undefined
+          : (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+            }
+      }
     >
+      {drawer ? (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-slate-900/50"
+          onClick={drawer.onClose}
+          data-testid="nav-backdrop"
+        />
+      ) : null}
       <div
-        className={`flex flex-col gap-3 bg-navy-fill px-4 py-3 dark:border-slate-200 dark:min-[900px]:border-r min-[900px]:sticky min-[900px]:top-0 min-[900px]:h-screen min-[900px]:gap-6 min-[900px]:overflow-y-auto min-[900px]:overflow-x-hidden min-[900px]:py-6 min-[900px]:transition-[width] min-[900px]:duration-200 ${
-          rail ? 'min-[900px]:w-18 min-[900px]:items-center min-[900px]:px-4' : 'min-[900px]:w-74'
-        } ${isCompact && !rail ? 'min-[900px]:shadow-card' : ''}`}
+        ref={panel}
+        {...(drawer
+          ? {
+              id: drawer.id,
+              role: 'dialog',
+              'aria-modal': true,
+              'aria-label': t('app.mainNav'),
+              onKeyDown: onDrawerKey,
+              // Following a link closes the drawer (also to the page already open).
+              onClick: (e: MouseEvent) => {
+                if (!(e.target as HTMLElement).closest('a')) return;
+                followed.current = true;
+                drawer.onClose();
+              },
+            }
+          : {})}
+        className={
+          drawer
+            ? 'relative flex h-full w-80 max-w-[85vw] flex-col gap-4 overflow-y-auto overscroll-contain bg-navy-fill px-4 py-3 text-sidebar-fg shadow-card'
+            : `flex flex-col gap-3 bg-navy-fill px-4 py-3 dark:border-slate-200 dark:min-[900px]:border-r min-[900px]:sticky min-[900px]:top-0 min-[900px]:h-screen min-[900px]:gap-6 min-[900px]:overflow-y-auto min-[900px]:overflow-x-hidden min-[900px]:py-6 min-[900px]:transition-[width] min-[900px]:duration-200 ${
+                rail
+                  ? 'min-[900px]:w-18 min-[900px]:items-center min-[900px]:px-4'
+                  : 'min-[900px]:w-74'
+              } ${isCompact && !rail ? 'min-[900px]:shadow-card' : ''}`
+        }
       >
         <div className={`flex items-center gap-2 ${rail ? 'min-[900px]:flex-col' : ''}`}>
           {/* Named by its own text (WanSurvey, the organisation's logo or name, visible or
@@ -302,8 +453,20 @@ function SidePanel({ waiting }: { waiting: boolean }) {
             )}
           </Link>
           {/* Below 900 px the panel is a top bar: the sub-logo sits beside the organisation's. */}
-          {place === 'sub' && !wide ? <WithWanSurvey onFill className="flex-none" /> : null}
-          {wide ? (
+          {place === 'sub' && !wide && !drawer ? (
+            <WithWanSurvey onFill className="flex-none" />
+          ) : null}
+          {drawer ? (
+            <button
+              type="button"
+              aria-label={t('app.closeNav')}
+              title={t('app.closeNav')}
+              onClick={drawer.onClose}
+              className="grid h-11 w-11 flex-none place-items-center rounded-full hover:bg-sidebar-fg/10"
+            >
+              <CloseIcon className="h-5 w-5" />
+            </button>
+          ) : wide ? (
             <button
               type="button"
               aria-pressed={!compact}
@@ -326,7 +489,11 @@ function SidePanel({ waiting }: { waiting: boolean }) {
         {!waiting ? (
           <nav
             aria-label={t('app.mainNav')}
-            className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 min-[900px]:mx-0 min-[900px]:flex-col min-[900px]:gap-1 min-[900px]:overflow-visible min-[900px]:px-0"
+            className={
+              drawer
+                ? 'flex min-w-0 flex-col gap-1'
+                : '-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 min-[900px]:mx-0 min-[900px]:flex-col min-[900px]:gap-1 min-[900px]:overflow-visible min-[900px]:px-0'
+            }
           >
             {link('/', t('app.home'), <HomeIcon />, true)}
             {link('/projects', t('app.projects'), <FolderIcon />)}
@@ -391,7 +558,11 @@ function SidePanel({ waiting }: { waiting: boolean }) {
           <WithWanSurvey
             onFill
             markOnly={rail}
-            className={`hidden min-[900px]:mt-auto min-[900px]:flex ${rail ? '' : 'min-[900px]:px-3'}`}
+            className={
+              drawer
+                ? 'mt-auto flex px-3 pb-2'
+                : `hidden min-[900px]:mt-auto min-[900px]:flex ${rail ? '' : 'min-[900px]:px-3'}`
+            }
           />
         ) : null}
       </div>

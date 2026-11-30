@@ -11,6 +11,10 @@ export const uiEn = {
   moreSections: 'More sections',
   clearSelection: 'Clear the selection',
   breadcrumb: 'Breadcrumb',
+  /** The phone's way back in the breadcrumb ("‹"). */
+  backTo: 'Back to {{place}}',
+  /** The phone's «⋯» with the page's actions, in the top bar. */
+  pageActions: 'Actions of the page',
 };
 
 export const uiEs: typeof uiEn = {
@@ -24,4 +28,6 @@ export const uiEs: typeof uiEn = {
   moreSections: 'Más secciones',
   clearSelection: 'Quitar la selección',
   breadcrumb: 'Ruta de navegación',
+  backTo: 'Volver a {{place}}',
+  pageActions: 'Acciones de la página',
 };

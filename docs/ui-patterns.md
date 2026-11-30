@@ -53,6 +53,36 @@ the phone pattern ("‹ Case HH0031"). A page with a back link, a title and one 
 forms, print slips) puts "← Back" in `icon`, the subtitle in `aside` with `min-w-0 flex-1
 basis-0 truncate` and its text in `title`, and its button in a bar under the row.
 
+### By width
+
+- **Phone (under 640 px): one bar of about 56 px**, in the side panel's colours: ☰, the title,
+  up to two icons, the avatar. ☰ (`aria-expanded`) opens the side panel itself as a drawer from
+  the left (the same links as the open panel: Home, Projects and the projects, Administration and
+  its sections; the "with WanSurvey" sub-logo at its foot). The focus goes into it and stays
+  there; Escape, ×, a click beside it or following a link close it, and the focus goes back to
+  ☰. The breadcrumb is "‹ parent" (the last of `parents`, named "Back to …") and the title;
+  `current` is left out (the tabs say it). `actions` go behind a «⋯» in the bar, unless the page
+  passes `phoneActions` (at most two named icons, or one short button), shown instead. The
+  avatar opens the account menu, with sign out at its foot. A person waiting for a role has no
+  navigation: the logo keeps its band.
+- **Tablet (640–1024 px):** the account is only the avatar (sign out in its menu), and
+  `actions` stay on the breadcrumb's line instead of wrapping to a row of their own (the
+  designer's language, saved state, undo, redo and Publish; My device's state on a project;
+  "New team").
+- **From 1024 px** nothing changes.
+
+```tsx
+<PageHeader
+  parents={[<Link key="p" to="/projects">{t('designer.projects')}</Link>]}
+  title={project.name}
+  actions={<DeviceStatusLink projectId={projectId} />}
+  // A device with a dot in the state's colour, named "My device · Online · 0 to send".
+  phoneActions={<DeviceStatusLink projectId={projectId} icon />}
+/>
+```
+
+`phoneActions={null}` shows nothing in the bar (the actions live elsewhere on a phone).
+
 ## Long lists in blocks, side panes as a floating button
 
 - `useShowMore(total)` and `ShowMoreButton` (`routes/ShowMore.tsx`): the first 20 rows and a
