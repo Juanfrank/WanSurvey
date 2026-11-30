@@ -4,6 +4,7 @@ import { Questionnaire } from '@wansurvey/schema';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { useMedia } from '../routes/SideDrawer.js';
 import { controlCls } from './fields.js';
 import type { VersionSummary } from './hooks.js';
 import { makeDescriber } from './useRouting.js';
@@ -74,37 +75,63 @@ export function ComparePanel({
     return v === null || v === '' ? '—' : v;
   };
   const fieldName = (c: FieldChange) => (c.kind === 'text' ? `${c.field} (${c.lang})` : c.field);
-  const table = (changes: FieldChange[], caption: string) => (
-    <div className="overflow-x-auto">
-      <table className="w-full table-fixed text-xs">
-        <caption className="sr-only">{caption}</caption>
-        <thead className="text-left text-slate-600">
-          <tr>
-            <th scope="col" className="w-1/4 px-2 py-1">
-              {t('designer.compare.field')}
-            </th>
-            <th scope="col" className="px-2 py-1">
-              {label(from)}
-            </th>
-            <th scope="col" className="px-2 py-1">
+  // On a phone one card per difference: the field, then the two versions one under the other
+  // ("v1 → Current draft"), each whole (a three-column table there overlapped).
+  const phone = useMedia('(max-width: 599px)');
+  const cards = (changes: FieldChange[], caption: string) => (
+    <ul aria-label={caption} className="flex flex-col divide-y divide-slate-100 text-xs">
+      {changes.map((c) => (
+        <li key={fieldName(c)} className="flex min-w-0 flex-col gap-1 px-2 py-2" data-change="">
+          <span className="font-mono text-sm font-semibold break-all text-navy">
+            {fieldName(c)}
+          </span>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1">
+            <dt className="text-slate-600">{label(from)}</dt>
+            <dd className="min-w-0 break-words text-slate-700">{cell(c, 'before')}</dd>
+            <dt className="text-slate-600">
+              <span aria-hidden="true">→ </span>
               {label(to)}
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 align-top">
-          {changes.map((c) => (
-            <tr key={fieldName(c)}>
-              <th scope="row" className="px-2 py-1 text-left font-mono font-normal">
-                {fieldName(c)}
-              </th>
-              <td className="break-words px-2 py-1 text-slate-700">{cell(c, 'before')}</td>
-              <td className="break-words px-2 py-1">{cell(c, 'after')}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            </dt>
+            <dd className="min-w-0 break-words">{cell(c, 'after')}</dd>
+          </dl>
+        </li>
+      ))}
+    </ul>
   );
+  const table = (changes: FieldChange[], caption: string) =>
+    phone ? (
+      cards(changes, caption)
+    ) : (
+      <div className="overflow-x-auto">
+        <table className="w-full table-fixed text-xs">
+          <caption className="sr-only">{caption}</caption>
+          <thead className="text-left text-slate-600">
+            <tr>
+              <th scope="col" className="w-1/4 px-2 py-1">
+                {t('designer.compare.field')}
+              </th>
+              <th scope="col" className="px-2 py-1">
+                {label(from)}
+              </th>
+              <th scope="col" className="px-2 py-1">
+                {label(to)}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 align-top">
+            {changes.map((c) => (
+              <tr key={fieldName(c)}>
+                <th scope="row" className="px-2 py-1 text-left font-mono font-normal">
+                  {fieldName(c)}
+                </th>
+                <td className="break-words px-2 py-1 text-slate-700">{cell(c, 'before')}</td>
+                <td className="break-words px-2 py-1">{cell(c, 'after')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
 
   return (
     <section aria-labelledby="compare-h" className="flex flex-col gap-3" data-testid="compare">

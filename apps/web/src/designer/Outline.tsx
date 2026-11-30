@@ -61,6 +61,9 @@ export function Outline({
   onInsertFromLibrary,
   onSaveToLibrary,
   minAge = null,
+  onPick,
+  titleHidden = false,
+  folded,
 }: {
   draft: Draft;
   selected: string;
@@ -84,9 +87,19 @@ export function Outline({
   onSaveToLibrary?(id: string): void;
   /** The project's minimum age: with one, the outline offers the age screen. */
   minAge?: number | null;
+  /** A row was tapped or clicked (not reached with the arrows): the phone's sheet closes. */
+  onPick?(id: string): void;
+  /** The title is said by what holds the outline (the phone's sheet): kept for screen readers only. */
+  titleHidden?: boolean;
+  /**
+   * The folded rows, held by the page so they stay folded while the outline is not mounted
+   * (the phone's sheet closed, the layout changed); by default the outline keeps its own.
+   */
+  folded?: readonly [ReadonlySet<string>, (next: (c: ReadonlySet<string>) => Set<string>) => void];
 }) {
   const { t } = useTranslation();
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const own = useState<ReadonlySet<string>>(new Set());
+  const [collapsed, setCollapsed] = folded ?? own;
   // One menu at a time: the question types, the structural elements, or a row's actions.
   const [menu, setMenu] = useState<{
     mode: 'question' | 'structure' | 'row';
@@ -401,7 +414,7 @@ export function Outline({
   return (
     <div className="relative flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="outline-h" className="font-semibold">
+        <h2 id="outline-h" className={titleHidden ? 'sr-only' : 'font-semibold'}>
           {t('designer.outline.title')}
         </h2>
         {!readOnly ? (
@@ -570,9 +583,12 @@ export function Outline({
                 }
                 data-id={node.id}
                 data-testid="outline-item"
-                className={`flex cursor-pointer items-center gap-1.5 py-1 pr-2 aria-selected:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus data-[drop=after]:shadow-[inset_0_-2px_0_0_#4338ca] data-[drop=before]:shadow-[inset_0_2px_0_0_#4338ca] data-[drop=inside]:bg-indigo-50 data-[drop=inside]:ring-2 data-[drop=inside]:ring-inset data-[drop=inside]:ring-indigo-400 ${dragId === node.id ? 'opacity-50' : ''}`}
+                className={`flex cursor-pointer items-center gap-1.5 py-1 pr-2 pointer-coarse:min-h-11 aria-selected:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus data-[drop=after]:shadow-[inset_0_-2px_0_0_#4338ca] data-[drop=before]:shadow-[inset_0_2px_0_0_#4338ca] data-[drop=inside]:bg-indigo-50 data-[drop=inside]:ring-2 data-[drop=inside]:ring-inset data-[drop=inside]:ring-indigo-400 ${dragId === node.id ? 'opacity-50' : ''}`}
                 style={{ paddingLeft: `${0.5 + depth * 1.1}rem` }}
-                onClick={() => go(node.id)}
+                onClick={() => {
+                  go(node.id);
+                  onPick?.(node.id);
+                }}
                 onFocus={() => selected !== node.id && onSelect(node.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -659,7 +675,11 @@ export function Outline({
       </div>
       {/* The keys behind a small "Keyboard shortcuts" disclosure; the tree is still described
       by them (the sr-only copy). */}
-      <details className="group text-xs text-slate-600" data-testid="outline-shortcuts">
+      <details
+        className="group text-xs text-slate-600"
+        data-testid="outline-shortcuts"
+        data-kbd-hint=""
+      >
         <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded hover:text-slate-800 [&::-webkit-details-marker]:hidden">
           <span
             aria-hidden="true"

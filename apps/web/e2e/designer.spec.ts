@@ -371,6 +371,84 @@ test('the outline collapses to a rail whose pane opens over the editor, and pins
   await expect(rail).toHaveCount(0);
 });
 
+test('on a phone the outline is a sheet and the editor takes the width; docked on a tablet (R9)', async ({
+  page,
+}) => {
+  await login(page);
+  await pickOrganisation(page, 'Demo Research');
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Projects', exact: true })
+    .click();
+  await page.getByRole('main').getByRole('link', { name: 'Household Survey 2026' }).click();
+  await page.getByRole('tab', { name: 'Questionnaires', exact: true }).click();
+  await page.getByRole('link', { name: 'Household questionnaire' }).click();
+  await expect(page.getByRole('tree', { name: 'Outline' })).toBeVisible();
+  const desk = page.viewportSize()!;
+  const tree = page.getByRole('tree', { name: 'Outline' });
+  const editor = page.getByRole('region', { name: 'Item editor' });
+  const noSideways = async () => {
+    const { scroll, inner } = await page.evaluate(() => ({
+      scroll: document.scrollingElement!.scrollWidth,
+      inner: window.innerWidth,
+    }));
+    expect(scroll).toBeLessThanOrEqual(inner + 1);
+  };
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  // No rail and no outline beside the editor: a button above it names the open item.
+  await expect(tree).toHaveCount(0);
+  const open = page.getByTestId('outline-open');
+  await expect(open).toBeVisible();
+  await expect(open).toHaveAttribute('aria-expanded', 'false');
+  // The name is text cut with "…" in the bar; a tap makes it a field, Escape leaves it.
+  const name = page.getByTestId('questionnaire-name');
+  await expect(name).toHaveText('Household questionnaire');
+  await name.click();
+  await expect(page.getByLabel('Questionnaire name', { exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(name).toBeVisible();
+
+  await open.click();
+  const sheet = page.getByRole('dialog', { name: 'Outline' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('tree', { name: 'Outline' })).toBeVisible();
+  // It starts on the selected row and takes the whole screen.
+  await expect(sheet.getByRole('treeitem', { selected: true })).toBeFocused();
+  const box = await sheet.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(389);
+  await shot(page, 'designer-outline-sheet', { fullPage: false });
+  await expectAccessible(page);
+
+  // Picking an item closes it and opens the item in the editor, as wide as the page allows.
+  await outlineItem(page, 'A2_AGE').click();
+  await expect(sheet).toBeHidden();
+  await expect(open).toContainText('A2_AGE');
+  await expect(editor.getByRole('heading', { level: 2 }).first()).toContainText('A2_AGE');
+  const ed = (await editor.boundingBox())!;
+  expect(ed.width).toBeGreaterThan(390 - 48);
+  await noSideways();
+  await shot(page, 'designer-phone-editor', { fullPage: false });
+  // From the keyboard: Enter on a row closes the sheet and goes to the editor.
+  await open.click();
+  await expect(sheet.getByRole('treeitem', { selected: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toBeHidden();
+  await expect(editor.locator(':focus')).toHaveCount(1);
+
+  // On a tablet the outline is docked beside the editor, 220–260 px wide.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const docked = page.getByTestId('outline-docked');
+  await expect(docked.getByRole('tree', { name: 'Outline' })).toBeVisible();
+  const dock = (await docked.boundingBox())!;
+  expect(dock.width).toBeGreaterThanOrEqual(220);
+  expect(dock.width).toBeLessThanOrEqual(260);
+  expect((await editor.boundingBox())!.width).toBeGreaterThan(450);
+  await noSideways();
+  await page.setViewportSize(desk);
+  await expect(page.getByRole('complementary', { name: 'Outline' })).toBeVisible();
+});
+
 test('a failing saved scenario blocks publishing', async ({ page }) => {
   await newQuestionnaire(page, 'Scenario guard');
   await outlineItem(page, 'SEC_A').focus();

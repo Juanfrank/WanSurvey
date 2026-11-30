@@ -175,7 +175,7 @@ export function ConditionBuilder({
     : null;
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-2 rounded-md border border-slate-200 p-3">
+    <fieldset className="flex min-w-0 flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2">
       <legend className="px-1 text-sm font-medium text-slate-700">{label}</legend>
       {hint ? <Hint>{hint}</Hint> : null}
       <p
@@ -287,10 +287,10 @@ function GroupEditor({
     <>
       {group.items.length > 1 || group.negate ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <label className="flex items-center gap-1.5">
+          <label className="flex items-center gap-1.5 max-sm:w-full">
             <span>{t('designer.cond.match')}</span>
             <select
-              className={`${controlCls} w-auto`}
+              className={`${controlCls} w-auto max-sm:flex-1`}
               aria-label={root ? t('designer.cond.match') : `${name}: ${t('designer.cond.match')}`}
               value={`${group.negate ? 'not-' : ''}${group.join}`}
               onChange={(e) => {
@@ -382,7 +382,9 @@ function GroupEditor({
     <div
       role="group"
       aria-label={name}
-      className="flex flex-col gap-2 rounded-md border-l-4 border-indigo-200 bg-indigo-50/40 py-2 pl-3 pr-2"
+      // On a phone a group is ruled off on top instead of indented, so nested groups do not
+      // narrow their conditions step by step.
+      className="flex flex-col gap-2 rounded-md border-l-4 border-indigo-200 bg-indigo-50/40 py-2 pl-3 pr-2 max-sm:border-t-4 max-sm:border-l-0 max-sm:px-1.5"
       data-testid="condition-group"
     >
       {body}
@@ -428,7 +430,12 @@ function RowEditor({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2" data-testid="condition-row">
+    // On a phone each condition is a card: its parts one under the other at the full width,
+    // the ✕ at the top right.
+    <div
+      className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-stretch max-sm:rounded-md max-sm:border max-sm:border-slate-200 max-sm:bg-white max-sm:p-2 max-sm:[&>select]:w-full"
+      data-testid="condition-row"
+    >
       <OperandEditor
         label={lbl('designer.cond.variable')}
         operand={row.left}
@@ -477,7 +484,7 @@ function RowEditor({
               onChange({ ...row, right: [o, row.right[1] ?? { kind: 'value', value: '' }] })
             }
           />
-          <span className="text-sm">{t('designer.cond.and')}</span>
+          <span className="text-sm max-sm:-my-1">{t('designer.cond.and')}</span>
           <OperandEditor
             label={lbl('designer.cond.high')}
             operand={row.right[1] ?? { kind: 'value', value: '' }}
@@ -523,7 +530,7 @@ function RowEditor({
         ) : (
           <input
             type="text"
-            className={`${controlCls} w-40`}
+            className={`${controlCls} w-40 max-sm:w-full`}
             aria-label={lbl('designer.cond.values')}
             placeholder="1, 2, 3"
             defaultValue={row.right.map((o) => (o.kind === 'value' ? o.value : '')).join(', ')}
@@ -542,7 +549,7 @@ function RowEditor({
       ) : null}
       <button
         type="button"
-        className={smallBtn}
+        className={`${smallBtn} max-sm:order-first max-sm:self-end pointer-coarse:min-w-11`}
         aria-label={lbl('designer.cond.remove')}
         onClick={onRemove}
       >
@@ -733,8 +740,12 @@ function OperandEditor({
       );
     }
   }
+  // On a phone (a condition's card) the top-level operand takes the row: its kind, then its
+  // field growing to the end.
   return (
-    <span className="flex flex-wrap items-center gap-1">
+    <span
+      className={`flex flex-wrap items-center gap-1 ${depth === 0 ? 'max-sm:w-full max-sm:flex-nowrap max-sm:[&>:not(:first-child)]:min-w-0 max-sm:[&>:not(:first-child)]:flex-1' : ''}`}
+    >
       {kindSelect}
       {editor}
     </span>

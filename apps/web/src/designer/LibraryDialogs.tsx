@@ -1,6 +1,6 @@
 import type { Diagnostic } from '@wansurvey/logic';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { localiseDiagnostic, localiseError } from '../i18n-messages.js';
@@ -67,6 +67,7 @@ export function SaveToLibraryDialog({
       x.itemId !== undefined &&
       ids.has(x.itemId),
   );
+  const formId = useId();
   const [name, setName] = useState(content ? nodeName(content.node) : id);
   const [description, setDescription] = useState(
     content ? nodeLabel(content.node, draft.defaultLanguage) : '',
@@ -96,8 +97,26 @@ export function SaveToLibraryDialog({
   });
   if (!content) return null;
   return (
-    <Dialog title={t('designer.library.saveTitle', { id })} onClose={onClose}>
+    <Dialog
+      title={t('designer.library.saveTitle', { id })}
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('designer.library.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            disabled={!name.trim() || !!errors.length || save.isPending}
+          >
+            {t('designer.library.save')}
+          </Button>
+        </>
+      }
+    >
       <form
+        id={formId}
         className="flex flex-col gap-3 text-sm"
         onSubmit={(e) => {
           e.preventDefault();
@@ -140,14 +159,6 @@ export function SaveToLibraryDialog({
         <p role="status" aria-live="polite" className="text-red-ink-800">
           {error}
         </p>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            {t('designer.library.cancel')}
-          </Button>
-          <Button type="submit" disabled={!name.trim() || !!errors.length || save.isPending}>
-            {t('designer.library.save')}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -219,14 +230,23 @@ export function InsertFromLibraryDialog({
   };
 
   return (
-    <Dialog title={t('designer.library.title')} onClose={onClose} wide>
+    <Dialog
+      title={t('designer.library.title')}
+      onClose={onClose}
+      wide
+      footer={
+        <button type="button" className={smallBtn} onClick={onClose}>
+          {t('designer.library.cancel')}
+        </button>
+      }
+    >
       <div className="flex flex-col gap-3 text-sm">
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1">
             <span className="font-medium">{t('designer.library.search')}</span>
             <input
               type="search"
-              className={`${inputCls} w-64`}
+              className={`${inputCls} w-64 max-sm:w-full`}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -311,11 +331,6 @@ export function InsertFromLibraryDialog({
         <p role="status" aria-live="polite" className="text-slate-700 empty:hidden">
           {status}
         </p>
-        <div className="flex justify-end">
-          <button type="button" className={smallBtn} onClick={onClose}>
-            {t('designer.library.cancel')}
-          </button>
-        </div>
       </div>
     </Dialog>
   );

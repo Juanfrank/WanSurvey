@@ -112,7 +112,26 @@ export function PublishDialog({
   const stale = checkedMapping !== mapping;
 
   return (
-    <Dialog title={t('designer.publish.title')} onClose={onClose} wide>
+    <Dialog
+      title={t('designer.publish.title')}
+      onClose={onClose}
+      wide
+      // The actions stay in view at the foot while a long mapping scrolls (R5).
+      footer={
+        <>
+          <Button variant="secondary" type="button" onClick={onClose}>
+            {t('designer.cancel')}
+          </Button>
+          <Button
+            type="button"
+            disabled={!check?.ok || stale || busy || !approvedToPublish(approval.data)}
+            onClick={() => void publish()}
+          >
+            {t('designer.publish.publishVersion', { version: nextVersion })}
+          </Button>
+        </>
+      }
+    >
       <div className="flex flex-col gap-5 text-sm" aria-busy={!check}>
         {error ? (
           <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-ink-800">
@@ -246,18 +265,6 @@ export function PublishDialog({
             ) : null}
           </>
         ) : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" type="button" onClick={onClose}>
-            {t('designer.cancel')}
-          </Button>
-          <Button
-            type="button"
-            disabled={!check?.ok || stale || busy || !approvedToPublish(approval.data)}
-            onClick={() => void publish()}
-          >
-            {t('designer.publish.publishVersion', { version: nextVersion })}
-          </Button>
-        </div>
       </div>
     </Dialog>
   );

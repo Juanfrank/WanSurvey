@@ -180,7 +180,7 @@ export function LogicEditor({
         {skips.map((s, i) => (
           <div
             key={i}
-            className="flex flex-col gap-2 rounded-md border border-slate-200 p-3"
+            className="flex flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2"
             data-testid="skip-rule"
           >
             <ConditionBuilder
@@ -235,7 +235,7 @@ export function LogicEditor({
         {checks.map((c, i) => (
           <div
             key={i}
-            className="flex flex-col gap-2 rounded-md border border-slate-200 p-3"
+            className="flex flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2"
             data-testid="check-rule"
           >
             <SelectField
@@ -300,7 +300,10 @@ export function LogicEditor({
       <Group title={t('designer.logic.ends')}>
         <Hint>{t('designer.logic.endsHelp')}</Hint>
         {ends.map((e, i) => (
-          <div key={i} className="flex flex-col gap-2 rounded-md border border-slate-200 p-3">
+          <div
+            key={i}
+            className="flex flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2"
+          >
             <ConditionBuilder
               label={t('designer.logic.endWhen', { n: i + 1 })}
               value={e.when}
