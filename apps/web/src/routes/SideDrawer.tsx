@@ -299,7 +299,7 @@ export function SideDrawer({
       <aside
         ref={box}
         aria-label={label}
-        className={`no-print z-20 flex flex-col gap-2 ${
+        className={`no-print z-20 flex flex-col gap-2 ${open ? 'max-sm:z-50' : ''} ${
           side === 'left' ? 'items-start' : 'items-end'
         } ${
           docked
@@ -319,11 +319,17 @@ export function SideDrawer({
           ref={pane}
           id={id}
           hidden={!open}
-          className={`flex ${docked ? 'max-h-[min(32rem,calc(100vh-12rem))]' : 'max-h-[min(36rem,calc(100vh-6rem))]'} w-[min(24rem,calc(100vw-2rem))] flex-col gap-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-card ${
+          // On a phone the open pane takes the whole screen (R5), its title and × in a header
+          // that stays at the top while the list scrolls.
+          className={`flex ${docked ? 'max-h-[min(32rem,calc(100vh-12rem))]' : 'max-h-[min(36rem,calc(100vh-6rem))]'} w-[min(24rem,calc(100vw-2rem))] flex-col gap-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-card max-sm:fixed max-sm:inset-0 max-sm:mt-0 max-sm:max-h-none max-sm:w-auto max-sm:rounded-none max-sm:border-0 max-sm:pt-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] ${
             docked ? `absolute top-full mt-2 ${side === 'left' ? 'left-0' : 'right-0'}` : ''
           } ${className}`}
         >
-          <div className="flex items-center justify-end gap-1">
+          <div className="flex items-center justify-end gap-1 max-sm:sticky max-sm:top-0 max-sm:z-10 max-sm:-mx-4 max-sm:mb-2 max-sm:border-b max-sm:border-slate-200 max-sm:bg-white max-sm:px-4 max-sm:py-2">
+            {/* The pane's name, shown in its header on a phone; its own heading is read. */}
+            <span aria-hidden="true" className="mr-auto truncate text-base font-bold sm:hidden">
+              {label}
+            </span>
             {pin}
             {closeButton}
           </div>

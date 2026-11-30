@@ -1148,7 +1148,7 @@ function Callbacks({
 
   return (
     <section aria-labelledby="calls-callbacks" className="flex flex-col gap-3">
-      <h3 id="calls-callbacks" className="text-base font-bold">
+      <h3 id="calls-callbacks" className="text-base font-bold max-sm:sr-only">
         {t('cati.callbacks')}
       </h3>
       {!groups.length ? <p className="text-slate-600">{t('cati.noCallbacks')}</p> : null}
