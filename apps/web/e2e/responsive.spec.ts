@@ -282,7 +282,6 @@ test('the manager’s screens do not scroll sideways on a phone or a tablet', as
       name: 'Proyectos',
       path: () => '/projects',
       // The project's name in the list (designer/ProjectPages.tsx): its own change.
-      knownSmall: '[data-testid="projects"]',
     },
     { name: 'Privacidad', path: () => '/privacy' },
     { name: 'Acerca de', path: () => '/about' },

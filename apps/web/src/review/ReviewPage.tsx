@@ -8,7 +8,7 @@ import {
   type InterviewSession,
 } from '@wansurvey/logic';
 import type { Question } from '@wansurvey/schema';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { Dialog } from '../designer/Dialog.js';
@@ -121,6 +121,7 @@ export function ReviewPage() {
   const metricsOwn = useCan('metrics.own', projectId);
   const [message, setMessage] = useNote();
   const [dialog, setDialog] = useState<To | null>(null);
+  const moveFormId = useId();
   const [text, setText] = useState('');
   const [correcting, setCorrecting] = useState<string | null>(null);
   const [commenting, setCommenting] = useState<string | null | undefined>(undefined);
@@ -420,8 +421,23 @@ export function ReviewPage() {
             dialog === 'returned' ? t('review.screen.returnTitle') : t('review.screen.rejectTitle')
           }
           onClose={() => setDialog(null)}
+          footer={
+            <>
+              <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
+                {t('review.screen.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                form={moveFormId}
+                disabled={move.isPending || (dialog === 'returned' && !text.trim())}
+              >
+                {t('review.screen.confirm')}
+              </Button>
+            </>
+          }
         >
           <form
+            id={moveFormId}
             className="flex flex-col gap-3 text-sm"
             onSubmit={(e) => {
               e.preventDefault();
@@ -442,17 +458,6 @@ export function ReviewPage() {
                 onChange={(e) => setText(e.target.value)}
               />
             </label>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
-                {t('review.screen.cancel')}
-              </Button>
-              <Button
-                type="submit"
-                disabled={move.isPending || (dialog === 'returned' && !text.trim())}
-              >
-                {t('review.screen.confirm')}
-              </Button>
-            </div>
           </form>
         </Dialog>
       ) : null}
@@ -544,14 +549,26 @@ export function CommentDialog({
   const { t } = useTranslation();
   const [body, setBody] = useState('');
   const [error, setError] = useState('');
+  const formId = useId();
   return (
     <Dialog
       title={
         variable ? `${t('review.screen.comment')} · ${variable}` : t('review.screen.addComment')
       }
       onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('review.screen.cancel')}
+          </Button>
+          <Button type="submit" form={formId} disabled={!body.trim()}>
+            {t('review.screen.send')}
+          </Button>
+        </>
+      }
     >
       <form
+        id={formId}
         className="flex flex-col gap-3 text-sm"
         onSubmit={(e) => {
           e.preventDefault();
@@ -572,14 +589,6 @@ export function CommentDialog({
         <p role="alert" className="empty:hidden text-red-ink-800">
           {error}
         </p>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            {t('review.screen.cancel')}
-          </Button>
-          <Button type="submit" disabled={!body.trim()}>
-            {t('review.screen.send')}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -619,6 +628,7 @@ function CorrectDialog({
   );
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const formId = useId();
   const parse = (): unknown => {
     if (!q) return value;
     if (q.type === 'numeric') return value === '' ? null : Number(value);
@@ -631,8 +641,22 @@ function CorrectDialog({
     return value;
   };
   return (
-    <Dialog title={t('review.screen.correctTitle', { key: variable })} onClose={onClose}>
+    <Dialog
+      title={t('review.screen.correctTitle', { key: variable })}
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('review.screen.cancel')}
+          </Button>
+          <Button type="submit" form={formId} disabled={reason.trim().length < 3}>
+            {t('review.screen.correct')}
+          </Button>
+        </>
+      }
+    >
       <form
+        id={formId}
         className="flex flex-col gap-3 text-sm"
         onSubmit={(e) => {
           e.preventDefault();
@@ -695,14 +719,6 @@ function CorrectDialog({
         <p role="alert" className="empty:hidden text-red-ink-800">
           {error}
         </p>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            {t('review.screen.cancel')}
-          </Button>
-          <Button type="submit" disabled={reason.trim().length < 3}>
-            {t('review.screen.correct')}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

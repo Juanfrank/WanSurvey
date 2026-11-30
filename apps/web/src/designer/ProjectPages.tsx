@@ -106,7 +106,7 @@ export function ProjectsPage() {
                   <Link
                     to="/projects/$projectId"
                     params={{ projectId: p.id }}
-                    className="font-medium text-indigo-ink-700 hover:underline"
+                    className="touch-link font-medium text-indigo-ink-700 hover:underline"
                   >
                     {p.name}
                   </Link>
