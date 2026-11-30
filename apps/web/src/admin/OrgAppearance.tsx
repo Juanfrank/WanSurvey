@@ -607,11 +607,11 @@ function Preview({
       data-testid="theme-preview"
       aria-hidden="true"
     >
-      <div className="flex w-44 flex-none flex-col gap-2 bg-navy-fill p-3 text-sm text-sidebar">
+      <div className="flex w-36 min-w-0 flex-none flex-col gap-2 bg-navy-fill p-3 text-sm text-sidebar sm:w-44">
         <div className="flex min-h-9 items-center gap-2" data-testid="preview-logo">
           {place === 'sub' ? (
             logo ? (
-              <OrgLogoImage logo={logo} className="h-9 max-w-[9rem]" />
+              <OrgLogoImage logo={logo} className="h-9 max-w-full sm:max-w-[9rem]" />
             ) : (
               <span className="truncate font-semibold text-sidebar-fg">{orgName}</span>
             )
@@ -632,7 +632,7 @@ function Preview({
         </span>
         {place === 'sub' ? <WithWanSurvey onFill className="mt-auto" /> : null}
       </div>
-      <div className="flex flex-1 flex-col gap-3 bg-ground p-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-3 bg-ground p-3 sm:p-4">
         <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-card">
           <p className="font-semibold text-navy">{t('admin.org.appearance.sample.title')}</p>
           <p className="text-sm text-slate-700">

@@ -392,6 +392,30 @@ instead of a form card above the list or a form at the bottom of the page. `wide
 - **Popovers stay on screen.** The ⓘ bubble (`InfoTip`) moves sideways when it would cross an
   edge of the window and opens above the ⓘ when there is no room under it.
 
+## Forms on a phone and a tablet
+
+- **One column under 640 px.** A row of fields (`flex flex-wrap items-end gap-3`) adds
+  `max-sm:flex-col max-sm:items-stretch`, so a reason or a name never shrinks beside a number
+  until it is a few pixels wide; a `grid sm:grid-cols-2` already stacks.
+- **No field leaves its card.** A select sized by its options (`controlCls w-auto`) adds
+  `max-w-full` (not in `controlCls` itself: it would beat a caller's `max-w-[…]`), and `Field`
+  (`routes/ui.tsx`) is `w-full min-w-0`: an input's own width (about 20 characters) no longer
+  pushes past a narrow grid column. A `<fieldset>` is `min-w-0`: by default it is never narrower
+  than its content.
+- **A table of inputs becomes cards.** The import's column mapping is a table from 640 px; under
+  it each row is a card (the column's name and _Personal_, the examples, then _Becomes_ at the
+  full width, then the field's name and type). Done with `max-sm:` classes on the same
+  `table`/`tr`/`td`, so the labels and test ids stay the same.
+- **Choice cards** (`Choice` in `cases/samplingControls.tsx`): one per row on a phone, two on a
+  tablet, as many as fit from 1024 px; at least 48 px high.
+- **Steps on one line** (the sampling selector's index): the four steps on a wide screen; under
+  1024 px a button «Paso 2 de 4 · Diseño ▾» that opens the list of steps, and the checks reduced
+  to their sign and number on a phone. It is `sticky` in the flow, so it keeps its own height,
+  and the layers' `scroll-mt-20` keep a title out from under it.
+- **Topics down the side become a selector under 1024 px** (project settings): «Sección: … ▾»,
+  a native `<select>` with an `optgroup` per group, so the form takes the whole width. The
+  vertical tabs come back from 1024 px.
+
 ## Long explanations: FoldedHelp
 
 A paragraph of grey help that is always on screen goes in `FoldedHelp` (`designer/fields.tsx`):

@@ -153,14 +153,39 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
         onValueChange={setSub}
         orientation="vertical"
         className={
-          subs.length > 1 ? 'grid items-start gap-6 md:grid-cols-[11rem_minmax(0,1fr)]' : undefined
+          subs.length > 1 ? 'grid items-start gap-6 lg:grid-cols-[11rem_minmax(0,1fr)]' : undefined
         }
       >
+        {/* Below 1024 px the topics are one "Section: … ▾" selector, so the form takes the whole
+            width (R11); the list down the side comes back on wider screens. */}
+        {subs.length > 1 ? (
+          <label className="flex min-w-0 items-center gap-2 lg:hidden">
+            <span className="shrink-0 font-medium text-slate-700">
+              {t('cases.settings.section')}
+            </span>
+            <select
+              className={`${controlCls} min-h-11 w-full max-w-sm py-2 font-medium`}
+              value={current}
+              onChange={(e) => setSub(e.target.value)}
+              data-testid="settings-section-select"
+            >
+              {groups.map((g) => (
+                <optgroup key={g.id} label={t(`cases.settings.groups.${g.id}`)}>
+                  {g.subs.map((x) => (
+                    <option key={x} value={x}>
+                      {t(`cases.settings.tabs.${x}`)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        ) : null}
         {subs.length > 1 ? (
           <div
             role="group"
             aria-label={t('cases.settings.sections')}
-            className="flex flex-col gap-4 md:sticky md:top-4"
+            className="hidden flex-col gap-4 lg:sticky lg:top-4 lg:flex"
           >
             {groups.map((g) => (
               <div key={g.id} className="flex flex-col gap-1">
@@ -169,7 +194,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                 </p>
                 <Tabs.List
                   aria-labelledby={`settings-group-${g.id}`}
-                  className="flex flex-wrap gap-1 md:flex-col"
+                  className="flex flex-col gap-1"
                 >
                   {g.subs.map((x) => (
                     <Tabs.Trigger key={x} value={x} className={`${subTabCls} text-left`}>
@@ -200,7 +225,10 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                     {t('cases.settings.revealHelp')}
                   </FoldedHelp>
                 </div>
-                <fieldset className="flex flex-col gap-1.5" aria-describedby="settings-mode-help">
+                <fieldset
+                  className="flex min-w-0 flex-col gap-1.5"
+                  aria-describedby="settings-mode-help"
+                >
                   <legend className="mb-1 font-medium">{t('cases.settings.mode')}</legend>
                   {modes.map((m) => (
                     <label key={m} className="flex items-start gap-2">
@@ -230,7 +258,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
           <Tabs.Content value="phone">
             {section(
               <>
-                <fieldset className="flex flex-col gap-3" data-testid="cati-settings">
+                <fieldset className="flex min-w-0 flex-col gap-3" data-testid="cati-settings">
                   <legend className="mb-1 font-medium">{t('cati.settings.title')}</legend>
                   <div className="flex flex-wrap gap-4">
                     {(['from', 'to'] as const).map((k) => (
@@ -240,7 +268,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                         </span>
                         <input
                           type="time"
-                          className={`${controlCls} w-auto`}
+                          className={`${controlCls} w-auto max-w-full`}
                           aria-describedby="settings-hours-help"
                           value={form.cati.callingHours[k]}
                           onChange={(e) =>
@@ -275,7 +303,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                   <FoldedHelp id="settings-hours-help" className="max-w-prose">
                     {t('cati.settings.hoursHelp')}
                   </FoldedHelp>
-                  <fieldset className="flex flex-wrap gap-4">
+                  <fieldset className="flex min-w-0 flex-wrap gap-4">
                     <legend className="mb-1">{t('cati.settings.retry')}</legend>
                     {(['no_answer', 'busy', 'voicemail'] as const).map((k) => (
                       <label key={k} className="flex flex-col gap-1">
@@ -313,7 +341,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
           <Tabs.Content value="field">
             {section(
               <>
-                <fieldset className="flex flex-col gap-2" data-testid="capi-settings">
+                <fieldset className="flex min-w-0 flex-col gap-2" data-testid="capi-settings">
                   <legend className="mb-1 font-medium">{t('cases.settings.capiTitle')}</legend>
                   <label className="flex items-start gap-2">
                     <input
@@ -341,7 +369,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                     />
                   </label>
                 </fieldset>
-                <fieldset className="flex flex-col gap-1.5" data-testid="fieldwork-fields">
+                <fieldset className="flex min-w-0 flex-col gap-1.5" data-testid="fieldwork-fields">
                   <legend className="mb-1 font-medium">{t('cases.settings.fieldworkTitle')}</legend>
                   <FoldedHelp className="max-w-prose">
                     {t('cases.settings.fieldworkHelp')}
@@ -393,7 +421,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                     {t('cases.settings.fieldworkAddress')}
                   </label>
                 </fieldset>
-                <fieldset className="flex flex-col gap-2" data-testid="audio-settings">
+                <fieldset className="flex min-w-0 flex-col gap-2" data-testid="audio-settings">
                   <legend className="mb-1 font-medium">{t('cases.settings.audioTitle')}</legend>
                   <FoldedHelp className="max-w-prose">{t('cases.settings.audioHelp')}</FoldedHelp>
                   <label className="flex items-start gap-2">
@@ -466,7 +494,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
           <Tabs.Content value="paper">
             {section(
               <>
-                <fieldset className="flex flex-col gap-2" data-testid="papi-settings">
+                <fieldset className="flex min-w-0 flex-col gap-2" data-testid="papi-settings">
                   <legend className="mb-1 font-medium">{t('papi.settings.title')}</legend>
                   <label className="flex items-start gap-2">
                     <input
@@ -486,7 +514,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
           <Tabs.Content value="review">
             {section(
               <>
-                <fieldset className="flex flex-col gap-2" data-testid="review-settings">
+                <fieldset className="flex min-w-0 flex-col gap-2" data-testid="review-settings">
                   <legend className="mb-1 font-medium">{t('review.settings.title')}</legend>
                   {(
                     [
@@ -558,7 +586,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                     {t('review.settings.rejectReopens')}
                   </label>
                 </fieldset>
-                <fieldset className="flex flex-col gap-2" data-testid="approval-settings">
+                <fieldset className="flex min-w-0 flex-col gap-2" data-testid="approval-settings">
                   <legend className="mb-1 font-medium">{t('cases.settings.approvalTitle')}</legend>
                   <label className="flex items-start gap-2">
                     <input
@@ -582,7 +610,10 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
             {canUpdate &&
               section(
                 <>
-                  <fieldset className="flex flex-col gap-2" data-testid="fieldwork-settings">
+                  <fieldset
+                    className="flex min-w-0 flex-col gap-2"
+                    data-testid="fieldwork-settings"
+                  >
                     <legend className="mb-1 font-medium">{t('analysis.settings.title')}</legend>
                     <label className="flex items-center gap-2">
                       <input
@@ -609,7 +640,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                           {t(`analysis.settings.${k}`)}
                           <input
                             type="date"
-                            className={`${controlCls} w-auto`}
+                            className={`${controlCls} w-auto max-w-full`}
                             value={form.fieldwork[k] ?? ''}
                             {...(k === 'endsOn' && form.fieldwork.startsOn
                               ? { min: form.fieldwork.startsOn }
@@ -635,7 +666,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
           <Tabs.Content value="shortcuts">
             {section(
               <>
-                <fieldset className="flex flex-col gap-2" data-testid="shortcut-settings">
+                <fieldset className="flex min-w-0 flex-col gap-2" data-testid="shortcut-settings">
                   <legend className="mb-1 font-medium">
                     {t('interview.shortcutSettings.title')}
                   </legend>
@@ -710,7 +741,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
           <Tabs.Content value="privacy">
             {section(
               <>
-                <fieldset className="flex flex-col gap-2" data-testid="basis-settings">
+                <fieldset className="flex min-w-0 flex-col gap-2" data-testid="basis-settings">
                   <legend className="mb-1 font-medium">{t('cases.privacy.basisTitle')}</legend>
                   <FoldedHelp className="max-w-prose">{t('cases.privacy.basisHelp')}</FoldedHelp>
                   {(['phone', 'visit'] as const).map((ch) => (
@@ -719,7 +750,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                         {t(`cases.privacy.basis${ch === 'phone' ? 'Phone' : 'Visit'}`)}
                       </span>
                       <select
-                        className={`${controlCls} w-auto`}
+                        className={`${controlCls} w-auto max-w-full`}
                         value={form.contactBasis[ch] ?? ''}
                         onChange={(e) =>
                           setForm({
@@ -752,7 +783,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                     </label>
                   ))}
                 </fieldset>
-                <fieldset className="flex flex-col gap-2" data-testid="retention-settings">
+                <fieldset className="flex min-w-0 flex-col gap-2" data-testid="retention-settings">
                   <legend className="mb-1 font-medium">{t('cases.privacy.retentionTitle')}</legend>
                   <label className="flex items-center gap-2">
                     <input
@@ -819,7 +850,7 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
                     />
                   )}
                 </fieldset>
-                <fieldset className="flex flex-col gap-2" data-testid="notice-settings">
+                <fieldset className="flex min-w-0 flex-col gap-2" data-testid="notice-settings">
                   <legend className="mb-1 font-medium">{t('cases.privacy.noticeTitle')}</legend>
                   <FoldedHelp className="max-w-prose">{t('cases.privacy.noticeHelp')}</FoldedHelp>
                   <label className="flex items-center gap-2">

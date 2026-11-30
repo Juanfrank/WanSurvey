@@ -112,6 +112,7 @@ test('a deadline for assigned cases, cross-case checks in the plan, and goals pe
   await expect(rule.getByTestId('cross-check-summary')).toContainText(
     'Not eligible if Phone matches someone with that result in the last 180 days',
   );
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'sampling-cross-checks');
   await expectAccessible(page);
   // Leave the shared demo plan as it was.

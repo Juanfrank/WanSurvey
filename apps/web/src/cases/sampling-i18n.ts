@@ -21,6 +21,8 @@ export const samplingEn = {
   sourceKind: 'Kind of source',
   designFamily: 'Kind of design',
   index: 'Steps of the selector',
+  stepOf: 'Step {{n}} of {{total}}',
+  stepShort: { layer1: 'Source', layer2: 'Design', layer3: 'Check', layer4: 'Cases' },
   summary: {
     ok: 'No blocking problems',
     errors_one: '{{count}} problem blocks the selection',
@@ -330,6 +332,8 @@ export const samplingEs: typeof samplingEn = {
   sourceKind: 'Tipo de fuente',
   designFamily: 'Tipo de diseño',
   index: 'Pasos del selector',
+  stepOf: 'Paso {{n}} de {{total}}',
+  stepShort: { layer1: 'Fuente', layer2: 'Diseño', layer3: 'Validar', layer4: 'Casos' },
   summary: {
     ok: 'Sin problemas que bloqueen',
     errors_one: '{{count}} problema bloquea la selección',

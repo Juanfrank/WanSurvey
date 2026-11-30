@@ -249,9 +249,14 @@ export function ImportTab({
           <div data-testid="pii-help">
             <FoldedHelp className="text-sm">{t('cases.import.piiHelp')}</FoldedHelp>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-sm" data-testid="mapping-table">
-              <thead className="text-left text-xs text-slate-600">
+          {/* A table on a wide panel; below 640 px one card per column of the file (R6): its
+              name and "Personal", the examples, then what it becomes at the full width. */}
+          <div className="overflow-x-auto max-sm:overflow-visible">
+            <table
+              className="w-full text-sm max-sm:block sm:min-w-[36rem]"
+              data-testid="mapping-table"
+            >
+              <thead className="text-left text-xs text-slate-600 max-sm:sr-only">
                 <tr>
                   <th scope="col" className="py-1 pr-2">
                     {t('cases.import.column')}
@@ -269,25 +274,32 @@ export function ImportTab({
                   <th scope="col">{t('cases.import.pii')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 max-sm:flex max-sm:flex-col max-sm:gap-2 max-sm:divide-y-0">
                 {uploaded.headers.map((h, i) => {
                   const c = mapping.columns[i]!;
                   const target = targetOf(c);
                   return (
-                    <tr key={i} data-column={h}>
-                      <th scope="row" className="py-1.5 pr-2 text-left font-medium">
+                    <tr
+                      key={i}
+                      data-column={h}
+                      className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:rounded-lg max-sm:border max-sm:border-slate-200 max-sm:p-3"
+                    >
+                      <th
+                        scope="row"
+                        className="py-1.5 pr-2 text-left font-medium max-sm:p-0 max-sm:[overflow-wrap:anywhere]"
+                      >
                         {h}
                       </th>
-                      <td className="max-w-[10rem] truncate pr-2 text-slate-600">
+                      <td className="max-w-[10rem] truncate pr-2 text-slate-600 max-sm:order-3 max-sm:col-span-2 max-sm:max-w-none max-sm:p-0 max-sm:empty:hidden">
                         {uploaded.preview
                           .slice(0, 3)
                           .map((r) => r[i])
                           .filter(Boolean)
                           .join(' · ')}
                       </td>
-                      <td className="pr-2">
+                      <td className="pr-2 max-sm:order-4 max-sm:col-span-2 max-sm:p-0">
                         <select
-                          className={`${controlCls} w-auto`}
+                          className={`${controlCls} w-auto max-w-full max-sm:w-full`}
                           aria-label={`${t('cases.import.target')}: ${h}`}
                           value={target}
                           onChange={(e) => {
@@ -320,12 +332,12 @@ export function ImportTab({
                           ))}
                         </select>
                       </td>
-                      <td className="py-1 pr-2">
+                      <td className="py-1 pr-2 max-sm:order-5 max-sm:col-span-2 max-sm:p-0 max-sm:empty:hidden">
                         {c.kind === 'sample' ? (
-                          <div className="flex w-36 flex-col gap-1">
+                          <div className="flex w-36 flex-col gap-1 max-sm:w-full max-sm:flex-row">
                             <input
                               type="text"
-                              className={`${controlCls} font-mono`}
+                              className={`${controlCls} font-mono max-sm:flex-1`}
                               aria-label={`${t('cases.import.field')}: ${h}`}
                               value={c.field}
                               onChange={(e) => setColumn(i, { ...c, field: e.target.value })}
@@ -347,14 +359,20 @@ export function ImportTab({
                           </div>
                         ) : null}
                       </td>
-                      <td>
+                      <td className="max-sm:order-2 max-sm:empty:hidden">
                         {c.kind === 'sample' ? (
-                          <input
-                            type="checkbox"
-                            aria-label={`${t('cases.import.pii')}: ${h}`}
-                            checked={c.pii}
-                            onChange={(e) => setColumn(i, { ...c, pii: e.target.checked })}
-                          />
+                          <label className="inline-flex items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              aria-label={`${t('cases.import.pii')}: ${h}`}
+                              checked={c.pii}
+                              onChange={(e) => setColumn(i, { ...c, pii: e.target.checked })}
+                            />
+                            {/* The column's heading is hidden on a phone: its word goes here. */}
+                            <span aria-hidden className="text-xs text-slate-600 sm:hidden">
+                              {t('cases.import.pii')}
+                            </span>
+                          </label>
                         ) : null}
                       </td>
                     </tr>
@@ -364,7 +382,7 @@ export function ImportTab({
             </table>
           </div>
           <div className="flex flex-wrap gap-6">
-            <fieldset className="flex flex-col gap-1 text-sm">
+            <fieldset className="flex min-w-0 flex-col gap-1 text-sm">
               <legend className="mb-1 font-medium">{t('cases.import.existing')}</legend>
               {(['skip', 'update'] as const).map((x) => (
                 <label key={x} className="flex items-center gap-1.5">
@@ -439,21 +457,23 @@ export function ImportTab({
               <table className="w-full text-sm" data-testid="import-issues">
                 <thead className="text-left text-xs text-slate-600">
                   <tr>
-                    <th scope="col" className="py-1">
+                    <th scope="col" className="py-1 pr-3">
                       {t('cases.import.report.issue')}
                     </th>
-                    <th scope="col">{t('cases.import.report.count')}</th>
+                    <th scope="col" className="pr-3">
+                      {t('cases.import.report.count')}
+                    </th>
                     <th scope="col">{t('cases.import.report.example')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {report.issues.map((i) => (
                     <tr key={i.code} data-issue={i.code}>
-                      <td className={`py-1.5 ${i.blocking ? 'text-red-ink-800' : ''}`}>
+                      <td className={`py-1.5 pr-3 ${i.blocking ? 'text-red-ink-800' : ''}`}>
                         {t(`cases.import.issue.${i.code}`)}
                       </td>
-                      <td>{i.count}</td>
-                      <td className="text-slate-600">
+                      <td className="pr-3 tabular-nums">{i.count}</td>
+                      <td className="text-slate-600 [overflow-wrap:anywhere]">
                         {i.code === 'duplicate_elsewhere'
                           ? i.examples.map((e) => `${e.row}: ${e.column}`).join(' · ')
                           : i.examples.map((e) => `${e.row}: ${e.value || '∅'}`).join(' · ')}

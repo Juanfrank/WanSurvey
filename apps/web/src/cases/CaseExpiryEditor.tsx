@@ -93,7 +93,7 @@ export function CaseExpiryEditor({
   const holidays = rule?.holidays ?? [];
 
   return (
-    <fieldset className="flex flex-col gap-2" data-testid="case-expiry">
+    <fieldset className="flex min-w-0 flex-col gap-2" data-testid="case-expiry">
       <legend className="mb-1 font-medium">{t(k('title'))}</legend>
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="settings-expiry-from">{t(k('how'))}</label>
@@ -166,7 +166,7 @@ export function CaseExpiryEditor({
             id="settings-expiry-date"
             type="date"
             required
-            className={`${controlCls} w-auto`}
+            className={`${controlCls} w-auto max-w-full`}
             aria-invalid={!rule.fromDate}
             value={rule.fromDate ?? ''}
             onChange={(e) => patch({ fromDate: e.target.value || null })}
@@ -175,7 +175,7 @@ export function CaseExpiryEditor({
           <input
             id="settings-expiry-time"
             type="time"
-            className={`${controlCls} w-auto`}
+            className={`${controlCls} w-auto max-w-full`}
             value={rule.fromTime ?? ''}
             onChange={(e) => patch({ fromTime: e.target.value || null })}
           />
@@ -224,7 +224,7 @@ export function CaseExpiryEditor({
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="date"
-                className={`${controlCls} w-auto`}
+                className={`${controlCls} w-auto max-w-full`}
                 aria-label={t(k('holidayDate'))}
                 value={holiday}
                 onChange={(e) => setHoliday(e.target.value)}

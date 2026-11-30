@@ -64,6 +64,14 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   details open inside the entry. **Roles and permissions** shows, under 1024 px, one role at a
   time: a _Role_ picker and its permissions as switches, by area; the matrix stays on a
   computer, now with 44 px boxes.
+- **Forms, the sampling selector and the project settings on a phone and a tablet.** Forms go
+  to one column under 640 px and no field leaves its card (the Microsoft sign-in ids of the
+  organisation, the reason when releasing reserves, the cross-case checks). The import's column
+  mapping is one card per column on a phone, with _Becomes_ at the full width instead of cut
+  («Campo de m»). The sampling selector's steps fit one line: «Paso 2 de 4 · Diseño ▾» opens the
+  list under 1024 px. Its choice cards are one per row on a phone and two on a tablet. Project
+  settings show «Sección: … ▾» instead of the list down the side under 1024 px, so the form
+  takes the whole width. The appearance preview fits a phone. Desktop is unchanged.
 
 - **Filters and selection bar on phones and tablets.** Under 900 px, _Filtros_ opens a sheet
   from the bottom of the screen instead of a panel over the list: the filters one under the

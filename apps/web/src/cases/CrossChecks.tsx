@@ -27,21 +27,21 @@ export function CrossChecks({
   const choices = [...fields, ...CONTACTS];
 
   return (
-    <fieldset className="flex flex-col gap-3 text-sm" data-testid="cross-checks">
+    <fieldset className="flex min-w-0 flex-col gap-3 text-sm" data-testid="cross-checks">
       <legend className="mb-1 font-medium text-slate-700">{t('cases.sampling.cross.title')}</legend>
       <FoldedHelp>{t('cases.sampling.cross.help')}</FoldedHelp>
       {value.map((r, i) => (
         <div
           key={i}
-          className="flex flex-col gap-3 rounded-md border border-slate-200 bg-white p-3"
+          className="flex min-w-0 flex-col gap-3 rounded-md border border-slate-200 bg-white p-3"
           data-cross-check={i + 1}
         >
-          <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
+          <fieldset className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
             <legend className="mb-1 font-medium">
               {t('cases.sampling.cross.fields', { n: i + 1 })}
             </legend>
             {choices.map((f) => (
-              <label key={f} className="flex items-center gap-1.5">
+              <label key={f} className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]">
                 <input
                   type="checkbox"
                   checked={r.fields.includes(f)}
@@ -53,7 +53,7 @@ export function CrossChecks({
               </label>
             ))}
           </fieldset>
-          <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-wrap items-end gap-4 max-sm:flex-col max-sm:items-stretch">
             <label className="flex flex-col gap-1">
               <span className="font-medium">{t('cases.sampling.cross.within', { n: i + 1 })}</span>
               <input
@@ -70,7 +70,7 @@ export function CrossChecks({
             <label className="flex flex-col gap-1">
               <span className="font-medium">{t('cases.sampling.cross.scope', { n: i + 1 })}</span>
               <select
-                className={`${controlCls} w-auto`}
+                className={`${controlCls} w-auto max-w-full`}
                 value={r.scope}
                 onChange={(e) => update(i, { scope: e.target.value as CrossCheck['scope'] })}
               >
@@ -80,7 +80,7 @@ export function CrossChecks({
                 </option>
               </select>
             </label>
-            <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
+            <fieldset className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
               <legend className="mb-1 font-medium">
                 {t('cases.sampling.cross.results', { n: i + 1 })}
               </legend>

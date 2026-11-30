@@ -404,6 +404,15 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
   await expect(page.getByText('Organisation saved.')).toBeVisible();
   await shot(page, 'admin-organisation');
   await expectAccessible(page);
+  // On a phone no field leaves its card (R6).
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const id of ['sso-directory', 'sso-client']) {
+    const field = page.locator(`#${id}`);
+    const card = page.locator('form').filter({ has: field });
+    const [f, c] = [await field.boundingBox(), await card.boundingBox()];
+    expect(f!.x + f!.width).toBeLessThanOrEqual(c!.x + c!.width + 0.5);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
   // A new project takes that zone, whatever the browser's.
   await nav.getByRole('link', { name: 'Projects', exact: true }).click();
   await page.getByRole('button', { name: 'New project' }).click();

@@ -653,6 +653,7 @@ export const casesEn = {
   settings: {
     title: 'Project settings',
     sections: 'Settings topics',
+    section: 'Section:',
     groups: {
       modes: 'Modes',
       operation: 'Operation',
@@ -1398,6 +1399,7 @@ export const casesEs: CasesCatalogue = {
   settings: {
     title: 'Ajustes del proyecto',
     sections: 'Temas de los ajustes',
+    section: 'Sección:',
     groups: {
       modes: 'Modos',
       operation: 'Operación',
