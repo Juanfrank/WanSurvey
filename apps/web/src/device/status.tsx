@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { deviceState } from '../interview/device.js';
+import { DeviceIcon } from '../routes/icons.js';
 
 /** Whether the browser has a connection, kept current. */
 export function useOnline() {
@@ -49,11 +50,24 @@ export const tone = (online: boolean, waiting: number) =>
 
 const POLL_MS = 15_000;
 
+/** The colour of a sync state's dot (the phone's icon): no connection, waiting, all sent. */
+const dot = (online: boolean, waiting: number) =>
+  !online ? 'bg-amber-500' : waiting ? 'bg-sky-500' : 'bg-emerald-500';
+
 /**
  * The way to the device page, with the state beside it (not in its name): connection, and how
  * many interviews and cases this device holds for the project. Kept current while shown.
+ *
+ * `icon` (the phone's top bar): one icon link, a device with a dot in the state's colour, named
+ * with the whole state ("My device · Online · 0 to send").
  */
-export function DeviceStatusLink({ projectId }: { projectId: string }) {
+export function DeviceStatusLink({
+  projectId,
+  icon = false,
+}: {
+  projectId: string;
+  icon?: boolean;
+}) {
   const { t } = useTranslation();
   const online = useOnline();
   const [held, setHeld] = useState<{ waiting: number; cases: number } | null>(null);
@@ -90,6 +104,27 @@ export function DeviceStatusLink({ projectId }: { projectId: string }) {
         ...(held.cases ? [t('device.casesHere', { count: held.cases })] : []),
       ]
     : [online ? t('device.online') : t('device.offline')];
+  if (icon) {
+    const said = [t('device.link'), ...parts].join(' · ');
+    return (
+      <Link
+        to="/projects/$projectId/device"
+        params={{ projectId }}
+        aria-label={said}
+        title={said}
+        data-testid="device-indicator"
+        data-online={online}
+        data-waiting={held ? waiting : undefined}
+        className="relative grid h-11 w-11 flex-none place-items-center rounded-full hover:bg-current/10"
+      >
+        <DeviceIcon className="h-5 w-5" />
+        <span
+          aria-hidden="true"
+          className={`absolute right-2 top-2 h-2.5 w-2.5 rounded-full ring-2 ring-navy-fill ${held || !online ? dot(online, waiting) : 'bg-slate-400'}`}
+        />
+      </Link>
+    );
+  }
   return (
     // Small, so that on a project it fits at the right end of the tabs' row (OverflowTabList).
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 text-xs">

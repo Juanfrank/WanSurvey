@@ -1,13 +1,21 @@
 import {
+  Children,
+  cloneElement,
   createContext,
+  isValidElement,
   useContext,
+  useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
+  type ReactElement,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import { MoreIcon } from './icons.js';
 
 /** Below this width (px) a step before the title is folded into "…" rather than cut shorter. */
 const MIN_STEP = 64;
@@ -17,6 +25,9 @@ const MIN_STEP = 64;
  * right (AppLayout). Null outside the signed-in layout (tests, public pages).
  */
 export const HeaderSlotContext = createContext<HTMLElement | null>(null);
+
+/** Whether the top row is the phone's one bar (AppLayout, under 640 px, with navigation). */
+export const HeaderBarContext = createContext(false);
 
 /**
  * PageHeader: the page's title (its one `h1`) on the app's top row, beside the account menu,
@@ -41,6 +52,19 @@ export const HeaderSlotContext = createContext<HTMLElement | null>(null);
  * The header is moved (a React portal) into the top row; screen readers and tests still find
  * the `h1` and the `nav` named "Breadcrumb" in `main`. Outside the app's layout it renders in
  * place. A page renders one PageHeader.
+ *
+ * On a phone (under 640 px) the top row is one bar of about 56 px (☰, the title, up to two
+ * icons, the avatar): the breadcrumb is "‹ parent" (a link back to the last of `parents`) and
+ * the title; `current` is left out (the tabs say it). `actions` go behind a «⋯» in the bar,
+ * unless the page gives `phoneActions` (at most two icons, or a short button), shown instead.
+ * From 640 px to 1024 px the actions stay on the breadcrumb's line (they do not wrap to a row of
+ * their own); from 1024 px nothing changes.
+ *
+ *     <PageHeader
+ *       title={name}
+ *       actions={<><UndoButton /><RedoButton /><Button>Publish…</Button></>}
+ *       phoneActions={<><UndoButton /><RedoButton /><Button>Publish…</Button></>}
+ *     />
  */
 export function PageHeader({
   title,
@@ -49,6 +73,7 @@ export function PageHeader({
   icon,
   aside,
   actions,
+  phoneActions,
   noPrint = false,
 }: {
   /** The `h1`'s content. */
@@ -61,8 +86,13 @@ export function PageHeader({
   icon?: ReactNode;
   /** Small things right after the title (a status link). */
   aside?: ReactNode;
-  /** The page's main buttons, after the title. */
+  /** The page's main buttons, after the title. On a phone, behind a «⋯» (see `phoneActions`). */
   actions?: ReactNode;
+  /**
+   * What the phone's bar shows instead of `actions` (under 640 px): at most two icon buttons
+   * (named), or one short button. `null` shows nothing there; left out, `actions` go behind «⋯».
+   */
+  phoneActions?: ReactNode;
   /** Left out of the printout (a page that is printed, like the paper forms). */
   noPrint?: boolean;
   /**
@@ -73,6 +103,9 @@ export function PageHeader({
 }) {
   const { t } = useTranslation();
   const slot = useContext(HeaderSlotContext);
+  // The phone's bar (AppLayout's top row on a phone); outside it (no layout, or a person
+  // waiting for a role) the actions stay as they are.
+  const phone = useContext(HeaderBarContext) && !!slot;
   const count = parents?.length ?? 0;
   // A state, not a ref: the header first renders in place, then again in the top row's slot.
   const [nav, setNav] = useState<HTMLElement | null>(null);
@@ -147,24 +180,35 @@ export function PageHeader({
           ? // The breadcrumb's last step gives way only when nothing else can: the steps before
             // it fold first, then what is beside it (a name, shrinking 100 times faster) is cut.
             'inline-flex min-w-0 items-center gap-2 text-lg font-bold text-navy'
-          : 'text-xl font-bold min-[900px]:text-2xl'
+          : // On a phone's bar, one line cut short with "…".
+            'text-xl font-bold max-sm:min-w-0 max-sm:truncate max-sm:text-lg min-[900px]:text-2xl'
       }
     >
       {parents?.length ? <span className="min-w-0 truncate">{title}</span> : title}
     </h1>
   );
+  const back = parents?.length ? backLink(parents[parents.length - 1], t) : null;
   const body = parents?.length ? (
-    <nav ref={setNav} aria-label={t('ui.breadcrumb')} className="min-w-0 text-sm text-slate-600">
+    <nav
+      ref={setNav}
+      aria-label={t('ui.breadcrumb')}
+      className="min-w-0 text-sm text-slate-600"
+      data-header-body=""
+    >
       {/* One line. Without room, the steps before the title give way first: they are cut short
           ("Household Su…"), then folded from the first one into one "…" (the link of the last
           folded step, their names in its title). On a phone only the title and the step after
           it (the top bar has the way back). */}
       <ol className="flex min-w-0 items-center gap-x-1.5">
+        {/* On a phone: "‹", the way back to the last step before the title. */}
+        {back ? <li className="flex flex-none sm:hidden">{back}</li> : null}
         {parents.map((p, i) => (
           <li
             key={i}
             data-crumb={i === fold - 1 ? 'folded' : ''}
-            className={`items-center gap-1.5 whitespace-nowrap max-sm:hidden ${
+            className={`items-center gap-1.5 whitespace-nowrap ${
+              back || i < count - 1 ? 'max-sm:hidden' : ''
+            } ${
               i < fold - 1
                 ? 'hidden'
                 : i === fold - 1
@@ -182,7 +226,7 @@ export function PageHeader({
           {aside}
         </li>
         {current ? (
-          <li className="flex min-w-0 flex-none items-center gap-1.5 whitespace-nowrap">
+          <li className="flex min-w-0 flex-none items-center gap-1.5 whitespace-nowrap max-sm:hidden">
             <span aria-hidden="true">/</span>
             <span aria-current="page" className="font-medium text-slate-700">
               {current}
@@ -192,20 +236,139 @@ export function PageHeader({
       </ol>
     </nav>
   ) : (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2">
+    <div
+      className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 max-sm:flex-nowrap"
+      data-header-body=""
+    >
       {icon}
       {heading}
       {aside}
     </div>
   );
+  // On a phone: the page's own icons, or its actions behind «⋯»; elsewhere the actions.
+  const shown = phone ? (
+    phoneActions !== undefined ? (
+      phoneActions
+    ) : actions ? (
+      <HeaderMore label={t('ui.pageActions')}>{actions}</HeaderMore>
+    ) : null
+  ) : (
+    actions
+  );
   const header = (
     <div
-      className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 ${noPrint ? 'no-print' : ''}`}
+      className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-lg:flex-nowrap max-sm:gap-x-1 ${noPrint ? 'no-print' : ''}`}
       data-page-header=""
     >
       {body}
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {shown ? (
+        <div
+          className="flex flex-wrap items-center gap-2 max-lg:ml-auto max-lg:flex-none max-lg:flex-nowrap max-sm:gap-1"
+          data-header-actions=""
+        >
+          {shown}
+        </div>
+      ) : null}
     </div>
   );
   return slot ? createPortal(header, slot) : header;
+}
+
+/** The words of a breadcrumb step (a link with text), for the phone's "‹"'s name. */
+function textOf(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
+  return '';
+}
+
+/**
+ * The phone's way back: the last step before the title (a link), drawn as "‹" and named
+ * "Back to <step>". Nothing when the step is not a link-like element.
+ */
+function backLink(step: ReactNode, t: TFunction) {
+  if (!isValidElement<{ children?: ReactNode; className?: string }>(step)) return null;
+  // A plain element other than a link (an unclickable step) is no way back.
+  if (typeof step.type === 'string' && step.type !== 'a') return null;
+  const place = textOf(step.props.children).trim();
+  if (!place) return null;
+  return cloneElement(
+    step as ReactElement<Record<string, unknown>>,
+    {
+      key: 'back',
+      'aria-label': t('ui.backTo', { place }),
+      title: t('ui.backTo', { place }),
+      className:
+        'grid h-10 w-8 flex-none place-items-center rounded-full text-2xl leading-none hover:bg-current/10',
+      'data-crumb-back': '',
+    },
+    <span aria-hidden="true">‹</span>,
+  );
+}
+
+/**
+ * «⋯» in the phone's bar: the page's actions in a small panel under it (a page may also use it
+ * in its `phoneActions`, for what does not fit). Escape, a click
+ * elsewhere or a click on an action closes it; Escape puts the focus back on «⋯».
+ */
+export function HeaderMore({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  // Actions that all render nothing (a fragment of nulls): no «⋯» at all.
+  const [empty, setEmpty] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- after each render: what it holds may change
+  useLayoutEffect(() => setEmpty(!panel.current?.childElementCount));
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', away);
+    box.current?.querySelector<HTMLElement>(`[id="${id}"] :is(button, a, select, input)`)?.focus();
+    return () => document.removeEventListener('mousedown', away);
+  }, [open, id]);
+  if (!Children.count(children)) return null;
+  return (
+    <div
+      ref={box}
+      className={empty ? 'hidden' : 'relative'}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen(false);
+          button.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen(!open)}
+        className="grid h-11 w-11 place-items-center rounded-full hover:bg-current/10 aria-expanded:bg-current/10"
+      >
+        <MoreIcon className="h-5 w-5" />
+      </button>
+      <div
+        ref={panel}
+        id={id}
+        hidden={!open}
+        data-popover=""
+        // A click on one of the actions does it and closes the panel (after the action runs).
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button, a')) setOpen(false);
+        }}
+        className="absolute right-0 top-12 z-40 flex w-max max-w-[calc(100vw-2rem)] flex-col items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-card"
+      >
+        {children}
+      </div>
+    </div>
+  );
 }

@@ -23,6 +23,9 @@ export function initialsOf(name: string | null | undefined, email: string) {
  * The account pill at the top right: the person's badge (initials, name, e-mail), which opens
  * their menu (organisation and language), and, next to it, sign out. An installation that serves a
  * single organisation (SINGLE_TENANT) has no organisation to choose: the menu leaves it out.
+ *
+ * Under 1024 px (a tablet or a phone) it is only the avatar (the name and e-mail stay its name
+ * for screen readers), and sign out moves into the menu, at its foot.
  */
 export function AccountMenu({
   me,
@@ -67,14 +70,14 @@ export function AccountMenu({
         }
       }}
     >
-      <div className="inline-flex h-11 items-center gap-0.5 rounded-full border border-slate-200 bg-white px-1 shadow-sm">
+      <div className="inline-flex h-11 items-center gap-0.5 rounded-full border border-slate-200 bg-white px-1 shadow-sm max-lg:w-11 max-lg:justify-center max-sm:border-0 max-sm:bg-transparent max-sm:shadow-none">
         <button
           ref={button}
           type="button"
           aria-expanded={open}
           aria-controls={menuId}
           onClick={() => setOpen(!open)}
-          className="flex h-9 min-w-0 items-center gap-2 rounded-full pl-0.5 pr-2 text-left hover:bg-slate-50 aria-expanded:bg-slate-50"
+          className="flex h-9 min-w-0 items-center gap-2 rounded-full pl-0.5 pr-2 text-left hover:bg-slate-50 aria-expanded:bg-slate-50 max-lg:h-10 max-lg:w-10 max-lg:justify-center max-lg:p-0 max-sm:hover:bg-transparent max-sm:aria-expanded:bg-transparent"
         >
           <span
             aria-hidden="true"
@@ -83,19 +86,19 @@ export function AccountMenu({
             {initialsOf(me.user.name, me.user.email)}
           </span>
           <span className="sr-only">{t('app.accountPrefix')}</span>
-          <span className="sr-only min-w-0 flex-col leading-tight sm:not-sr-only sm:flex">
+          <span className="sr-only min-w-0 flex-col leading-tight lg:not-sr-only lg:flex">
             <b className="max-w-48 truncate text-[13px] text-navy">{name}</b>{' '}
             <span className="max-w-48 truncate text-[11px] text-slate-600">{me.user.email}</span>
           </span>
-          <ChevronDownIcon className="h-4 w-4 text-slate-500" />
+          <ChevronDownIcon className="h-4 w-4 text-slate-500 max-lg:hidden" />
         </button>
-        <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-slate-200" />
+        <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-slate-200 max-lg:hidden" />
         <button
           type="button"
           aria-label={t('app.signOut')}
           title={t('app.signOut')}
           onClick={onSignOut}
-          className="grid h-9 w-9 place-items-center rounded-full text-navy hover:bg-indigo-50 hover:text-indigo-ink-600"
+          className="grid h-9 w-9 place-items-center rounded-full text-navy hover:bg-indigo-50 hover:text-indigo-ink-600 max-lg:hidden"
         >
           <LogoutIcon className="h-[18px] w-[18px]" />
         </button>
@@ -103,7 +106,8 @@ export function AccountMenu({
       <div
         id={menuId}
         hidden={!open}
-        className="absolute right-0 top-13 z-40 flex w-72 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card"
+        data-popover=""
+        className="absolute right-0 top-13 z-40 flex w-72 max-w-[calc(100vw-1rem)] flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-800 shadow-card"
       >
         <div className="leading-tight">
           <p className="truncate font-semibold text-navy">{name}</p>
@@ -165,6 +169,18 @@ export function AccountMenu({
         )}
         <Notifications />
         <InfoLinks className="border-t border-slate-200 pt-3" />
+        {/* Under 1024 px the pill is only the avatar: sign out is here. */}
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            onSignOut();
+          }}
+          className="flex min-h-11 items-center gap-2 rounded-md border-t border-slate-200 pt-3 text-sm font-medium text-navy hover:text-indigo-ink-600 lg:hidden"
+        >
+          <LogoutIcon className="h-[18px] w-[18px]" />
+          {t('app.signOut')}
+        </button>
       </div>
     </div>
   );

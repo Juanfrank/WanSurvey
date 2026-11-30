@@ -17,6 +17,16 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **A one-row header on phones.** Under 640 px the band with the logo and the page pills, the
+  title row and the tabs no longer take about 250 px: the top is one bar of about 56 px with ☰,
+  the page's title (cut short with "…"), up to two icons and the avatar. ☰ opens the navigation
+  (Home, Projects and their projects, Administration and its sections) in a drawer from the left
+  that keeps the keyboard focus, closes with Escape or on following a link. The breadcrumb is
+  "‹ parent" and the title; the device's state on a project is an icon with a coloured dot; the
+  avatar opens the account menu, which now holds sign out. On tablets (640–1024 px) the account
+  is only the avatar, and the designer's undo, redo and Publish, "My device" and "New team" sit
+  on the breadcrumb's line instead of a row of their own. Wider screens are unchanged.
+
 - **Dialogs and menus on phones and tablets.** On a phone every dialog and side panel takes the
   whole screen, with the title and a ✕ at the top and the actions at the bottom (the case card,
   _Share out at random_, the personal data of a case…). On a tablet a dialog is never taller

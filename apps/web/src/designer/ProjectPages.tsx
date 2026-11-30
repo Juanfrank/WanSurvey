@@ -41,6 +41,7 @@ import { below, Menu, type MenuEntry } from './Menu.js';
 import { useCan } from './hooks.js';
 import { dateTime, locale } from '../format.js';
 import { DeviceStatusLink } from '../device/status.js';
+import { useMedia } from '../routes/SideDrawer.js';
 
 export interface Project {
   id: string;
@@ -1163,6 +1164,9 @@ export function ProjectPage() {
   const canDevice =
     useCan('interviews.conduct', projectId) &&
     (!project.data?.modesEnabled.length || project.data.modesEnabled.includes('CAPI'));
+  // The device's state: at the tabs' right end from 1024 px; below, on the breadcrumb's line
+  // (a tablet) or as an icon in the phone's bar.
+  const deviceInTabs = useMedia('(min-width: 1024px)');
   const canCall =
     useCan('interviews.conduct', projectId) &&
     (!project.data?.modesEnabled.length || project.data.modesEnabled.includes('CATI'));
@@ -1346,6 +1350,8 @@ export function ProjectPage() {
           )
         }
         current={current ? tabLabel(current) : undefined}
+        actions={canDevice && !deviceInTabs ? <DeviceStatusLink projectId={projectId} /> : null}
+        phoneActions={canDevice ? <DeviceStatusLink projectId={projectId} icon /> : null}
       />
       {current ? (
         <Tabs.Root
@@ -1361,7 +1367,7 @@ export function ProjectPage() {
           <OverflowTabList
             label={t('cases.tabs.label')}
             value={current}
-            end={canDevice ? <DeviceStatusLink projectId={projectId} /> : undefined}
+            end={canDevice && deviceInTabs ? <DeviceStatusLink projectId={projectId} /> : undefined}
             onSelect={(v) => {
               setTab(v as ProjectTab);
               if (v !== 'questionnaires') setPanel(null);

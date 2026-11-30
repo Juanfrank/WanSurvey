@@ -27,6 +27,10 @@ export const uiEn = {
   /** The BulkBar on a phone or tablet: the button that shows the actions. */
   bulkActions: 'Actions',
   moreBulkActions: 'More actions',
+  /** The phone's way back in the breadcrumb ("‹"). */
+  backTo: 'Back to {{place}}',
+  /** The phone's «⋯» with the page's actions, in the top bar. */
+  pageActions: 'Actions of the page',
 };
 
 export const uiEs: typeof uiEn = {
@@ -53,4 +57,6 @@ export const uiEs: typeof uiEn = {
   done: 'Hecho',
   bulkActions: 'Acciones',
   moreBulkActions: 'Más acciones',
+  backTo: 'Volver a {{place}}',
+  pageActions: 'Acciones de la página',
 };
