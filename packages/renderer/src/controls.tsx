@@ -71,7 +71,8 @@ const optionBox = (touch: boolean) =>
     // relative: a visually hidden input (buttons, scale points) stays inside its own box.
     'relative flex items-center gap-3 rounded-lg border border-slate-300 bg-white px-3 text-left',
     'has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus',
-    touch ? 'min-h-12 py-2 text-base' : 'min-h-10 py-1.5',
+    // A finger on a tablet laid out wide (`touch` false) still gets 48 px.
+    touch ? 'min-h-12 py-2 text-base' : 'min-h-10 py-1.5 pointer-coarse:min-h-12',
     'cursor-pointer hover:border-slate-400',
   ].join(' ');
 
@@ -617,7 +618,7 @@ export function Scale(p: ControlProps) {
           return (
             <label
               key={n}
-              className={`relative flex ${p.touch ? 'h-12' : 'h-10'} min-w-0 cursor-pointer items-center justify-center rounded-md border font-medium tabular-nums has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus ${
+              className={`relative flex ${p.touch ? 'h-12' : 'h-10 pointer-coarse:h-12'} min-w-0 cursor-pointer items-center justify-center rounded-md border font-medium tabular-nums has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus ${
                 c
                   ? on
                     ? 'ring-2 ring-offset-1 ring-slate-900'

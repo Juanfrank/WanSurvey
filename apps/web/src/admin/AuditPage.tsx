@@ -271,7 +271,9 @@ export function AuditPage() {
     if (!rows.length) return null;
     const isOpen = open.has(e.id);
     return (
-      <div className="min-w-[7rem]">
+      // Narrow enough that the table fits a tablet with a long name under "Who": its summary is
+      // cut with «…» in view, not under the fixed actions column.
+      <div className="min-w-[5rem]">
         <span
           className="block truncate"
           title={rows.map((r) => `${r.label}: ${r.value}`).join(' · ')}

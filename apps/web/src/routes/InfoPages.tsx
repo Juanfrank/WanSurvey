@@ -47,7 +47,7 @@ function BackLink() {
   return (
     <a
       href="/"
-      className="text-indigo-ink-700 underline"
+      className="text-indigo-ink-700 underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
       onClick={(e) => {
         e.preventDefault();
         if (window.history.length > 1) window.history.back();
@@ -108,10 +108,13 @@ export function InfoShell({
             <p className="text-slate-700">{page.intro}</p>
           </header>
           <nav aria-label={page.title}>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm pointer-coarse:gap-y-0">
               {page.sections.map((s) => (
                 <li key={s.id}>
-                  <a className="text-indigo-ink-700 underline" href={`#${s.id}`}>
+                  <a
+                    className="text-indigo-ink-700 underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                    href={`#${s.id}`}
+                  >
                     {s.title.replace(/^\d+\.\s*/, '')}
                   </a>
                 </li>

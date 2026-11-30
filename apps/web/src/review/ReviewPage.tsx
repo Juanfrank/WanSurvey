@@ -353,7 +353,7 @@ export function ReviewPage() {
                   </span>
                   {changes.length > 1 ? (
                     <details className="text-xs">
-                      <summary className="cursor-pointer text-slate-600">
+                      <summary className="cursor-pointer text-slate-600 pointer-coarse:py-3.5">
                         {t('review.screen.changes', { count: changes.length })}
                       </summary>
                       <ul>
@@ -516,7 +516,7 @@ export function CommentList({
           {onChange ? (
             <button
               type="button"
-              className="text-xs text-indigo-ink-700 underline"
+              className="text-xs text-indigo-ink-700 underline pointer-coarse:min-h-11"
               onClick={() =>
                 void api(`/review/comments/${c.id}/resolve`, { method: 'POST' }).then(onChange)
               }

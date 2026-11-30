@@ -614,11 +614,22 @@ classes of its own:
 | `--touch-target` | 2.75rem (44 px) | `@media (pointer: coarse)`: the least height of every pressable thing                      |
 | `--text-min`     | 0.75rem (12 px) | `@media (pointer: coarse)`: `text-[10px]`, `text-[11px]`, `text-[0.6875rem]` and `eyebrow` |
 
-- With `pointer: coarse`, buttons, tabs, menu items, options, switches, `summary`, selects,
-  inputs and links styled as buttons (`a` with `inline-flex` or `rounded`) are at least
-  `--touch-target` tall; icon-only buttons as wide too. A text button set in a sentence
-  (`underline`, like a link) keeps the line's height. A checkbox or radio is drawn at 20 px (unless a size
-  utility sets it) and its label is the 44 px area to touch. A `min-h-*` utility still wins where a screen needs it.
+- With `pointer: coarse`, buttons, tabs, menu items, options, `summary`, selects, inputs, file
+  pickers (`label` around `input type=file`) and links styled as buttons (`a` with `inline-flex`
+  or `rounded`) are at least `--touch-target` tall, their text in the middle (`inline-flex`,
+  `items-center`, unless the link sets its own display). Icon-only buttons are as wide too: an
+  SVG alone, or a glyph named by `aria-label` with no element inside (↑ ↓ ‹ › ×).
+- A checkbox or radio is drawn at 20 px and never shrinks (`flex: none`), even when its label
+  wraps; its label is the 44 px area to touch. A switch (`input role=switch`) keeps its own
+  44 × 24 track: the label around it is the 44 px row.
+- A text button set in a sentence (`underline`, like a link) keeps the line's height. An
+  underlined action that stands on its own ("Marcar como atendido", "Abrir", "Ver detalles",
+  the legal links) adds `pointer-coarse:min-h-11` (a button) or
+  `pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center` (a link).
+- The touch base has zero specificity, so a utility wins. A component that sets a smaller
+  `min-h-*` on a control sets its touch height beside it (`min-h-10 pointer-coarse:min-h-12`, as
+  the interview's answer options). The base does not use `!important`: it would also beat the
+  deliberate `min-h-0` of a scrolling child and the sizes a component chooses for a finger.
 - No text under `--text-min` on a touch screen: write `text-xs` (12 px) for new small text;
   the old `text-[10px]`, `text-[11px]` and `text-[0.6875rem]` grow to 12 px there. Paper forms
   and printed slips keep their print sizes (`text-[8px]`, `text-[9px]`).
