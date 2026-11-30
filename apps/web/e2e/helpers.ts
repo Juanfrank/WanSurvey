@@ -86,10 +86,18 @@ export async function openFilters(page: Page, scope?: Locator) {
   await expect(button).toHaveAttribute('aria-expanded', 'true');
 }
 
-/** Closes the Filters panel (Escape, from inside it) if it is open. */
+/**
+ * Closes the Filters panel if it is open: the button again, or "Done" when it is the sheet of a
+ * narrow screen (under 900 px), whose dimmed page covers the button.
+ */
 export async function closeFilters(page: Page, scope?: Locator) {
   const button = (scope ?? page).getByRole('button', { name: /^(Filters|Filtros)( · \d+)?$/ });
-  if ((await button.getAttribute('aria-expanded')) === 'true') await button.click();
+  if ((await button.getAttribute('aria-expanded')) === 'true') {
+    const panel = page.locator(`[id="${await button.getAttribute('aria-controls')}"]`);
+    if ((await panel.getAttribute('data-sheet')) !== null)
+      await panel.locator('[data-filters-done]').click();
+    else await button.click();
+  }
   await expect(button).toHaveAttribute('aria-expanded', 'false');
 }
 

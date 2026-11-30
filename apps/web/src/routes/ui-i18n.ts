@@ -11,6 +11,13 @@ export const uiEn = {
   moreSections: 'More sections',
   clearSelection: 'Clear the selection',
   breadcrumb: 'Breadcrumb',
+  /** The filters sheet on a phone or tablet: its × and its footer. */
+  closeFilters: 'Close the filters',
+  clearFiltersShort: 'Clear',
+  done: 'Done',
+  /** The BulkBar on a phone or tablet: the button that shows the actions. */
+  bulkActions: 'Actions',
+  moreBulkActions: 'More actions',
 };
 
 export const uiEs: typeof uiEn = {
@@ -24,4 +31,9 @@ export const uiEs: typeof uiEn = {
   moreSections: 'Más secciones',
   clearSelection: 'Quitar la selección',
   breadcrumb: 'Ruta de navegación',
+  closeFilters: 'Cerrar los filtros',
+  clearFiltersShort: 'Limpiar',
+  done: 'Hecho',
+  bulkActions: 'Acciones',
+  moreBulkActions: 'Más acciones',
 };

@@ -131,6 +131,18 @@ row of Design / Settings), and an item's `badge` (a count) shows after its label
   "Remove filter: Status Assigned" button; "Filters · 2" says how many are on. The panel floats
   over the list (it does not push it), takes the focus when it opens, closes with Escape (focus
   back to the button), with the button and with a click outside; under 640 px it is full width.
+- **Filters under 900 px (phone, tablet)**: the same panel opens as a **sheet from the bottom**
+  (a modal dialog over the dimmed page): header "Filtros" with ✕, the controls one under the
+  other at the whole width and 44 px tall, and a fixed footer with **Limpiar** (turns every
+  chip off) and **Hecho · 12 casos** (the bar's `count`; just "Hecho" without one). Decision:
+  the filters **still apply the moment they change**, as on a wide screen, so the list behind
+  is already filtered and the footer only closes; there is no "Aplicar" step to forget, and
+  screens need no draft state. Tab stays in the sheet; Escape, ✕, "Hecho" or a tap on the
+  dimmed page close it and the focus returns to "Filtros". The chips stay in the bar. On a phone
+  the search takes a line, "Filtros", the count and the tools the next, the chips the one
+  after; a bar that shares a line with a title (Métricas, Resultados, the review queue) drops
+  under it. Nothing changes from 900 px up. e2e: `closeFilters` presses "Hecho" when the panel
+  is a sheet (`data-sheet`).
 - **Figures above a list** that filter it (the case states) are a strip of pills: the name and
   the number; the definition goes in `title`.
 - **Rows** stay on one line (`whitespace-nowrap` cells; the table scrolls sideways).
@@ -140,6 +152,13 @@ row of Design / Settings), and an item's `badge` (a count) shows after its label
   row and the pagination stay reachable. Put it after the pagination. Actions that work on the
   whole list without a selection (assign every free case by the rules, share them out) go in the
   toolbar's `MoreMenu`.
+- **BulkBar under 900 px**: one line of about 56 px, above the safe area: ✕, the `label` ("3
+  casos seleccionados") and "Acciones ▴", which opens all the `children` in a panel above the
+  bar (one under the other, full width, 44 px tall; Escape or a click outside closes it, a
+  dialog opened from an action keeps it open). With `primary` (optional) the line shows that
+  action and a "⋯" for the rest instead; `primary` shows only there, so keep the same action in
+  `children` for wide screens. The spacer still keeps the bar's height (plus the safe area) free
+  under the list.
 
 ## Row actions: MoreMenu
 
