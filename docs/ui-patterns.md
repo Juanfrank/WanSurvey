@@ -203,6 +203,26 @@ Escape and ✕ close it, focus returns to the button that opened it, named by it
 instead of a form card above the list or a form at the bottom of the page. `wide` makes it up to
 48rem wide instead of 28rem, for a form with a table (the sample import's column mapping).
 
+## Dialogs and drawers on every width
+
+- **Phone (under 640 px):** every `Dialog` and `Drawer` takes the whole screen (`100dvh`, inside
+  the safe areas): the title and a ✕ stay at the top, the body scrolls on its own, and `footer`
+  stays at the bottom. The ✕ is always there on a phone (named by `closeLabel`, or "Close").
+- **Tablet and up:** a dialog in the middle is at most `100dvh - 2rem` high and scrolls inside,
+  so its `footer` is always in view.
+- **The actions go in `footer`,** not at the end of the body, where a long body hides them. A
+  form's submit button there links to it with `form="<form id>"` (see `DistributeDialog`).
+- **Turning the device or resizing the window closes nothing.** The `Menu` behind "⋯" follows
+  its button (`anchor`) when the window resizes or the page scrolls; on Android the on-screen
+  keyboard also resizes the window, so closing on `resize` would close a menu as one types.
+- **Mount a dialog where it stays mounted at every width.** Not inside a table row, a card or
+  any piece that is swapped for another at some width (a table that becomes cards under
+  640 px): when the piece unmounts, the dialog goes with it, and turning a phone or a tablet
+  closes it. Keep the open state and the `<Dialog>` in the list or the page, and pass the row's
+  data to it.
+- **Popovers stay on screen.** The ⓘ bubble (`InfoTip`) moves sideways when it would cross an
+  edge of the window and opens above the ⓘ when there is no room under it.
+
 ## Long explanations: FoldedHelp
 
 A paragraph of grey help that is always on screen goes in `FoldedHelp` (`designer/fields.tsx`):

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -7,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 
-export type MenuCloseReason = 'select' | 'escape' | 'tab' | 'outside' | 'resize';
+export type MenuCloseReason = 'select' | 'escape' | 'tab' | 'outside';
 
 export type MenuEntry =
   | {
@@ -41,29 +42,82 @@ export function Menu({
   at,
   onClose,
   minWidth = 240,
+  anchor,
 }: {
   label: string;
   entries: MenuEntry[];
   /** Viewport coordinates of the top-left corner (clamped to stay on screen). */
   at: { x: number; y: number };
-  /** Why it closed: a pick, Escape or Tab, a click outside, or the window resized. */
+  /** The button it opened from: the menu follows it when the window resizes or scrolls. */
+  anchor?: HTMLElement | null;
+  /** Why it closed: a pick, Escape or Tab, or a click outside (never a resize). */
   onClose(reason?: MenuCloseReason): void;
   minWidth?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  // Without `anchor`, a menu opened just under the element that has the focus (`below(el)`: a
+  // button, a row of the outline) follows that element too; one opened at the pointer (a
+  // context menu) has nothing to follow and is only kept on screen.
+  const [opener] = useState(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || el === document.body) return null;
+    const b = below(el);
+    return Math.abs(b.x - at.x) < 1 && Math.abs(b.y - at.y) < 1 ? el : null;
+  });
+  const follow = anchor ?? opener;
 
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const x = Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8));
-    const y =
-      at.y + r.height > window.innerHeight - 8
-        ? Math.max(8, window.innerHeight - r.height - 8)
-        : at.y;
-    setPos({ x, y });
-  }, [at.x, at.y, entries]);
+  // Placed under its button or at `at`, kept on screen. Turning the device, resizing the window,
+  // the on-screen keyboard (which resizes the window on Android) or scrolling the page move it
+  // with its button instead of closing it; only a page scrolled until the button is out of
+  // sight closes it (a menu pinned to the edge, away from its button, would mislead).
+  const place = useCallback(
+    (e?: Event) => {
+      const el = ref.current;
+      if (!el) return;
+      // A button hidden at this width (no box) leaves the menu where it was asked to open.
+      const shown = !!follow?.isConnected && follow.getClientRects().length > 0;
+      if (follow && shown && e?.type === 'scroll') {
+        const a = follow.getBoundingClientRect();
+        if (a.bottom < 0 || a.top > window.innerHeight) {
+          closeRef.current('outside');
+          return;
+        }
+      }
+      const base = follow && shown ? below(follow) : at;
+      const r = el.getBoundingClientRect();
+      const x = Math.max(8, Math.min(base.x, window.innerWidth - r.width - 8));
+      const y =
+        base.y + r.height > window.innerHeight - 8
+          ? Math.max(8, window.innerHeight - r.height - 8)
+          : base.y;
+      setPos((p) => (p.x === x && p.y === y ? p : { x, y }));
+    },
+    [follow, at],
+  );
+  useLayoutEffect(() => place(), [place, entries]);
+  useEffect(() => {
+    let frame = 0;
+    const later = (e: Event) => {
+      // Scrolling the menu's own list moves nothing.
+      if (e.type === 'scroll' && ref.current?.contains(e.target as Node)) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => place(e));
+    };
+    window.addEventListener('resize', later);
+    window.addEventListener('scroll', later, true);
+    window.visualViewport?.addEventListener('resize', later);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', later);
+      window.removeEventListener('scroll', later, true);
+      window.visualViewport?.removeEventListener('resize', later);
+    };
+  }, [place]);
 
   // Focus the checked item, or the first one, whenever the content changes.
   useEffect(() => {
@@ -80,13 +134,8 @@ export function Menu({
     const down = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose('outside');
     };
-    const blur = () => onClose('resize');
     document.addEventListener('mousedown', down);
-    window.addEventListener('resize', blur);
-    return () => {
-      document.removeEventListener('mousedown', down);
-      window.removeEventListener('resize', blur);
-    };
+    return () => document.removeEventListener('mousedown', down);
   }, [onClose]);
 
   const focusables = () => [

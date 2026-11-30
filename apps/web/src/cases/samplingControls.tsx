@@ -1,5 +1,13 @@
 import { type PlanCheck } from '@wansurvey/logic';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { controlCls } from '../designer/fields.js';
 import { Card } from '../routes/ui.js';
@@ -81,8 +89,44 @@ export function InfoTip({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
+  // The bubble stays on screen: moved sideways (`dx`) when it would cross the window's left or
+  // right edge, and opened above the (i) (`up`) when there is no room under it but there is
+  // above. Measured again when the window changes size (a phone turned) or something scrolls.
+  const wrap = useRef<HTMLSpanElement>(null);
+  const bubble = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState({ dx: 0, up: false });
+  const place = useCallback(() => {
+    const b = bubble.current;
+    const w = wrap.current;
+    if (!b || !w) return;
+    const r = b.getBoundingClientRect();
+    const a = w.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const below = window.innerHeight - a.bottom;
+    const up = r.height > below - 8 && a.top > below;
+    setFit((f) => {
+      // Where it would be without the shift already applied.
+      const left = r.left - f.dx;
+      const right = r.right - f.dx;
+      const dx = Math.round(
+        left < 8 ? 8 - left : right > vw - 8 ? Math.max(8 - left, vw - 8 - right) : 0,
+      );
+      return f.dx === dx && f.up === up ? f : { dx, up };
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open, place]);
   return (
     <span
+      ref={wrap}
       className="relative ml-0.5 inline-flex align-middle"
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
@@ -115,10 +159,13 @@ export function InfoTip({
       </button>
       {/* The padding, not a margin, bridges the gap so the pointer can move onto the bubble. */}
       <span
+        ref={bubble}
         role="tooltip"
         id={tipId}
         hidden={!open}
-        className={`absolute top-full z-30 w-72 max-w-[80vw] pt-1 ${align === 'start' ? '-left-2' : align === 'end' ? '-right-2' : 'left-1/2 -translate-x-1/2'}`}
+        style={fit.dx ? { transform: `translateX(${fit.dx}px)` } : undefined}
+        data-tip-up={fit.up || undefined}
+        className={`absolute z-30 w-72 max-w-[calc(100vw-2rem)] ${fit.up ? 'bottom-full pb-1' : 'top-full pt-1'} ${align === 'start' ? '-left-2' : align === 'end' ? '-right-2' : 'left-1/2 -translate-x-1/2'}`}
       >
         <span className="block rounded-lg border border-slate-200 bg-white p-3 text-left text-sm font-normal not-italic leading-relaxed text-slate-700 shadow-lg">
           <span className="block">{text ?? t(`cases.sampling.tips.${id}.text`)}</span>

@@ -136,7 +136,9 @@ describe('cases grid', () => {
     // A case opens with its own address, and closing it takes it out.
     await user.click(screen.getByRole('button', { name: 'Open case HH2' }));
     await waitFor(() => expect(page.router.state.location.search).toEqual({ case: 'c2' }));
-    await user.click(await screen.findByRole('button', { name: 'Close' }));
+    // (The ✕ beside the title, also named "Close", is for phones only: jsdom has no CSS.)
+    const closers = await screen.findAllByRole('button', { name: 'Close' });
+    await user.click(closers.find((b) => !b.hasAttribute('data-dialog-close'))!);
     await waitFor(() => expect(page.router.state.location.search).toEqual({}));
   });
 });
