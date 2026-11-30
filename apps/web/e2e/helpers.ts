@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type CDPSession, type Locator, type Page } from '@playwright/test';
 
 export const PASSWORD = 'demo-password-123';
 export const PM = 'project.manager@demo.wansurvey.test';
@@ -135,6 +135,61 @@ export async function expectWhole(target: Locator) {
 }
 
 /**
+ * Installed in every page when SHOT_WIDTHS is set (`fixtures.ts`), before the app's scripts: the
+ * page's `matchMedia` answers the queries about the pointer (`hover`, `pointer`, `any-*`) as a
+ * computer with a mouse would while `window.__desktopPointer` is set, and tells the lists already
+ * made (`useMedia`) when their answer changes (the `ws:shot-pointer` event). Unset, every list
+ * answers as the browser does. It is the script side of `sheetsHover`: after the touch emulation
+ * of the pictures Chromium answers «no hover, no fine pointer» until the page is loaded again,
+ * so a pane that opens by pointing at it (SideDrawer) no longer did.
+ */
+export function desktopPointerShim() {
+  const w = window as unknown as { __desktopPointer?: boolean };
+  const real = window.matchMedia.bind(window);
+  const about = /\(\s*(any-)?(hover|pointer)\s*:/;
+  const desktop = (q: string) =>
+    q
+      .replace(/\(\s*(any-)?hover\s*:\s*none\s*\)/g, '(max-width: 0px)')
+      .replace(/\(\s*(any-)?hover\s*:\s*hover\s*\)/g, '(min-width: 0px)')
+      .replace(/\(\s*(any-)?pointer\s*:\s*(coarse|none)\s*\)/g, '(max-width: 0px)')
+      .replace(/\(\s*(any-)?pointer\s*:\s*fine\s*\)/g, '(min-width: 0px)');
+  // A plain object on an EventTarget, no class: the function is sent to the page as its text,
+  // so it may not lean on helpers the TypeScript compiler would add beside it.
+  const list = (own: MediaQueryList, computer: MediaQueryList) => {
+    const target = new EventTarget() as EventTarget & {
+      onchange: ((ev: Event) => unknown) | null;
+      matches: boolean;
+      media: string;
+      addListener(fn: EventListener): void;
+      removeListener(fn: EventListener): void;
+    };
+    const value = () => (w.__desktopPointer ? computer : own).matches;
+    let last = value();
+    Object.defineProperty(target, 'matches', { get: value });
+    target.media = own.media;
+    target.onchange = null;
+    target.addListener = (fn) => target.addEventListener('change', fn);
+    target.removeListener = (fn) => target.removeEventListener('change', fn);
+    const check = () => {
+      const now = value();
+      if (now === last) return;
+      last = now;
+      const ev = Object.assign(new Event('change'), { matches: now, media: own.media });
+      target.dispatchEvent(ev);
+      target.onchange?.(ev);
+    };
+    own.addEventListener('change', check);
+    computer.addEventListener('change', check);
+    window.addEventListener('ws:shot-pointer', check);
+    return target as unknown as MediaQueryList;
+  };
+  window.matchMedia = (query: string) => {
+    const own = real(query);
+    return about.test(query) ? list(own, real(desktop(query))) : own;
+  };
+}
+
+/**
  * The page's style sheets told how the mouse hovers, while Chromium cannot say it (below):
  * `hover` true rewrites each `(hover: none)` of a media rule as never true and each
  * `(hover: hover)` as always true, so the page looks as on a computer; `false` puts the rules
@@ -142,7 +197,13 @@ export async function expectWhole(target: Locator) {
  */
 async function sheetsHover(page: Page, hover: boolean) {
   await page.evaluate((on) => {
-    const w = window as unknown as { __shotHover?: [CSSMediaRule, string][] };
+    const w = window as unknown as {
+      __shotHover?: [CSSMediaRule, string][];
+      __desktopPointer?: boolean;
+    };
+    // The scripts' side (desktopPointerShim), then the style sheets'.
+    w.__desktopPointer = on;
+    window.dispatchEvent(new Event('ws:shot-pointer'));
     for (const [rule, text] of w.__shotHover ?? []) rule.media.mediaText = text;
     w.__shotHover = undefined;
     if (!on) return;
@@ -173,6 +234,23 @@ async function sheetsHover(page: Page, hover: boolean) {
   }, hover);
 }
 
+const sessions = new WeakMap<Page, Promise<CDPSession>>();
+
+/**
+ * The page's DevTools session for the pictures, one for the page's life and never detached:
+ * detaching a session makes Chromium drop the network conditions Playwright set on the page,
+ * so a test `context.setOffline(true)` was back online after its first picture at other widths
+ * (the interview submitted offline then hung trying to send).
+ */
+function devtools(page: Page) {
+  let s = sessions.get(page);
+  if (!s) {
+    s = page.context().newCDPSession(page);
+    sessions.set(page, s);
+  }
+  return s;
+}
+
 /**
  * A touch screen for the pictures at other widths: Chromium's touch emulation (DevTools), which
  * makes `(pointer: coarse)` and `(hover: none)` true, so the pictures show what a phone or a
@@ -186,12 +264,13 @@ async function sheetsHover(page: Page, hover: boolean) {
  * hover of Playwright's headless mouse (it comes from `--blink-settings`, read when a page
  * loads): `(hover: none)` stays true on this page until it is loaded again. So that the rest of
  * the test sees a computer's page (keyboard hints shown, the names that include them, hover
- * styles), `off` rewrites the hover rules of the page's style sheets (`sheetsHover`); the next
- * picture puts them back first.
+ * styles), `off` rewrites the hover rules of the page's style sheets and has its scripts'
+ * `matchMedia` answer as a computer (`sheetsHover`, `desktopPointerShim`); the next picture
+ * puts them back first.
  */
 async function touchScreen(page: Page) {
   await sheetsHover(page, false);
-  const cdp = await page.context().newCDPSession(page);
+  const cdp = await devtools(page);
   const media = () =>
     page.evaluate(() => [
       matchMedia('(pointer: coarse)').matches,
@@ -211,11 +290,10 @@ async function touchScreen(page: Page) {
     async off() {
       await cdp.send('Emulation.setEmitTouchEventsForMouse', { enabled: false });
       await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-      await cdp.detach();
       await expect
         .poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches))
         .toBe(false);
-      if (await page.evaluate(() => matchMedia('(hover: none)').matches))
+      if (await page.evaluate(() => !matchMedia('(hover: hover) and (pointer: fine)').matches))
         await sheetsHover(page, true);
     },
   };

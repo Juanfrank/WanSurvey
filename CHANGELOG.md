@@ -17,6 +17,17 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Tablets and phones, third pass (lists, paper, scans).** On a tablet a list's main button is
+  cut short only when the list does not fit: the device's cases show «Iniciar entrevista» and the
+  double-entry differences «Mantener la primera» whole. In the cases list the personal sample
+  fields that only say «hidden» are the first columns to go under 1024 px, and the time since a
+  case was assigned and its deadline each take a whole line instead of «1 h · venc…». The sheet
+  of feedback slips keeps its size on paper and scrolls sideways on a phone, instead of folding
+  into narrow columns that split words («VENTANILL / A»); it prints as before. In the second
+  round of a scanned form, a phone shows the cut-out of the scan at its own size (it scrolls
+  sideways) instead of shrunk to unreadable text, and the date and length of the paper interview
+  are one column, each label above its field.
+
 - **Fixes from the responsive review (phones and tablets).** In the questionnaire designer, the
   phone's top bar keeps room for the questionnaire's name (about ten letters, it was cut to one
   or two): beside it only Publish (an icon) and «⋯», which holds undo, redo and the questionnaire

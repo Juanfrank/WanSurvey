@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { QrCode } from '../papi/QrCode.js';
-import { Button, PageHeader } from '../routes/ui.js';
+import { Button, PageHeader, TableScroll } from '../routes/ui.js';
 import { Face } from './Faces.js';
 import type { FeedbackItem } from '@wansurvey/schema/feedback';
 import type { TFunction } from 'i18next';
@@ -138,61 +138,73 @@ export function FeedbackPrintPage() {
         </Button>
       </div>
       {p ? (
-        <div
-          className="mx-auto grid w-full max-w-[210mm] grid-cols-2 bg-white text-slate-900 print:max-w-none"
-          style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
-        >
-          {Array.from({ length: perPage }, (_, i) => (
-            <article
-              key={i}
-              className="relative flex break-inside-avoid flex-col gap-2 overflow-hidden border border-dashed border-slate-400 p-4 font-serif"
-              style={{ height: `${277 / rows}mm` }}
-              data-slip={i + 1}
-            >
-              {/* The QR code sits in the corner, so the questions below always fit the slip. */}
-              <span className="absolute right-3 top-3 flex flex-col items-center gap-0.5">
-                <QrCode value={url} label={url} size={small ? 52 : 60} />
-                <span className="text-[8px] italic">{t('feedback.slipScan')}</span>
-              </span>
-              <p className="pr-20 text-xs uppercase tracking-wide text-slate-600">{p.name}</p>
-              <p className="pr-20 font-semibold leading-snug">{question}</p>
-              <p className="text-[11px] italic">{t('feedback.slipFill')}</p>
-              <div className="flex justify-around pr-20">
-                {Array.from({ length: p.faces }, (_, k) => k + 1).map((s) => (
-                  <span key={s} className="flex flex-col items-center gap-1">
-                    <Face score={s} faces={p.faces} size={perPage === 8 ? 30 : 38} filled={false} />
-                    <span
-                      role="img"
-                      aria-label={labels[s - 1]}
-                      className="inline-block size-4 rounded-full border-[1.5px] border-slate-900"
-                    />
-                    <span className="text-[10px]">{labels[s - 1]}</span>
-                  </span>
+        // The sheet at its size on paper (an A4's printable width), as PrintPage does with a
+        // form: on a narrow screen it scrolls sideways in its own box instead of folding the
+        // slips into narrow columns that cut words in two (R1). Printed, `.paper-form` lets it
+        // be laid out whole, at the page's width as before. Words are not broken anywhere in it.
+        <TableScroll label={t('feedback.slipsSheet')} className="paper-form min-w-0">
+          <div
+            className="mx-auto grid w-[190mm] grid-cols-2 bg-white text-slate-900 print:w-full print:max-w-none [&_*]:[overflow-wrap:break-word]"
+            style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
+            data-testid="slips-sheet"
+          >
+            {Array.from({ length: perPage }, (_, i) => (
+              <article
+                key={i}
+                className="relative flex break-inside-avoid flex-col gap-2 overflow-hidden border border-dashed border-slate-400 p-4 font-serif"
+                style={{ height: `${277 / rows}mm` }}
+                data-slip={i + 1}
+              >
+                {/* The QR code sits in the corner, so the questions below always fit the slip. */}
+                <span className="absolute right-3 top-3 flex flex-col items-center gap-0.5">
+                  <QrCode value={url} label={url} size={small ? 52 : 60} />
+                  <span className="text-[8px] italic">{t('feedback.slipScan')}</span>
+                </span>
+                <p className="pr-20 text-xs uppercase tracking-wide text-slate-600">{p.name}</p>
+                <p className="pr-20 font-semibold leading-snug">{question}</p>
+                <p className="text-[11px] italic">{t('feedback.slipFill')}</p>
+                <div className="flex justify-around pr-20">
+                  {Array.from({ length: p.faces }, (_, k) => k + 1).map((s) => (
+                    <span key={s} className="flex flex-col items-center gap-1">
+                      <Face
+                        score={s}
+                        faces={p.faces}
+                        size={perPage === 8 ? 30 : 38}
+                        filled={false}
+                      />
+                      <span
+                        role="img"
+                        aria-label={labels[s - 1]}
+                        className="inline-block size-4 rounded-full border-[1.5px] border-slate-900"
+                      />
+                      <span className="text-[10px]">{labels[s - 1]}</span>
+                    </span>
+                  ))}
+                </div>
+                {Object.entries(fixed).some(([, v]) => v) ? (
+                  <p className="text-[10px] text-slate-700" data-fixed>
+                    {items
+                      .filter((it) => it.param && fixed[it.param])
+                      .map((it) => {
+                        const code = Number(fixed[it.param!]);
+                        const o =
+                          it.type === 'yesno'
+                            ? code === 1
+                              ? t('feedback.yes')
+                              : t('feedback.no')
+                            : text(it.options?.find((x) => x.code === code)?.label ?? {});
+                        return `${text(it.text)} ${o}`;
+                      })
+                      .join(' · ')}
+                  </p>
+                ) : null}
+                {asked.map((it, k) => (
+                  <SlipItem key={it.id} n={k + 2} item={it} text={text} t={t} small={small} />
                 ))}
-              </div>
-              {Object.entries(fixed).some(([, v]) => v) ? (
-                <p className="text-[10px] text-slate-700" data-fixed>
-                  {items
-                    .filter((it) => it.param && fixed[it.param])
-                    .map((it) => {
-                      const code = Number(fixed[it.param!]);
-                      const o =
-                        it.type === 'yesno'
-                          ? code === 1
-                            ? t('feedback.yes')
-                            : t('feedback.no')
-                          : text(it.options?.find((x) => x.code === code)?.label ?? {});
-                      return `${text(it.text)} ${o}`;
-                    })
-                    .join(' · ')}
-                </p>
-              ) : null}
-              {asked.map((it, k) => (
-                <SlipItem key={it.id} n={k + 2} item={it} text={text} t={t} small={small} />
-              ))}
-            </article>
-          ))}
-        </div>
+              </article>
+            ))}
+          </div>
+        </TableScroll>
       ) : (
         <p aria-busy="true">…</p>
       )}

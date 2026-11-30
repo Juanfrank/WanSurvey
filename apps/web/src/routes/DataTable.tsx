@@ -19,8 +19,9 @@ import { TableScroll } from './ui.js';
  *
  * - From 1024 px: every column, as the other tables of the app.
  * - 600–1023 px: the table, its first (`sticky: 'start'`) and its actions column fixed while the
- *   rest scrolls sideways, each casting a shadow on the side that has more. The main action
- *   there is at most 8 rem wide (its text cut with «…», whole in its `title`). Columns of priority
+ *   rest scrolls sideways, each casting a shadow on the side that has more. When the table does
+ *   not fit, the main action there is at most 8 rem wide (its text cut with «…», whole in its
+ *   `title`); when it fits, it is whole. Columns of priority
  *   3 are left out under 1024 px and those of priority 2 under 768 px; what is left out of a
  *   row shows under it, as label and value, with its "More data" button (⌄) in the actions
  *   column.
@@ -186,11 +187,12 @@ function Tick({
 }
 
 /**
- * The main action of a row in the fixed actions column of a tablet (600–1023 px): at most 8 rem
- * wide, its text cut with «…» and whole in its `title`, so one long button ("Assign a role")
- * does not widen the column over the data of every row (R2).
+ * The main action of a row in the fixed actions column of a tablet (600–1023 px). When the table
+ * does not fit its width (`cap`), at most 8 rem wide, its text cut with «…» and whole in its
+ * `title`, so one long button ("Assign a role") does not widen the column over the data of every
+ * row (R2). When it fits, whole: a table with room to spare showed «Iniciar entre…».
  */
-function CompactAction({ children }: { children: ReactNode }) {
+function CompactAction({ children, cap }: { children: ReactNode; cap: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const box = ref.current;
@@ -219,7 +221,7 @@ function CompactAction({ children }: { children: ReactNode }) {
   return (
     <div
       ref={ref}
-      className="max-w-32 min-w-0 [&>*]:max-w-full [&>*]:overflow-hidden [&>*]:text-ellipsis [&>*]:whitespace-nowrap"
+      className={`${cap ? 'max-w-32' : ''} min-w-0 [&>*]:max-w-full [&>*]:overflow-hidden [&>*]:text-ellipsis [&>*]:whitespace-nowrap`}
       data-compact-action=""
     >
       {children}
@@ -261,6 +263,43 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   // The key of the last box ticked, the start of a Shift+click range.
   const last = useRef<string | null>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  // Under 1024 px, whether the main actions are cut to 8 rem: only when the table, with them
+  // whole, would not fit its width (it would scroll sideways).
+  const [capActions, setCapActions] = useState(false);
+  const tabletTable = below1024 && !(phone && mobile === 'cards');
+  const columnIds = columns.map((c) => c.id).join(' ');
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    const box = table?.parentElement;
+    if (!tabletTable || !table || !box) return;
+    const fit = () => {
+      const boxes = [...table.querySelectorAll<HTMLElement>('[data-compact-action]')];
+      if (!boxes.length) return setCapActions(false);
+      // The narrowest the table can be with each action whole (`min-content`), measured with
+      // the caps lifted for a moment (the box's and its button's: a button's percentage
+      // `max-width` counts as nothing in a min-content width), before anything is painted.
+      const caps = boxes.flatMap((b) => [
+        b,
+        ...Array.from(b.children as HTMLCollectionOf<HTMLElement>),
+      ]);
+      const before = caps.map((c) => c.style.maxWidth);
+      caps.forEach((c) => (c.style.maxWidth = 'none'));
+      const width = table.style.width;
+      table.style.width = 'min-content';
+      const need = table.getBoundingClientRect().width;
+      table.style.width = width;
+      caps.forEach((c, i) => (c.style.maxWidth = before[i]!));
+      setCapActions(need > box.clientWidth + 0.5);
+    };
+    fit();
+    // The width changes without a render (turning a tablet), and so does the table's when its
+    // rows' contents do; a new list of rows or columns is measured at once.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(box);
+    ro?.observe(table);
+    return () => ro?.disconnect();
+  }, [tabletTable, rows.length, columnIds]);
   // A row gone, or left with no actions, while its menu was open: it is closed, so it does not
   // open by itself when the row or its actions come back.
   useEffect(() => {
@@ -455,6 +494,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
       stickyEdges={{ start: stickyStart || !!selection, end: hasActions }}
     >
       <table
+        ref={tableRef}
         className={`w-full border-separate border-spacing-0 text-sm [&>tbody>tr:last-child>td]:border-b-0 ${tableClassName}`}
         aria-busy={busy || undefined}
         data-testid={props['data-testid']}
@@ -548,7 +588,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     >
                       <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                         {below1024 ? (
-                          <CompactAction>{primaryAction?.(row)}</CompactAction>
+                          <CompactAction cap={capActions}>{primaryAction?.(row)}</CompactAction>
                         ) : (
                           primaryAction?.(row)
                         )}

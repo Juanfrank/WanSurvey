@@ -224,6 +224,10 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   const kpiTotal = totalOf.reduce((a, s) => a + (counts[s] ?? 0), 0);
 
   const rows = data?.rows ?? [];
+  // The personal fields this person sees as «hidden» (masked for their role, so in every row).
+  const hiddenFields = new Set(
+    shownFields.filter((f) => rows.some((r) => r.sample[f.name] === MASK)).map((f) => f.name),
+  );
   // The columns of the list (R2): the case id stays in view; what a narrower screen leaves out
   // (priority 2 under 768 px, 3 under 1024 px) is under the row's "More data". The first sample
   // fields name the case, so they stay longest.
@@ -277,6 +281,9 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
               </span>
             ),
             priority: 2,
+            // Each part whole, on its own line under 1024 px: the age is what this column is
+            // read for, and the deadline beside it was cut to «1 h · venc…» on a tablet.
+            className: 'max-lg:whitespace-nowrap',
             title: () => undefined,
             cell: (r) => (
               <span>
@@ -289,8 +296,11 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
                 {/* The deadline the server keeps (`due_at`): the same as the filters. */}
                 {r.dueAt &&
                 (r.status === 'fresh' || r.status === 'assigned' || r.status === 'in_progress') ? (
-                  <span className="ml-1.5 text-xs text-slate-600" data-col="due">
-                    · {t('cases.list.dueOn', { date: dateTime(r.dueAt) })}
+                  <span className="block text-xs text-slate-600 lg:ml-1.5 lg:inline" data-col="due">
+                    <span className="hidden lg:inline" aria-hidden="true">
+                      ·{' '}
+                    </span>
+                    {t('cases.list.dueOn', { date: dateTime(r.dueAt) })}
                   </span>
                 ) : null}
               </span>
@@ -308,7 +318,9 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
     ...shownFields.map((f, i): DataColumn<CaseRow> => ({
       id: `field:${f.name}`,
       header: <FieldName field={f} />,
-      priority: i < 2 ? 1 : i < 3 ? 2 : 3,
+      // A field masked for this person (personal data) says only «hidden»: the first to go
+      // under 1024 px, so the columns that say something keep the room.
+      priority: hiddenFields.has(f.name) ? 3 : i < 2 ? 1 : i < 3 ? 2 : 3,
       maxWidth: '14rem',
       title: (r) => (r.sample[f.name] === MASK ? undefined : formatValue(r.sample[f.name])),
       cell: (r) => <SampleValue value={r.sample[f.name]} />,

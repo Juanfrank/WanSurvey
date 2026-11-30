@@ -69,19 +69,20 @@ export function PaperMeta({
       className="flex flex-col gap-1 text-sm"
       data-testid="paper-meta"
     >
-      {/* One line under the case's status: label and field side by side, the rule after. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {/* One line under the case's status: label and field side by side, the rule after. On a
+          phone (under 600 px) one column, each label above its field (R6). */}
+      <div className="flex flex-col items-stretch gap-x-4 gap-y-2 min-[600px]:flex-row min-[600px]:flex-wrap min-[600px]:items-center min-[600px]:gap-y-1">
         {second ? (
-          <span className="rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-ink-900">
+          <span className="self-start rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-ink-900">
             {t('papi.meta.second')}
           </span>
         ) : null}
-        <label className="flex items-center gap-2">
+        <label className="flex flex-col items-start gap-1 min-[600px]:flex-row min-[600px]:items-center min-[600px]:gap-2">
           <span>{t('papi.meta.date')}</span>
           <input
             type="date"
             max={localToday()}
-            className="rounded-md border border-slate-300 bg-white px-2 py-0.5"
+            className="max-w-full rounded-md border border-slate-300 bg-white px-2 py-0.5"
             aria-invalid={problems.date ? true : undefined}
             aria-describedby="paper-meta-hint"
             value={date}
@@ -89,7 +90,7 @@ export function PaperMeta({
             onBlur={save}
           />
         </label>
-        <label className="flex items-center gap-2">
+        <label className="flex flex-col items-start gap-1 min-[600px]:flex-row min-[600px]:items-center min-[600px]:gap-2">
           <span>{t('papi.meta.minutes')}</span>
           <input
             type="number"

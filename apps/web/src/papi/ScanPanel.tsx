@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { useMedia } from '../routes/SideDrawer.js';
 
 interface Area {
   pageId: string;
@@ -34,6 +35,9 @@ export function ScanPanel({
   pathKeys?: string[];
 }) {
   const { t } = useTranslation();
+  // On a phone the card is too narrow for the cut-out: scaled to it, the handwriting to key was
+  // a few pixels tall. There it is shown at its own size and scrolls sideways (R9).
+  const phone = useMedia('(max-width: 599px)');
   const info = useQuery({
     queryKey: ['interview-scan', interviewId],
     queryFn: () => api<ScanInfo>(`/interviews/${interviewId}/scan`),
@@ -80,11 +84,14 @@ export function ScanPanel({
           const page = info.data.pages.find((p) => p.id === a.pageId);
           if (!page || a.w <= 0 || a.h <= 0) return null;
           const src = `/api/v1/projects/${projectId}/papi/scans/pages/${a.pageId}`;
-          return (
+          const crop = (
             <div
-              key={i}
-              className="relative w-full overflow-hidden rounded border border-slate-300 bg-white"
-              style={{ aspectRatio: `${a.w * page.width} / ${a.h * page.height}` }}
+              className="relative overflow-hidden bg-white"
+              style={{
+                aspectRatio: `${a.w * page.width} / ${a.h * page.height}`,
+                width: phone ? `${Math.round(a.w * page.width)}px` : '100%',
+              }}
+              data-testid="scan-crop"
             >
               <img
                 src={src}
@@ -96,6 +103,21 @@ export function ScanPanel({
                   top: `${(-a.y / a.h) * 100}%`,
                 }}
               />
+            </div>
+          );
+          return phone ? (
+            <div
+              key={i}
+              role="region"
+              aria-label={t('papi.scans.cropScroll')}
+              tabIndex={0}
+              className="max-w-full overflow-x-auto rounded border border-slate-300 bg-white"
+            >
+              {crop}
+            </div>
+          ) : (
+            <div key={i} className="overflow-hidden rounded border border-slate-300">
+              {crop}
             </div>
           );
         })

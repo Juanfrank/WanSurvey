@@ -245,10 +245,16 @@ declared columns, and fits it to the screen:
 | under 600 px     | `mobile: 'cards'` (default): one card per row. `mobile: 'scroll'`: the table (priority 1 only), scrolling sideways. |
 
 In the table the first column (`sticky: 'start'`), the tick boxes and the actions column stay in
-view while the rest scrolls, each with a shadow on the side that has more to see. Under 1024 px
-the main action in the fixed actions column is **at most 8 rem wide**: a longer text ("Assign a
-role") is cut with «…» and is whole in the button's `title`, so one row's button does not widen
-the column over the data of every row. A row with several actions keeps one in view there and
+view while the rest scrolls, each with a shadow on the side that has more to see. Under 1024 px,
+**when the table with its actions whole would not fit** (it would scroll sideways), the main
+action in the fixed actions column is **at most 8 rem wide**: a longer text ("Assign a role") is
+cut with «…» and is whole in the button's `title`, so one row's button does not widen the column
+over the data of every row. When it fits (the device's cases, the paper differences on a
+tablet), the action is whole: «Iniciar entrevista», not «Iniciar entre…». DataTable measures
+the table's narrowest width (`min-content`) with the caps lifted, again when its box or its
+rows change. A column whose value is the same placeholder in every row (a personal field shown
+as «hidden») should take priority 3, so it is the first to go and leaves the room to the
+columns that say something (the cases list does this). A row with several actions keeps one in view there and
 puts the others in its «⋯» (the paper differences: _Keep first_ visible, _Use second_ and
 _Other value…_ in «⋯» under 1024 px). An action only a few rows have goes into «⋯» on a tablet
 (the users' _Assign a role_, the first entry of «⋯» there), so the column stays narrow for all. **What a
@@ -582,6 +588,10 @@ classes of its own:
 - **The page never scrolls sideways.** `html` and `body` have `overflow-x: clip`, as a safety net
   only: `e2e/responsive.spec.ts` measures the content, so an element that sticks out still fails.
   A table that is wider than the screen scrolls inside its card (`TableScroll`), never the page.
+  So does what is laid out at its size on paper: a paper form (`PrintPage`), the sheet of
+  feedback slips (190 mm, an A4's printable width) and, on a phone, the cut-out of a scanned
+  form beside the question to key (at its pixels' own size). The box of what is printed has the
+  class `paper-form`, so on paper it is laid out whole; words are not broken `anywhere` in it.
 - **Boxes may shrink below their content.** Grid cells (children of `.grid`) and the growing parts
   of a flex row (`.flex-1`, `.flex-auto`, `.grow`, `.basis-0`, `.basis-full`) get `min-width: 0`.
   A fixed-size part of a flex row (a button, a badge) keeps its own width: give a flex child that
@@ -640,6 +650,12 @@ classes of its own:
   headless mouse's hover until the page is loaded again, so the helper rewrites the hover rules
   of the page's style sheets (`(hover: none)` never true, `(hover: hover)` always) until then:
   the rest of the test sees the keyboard hints and the names that include them ("Next case N").
+  The scripts are told the same: with `SHOT_WIDTHS` set every page gets `desktopPointerShim`
+  (`fixtures.ts`), whose `matchMedia` answers the pointer and hover queries as a computer would
+  after the pictures (and tells the lists already made, such as SideDrawer's "open by pointing").
+  The DevTools session of the pictures is one per page and **never detached**: detaching it made
+  Chromium drop the network conditions Playwright set, so a test offline
+  (`context.setOffline(true)`) was back online after its first picture.
 
 `e2e/responsive.spec.ts` opens the main screens at 390 × 844 and 820 × 1180 (touch, Spanish),
 each with its demo person, and checks that `document.scrollingElement.scrollWidth <=

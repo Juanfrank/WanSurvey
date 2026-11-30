@@ -8,6 +8,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { desktopPointerShim } from './helpers.js';
+
 export * from '@playwright/test';
 
 const require = createRequire(import.meta.url);
@@ -117,6 +119,8 @@ export const test = base.extend<{ overlays: void }>({
           },
         );
         await c.addInitScript(init);
+        // The pictures at other widths emulate a touch screen, which Chromium cannot undo.
+        if (process.env.SHOT_WIDTHS) await c.addInitScript(desktopPointerShim);
       };
       await watch(context);
       current = watch;
