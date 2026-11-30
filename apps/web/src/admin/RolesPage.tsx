@@ -374,7 +374,23 @@ export function RolesPage() {
         </p>
       </Card>
       {confirming ? (
-        <Dialog title={t('admin.rolesPage.confirmTitle')} onClose={() => setConfirming(false)}>
+        <Dialog
+          title={t('admin.rolesPage.confirmTitle')}
+          onClose={() => setConfirming(false)}
+          stackFooter
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirming(false)}>
+                {t('admin.rolesPage.cancel')}
+              </Button>
+              {changes.length ? (
+                <Button disabled={save.isPending} onClick={() => save.mutate()}>
+                  {t('admin.rolesPage.confirm')}
+                </Button>
+              ) : null}
+            </>
+          }
+        >
           <div className="flex flex-col gap-4" data-testid="roles-confirm">
             {changes.length ? (
               <>
@@ -425,16 +441,6 @@ export function RolesPage() {
               <p className="text-sm text-slate-700">{t('admin.rolesPage.nothing')}</p>
             )}
             {save.isError ? <ErrorText>{t('admin.rolesPage.error')}</ErrorText> : null}
-            <div className="flex gap-3">
-              {changes.length ? (
-                <Button disabled={save.isPending} onClick={() => save.mutate()}>
-                  {t('admin.rolesPage.confirm')}
-                </Button>
-              ) : null}
-              <Button variant="secondary" onClick={() => setConfirming(false)}>
-                {t('admin.rolesPage.cancel')}
-              </Button>
-            </div>
           </div>
         </Dialog>
       ) : null}

@@ -65,13 +65,17 @@ export function PaperMeta({
   };
   return (
     <section
-      aria-label={t('papi.meta.title')}
+      aria-labelledby="paper-meta-title"
       className="flex flex-col gap-1 text-sm"
       data-testid="paper-meta"
     >
-      {/* One line under the case's status: label and field side by side, the rule after. On a
-          phone (under 600 px) one column, each label above its field (R6). */}
+      {/* Under the question (R9): what is keyed comes first; these two are optional. Label and
+          field side by side, the rule after; on a phone (under 600 px) one column, each label
+          above its field (R6). */}
       <div className="flex flex-col items-stretch gap-x-4 gap-y-2 min-[600px]:flex-row min-[600px]:flex-wrap min-[600px]:items-center min-[600px]:gap-y-1">
+        <h2 id="paper-meta-title" className="font-semibold">
+          {t('papi.meta.title')}
+        </h2>
         {second ? (
           <span className="self-start rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-ink-900">
             {t('papi.meta.second')}

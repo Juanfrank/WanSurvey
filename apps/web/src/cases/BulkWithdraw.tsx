@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { Dialog } from '../designer/Dialog.js';
@@ -27,6 +27,7 @@ export function BulkWithdraw({
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const formId = useId();
   const send = useMutation({
     mutationFn: () =>
       api<{ withdrawn: number; skipped: number }>(`/projects/${projectId}/cases/withdraw`, {
@@ -57,8 +58,23 @@ export function BulkWithdraw({
         <Dialog
           title={t('cases.withdraw.title', { count: ids.length })}
           onClose={() => setOpen(false)}
+          footer={
+            <>
+              <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+                {t('cases.detail.close')}
+              </Button>
+              <Button
+                type="submit"
+                form={formId}
+                disabled={reason.trim().length < 3 || send.isPending}
+              >
+                {t('cases.withdraw.confirm')}
+              </Button>
+            </>
+          }
         >
           <form
+            id={formId}
             className="flex flex-col gap-3 text-sm"
             onSubmit={(e) => {
               e.preventDefault();
@@ -78,14 +94,6 @@ export function BulkWithdraw({
               />
             </label>
             {error ? <p role="alert">{error}</p> : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
-                {t('cases.detail.close')}
-              </Button>
-              <Button type="submit" disabled={reason.trim().length < 3 || send.isPending}>
-                {t('cases.withdraw.confirm')}
-              </Button>
-            </div>
           </form>
         </Dialog>
       ) : null}

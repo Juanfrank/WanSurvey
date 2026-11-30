@@ -527,6 +527,20 @@ export function TeamPage() {
               </Button>
             ) : null
           }
+          // On a phone every card shows what is done most with someone: changing their roles.
+          cardAction={(m) =>
+            manageable(m) ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-label={t('team.editRolesFor', { name: m.name })}
+                onClick={() => setEditing(m)}
+              >
+                {t('team.editRoles')}
+              </Button>
+            ) : null
+          }
           moreActions={(m) => (manageable(m) ? entriesFor(m) : [])}
           moreLabel={(m) => t('team.actions', { name: m.name })}
         />
@@ -728,7 +742,8 @@ function RolesEditor({
         <Link
           to="/admin/roles"
           target="_blank"
-          className="text-sm font-medium text-indigo-ink-700 hover:underline"
+          // A link on its own: 44 px tall on a touch screen (R8).
+          className="self-start text-sm font-medium text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
         >
           {t('team.roles.allPermissions')}
         </Link>

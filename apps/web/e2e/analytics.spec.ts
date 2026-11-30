@@ -112,7 +112,7 @@ test('team metrics, topline, crosstab, summary and a client link', async ({ page
   await expect(rows).toHaveCount(5);
   // The quick interviewer stands out on interview length.
   await expect(
-    rows.filter({ hasText: 'Carlos Huamán' }).locator('td[data-outlier="-1"]').first(),
+    rows.filter({ hasText: 'Carlos Huamán' }).locator('td [data-outlier="-1"]').first(),
   ).toBeVisible();
   await shot(page, 'team-metrics');
   await expectAccessible(page);

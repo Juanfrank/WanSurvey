@@ -431,17 +431,22 @@ export function InterviewPage() {
         </div>
       </header>
       {iv.audio === 'ask' ? (
-        <Dialog title={t('interview.audio.title')} onClose={() => void iv.answerConsent(false)}>
-          <div className="flex flex-col gap-4" data-testid="audio-consent">
-            <p className="whitespace-pre-line">{payload.settings?.audio?.consentText}</p>
-            <div className="flex gap-3">
-              <Button onClick={() => void iv.answerConsent(true)}>
-                {t('interview.audio.yes')}
-              </Button>
+        <Dialog
+          title={t('interview.audio.title')}
+          onClose={() => void iv.answerConsent(false)}
+          footer={
+            <>
               <Button variant="secondary" onClick={() => void iv.answerConsent(false)}>
                 {t('interview.audio.no')}
               </Button>
-            </div>
+              <Button onClick={() => void iv.answerConsent(true)}>
+                {t('interview.audio.yes')}
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-4" data-testid="audio-consent">
+            <p className="whitespace-pre-line">{payload.settings?.audio?.consentText}</p>
           </div>
         </Dialog>
       ) : null}
@@ -458,12 +463,6 @@ export function InterviewPage() {
                   return true;
                 }
           }
-        />
-      ) : null}
-      {payload.interview.mode === 'PAPI' ? (
-        <PaperMeta
-          second={payload.interview.entryPass === 2}
-          onSave={(meta) => iv.paperMeta(meta)}
         />
       ) : null}
       {/* A scanned form's second round: the cut-out of the page, as wide as the screen so the
@@ -625,6 +624,13 @@ export function InterviewPage() {
           <AnswersSoFar session={session} headingId="iv-answers" />
         </CaseDetails>
       </div>
+      {/* The date and duration written on a paper form: optional, under the question (R9). */}
+      {payload.interview.mode === 'PAPI' ? (
+        <PaperMeta
+          second={payload.interview.entryPass === 2}
+          onSave={(meta) => iv.paperMeta(meta)}
+        />
+      ) : null}
 
       {/* The interview's own actions. On a phone, fixed at the bottom of the screen in one line
           (Note, Pause, "⋯"), clear of the home indicator, with 44 px buttons; the page keeps its
@@ -700,8 +706,19 @@ export function InterviewPage() {
         <Dialog
           title={t('interview.noteTitle', { key: session.currentKey() ?? '' })}
           onClose={() => setNoteOpen(false)}
+          footer={
+            <>
+              <Button type="button" variant="secondary" onClick={() => setNoteOpen(false)}>
+                {t('interview.close')}
+              </Button>
+              <Button type="submit" form="interview-note" disabled={!noteText.trim()}>
+                {t('interview.noteSave')}
+              </Button>
+            </>
+          }
         >
           <form
+            id="interview-note"
             className="flex flex-col gap-3 text-sm"
             onSubmit={(e) => {
               e.preventDefault();
@@ -720,19 +737,19 @@ export function InterviewPage() {
                 onChange={(e) => setNoteText(e.target.value)}
               />
             </label>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setNoteOpen(false)}>
-                {t('interview.close')}
-              </Button>
-              <Button type="submit" disabled={!noteText.trim()}>
-                {t('interview.noteSave')}
-              </Button>
-            </div>
           </form>
         </Dialog>
       ) : null}
       {help ? (
-        <Dialog title={t('interview.help')} onClose={() => setHelp(false)}>
+        <Dialog
+          title={t('interview.help')}
+          onClose={() => setHelp(false)}
+          footer={
+            <Button type="button" onClick={() => setHelp(false)}>
+              {t('interview.close')}
+            </Button>
+          }
+        >
           <ul className="flex flex-col gap-1 text-sm" data-testid="shortcuts">
             {(['next', 'back', 'codes', 'special', 'note', 'goTo', 'pause', 'help'] as const).map(
               (k) => (
@@ -748,11 +765,6 @@ export function InterviewPage() {
               ),
             )}
           </ul>
-          <div className="mt-4 flex justify-end">
-            <Button type="button" onClick={() => setHelp(false)}>
-              {t('interview.close')}
-            </Button>
-          </div>
         </Dialog>
       ) : null}
     </div>

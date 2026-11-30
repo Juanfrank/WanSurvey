@@ -292,7 +292,9 @@ export function GoalsSection({
             ),
           },
         ]}
-        // A computer keeps its ✕ on the row; a phone's card has «⋯» (44 px) with "Remove".
+        // A computer keeps its ✕ on the row; a phone's card has «⋯» (44 px) with "Remove". A goal
+        // has no main action to show on its card (no `cardAction`): removing is its only one, and
+        // a full-width button that deletes, one tap away on every card, would invite mistakes.
         primaryAction={
           canSet && !phone
             ? (g) => (

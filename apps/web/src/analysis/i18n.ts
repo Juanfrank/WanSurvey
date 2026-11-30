@@ -289,6 +289,10 @@ export const analysisEn = {
       syncLatencyS: 'Sync delay (s)',
     },
     sortBy: 'Sort by {{name}}',
+    sortField: 'Sort by',
+    sortOrder: 'Order',
+    sortDesc: 'Highest first',
+    sortAsc: 'Lowest first',
   },
   results: {
     title: 'Results',
@@ -745,6 +749,10 @@ export const analysisEs: typeof analysisEn = {
       syncLatencyS: 'Demora de sincronización (s)',
     },
     sortBy: 'Ordenar por {{name}}',
+    sortField: 'Ordenar por',
+    sortOrder: 'Orden',
+    sortDesc: 'De mayor a menor',
+    sortAsc: 'De menor a mayor',
   },
   results: {
     title: 'Resultados',

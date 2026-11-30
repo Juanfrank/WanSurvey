@@ -271,6 +271,17 @@ one out), or the screen's own `card(row)`; the other columns (beyond three, or o
 "More data" (⌄); last, the main action, full width. The list is a
 `ul` named by `label`, and each card a `li` named by `rowLabel`.
 
+**Every card shows its main action** (R2), not only «⋯». It is `primaryAction` when the row
+has one in the table too; otherwise `cardAction(row)`, drawn **on the card only**: in the table
+it stays the first entry of «⋯», so a button in every row does not widen a tablet's fixed
+actions column over the status. The users list shows _Cambiar roles…_ (_Asignar un rol_ for
+someone waiting, its `primaryAction`), the project's people _Cambiar rol_, the questionnaires
+_Abrir en el diseñador_ (a feedback point _Editar las preguntas_) and the personal web links
+_Copiar_. Give it an `aria-label` with the row's name ("Cambiar los roles de Ana"). **The
+exception:** a row whose only action deletes or removes it (the goals: _Quitar_) has no main
+action on its card; a full-width delete one tap away on every card invites mistakes, so it
+stays in «⋯».
+
 **Cells** take at most two lines and are cut with «…»; the whole text goes in the `title` (a
 cell that is a string or a number, or the column's `title(row)`). Give a long column a
 `maxWidth`, so it wraps instead of widening the table.
@@ -279,8 +290,15 @@ cell that is a string or a number, or the column's `title(row)`). Give a long co
 
 - **`'cards'`**: lists of things to act on, one at a time (cases, people, teams, keys, links).
   Each row is read on its own.
-- **`'scroll'`**: tables meant to be read across or compared by column (cross tables, metrics,
+- **`'scroll'`**: tables meant to be read across or compared by column (cross tables,
   per-question counts). The first column stays fixed.
+- **Many figures per row** (the interviewer metrics): `'cards'` all the same, with priorities.
+  The three figures that say most come first and are priority 1 (a card's three pairs:
+  completes, per hour, mean length); a few more are priority 2 (in view on a tablet); the rest
+  priority 3, under "More data". A figure flagged in some row is at least priority 2, so a
+  tablet does not hide it. A heading that sorts (a button with ↓/↑) gives its plain name in
+  `label` (the card's and the folded row's label) and the order in `sort` (`aria-sort`); on a
+  phone, with no headings, the order is chosen in two selects above the cards.
 
 ```tsx
 const columns: DataColumn<Team>[] = [
@@ -341,9 +359,9 @@ const columns: DataColumn<Team>[] = [
   quotas, the exports, the personal links of a web outreach, the project's questionnaires (with
   its feedback points, one list of two kinds of rows) and the goals. The goals keep their ✕ on
   a computer's row (`primaryAction` from 600 px) and put "Remove" in the card's «⋯» on a phone
-  (`moreActions` under 600 px). The cross tables of Results and
-  the interviewer metrics stay plain scrolling tables (`TableScroll`) with their first column
-  fixed: they are read across and compared by column.
+  (`moreActions` under 600 px). The interviewer metrics are one card per interviewer on a
+  phone. The cross tables of Results stay plain scrolling tables (`TableScroll`) with their
+  first column fixed: they are read across and compared by column.
 - Ids for end-to-end tests: `data-testid` goes on the table or the list of cards,
   `rowProps` on each `tr` or `li` (`data-view` says which: `table` or `cards`).
 
@@ -415,7 +433,19 @@ instead of a form card above the list or a form at the bottom of the page. `wide
   `ImportTab` in `SamplingTab`'s drawer) gets the footer's element (`footer={el}`, from a `ref`
   state on an empty `div` in the drawer's `footer`) and draws its buttons there with
   `createPortal`. A case's details close with _Close_ in the footer, and the details deactivating
-  someone with _Cancel_ / _Deactivate_ there.
+  someone with _Cancel_ / _Deactivate_ there. A confirmation too (_¿Guardar estos permisos?_,
+  closing fieldwork, signing out with cases on the device, revoking a key): its buttons are the
+  `footer`, the main one last (on the right).
+- **`stackFooter`** puts the footer's buttons one under the other at the whole width on a phone,
+  the main one (the last) on top: for a confirmation whose buttons have long names or are more
+  than two (_Devolver, borrar y cerrar sesión_). Without it they stay side by side, on the right.
+  Only the drawing is reversed (`flex-col-reverse`): Tab and a screen reader go through them in
+  the footer's order, _Cancelar_ first and the main action last, the same at every width.
+- **In development, `Dialog` warns** (`console.warn`) when it has no `footer` and its body ends
+  with a row of buttons: the body's last element, followed down through its last `div` or
+  `form`, that holds only buttons (two or more), or a lone button right under the body's first
+  level (a _Hecho_ under a message). A search form's _Buscar_ deeper down, a list or a table of
+  buttons do not count, so it does not complain about those.
 - **Turning the device or resizing the window closes nothing.** The `Menu` behind "⋯" follows
   its button (`anchor`) when the window resizes or the page scrolls; on Android the on-screen
   keyboard also resizes the window, so closing on `resize` would close a menu as one types.
@@ -479,6 +509,10 @@ first under 1024 px (R9):
   attribute (see «Responsive base»), or a `kbd`; some still have a local
   `pointer-coarse:hidden [@media(hover:none)]:hidden`, which does the same.
 - **CATI outcomes are 48 px tall** on a touch screen (`pointer-coarse:min-h-12`).
+- **Paper forms:** the date and duration written on the form (`PaperMeta`, optional) come
+  **after** the question and the case details, under a heading «Del formulario en papel»; in a
+  scanned form's second round the cut-out of the scan stays right above the question. A clerk
+  on a phone sees the question to key without scrolling.
 
 ## The questionnaire designer on a phone and a tablet
 

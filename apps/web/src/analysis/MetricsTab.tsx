@@ -6,7 +6,8 @@ import { api } from '../api.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { controlCls } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
-import { FilterBar, TableScroll, type ActiveFilter } from '../routes/ui.js';
+import { DataTable, FilterBar, type ActiveFilter, type DataColumn } from '../routes/ui.js';
+import { useMedia } from '../routes/SideDrawer.js';
 import { fmtNum, fmtPct } from './charts.js';
 import { GoalsSection } from './GoalsSection.js';
 import { locale } from '../format.js';
@@ -39,6 +40,19 @@ const RATES = new Set<Key>([
   'straightlining',
   'rejectionRate',
 ]);
+
+/**
+ * Which figures stay in view on a narrower screen (R2): 1 always (the three on a phone's card),
+ * 2 from 768 px, the rest from 1024 px; what is left out is under the row's "More data".
+ */
+const PRIORITY: Partial<Record<Key, 1 | 2>> = {
+  completes: 1,
+  perHour: 1,
+  meanMinutes: 1,
+  rr1: 2,
+  speeding: 2,
+  rejectionRate: 2,
+};
 
 /**
  * The direction in which an unusual value calls for a look at the interviewer's work (rushed
@@ -89,6 +103,8 @@ export function MetricsTab({ projectId }: { projectId: string }) {
   const canApprove = useCan('interviews.approve', projectId);
   const canReview = canReviewQueue || canApprove;
   const [sort, setSort] = useState<{ key: Key; desc: boolean }>({ key: 'completes', desc: true });
+  // Cards under 600 px (DataTable): the order is chosen above them.
+  const phone = useMedia('(max-width: 599px)');
   const qs = new URLSearchParams({
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
@@ -164,6 +180,82 @@ export function MetricsTab({ projectId }: { projectId: string }) {
       ? fmtPct(i18n.language, v, 1)
       : fmtNum(i18n.language, v, k === 'completes' ? 0 : 1);
   }
+
+  const columns: DataColumn<Row>[] = [
+    {
+      id: 'interviewer',
+      header: t('analysis.metrics.interviewer'),
+      sticky: 'start',
+      rowHeader: true,
+      className: 'whitespace-nowrap font-medium',
+      title: (r) => r.name,
+      cell: (r) =>
+        data.data?.team && canReview ? (
+          <Link
+            to="/projects/$projectId"
+            params={{ projectId }}
+            search={{ tab: 'review', interviewer: r.interviewerId }}
+            className="text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+            aria-label={t('analysis.metrics.openQueue', { name: r.name })}
+            title={t('analysis.metrics.openQueue', { name: r.name })}
+          >
+            {r.name}
+          </Link>
+        ) : (
+          r.name
+        ),
+    },
+    ...KEYS.map((k): DataColumn<Row> => {
+      const name = t(`analysis.metrics.keys.${k}`);
+      // A figure that calls for a look at someone's work is not left out of a tablet's table.
+      const flagged = rows.some((r) => r.outliers[k] && r.outliers[k] === CONCERN[k]);
+      return {
+        id: k,
+        label: name,
+        header: (
+          <button
+            type="button"
+            className="text-right hover:underline"
+            aria-label={t('analysis.metrics.sortBy', { name })}
+            onClick={() => setSort((s) => ({ key: k, desc: s.key === k ? !s.desc : true }))}
+          >
+            {name}
+            {sort.key === k ? (sort.desc ? ' ↓' : ' ↑') : ''}
+          </button>
+        ),
+        sort: sort.key === k ? (sort.desc ? 'descending' : 'ascending') : undefined,
+        priority: PRIORITY[k] ?? (flagged ? 2 : 3),
+        align: 'end',
+        className: 'w-[7.5rem] min-w-[7.5rem] tabular-nums',
+        title: (r) => {
+          const o = r.outliers[k];
+          return o ? explain(k, o, r.values[k]) : undefined;
+        },
+        cell: (r) => {
+          const o = r.outliers[k];
+          return (
+            <span
+              className={
+                !o
+                  ? undefined
+                  : `rounded px-1.5 py-0.5 font-semibold ${
+                      CONCERN[k] === o
+                        ? 'bg-amber-100 text-amber-ink-950'
+                        : 'bg-slate-100 text-slate-900'
+                    }`
+              }
+              data-outlier={o ?? undefined}
+              data-concern={o && CONCERN[k] === o ? true : undefined}
+            >
+              {show(k, r.values[k])}
+              {o ? <span className="sr-only"> ({explain(k, o, r.values[k])})</span> : null}
+              {o ? <span aria-hidden="true">{o > 0 ? ' ▲' : ' ▼'}</span> : null}
+            </span>
+          );
+        },
+      };
+    }),
+  ];
 
   return (
     <div className="flex flex-col gap-4 text-sm" data-testid="metrics">
@@ -253,96 +345,46 @@ export function MetricsTab({ projectId }: { projectId: string }) {
         <p className="text-slate-600">{data.isLoading ? '…' : t('analysis.metrics.none')}</p>
       ) : (
         <>
-          <TableScroll
+          {/* A phone has no headings to sort by: the order is chosen here. */}
+          {phone ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="font-medium">{t('analysis.metrics.sortField')}</span>
+                <select
+                  className={controlCls}
+                  value={sort.key}
+                  onChange={(e) => setSort({ key: e.target.value as Key, desc: true })}
+                >
+                  {KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {t(`analysis.metrics.keys.${k}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <select
+                className={`${controlCls} w-auto`}
+                aria-label={t('analysis.metrics.sortOrder')}
+                value={sort.desc ? 'desc' : 'asc'}
+                onChange={(e) => setSort((s) => ({ ...s, desc: e.target.value === 'desc' }))}
+              >
+                <option value="desc">{t('analysis.metrics.sortDesc')}</option>
+                <option value="asc">{t('analysis.metrics.sortAsc')}</option>
+              </select>
+            </div>
+          ) : null}
+          {/* One card per interviewer on a phone (three figures, the rest under "More data");
+              on a tablet the name fixed while the figures scroll (R2). */}
+          <DataTable
             label={data.data?.team ? t('analysis.metrics.title') : t('analysis.metrics.mine')}
             className="rounded-lg border border-slate-200 bg-white"
-          >
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th
-                    scope="col"
-                    className="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left align-bottom"
-                  >
-                    {t('analysis.metrics.interviewer')}
-                  </th>
-                  {KEYS.map((k) => (
-                    <th
-                      key={k}
-                      scope="col"
-                      className="w-[7.5rem] min-w-[7.5rem] px-2 py-2 text-right align-bottom text-xs font-medium leading-tight"
-                      aria-sort={
-                        sort.key === k ? (sort.desc ? 'descending' : 'ascending') : undefined
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="text-right hover:underline"
-                        aria-label={t('analysis.metrics.sortBy', {
-                          name: t(`analysis.metrics.keys.${k}`),
-                        })}
-                        onClick={() =>
-                          setSort((s) => ({ key: k, desc: s.key === k ? !s.desc : true }))
-                        }
-                      >
-                        {t(`analysis.metrics.keys.${k}`)}
-                        {sort.key === k ? (sort.desc ? ' ↓' : ' ↑') : ''}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((r) => (
-                  <tr key={r.interviewerId} data-testid="metrics-row">
-                    <th
-                      scope="row"
-                      className={`sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-1.5 text-left font-medium ${data.data?.team && canReview ? 'pointer-coarse:py-0' : ''}`}
-                    >
-                      {data.data?.team && canReview ? (
-                        <Link
-                          to="/projects/$projectId"
-                          params={{ projectId }}
-                          search={{ tab: 'review', interviewer: r.interviewerId }}
-                          className="text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-                          aria-label={t('analysis.metrics.openQueue', { name: r.name })}
-                          title={t('analysis.metrics.openQueue', { name: r.name })}
-                        >
-                          {r.name}
-                        </Link>
-                      ) : (
-                        r.name
-                      )}
-                    </th>
-                    {KEYS.map((k) => {
-                      const o = r.outliers[k];
-                      return (
-                        <td
-                          key={k}
-                          className={`px-2 py-1.5 text-right tabular-nums ${
-                            !o
-                              ? ''
-                              : CONCERN[k] === o
-                                ? 'bg-amber-100 font-semibold text-amber-ink-950'
-                                : 'bg-slate-100 font-semibold text-slate-900'
-                          }`}
-                          data-outlier={o ?? undefined}
-                          data-concern={o && CONCERN[k] === o ? true : undefined}
-                          title={o ? explain(k, o, r.values[k]) : undefined}
-                        >
-                          {show(k, r.values[k])}
-                          {o ? (
-                            <span className="sr-only"> ({explain(k, o, r.values[k])})</span>
-                          ) : null}
-                          {o ? <span aria-hidden="true">{o > 0 ? ' ▲' : ' ▼'}</span> : null}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
+            tableClassName="[&_thead_th]:align-bottom [&_thead_th]:whitespace-normal [&_thead_th]:leading-tight"
+            rows={rows}
+            rowKey={(r) => r.interviewerId}
+            rowLabel={(r) => r.name}
+            rowProps={() => ({ 'data-testid': 'metrics-row' })}
+            columns={columns}
+          />
         </>
       )}
       {/* How the goals stand, under the figures (they are set in the project settings). */}

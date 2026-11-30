@@ -17,6 +17,21 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Tablets and phones, fourth pass (dialogs, cards, metrics, paper).** Confirmations keep their
+  buttons at the bottom of the screen on a phone, like the other dialogs: saving the roles'
+  permissions, closing a questionnaire's fieldwork, signing out with cases on the device (its
+  three choices one under the other, the main one first), revoking an API key, a new key or
+  signing secret, withdrawing cases, removing someone from a project, a link's expiry date, and
+  the interview's note, audio consent and shortcuts. On a phone every card of the users, the
+  project's people, the questionnaires and the personal web links shows its main action
+  (_Cambiar roles…_, _Cambiar rol_, _Abrir en el diseñador_, _Copiar_) instead of only «⋯».
+  The interviewer metrics are one card per interviewer on a phone (completes, per hour and mean
+  length, the rest under "More data", the order chosen above the cards) and, on a tablet, a
+  table with the name fixed and the less used figures under each row's ⌄; a computer sorts by
+  the headings as before. In a scanned form's second round the question to key comes first:
+  the form's date and duration move under it. The link to every role's permissions measures
+  44 px on a touch screen.
+
 - **Tablets and phones, third pass (lists, paper, scans).** On a tablet a list's main button is
   cut short only when the list does not fit: the device's cases show «Iniciar entrevista» and the
   double-entry differences «Mantener la primera» whole. In the cases list the personal sample
