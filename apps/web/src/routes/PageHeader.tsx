@@ -315,7 +315,8 @@ function backLink(step: ReactNode, t: TFunction) {
 /**
  * «⋯» in the phone's bar: the page's actions in a small panel under it (a page may also use it
  * in its `phoneActions`, for what does not fit). Escape, a click
- * elsewhere or a click on an action closes it; Escape puts the focus back on «⋯».
+ * elsewhere or a click on an action closes it; Escape puts the focus back on «⋯». An action
+ * marked `data-keep-open` (undo, redo: often pressed twice) leaves it open.
  */
 export function HeaderMore({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -333,7 +334,9 @@ export function HeaderMore({ label, children }: { label: string; children: React
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener('mousedown', away);
-    box.current?.querySelector<HTMLElement>(`[id="${id}"] :is(button, a, select, input)`)?.focus();
+    box.current
+      ?.querySelector<HTMLElement>(`[id="${id}"] :is(button:not(:disabled), a, select, input)`)
+      ?.focus();
     return () => document.removeEventListener('mousedown', away);
   }, [open, id]);
   if (!Children.count(children)) return null;
@@ -369,7 +372,8 @@ export function HeaderMore({ label, children }: { label: string; children: React
         data-popover=""
         // A click on one of the actions does it and closes the panel (after the action runs).
         onClick={(e) => {
-          if ((e.target as HTMLElement).closest('button, a')) setOpen(false);
+          const hit = (e.target as HTMLElement).closest('button, a');
+          if (hit && !hit.hasAttribute('data-keep-open')) setOpen(false);
         }}
         className="absolute right-0 top-12 z-40 flex w-max max-w-[calc(100vw-2rem)] flex-col items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-card"
       >

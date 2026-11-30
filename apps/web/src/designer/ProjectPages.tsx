@@ -37,7 +37,8 @@ import { MetricsTab } from '../analysis/MetricsTab.js';
 import { ResultsTab } from '../analysis/ResultsTab.js';
 import { inputCls } from './fields.js';
 import { Dialog } from './Dialog.js';
-import { below, Menu, type MenuEntry } from './Menu.js';
+import { type MenuEntry } from './Menu.js';
+import { DataTable } from '../routes/DataTable.js';
 import { useCan } from './hooks.js';
 import { dateTime, locale } from '../format.js';
 import { DeviceStatusLink } from '../device/status.js';
@@ -301,10 +302,6 @@ function QuestionnairesSection({
   const canPublish = useCan('questionnaires.publish', projectId);
   const [completing, setCompleting] = useState<QuestionnaireRow | null>(null);
   const [status, setStatus] = useState('');
-  const [menuFor, setMenuFor] = useState<{
-    q: QuestionnaireRow;
-    at: { x: number; y: number };
-  } | null>(null);
   // A questionnaire's web survey and paper forms are fieldwork: the project's Distribution tab.
   const openDistribution = onDistribution;
   const rename = useMutation({
@@ -360,10 +357,6 @@ function QuestionnairesSection({
       ),
   });
   const feedback = useFeedbackPoints(projectId, canWeb);
-  const [fbMenu, setFbMenu] = useState<{
-    p: FeedbackPoint;
-    at: { x: number; y: number };
-  } | null>(null);
   const fbPatch = useMutation({
     mutationFn: ({ p, body }: { p: FeedbackPoint; body: { name?: string; active?: boolean } }) =>
       api<FeedbackPoint>(`/projects/${projectId}/feedback/${p.id}`, { method: 'PATCH', body }),
@@ -708,143 +701,146 @@ function QuestionnairesSection({
         <p role="status" aria-live="polite" className="mb-2 text-sm text-slate-700 empty:hidden">
           {status}
         </p>
-        {list.data?.length || feedback.data?.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="questionnaires">
-              <thead>
-                <tr className="text-left align-bottom text-xs text-slate-600 [&>th]:pr-4">
-                  <th scope="col" className="py-1">
-                    {t('designer.name')}
-                  </th>
-                  <th scope="col">{t('designer.modes')}</th>
-                  <th scope="col">{t('designer.latestVersion')}</th>
-                  <th scope="col">{t('designer.statusCol')}</th>
-                  <th scope="col">{t('designer.lastEdited')}</th>
-                  <th scope="col">
-                    <span className="sr-only">{t('designer.qActions.label')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(list.data ?? []).map((q) => (
-                  <tr key={q.id} className="whitespace-nowrap [&>td]:pr-4">
-                    <td className="py-2">
-                      <Link
-                        to="/projects/$projectId/questionnaires/$qid"
-                        params={{ projectId, qid: q.id }}
-                        title={q.name}
-                        className="block max-w-[14rem] truncate font-medium text-indigo-ink-700 hover:underline"
-                      >
-                        {q.name}
-                      </Link>
-                    </td>
-                    <td>
-                      <ModeChips modes={q.modes} />
-                    </td>
-                    <td className="font-mono">
-                      {q.latestVersion ? `v${q.latestVersion.version}` : '—'}
-                    </td>
-                    <td data-testid="q-state" className="min-w-[12rem] whitespace-normal">
-                      {/* The state on one line; the successor, if any, on a second one. */}
-                      <span className="whitespace-nowrap">
-                        {q.state !== 'active' ? (
-                          <span
-                            className={`mr-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${
-                              q.state === 'completed'
-                                ? 'bg-emerald-100 text-emerald-ink-900'
-                                : 'bg-slate-200 text-slate-800'
-                            }`}
-                          >
-                            {t(`designer.qActions.states.${q.state}`)}
-                          </span>
-                        ) : null}
-                        {q.latestVersion
-                          ? t(`designer.versions.${q.latestVersion.status}`)
-                          : t('designer.unpublished')}
-                      </span>
-                      {q.state === 'completed' && q.successorId
-                        ? (() => {
-                            // One line, cut with "…": the whole text is in the title.
-                            const next = t('designer.qActions.continuesIn', {
-                              name: list.data?.find((x) => x.id === q.successorId)?.name ?? '…',
-                            });
-                            return (
-                              <span
-                                className="block max-w-[14rem] truncate text-xs text-slate-600"
-                                title={next}
-                                data-testid="q-continues"
-                              >
-                                → {next}
-                              </span>
-                            );
-                          })()
-                        : null}
-                    </td>
-                    <td>{dateTime(q.updatedAt)}</td>
-                    <td className="text-right">
-                      <button
-                        type="button"
-                        className={rowMenuBtn}
-                        aria-haspopup="menu"
-                        aria-expanded={menuFor?.q.id === q.id}
-                        aria-label={t('designer.qActions.menu', { name: q.name })}
-                        title={t('designer.qActions.menu', { name: q.name })}
-                        onClick={(e) => setMenuFor({ q, at: below(e.currentTarget) })}
-                        data-testid="q-actions"
-                      >
-                        <span aria-hidden="true">⋯</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {(feedback.data ?? []).map((p) => {
+        {/* The questionnaires and the feedback points, one list (DataTable): one card each on
+        a phone, the name and the actions fixed on a tablet. */}
+        <DataTable<ListedRow>
+          label={t('designer.questionnaires')}
+          data-testid="questionnaires"
+          className=""
+          // Tighter than the default, the headings on two lines if need be: on a computer every
+          // column fits beside the side panel, the last edit included.
+          tableClassName="[&_td]:px-2 [&_th]:px-2 [&_th]:align-bottom [&_th]:whitespace-normal"
+          rows={[
+            ...(list.data ?? []).map((q) => ({ kind: 'q' as const, q })),
+            ...(feedback.data ?? []).map((p) => ({ kind: 'fb' as const, p })),
+          ]}
+          rowKey={(r) => (r.kind === 'q' ? `q-${r.q.id}` : `fb-${r.p.id}`)}
+          rowLabel={(r) => (r.kind === 'q' ? r.q.name : r.p.name)}
+          rowProps={(r) => (r.kind === 'fb' ? { 'data-feedback': r.p.name } : { 'data-q': r.q.id })}
+          moreLabel={(r) =>
+            t('designer.qActions.menu', { name: r.kind === 'q' ? r.q.name : r.p.name })
+          }
+          moreActions={(r) => (r.kind === 'q' ? actionsFor(r.q) : feedbackActions(r.p))}
+          columns={[
+            {
+              id: 'name',
+              header: t('designer.name'),
+              sticky: 'start',
+              maxWidth: '14rem',
+              title: (r) => (r.kind === 'q' ? r.q.name : r.p.name),
+              cell: (r) =>
+                r.kind === 'q' ? (
+                  <Link
+                    to="/projects/$projectId/questionnaires/$qid"
+                    params={{ projectId, qid: r.q.id }}
+                    className="font-medium text-indigo-ink-700 hover:underline"
+                  >
+                    {r.q.name}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-left font-medium text-indigo-ink-700 hover:underline"
+                    onClick={() => onPanel({ kind: 'feedbackDesign', name: r.p.name, point: r.p })}
+                  >
+                    {r.p.name}
+                  </button>
+                ),
+            },
+            {
+              id: 'modes',
+              header: t('designer.modes'),
+              priority: 2,
+              cell: (r) => <ModeChips modes={r.kind === 'q' ? r.q.modes : ['LIKERT']} />,
+            },
+            {
+              id: 'version',
+              header: t('designer.latestVersion'),
+              priority: 2,
+              className: 'whitespace-nowrap',
+              cell: (r) => (
+                <span className="font-mono">
+                  {r.kind === 'fb'
+                    ? `v${r.p.version}`
+                    : r.q.latestVersion
+                      ? `v${r.q.latestVersion.version}`
+                      : '—'}
+                </span>
+              ),
+            },
+            {
+              id: 'state',
+              header: t('designer.statusCol'),
+              card: 'status',
+              className: 'min-w-[12rem]',
+              cell: (r) => {
+                if (r.kind === 'fb') {
+                  const p = r.p;
                   const total = Object.values(p.counts).reduce((a, b) => a + b, 0);
                   return (
-                    <tr key={p.id} data-feedback={p.name} className="whitespace-nowrap [&>td]:pr-4">
-                      <td className="py-2">
-                        <button
-                          type="button"
-                          title={p.name}
-                          className="block max-w-[14rem] truncate text-left font-medium text-indigo-ink-700 hover:underline"
-                          onClick={() =>
-                            onPanel({ kind: 'feedbackDesign', name: p.name, point: p })
-                          }
-                        >
-                          {p.name}
-                        </button>
-                      </td>
-                      <td>
-                        <ModeChips modes={['LIKERT']} />
-                      </td>
-                      <td className="font-mono">v{p.version}</td>
-                      <td className="min-w-[12rem] whitespace-normal">
-                        {p.active ? t('feedback.active') : t('feedback.inactive')} ·{' '}
-                        {t('feedback.answers', { count: total })}
-                        {total ? ` · ${t('feedback.satisfied', { pct: pct(satisfied(p)) })}` : ''}
-                      </td>
-                      <td>{dateTime(p.updatedAt ?? p.createdAt ?? '')}</td>
-                      <td className="text-right">
-                        <button
-                          type="button"
-                          className={rowMenuBtn}
-                          aria-haspopup="menu"
-                          aria-expanded={fbMenu?.p.id === p.id}
-                          aria-label={t('designer.qActions.menu', { name: p.name })}
-                          title={t('designer.qActions.menu', { name: p.name })}
-                          onClick={(e) => setFbMenu({ p, at: below(e.currentTarget) })}
-                        >
-                          <span aria-hidden="true">⋯</span>
-                        </button>
-                      </td>
-                    </tr>
+                    <>
+                      {p.active ? t('feedback.active') : t('feedback.inactive')} ·{' '}
+                      {t('feedback.answers', { count: total })}
+                      {total ? ` · ${t('feedback.satisfied', { pct: pct(satisfied(p)) })}` : ''}
+                    </>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="text-slate-600">{list.isLoading ? '…' : t('designer.noQuestionnaires')}</p>
-        )}
+                }
+                const q = r.q;
+                return (
+                  <div data-testid="q-state">
+                    {/* The state on one line; the successor, if any, on a second one. */}
+                    <span className="whitespace-nowrap">
+                      {q.state !== 'active' ? (
+                        <span
+                          className={`mr-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            q.state === 'completed'
+                              ? 'bg-emerald-100 text-emerald-ink-900'
+                              : 'bg-slate-200 text-slate-800'
+                          }`}
+                        >
+                          {t(`designer.qActions.states.${q.state}`)}
+                        </span>
+                      ) : null}
+                      {q.latestVersion
+                        ? t(`designer.versions.${q.latestVersion.status}`)
+                        : t('designer.unpublished')}
+                    </span>
+                    {q.state === 'completed' && q.successorId
+                      ? (() => {
+                          // One line, cut with "…": the whole text is in the title.
+                          const next = t('designer.qActions.continuesIn', {
+                            name: list.data?.find((x) => x.id === q.successorId)?.name ?? '…',
+                          });
+                          return (
+                            <span
+                              className="block max-w-[14rem] truncate text-xs text-slate-600"
+                              title={next}
+                              data-testid="q-continues"
+                            >
+                              → {next}
+                            </span>
+                          );
+                        })()
+                      : null}
+                  </div>
+                );
+              },
+            },
+            {
+              id: 'edited',
+              header: t('designer.lastEdited'),
+              priority: 3,
+              className: 'whitespace-nowrap',
+              cell: (r) =>
+                dateTime(r.kind === 'q' ? r.q.updatedAt : (r.p.updatedAt ?? r.p.createdAt ?? '')),
+            },
+          ]}
+          empty={
+            <p className="text-slate-600">
+              {list.isLoading ? '…' : t('designer.noQuestionnaires')}
+            </p>
+          }
+        />
         {completing ? (
           <CompleteDialog
             q={completing}
@@ -854,22 +850,6 @@ function QuestionnairesSection({
             onConfirm={(successorId) =>
               changeState.mutate({ q: completing, state: 'completed', successorId })
             }
-          />
-        ) : null}
-        {menuFor ? (
-          <Menu
-            label={t('designer.qActions.menu', { name: menuFor.q.name })}
-            entries={actionsFor(menuFor.q)}
-            at={menuFor.at}
-            onClose={() => setMenuFor(null)}
-          />
-        ) : null}
-        {fbMenu ? (
-          <Menu
-            label={t('designer.qActions.menu', { name: fbMenu.p.name })}
-            entries={feedbackActions(fbMenu.p)}
-            at={fbMenu.at}
-            onClose={() => setFbMenu(null)}
           />
         ) : null}
       </Card>
@@ -1046,16 +1026,13 @@ function QuestionnairesSection({
   );
 }
 
-/** The row's "⋯" (its actions menu). */
-const rowMenuBtn =
-  'inline-flex size-8 items-center justify-center rounded-md border border-slate-300 bg-white text-base leading-none hover:bg-slate-50';
-
 /** The modes of a questionnaire on one line, with their names for screen readers. */
 export function ModeChips({ modes }: { modes: readonly string[] }) {
   const { t } = useTranslation();
   return (
     <span
-      className="inline-block whitespace-nowrap rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-ink-800"
+      // On a phone's card the modes wrap between them, never inside one.
+      className="inline-block whitespace-nowrap rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-ink-800 max-[599px]:whitespace-normal max-[599px]:[&>span]:whitespace-nowrap"
       title={modes.map((m) => t(`designer.modeNames.${m}`)).join(' · ')}
       data-testid="mode-chips"
     >
@@ -1069,6 +1046,9 @@ export function ModeChips({ modes }: { modes: readonly string[] }) {
     </span>
   );
 }
+
+/** A row of the project's list of questionnaires: a questionnaire or a feedback point. */
+type ListedRow = { kind: 'q'; q: QuestionnaireRow } | { kind: 'fb'; p: FeedbackPoint };
 
 type ProjectTab =
   | 'overview'

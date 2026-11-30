@@ -98,6 +98,12 @@ export const MoreIcon = (p: P) => (
     <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" />
   </Icon>
 );
+/** An arrow up out of a tray: publish (the designer's top bar on a phone). */
+export const PublishIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+  </Icon>
+);
 /** A handheld device (phone or tablet): the one the interviewer works on. */
 export const DeviceIcon = (p: P) => (
   <Icon {...p}>

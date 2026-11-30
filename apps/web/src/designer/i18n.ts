@@ -86,6 +86,7 @@ export const designerEn = {
   readOnly: 'You can look at this questionnaire but not change it.',
   undo: 'Undo',
   redo: 'Redo',
+  barMore: 'Questionnaire tools',
   add: 'Add',
   remove: 'Remove',
   cancel: 'Cancel',
@@ -822,6 +823,7 @@ export const designerEn = {
   },
   publish: {
     open: 'Publish…',
+    short: 'Publish',
     title: 'Publish a new version',
     checking: 'Saving and checking…',
     saveFirst: 'The draft could not be saved; resolve that first.',
@@ -971,6 +973,7 @@ export const designerEs: DesignerCatalogue = {
   readOnly: 'Puede ver este cuestionario, pero no modificarlo.',
   undo: 'Deshacer',
   redo: 'Rehacer',
+  barMore: 'Herramientas del cuestionario',
   add: 'Agregar',
   remove: 'Quitar',
   cancel: 'Cancelar',
@@ -1716,6 +1719,7 @@ export const designerEs: DesignerCatalogue = {
   },
   publish: {
     open: 'Publicar…',
+    short: 'Publicar',
     title: 'Publicar una nueva versión',
     checking: 'Guardando y verificando…',
     saveFirst: 'No se pudo guardar el borrador; resuelva eso primero.',

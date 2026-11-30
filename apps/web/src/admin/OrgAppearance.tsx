@@ -607,7 +607,8 @@ function Preview({
       data-testid="theme-preview"
       aria-hidden="true"
     >
-      <div className="flex w-36 min-w-0 flex-none flex-col gap-2 bg-navy-fill p-3 text-sm text-sidebar sm:w-44">
+      {/* Wide enough for "Administración" on a phone; a longer word is cut with "…", not split. */}
+      <div className="flex w-40 min-w-0 flex-none flex-col gap-2 bg-navy-fill p-3 text-sm text-sidebar sm:w-44 [&>span]:truncate">
         <div className="flex min-h-9 items-center gap-2" data-testid="preview-logo">
           {place === 'sub' ? (
             logo ? (

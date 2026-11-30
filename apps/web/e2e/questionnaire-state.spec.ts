@@ -54,6 +54,14 @@ test('a questionnaire is disabled, enabled again, and completed with a continuat
   expect((await row.getByTestId('q-state').boundingBox())!.height).toBeLessThanOrEqual(60);
   await shot(page, 'questionnaire-states');
   await expectAccessible(page);
+  // On a phone each questionnaire is a card: its state beside the name, «⋯» of 44 px (R2).
+  const desk = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = page.getByTestId('questionnaires').getByRole('listitem', { name });
+  await expect(card.getByTestId('q-state')).toContainText('Fieldwork closed');
+  const more = card.getByRole('button', { name: `Actions for ${name}` });
+  expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.setViewportSize(desk);
 
   // Reopened, then removed.
   await actions();

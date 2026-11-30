@@ -323,7 +323,10 @@ const columns: DataColumn<Team>[] = [
 - `className` is the frame (a white box with a border by default; `''` for none, inside a
   `Card`); `tableClassName` goes on the `table` (e.g. a `min-w-[40rem]`).
 - **Where it is used:** the cases on "My device", teams, the projects of Home, the dashboard's
-  quotas, the exports, and the personal links of a web outreach. The cross tables of Results and
+  quotas, the exports, the personal links of a web outreach, the project's questionnaires (with
+  its feedback points, one list of two kinds of rows) and the goals. The goals keep their ✕ on
+  a computer's row (`primaryAction` from 600 px) and put "Remove" in the card's «⋯» on a phone
+  (`moreActions` under 600 px). The cross tables of Results and
   the interviewer metrics stay plain scrolling tables (`TableScroll`) with their first column
   fixed: they are read across and compared by column.
 - Ids for end-to-end tests: `data-testid` goes on the table or the list of cards,
@@ -475,9 +478,13 @@ a button (`designer/OutlinePane.tsx`).
 - **Options are cards on a phone** (`OptionsEditor`, the same table with `max-sm:` classes):
   the code and the label stacked, each with its name, then one row of 44 px buttons: the flags
   (⊘ ✎ ⇥), then ↑ ↓ ✕. From 640 px it is the table.
-- **A condition is a card on a phone** (`ConditionBuilder`): its parts one under the other at the
-  full width, ✕ at the top right. A group is ruled off on top instead of indented, so nested
-  groups do not narrow their conditions.
+- **A condition is a card when its builder is narrow** (`ConditionBuilder`): its parts one under
+  the other at the full width, ✕ at the top right. A group is ruled off on top instead of
+  indented, so nested groups do not narrow their conditions. It is a **container query**, not a
+  screen width: the builder's root is `@container` and the classes are `@max-[36rem]:`, because
+  on a tablet the editor beside the docked outline (about 510 px) and a drawer (the fieldwork
+  rules) are as narrow as a phone. Use the same for any part drawn both in a wide page and in a
+  narrow pane.
 - **Versions** are a `DataTable` (one card per version on a phone, download and retire in its
   «⋯»). **A difference between two versions** is a card on a phone: the field, then the older
   version and "→ Current draft", each whole. The translations' import preview is a `DataTable`.
@@ -485,6 +492,13 @@ a button (`designer/OutlinePane.tsx`).
   "…"); tapping it turns it into the field, which then has the bar to itself until Enter, Escape
   or leaving it. The designer passes `phoneBack={false}` to `PageHeader`: no "‹" before the name
   (☰ leads to the project), so the name keeps the room. From 640 px it is the field, as before.
+- **The phone's bar holds two actions beside the name**, so the name keeps about ten letters:
+  Publish (`PublishIcon`, named "Publish": the word left the name five letters) and «⋯»
+  (`HeaderMore`, named "Questionnaire tools") with undo, redo and the content language. Undo
+  and redo carry `data-keep-open`, so the panel stays open to press them again (when one runs
+  out, the focus moves to the other, or to «⋯»). Before them, the save state is a small sign in
+  its colour and shape (an amber dot not saved yet, a grey ring saving, a red "!" on an error or
+  conflict), named by its words, and only while it is not "saved". From 640 px the language, the state, undo, redo and "Publish…" are on the breadcrumb's line.
 - **The save conflict** asks for a choice and has nothing to go back to: `Dialog`'s `noClose`
   shows no ✕ at any width (Escape does nothing either); its two buttons are in `footer`.
 - The publish and library dialogs keep their buttons in `footer`, in view while a long body

@@ -53,8 +53,8 @@ export function CrossChecks({
               </label>
             ))}
           </fieldset>
-          <div className="flex flex-wrap items-end gap-4 max-sm:flex-col max-sm:items-stretch">
-            <label className="flex flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap items-end gap-4 max-sm:flex-col max-sm:items-stretch">
+            <label className="flex min-w-0 flex-col gap-1">
               <span className="font-medium">{t('cases.sampling.cross.within', { n: i + 1 })}</span>
               <input
                 type="number"
@@ -67,10 +67,10 @@ export function CrossChecks({
                 }
               />
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1">
               <span className="font-medium">{t('cases.sampling.cross.scope', { n: i + 1 })}</span>
               <select
-                className={`${controlCls} w-auto max-w-full`}
+                className={`${controlCls} w-auto max-w-full max-sm:w-full`}
                 value={r.scope}
                 onChange={(e) => update(i, { scope: e.target.value as CrossCheck['scope'] })}
               >
@@ -100,7 +100,7 @@ export function CrossChecks({
             </fieldset>
             <button
               type="button"
-              className={smallBtn}
+              className={`${smallBtn} max-w-full max-sm:w-full`}
               onClick={() => onChange(value.filter((_, j) => j !== i))}
             >
               {t('cases.sampling.cross.remove', { n: i + 1 })}

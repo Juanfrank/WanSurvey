@@ -17,6 +17,17 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Fixes from the responsive review (phones and tablets).** In the questionnaire designer, the
+  phone's top bar keeps room for the questionnaire's name (about ten letters, it was cut to one
+  or two): beside it only Publish (an icon) and «⋯», which holds undo, redo and the questionnaire
+  language; the save state is a coloured dot, shown only while something is not saved. The
+  conditions of the logic, the quotas and the fieldwork rules turn into cards when their own box
+  is narrow, not only on a phone, so on a tablet a condition no longer breaks into loose rows
+  with its ✕ apart. The project's list of questionnaires and the goals are cards on a phone
+  (state beside the name, actions behind a «⋯» of 44 px) and keep their name and actions in view
+  on a tablet. On a phone the sampling cross checks no longer stick out of their box, the web
+  survey's style settings are one column, a version's date is no longer cut on its card, and the
+  appearance preview no longer splits "Administration" in two.
 - **The questionnaire designer on phones and tablets.** On a phone the outline is no longer a
   rail of about 60 px beside a narrow editor: an "Outline · A2_AGE" button above the editor opens
   it over the whole screen, and picking an item closes it, so the editor takes the whole width.

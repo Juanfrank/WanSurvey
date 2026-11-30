@@ -126,7 +126,8 @@ export function BrandingSettings({ project }: { project: Project }) {
           {t('cases.look.theme')}
         </h3>
         <FoldedHelp className="max-w-prose">{t('cases.look.themeHelp')}</FoldedHelp>
-        <div className="flex flex-wrap items-end gap-4">
+        {/* One column under 600 px (R6): the colours, the font, the corners and the logo. */}
+        <div className="flex flex-wrap items-end gap-4 max-[599px]:flex-col max-[599px]:items-stretch">
           <label className="flex flex-col gap-1">
             <span className="font-medium">{t('cases.look.primary')}</span>
             <span className="flex items-center gap-2">
@@ -154,7 +155,7 @@ export function BrandingSettings({ project }: { project: Project }) {
           <label className="flex flex-col gap-1">
             <span className="font-medium">{t('cases.look.font')}</span>
             <select
-              className={`${controlCls} w-auto`}
+              className={`${controlCls} w-auto max-[599px]:w-full`}
               value={theme.font}
               onChange={(e) => set({ font: e.target.value as CawiTheme['font'] })}
             >
@@ -168,7 +169,7 @@ export function BrandingSettings({ project }: { project: Project }) {
           <label className="flex flex-col gap-1">
             <span className="font-medium">{t('cases.look.corners')}</span>
             <select
-              className={`${controlCls} w-auto`}
+              className={`${controlCls} w-auto max-[599px]:w-full`}
               value={theme.corners}
               onChange={(e) => set({ corners: e.target.value as CawiTheme['corners'] })}
             >
@@ -182,7 +183,7 @@ export function BrandingSettings({ project }: { project: Project }) {
           <label className="flex flex-col gap-1">
             <span className="font-medium">{t('cases.look.logoPlace')}</span>
             <select
-              className={`${controlCls} w-auto`}
+              className={`${controlCls} w-auto max-[599px]:w-full`}
               value={theme.logo}
               onChange={(e) => set({ logo: e.target.value as CawiTheme['logo'] })}
             >

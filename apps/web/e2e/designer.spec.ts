@@ -408,6 +408,17 @@ test('on a phone the outline is a sheet and the editor takes the width; docked o
   await expect(page.getByLabel('Questionnaire name', { exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(name).toBeVisible();
+  // Beside the name, two actions at most (R3): Publish and «⋯», which holds undo and redo.
+  const bar = page.locator('[data-header-actions]');
+  await expect(bar.getByRole('button', { name: 'Undo' })).toBeHidden();
+  await expect(bar.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
+  await bar.getByRole('button', { name: 'Questionnaire tools' }).click();
+  await expect(bar.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Redo' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(bar.getByRole('button', { name: 'Undo' })).toBeHidden();
+  // The name keeps about ten letters of room.
+  expect((await name.boundingBox())!.width).toBeGreaterThanOrEqual(100);
 
   await open.click();
   const sheet = page.getByRole('dialog', { name: 'Outline' });
@@ -698,6 +709,19 @@ test('the routing map, outline arcs and nested condition builder on the househol
   await expect(showIf.getByTestId('try-result')).toBeVisible();
   await shot(page, 'designer-condition-builder');
   await expectAccessible(page);
+  // A condition is a card when its builder is narrow, whatever the screen: on a tablet the
+  // editor beside the docked outline is (R9). Its parts are stacked, ✕ on top of them.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const row = showIf.getByTestId('condition-row').first();
+  await expect(row).toHaveCSS('flex-direction', 'column');
+  const x = (await row.getByRole('button', { name: /^Remove condition/ }).boundingBox())!;
+  const r = (await row.boundingBox())!;
+  expect(x.y).toBeLessThan(r.y + 20);
+  await page.setViewportSize(wide);
+  // On a computer it follows the builder's own width: one line from 36 rem (576 px).
+  const builder = (await showIf.getByTestId('condition-summary').boundingBox())!.width;
+  await expect(row).toHaveCSS('flex-direction', builder < 576 ? 'column' : 'row');
 
   // The notice greets by name and city: the item lists its checks above its fields, the
   // insertion that may come blank and the personal data shown before the notice is read.

@@ -11,6 +11,8 @@ import { Button, Drawer, ErrorText } from '../routes/ui.js';
 import { CloseIcon } from '../routes/icons.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { wordsLocale } from '../format.js';
+import { DataTable } from '../routes/DataTable.js';
+import { useMedia } from '../routes/SideDrawer.js';
 
 const FREQUENCIES = ['period', 'daily', 'business_days', 'weekly', 'monthly'] as const;
 type Frequency = (typeof FREQUENCIES)[number];
@@ -143,6 +145,10 @@ export function GoalsSection({
     ]
       .filter(Boolean)
       .join(' · ');
+  const askRemove = (g: Goal) =>
+    window.confirm(t('analysis.goals.confirmRemove', { name: who(g) })) && remove.mutate(g.id);
+  // Cards from 600 px down (DataTable): there the remove is in the card's «⋯».
+  const phone = useMedia('(max-width: 599px)');
   // The questionnaire only matters when some goal counts a single one.
   const showQ = canSet && list.some((g) => g.questionnaireId);
 
@@ -188,129 +194,136 @@ export function GoalsSection({
           )}
         </p>
       )}
-      {list.length ? (
-        <div className="relative overflow-x-auto rounded-md border border-slate-200 bg-white">
-          {/* One line per goal: the details of the progress are in its title. */}
-          <table className="w-full [&_td]:whitespace-nowrap">
-            <thead className="bg-slate-50 text-left text-xs text-slate-600">
-              <tr>
-                <th scope="col" className="px-2 py-2">
-                  {t('analysis.goals.person')}
-                </th>
-                <th scope="col" className="px-2 py-2">
-                  {t('analysis.goals.frequency')}
-                </th>
-                <th scope="col" className="px-2 py-2">
-                  {t('analysis.goals.period')}
-                </th>
-                {showQ ? (
-                  <th scope="col" className="px-2 py-2">
-                    {t('analysis.goals.questionnaire')}
-                  </th>
-                ) : null}
-                <th scope="col" className="px-2 py-2">
-                  {t('analysis.goals.progress')}
-                </th>
-                <th scope="col" className="px-2 py-2">
-                  {t('analysis.goals.whole')}
-                </th>
-                <th scope="col" className="px-2 py-2">
-                  {t('analysis.goals.state')}
-                </th>
-                {canSet ? (
-                  <th scope="col" className="px-2 py-2">
-                    <span className="sr-only">{t('analysis.goals.actions')}</span>
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {list.map((g) => (
-                <tr key={g.id} data-goal={who(g)}>
-                  <td className="px-2 py-1.5 font-medium">{who(g)}</td>
-                  <td className="px-2 py-1.5">
-                    {g.target} {t(`analysis.goals.per.${g.frequency}`)}
-                  </td>
-                  <td className="px-2 py-1.5">{range(g.startsOn, g.endsOn)}</td>
-                  {showQ ? (
-                    <td
-                      className="max-w-[10rem] truncate px-2 py-1.5"
-                      title={qName(g.questionnaireId)}
-                    >
-                      {qName(g.questionnaireId)}
-                    </td>
-                  ) : null}
-                  <td className="px-2 py-1.5" title={detail(g) || undefined}>
-                    <div className="flex items-center gap-2">
-                      <div
-                        className="h-2 w-12 flex-none overflow-hidden rounded-full bg-slate-100"
-                        role="progressbar"
-                        aria-label={t('analysis.goals.progressOf', { name: who(g) })}
-                        aria-valuemin={0}
-                        aria-valuemax={g.target}
-                        aria-valuenow={Math.min(g.completes, g.target)}
-                      >
-                        <div
-                          className="h-full bg-indigo-600"
-                          style={{ width: `${Math.min(100, g.percent)}%` }}
-                        />
-                      </div>
-                      <span className="tabular-nums" data-testid="goal-count">
-                        <span aria-hidden="true">
-                          {t('analysis.goals.countShort', { done: g.completes, target: g.target })}
-                        </span>
-                        <span className="sr-only">
-                          {t('analysis.goals.count', { done: g.completes, target: g.target })}
-                        </span>
-                      </span>
-                      {/* The current window and the pace, for screen readers (a title for the eye). */}
-                      {detail(g) ? <span className="sr-only">{detail(g)}</span> : null}
-                    </div>
-                  </td>
-                  <td
-                    className="px-2 py-1.5 tabular-nums"
-                    data-testid="goal-total"
-                    title={t('analysis.goals.count', {
-                      done: g.periodCompletes,
-                      target: g.periodTarget,
-                    })}
-                  >
-                    {t('analysis.goals.countShort', {
-                      done: g.periodCompletes,
-                      target: g.periodTarget,
-                    })}
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <span className={`rounded px-1.5 py-0.5 text-xs ${STATE_CLS[g.state]}`}>
-                      {t(`analysis.goals.states.${g.state}`)}
-                    </span>
-                  </td>
-                  {canSet ? (
-                    <td className="px-2 py-1.5 text-right">
-                      <button
-                        type="button"
-                        className="grid h-7 w-7 place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-red-ink-800"
-                        title={t('analysis.goals.remove')}
-                        onClick={() =>
-                          window.confirm(t('analysis.goals.confirmRemove', { name: who(g) })) &&
-                          remove.mutate(g.id)
-                        }
-                      >
-                        <CloseIcon className="h-4 w-4" />
-                        <span className="sr-only">
-                          {t('analysis.goals.remove')} {who(g)}
-                        </span>
-                      </button>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="text-slate-600">{t('analysis.goals.none')}</p>
-      )}
+      {/* One line per goal (DataTable): a card each on a phone, with «⋯» to remove it. The
+      details of the progress are in its title. */}
+      <DataTable<Goal>
+        label={t('analysis.goals.list')}
+        rows={list}
+        rowKey={(g) => g.id}
+        rowLabel={who}
+        rowProps={(g) => ({ 'data-goal': who(g) })}
+        className="rounded-md border border-slate-200 bg-white"
+        // As tight as the table it replaced, so on a computer the state fits beside the ✕.
+        tableClassName="[&_td]:px-2 [&_th]:px-2 [&_th]:align-bottom [&_th]:whitespace-normal"
+        columns={[
+          { id: 'who', header: t('analysis.goals.person'), sticky: 'start', cell: who },
+          {
+            id: 'frequency',
+            header: t('analysis.goals.frequency'),
+            className: 'whitespace-nowrap',
+            cell: (g) => `${g.target} ${t(`analysis.goals.per.${g.frequency}`)}`,
+          },
+          {
+            id: 'period',
+            header: t('analysis.goals.period'),
+            className: 'whitespace-nowrap',
+            cell: (g) => range(g.startsOn, g.endsOn),
+          },
+          ...(showQ
+            ? [
+                {
+                  id: 'questionnaire',
+                  header: t('analysis.goals.questionnaire'),
+                  priority: 3 as const,
+                  maxWidth: '10rem',
+                  cell: (g: Goal) => qName(g.questionnaireId),
+                },
+              ]
+            : []),
+          {
+            id: 'progress',
+            header: t('analysis.goals.progress'),
+            className: 'whitespace-nowrap',
+            title: (g) => detail(g) || undefined,
+            cell: (g) => (
+              <div className="flex items-center gap-2">
+                <div
+                  className="h-2 w-12 flex-none overflow-hidden rounded-full bg-slate-100"
+                  role="progressbar"
+                  aria-label={t('analysis.goals.progressOf', { name: who(g) })}
+                  aria-valuemin={0}
+                  aria-valuemax={g.target}
+                  aria-valuenow={Math.min(g.completes, g.target)}
+                >
+                  <div
+                    className="h-full bg-indigo-600"
+                    style={{ width: `${Math.min(100, g.percent)}%` }}
+                  />
+                </div>
+                <span className="tabular-nums" data-testid="goal-count">
+                  <span aria-hidden="true">
+                    {t('analysis.goals.countShort', { done: g.completes, target: g.target })}
+                  </span>
+                  <span className="sr-only">
+                    {t('analysis.goals.count', { done: g.completes, target: g.target })}
+                  </span>
+                </span>
+                {/* The current window and the pace, for screen readers (a title for the eye). */}
+                {detail(g) ? <span className="sr-only">{detail(g)}</span> : null}
+              </div>
+            ),
+          },
+          {
+            id: 'whole',
+            header: t('analysis.goals.whole'),
+            priority: 2,
+            className: 'whitespace-nowrap tabular-nums',
+            title: (g) =>
+              t('analysis.goals.count', { done: g.periodCompletes, target: g.periodTarget }),
+            cell: (g) => (
+              <span data-testid="goal-total">
+                {t('analysis.goals.countShort', {
+                  done: g.periodCompletes,
+                  target: g.periodTarget,
+                })}
+              </span>
+            ),
+          },
+          {
+            id: 'state',
+            header: t('analysis.goals.state'),
+            card: 'status',
+            cell: (g) => (
+              <span
+                className={`rounded px-1.5 py-0.5 text-xs whitespace-nowrap ${STATE_CLS[g.state]}`}
+              >
+                {t(`analysis.goals.states.${g.state}`)}
+              </span>
+            ),
+          },
+        ]}
+        // A computer keeps its ✕ on the row; a phone's card has «⋯» (44 px) with "Remove".
+        primaryAction={
+          canSet && !phone
+            ? (g) => (
+                <button
+                  type="button"
+                  className="grid h-7 w-7 place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-red-ink-800 pointer-coarse:h-11 pointer-coarse:w-11"
+                  title={t('analysis.goals.remove')}
+                  onClick={() => askRemove(g)}
+                >
+                  <CloseIcon className="h-4 w-4" />
+                  <span className="sr-only">
+                    {t('analysis.goals.remove')} {who(g)}
+                  </span>
+                </button>
+              )
+            : undefined
+        }
+        moreActions={
+          canSet && phone
+            ? (g) => [
+                {
+                  type: 'item',
+                  id: 'remove',
+                  label: t('analysis.goals.remove'),
+                  onSelect: () => askRemove(g),
+                },
+              ]
+            : undefined
+        }
+        empty={<p className="text-slate-600">{t('analysis.goals.none')}</p>}
+      />
       {canSet && adding ? (
         <Drawer
           title={t('analysis.goals.new')}

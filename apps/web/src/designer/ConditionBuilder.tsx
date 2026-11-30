@@ -287,10 +287,10 @@ function GroupEditor({
     <>
       {group.items.length > 1 || group.negate ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <label className="flex items-center gap-1.5 max-sm:w-full">
+          <label className="flex items-center gap-1.5 @max-[36rem]:w-full">
             <span>{t('designer.cond.match')}</span>
             <select
-              className={`${controlCls} w-auto max-sm:flex-1`}
+              className={`${controlCls} w-auto @max-[36rem]:flex-1`}
               aria-label={root ? t('designer.cond.match') : `${name}: ${t('designer.cond.match')}`}
               value={`${group.negate ? 'not-' : ''}${group.join}`}
               onChange={(e) => {
@@ -377,14 +377,16 @@ function GroupEditor({
     </>
   );
 
-  if (root) return <div className="flex flex-col gap-2">{body}</div>;
+  // The builder is a container: its conditions turn to cards when IT is narrow (under 36 rem:
+  // a phone, but also the designer's editor or a drawer on a tablet), not the screen.
+  if (root) return <div className="@container flex flex-col gap-2">{body}</div>;
   return (
     <div
       role="group"
       aria-label={name}
-      // On a phone a group is ruled off on top instead of indented, so nested groups do not
-      // narrow their conditions step by step.
-      className="flex flex-col gap-2 rounded-md border-l-4 border-indigo-200 bg-indigo-50/40 py-2 pl-3 pr-2 max-sm:border-t-4 max-sm:border-l-0 max-sm:px-1.5"
+      // In a narrow builder a group is ruled off on top instead of indented, so nested groups
+      // do not narrow their conditions step by step.
+      className="flex flex-col gap-2 rounded-md border-l-4 border-indigo-200 bg-indigo-50/40 py-2 pl-3 pr-2 @max-[36rem]:border-t-4 @max-[36rem]:border-l-0 @max-[36rem]:px-1.5"
       data-testid="condition-group"
     >
       {body}
@@ -430,10 +432,10 @@ function RowEditor({
   };
 
   return (
-    // On a phone each condition is a card: its parts one under the other at the full width,
-    // the ✕ at the top right.
+    // In a narrow builder (under 36 rem) each condition is a card: its parts one under the
+    // other at the full width, the ✕ at the top right.
     <div
-      className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-stretch max-sm:rounded-md max-sm:border max-sm:border-slate-200 max-sm:bg-white max-sm:p-2 max-sm:[&>select]:w-full"
+      className="flex flex-wrap items-center gap-2 @max-[36rem]:flex-col @max-[36rem]:items-stretch @max-[36rem]:rounded-md @max-[36rem]:border @max-[36rem]:border-slate-200 @max-[36rem]:bg-white @max-[36rem]:p-2 @max-[36rem]:[&>select]:w-full"
       data-testid="condition-row"
     >
       <OperandEditor
@@ -484,7 +486,7 @@ function RowEditor({
               onChange({ ...row, right: [o, row.right[1] ?? { kind: 'value', value: '' }] })
             }
           />
-          <span className="text-sm max-sm:-my-1">{t('designer.cond.and')}</span>
+          <span className="text-sm @max-[36rem]:-my-1">{t('designer.cond.and')}</span>
           <OperandEditor
             label={lbl('designer.cond.high')}
             operand={row.right[1] ?? { kind: 'value', value: '' }}
@@ -530,7 +532,7 @@ function RowEditor({
         ) : (
           <input
             type="text"
-            className={`${controlCls} w-40 max-sm:w-full`}
+            className={`${controlCls} w-40 @max-[36rem]:w-full`}
             aria-label={lbl('designer.cond.values')}
             placeholder="1, 2, 3"
             defaultValue={row.right.map((o) => (o.kind === 'value' ? o.value : '')).join(', ')}
@@ -549,7 +551,7 @@ function RowEditor({
       ) : null}
       <button
         type="button"
-        className={`${smallBtn} max-sm:order-first max-sm:self-end pointer-coarse:min-w-11`}
+        className={`${smallBtn} @max-[36rem]:order-first @max-[36rem]:self-end pointer-coarse:min-w-11`}
         aria-label={lbl('designer.cond.remove')}
         onClick={onRemove}
       >
@@ -740,11 +742,11 @@ function OperandEditor({
       );
     }
   }
-  // On a phone (a condition's card) the top-level operand takes the row: its kind, then its
-  // field growing to the end.
+  // In a condition's card (a narrow builder) the top-level operand takes the row: its kind,
+  // then its field growing to the end.
   return (
     <span
-      className={`flex flex-wrap items-center gap-1 ${depth === 0 ? 'max-sm:w-full max-sm:flex-nowrap max-sm:[&>:not(:first-child)]:min-w-0 max-sm:[&>:not(:first-child)]:flex-1' : ''}`}
+      className={`flex flex-wrap items-center gap-1 ${depth === 0 ? '@max-[36rem]:w-full @max-[36rem]:flex-nowrap @max-[36rem]:[&>:not(:first-child)]:min-w-0 @max-[36rem]:[&>:not(:first-child)]:flex-1' : ''}`}
     >
       {kindSelect}
       {editor}

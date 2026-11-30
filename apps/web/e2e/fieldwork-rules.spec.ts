@@ -163,6 +163,14 @@ test('a deadline for assigned cases, cross-case checks in the plan, and goals pe
   await expect(teamRow).toContainText('20 per week');
   await shot(page, 'settings-goals');
   await expectAccessible(page);
+  // On a phone each goal is a card, its remove behind a «⋯» of 44 px (R2).
+  const desk = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = goals.getByRole('listitem', { name: 'Whole team' });
+  await expect(card).toContainText('20 per week');
+  const more = card.getByRole('button', { name: 'Actions for Whole team' });
+  expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.setViewportSize(desk);
 
   // The planned fieldwork dates: the dashboard shows the pace and the goals' state.
   const fieldwork = page.getByTestId('fieldwork-settings');

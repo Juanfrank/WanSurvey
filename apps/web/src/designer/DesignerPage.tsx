@@ -23,6 +23,7 @@ import { useDrawer, useMedia } from '../routes/SideDrawer.js';
 import { Button, Card, Drawer } from '../routes/ui.js';
 import { OverflowTabList, tabCls, type TrailingLink } from '../routes/tabs.js';
 import { HeaderMore, PageHeader } from '../routes/PageHeader.js';
+import { PublishIcon } from '../routes/icons.js';
 import { TypeEnvContext } from './context.js';
 import { Dialog } from './Dialog.js';
 import {
@@ -435,24 +436,46 @@ export function DesignerPage() {
                   // No "‹" in the phone's bar: ☰ leads to the project, and the name keeps the
                   // room (it was cut to a few letters).
                   phoneBack={false}
-                  // On a phone's bar: the save state only when it is not "saved" (a sign, named),
-                  // undo, redo and Publish; the content language behind «⋯».
+                  // On a phone's bar, at most two actions beside the name (R3): Publish, with a
+                  // short word, and «⋯» with undo, redo and the content language; before them
+                  // the save state as a dot, only when it is not "saved".
                   phoneActions={
                     // While the name is edited on a phone, it has the bar to itself.
                     wideTools || editingName ? null : (
                       <>
-                        {d.status === 'saved' ? null : <SaveStatus status={d.status} />}
-                        {draft.languages.length > 1 ? (
-                          <HeaderMore label={t('designer.contentLanguage')}>{langTool}</HeaderMore>
+                        {d.status === 'saved' ? null : <SaveStatus status={d.status} dot />}
+                        {canPublish ? (
+                          // An icon named "Publish": a word would leave the name 5 letters.
+                          <Button
+                            type="button"
+                            className="grid h-10 w-10 flex-none place-items-center px-0! py-0!"
+                            onClick={() => setPublishing(true)}
+                            disabled={d.status === 'conflict'}
+                            aria-label={t('designer.publish.short')}
+                            title={t('designer.publish.short')}
+                          >
+                            <PublishIcon className="h-5 w-5" />
+                          </Button>
                         ) : null}
-                        {/* Tighter in the bar, so the name keeps some room: borderless arrows,
-                        a narrower Publish. */}
-                        <span className="flex flex-none items-center [&>button]:min-h-10 [&>button]:border-0 [&>button]:bg-transparent [&>button]:px-2.5 [&>button]:text-base [&>button]:text-current">
-                          {undoTools}
-                        </span>
-                        <span className="flex flex-none items-center [&>button]:px-3">
-                          {publishTool}
-                        </span>
+                        <HeaderMore label={t('designer.barMore')}>
+                          {canEdit ? (
+                            <>
+                              <MenuUndo
+                                sign="↶"
+                                label={t('designer.undo')}
+                                disabled={!d.canUndo}
+                                onClick={d.undo}
+                              />
+                              <MenuUndo
+                                sign="↷"
+                                label={t('designer.redo')}
+                                disabled={!d.canRedo}
+                                onClick={d.redo}
+                              />
+                            </>
+                          ) : null}
+                          {langTool}
+                        </HeaderMore>
                       </>
                     )
                   }
@@ -1223,7 +1246,7 @@ function LogicCheck({
   );
 }
 
-function SaveStatus({ status }: { status: DraftApi['status'] }) {
+function SaveStatus({ status, dot = false }: { status: DraftApi['status']; dot?: boolean }) {
   const { t } = useTranslation();
   const style =
     status === 'error' || status === 'conflict'
@@ -1234,6 +1257,35 @@ function SaveStatus({ status }: { status: DraftApi['status'] }) {
   const icon =
     status === 'saved' ? '✓' : status === 'saving' ? '…' : status === 'dirty' ? '●' : '⚠';
   const text = t(`designer.status.${status}`);
+  // In the phone's bar: a sign in the state's colour and shape, named by the words: a filled
+  // amber dot while not saved yet, a grey ring while saving, a red "!" on an error or conflict
+  // (not by colour alone).
+  if (dot) {
+    const failed = status === 'error' || status === 'conflict';
+    return (
+      <span
+        role="img"
+        aria-label={text}
+        className="grid h-10 w-4 flex-none place-items-center"
+        data-testid="save-status"
+        data-status={status}
+        title={text}
+      >
+        <span
+          aria-hidden="true"
+          className={
+            failed
+              ? 'grid h-4 w-4 place-items-center rounded-full bg-red-600 text-[11px] leading-none font-bold text-on-fill ring-2 ring-white/70'
+              : status === 'saving'
+                ? 'block h-2.5 w-2.5 rounded-full border-2 border-slate-300'
+                : 'block h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white/70'
+          }
+        >
+          {failed ? '!' : null}
+        </span>
+      </span>
+    );
+  }
   // In words when the toolbar has room; in a narrow one, a sign that keeps the words as its
   // name (read by screen readers, shown on pointing).
   return (
@@ -1248,6 +1300,49 @@ function SaveStatus({ status }: { status: DraftApi['status'] }) {
       </span>
       <span className="sr-only @2xl:not-sr-only">{text}</span>
     </span>
+  );
+}
+
+/** Undo or redo in the phone's «⋯»: the arrow and its name; the panel stays open after it. */
+function MenuUndo({
+  sign,
+  label,
+  disabled,
+  onClick,
+}: {
+  sign: string;
+  label: string;
+  disabled: boolean;
+  onClick(): void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`${smallBtn} flex min-h-11 items-center gap-2 text-left`}
+      disabled={disabled}
+      onClick={(e) => {
+        const b = e.currentTarget;
+        onClick();
+        // Nothing left to undo (or redo): the button turns disabled and would drop the focus
+        // out of the panel (where Escape closes it). The next control in it, or «⋯», takes it.
+        requestAnimationFrame(() => {
+          if (!b.disabled) return;
+          const panel = b.parentElement;
+          const next =
+            panel?.querySelector<HTMLElement>('button:not(:disabled), select') ??
+            (panel?.id
+              ? document.querySelector<HTMLElement>(`[aria-controls="${panel.id}"]`)
+              : null);
+          next?.focus();
+        });
+      }}
+      data-keep-open=""
+    >
+      <span aria-hidden="true" className="w-4 text-base">
+        {sign}
+      </span>
+      {label}
+    </button>
   );
 }
 
@@ -1381,6 +1476,23 @@ function VersionsPanel({
             cell: (v) => (v.hasMapping ? t('designer.versions.yes') : '—'),
           },
         ]}
+        // The card's body: each label and its value on one line, so the date is never cut
+        // beside the long "data mapping" label.
+        card={(v) => (
+          <dl className="grid gap-y-0.5">
+            <div>
+              <dt className="inline text-slate-600">{t('designer.versions.publishedAt')}: </dt>
+              <dd className="inline">
+                {dateTime(v.publishedAt)}
+                {v.publishedBy ? ` · ${v.publishedBy}` : ''}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline text-slate-600">{t('designer.versions.mapping')}: </dt>
+              <dd className="inline">{v.hasMapping ? t('designer.versions.yes') : '—'}</dd>
+            </div>
+          </dl>
+        )}
         moreLabel={(v) => t('designer.versions.actions', { version: v.version })}
         moreActions={(v) => [
           {
