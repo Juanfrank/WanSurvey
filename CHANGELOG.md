@@ -46,6 +46,14 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   tables of Results keep their row labels in view while the figures scroll, and the titles of
   Results and Metrics go above their filter bar under 1024 px. On the print slips, the label of
   a preset answer goes above its list on a phone.
+- **Administration and people on a phone and a tablet.** Users, the people of a project, API
+  keys, webhooks (and their deliveries), the people registry and the activity log use the new
+  table: on a phone a card each (for a user: name and e-mail, state, roles and open cases, with
+  _Assign a role_ as a button and the rest under «⋯»), on a tablet the name and the actions stay
+  in view. A deactivated user's roles are no longer struck through. In the activity log the
+  details open inside the entry. **Roles and permissions** shows, under 1024 px, one role at a
+  time: a _Role_ picker and its permissions as switches, by area; the matrix stays on a
+  computer, now with 44 px boxes.
 
 - **Filters and selection bar on phones and tablets.** Under 900 px, _Filtros_ opens a sheet
   from the bottom of the screen instead of a panel over the list: the filters one under the

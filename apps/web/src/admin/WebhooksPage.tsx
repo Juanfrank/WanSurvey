@@ -12,10 +12,10 @@ import {
   Card,
   Drawer,
   ErrorText,
-  MoreMenu,
+  DataTable,
   QueryState,
   PageHeader,
-  TableScroll,
+  type DataColumn,
 } from '../routes/ui.js';
 import { locale } from '../format.js';
 
@@ -79,6 +79,87 @@ export function WebhooksPage() {
       ? (projects.data?.find((p) => p.id === id)?.name ?? id)
       : t('admin.webhooksPage.allProjects');
 
+  const week = (e: Endpoint) =>
+    t('admin.webhooksPage.lastWeek', {
+      ok: e.lastWeek.delivered ?? 0,
+      waiting: e.lastWeek.pending ?? 0,
+      failed: e.lastWeek.failed ?? 0,
+    });
+  const stateOf = (e: Endpoint) =>
+    e.enabled
+      ? t('admin.webhooksPage.on')
+      : `${t('admin.webhooksPage.off')}${e.disabledReason ? `: ${e.disabledReason}` : ''}`;
+  // On a phone a card each: the address, whether it is on, its events, project and last week.
+  const columns: DataColumn<Endpoint>[] = [
+    {
+      id: 'url',
+      header: t('admin.webhooksPage.url'),
+      sticky: 'start',
+      maxWidth: '22rem',
+      className: 'font-mono break-all',
+      cell: (e) => e.url,
+    },
+    {
+      id: 'events',
+      header: t('admin.webhooksPage.eventsLabel'),
+      title: (e) => e.events.map((v) => t(`admin.webhooksPage.events.${v}`)).join(', '),
+      cell: (e) => (
+        <ul className="flex flex-wrap gap-1">
+          {e.events.map((v) => (
+            <li
+              key={v}
+              className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-slate-700"
+            >
+              <span aria-hidden="true">{t(`admin.webhooksPage.eventShort.${v}`)}</span>
+              <span className="sr-only">{t(`admin.webhooksPage.events.${v}`)}</span>
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      id: 'project',
+      header: t('admin.webhooksPage.project'),
+      priority: 2,
+      maxWidth: '14rem',
+      cell: (e) => projectName(e.projectId),
+    },
+    {
+      id: 'state',
+      header: t('admin.webhooksPage.state'),
+      card: 'status',
+      maxWidth: '14rem',
+      title: stateOf,
+      cell: (e) => (
+        <span
+          className={`inline-block max-w-[14rem] truncate rounded-full px-2 py-0.5 align-middle text-xs font-semibold ${e.enabled ? 'bg-emerald-50 text-emerald-ink-800' : 'bg-slate-100 text-slate-700'}`}
+        >
+          {stateOf(e)}
+        </span>
+      ),
+    },
+    {
+      id: 'week',
+      header: t('admin.webhooksPage.lastWeekHead'),
+      className: 'tabular-nums whitespace-nowrap',
+      title: week,
+      cell: (e) => (
+        <>
+          <span aria-hidden="true">
+            <span className="text-emerald-ink-800">{e.lastWeek.delivered ?? 0}</span>
+            {' · '}
+            <span>{e.lastWeek.pending ?? 0}</span>
+            {' · '}
+            <span className={e.lastWeek.failed ? 'text-red-ink-800' : ''}>
+              {e.lastWeek.failed ?? 0}
+            </span>
+          </span>
+          <span className="sr-only">{week(e)}</span>
+        </>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -107,133 +188,65 @@ export function WebhooksPage() {
         </Card>
       ) : null}
       {list.data?.length ? (
-        <Card className="p-4!">
-          <TableScroll label={t('admin.webhooks')}>
-            <table className="w-full text-left text-sm [&_td]:whitespace-nowrap">
-              <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.webhooksPage.url')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.webhooksPage.eventsLabel')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.webhooksPage.project')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.webhooksPage.state')}</th>
-                  <th className="py-2 pr-4 font-semibold">
-                    {t('admin.webhooksPage.lastWeekHead')}
-                  </th>
-                  <th className="py-2">
-                    <span className="sr-only">{t('admin.webhooksPage.actions')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.data.map((e) => {
-                  const week = t('admin.webhooksPage.lastWeek', {
-                    ok: e.lastWeek.delivered ?? 0,
-                    waiting: e.lastWeek.pending ?? 0,
-                    failed: e.lastWeek.failed ?? 0,
-                  });
-                  const state = e.enabled
-                    ? t('admin.webhooksPage.on')
-                    : `${t('admin.webhooksPage.off')}${e.disabledReason ? `: ${e.disabledReason}` : ''}`;
-                  return (
-                    <tr key={e.id} data-webhook={e.url} className="border-b border-slate-100">
-                      <td className="py-1.5 pr-4 font-mono" title={e.url}>
-                        <span className="block max-w-[22rem] truncate">{e.url}</span>
-                      </td>
-                      <td className="py-1.5 pr-4">
-                        <ul className="flex gap-1">
-                          {e.events.map((v) => (
-                            <li
-                              key={v}
-                              title={t(`admin.webhooksPage.events.${v}`)}
-                              className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"
-                            >
-                              <span aria-hidden="true">
-                                {t(`admin.webhooksPage.eventShort.${v}`)}
-                              </span>
-                              <span className="sr-only">{t(`admin.webhooksPage.events.${v}`)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </td>
-                      <td className="py-1.5 pr-4">{projectName(e.projectId)}</td>
-                      <td className="py-1.5 pr-4" title={state}>
-                        <span className="block max-w-[14rem] truncate">{state}</span>
-                      </td>
-                      <td className="py-1.5 pr-4 tabular-nums" title={week}>
-                        <span aria-hidden="true">
-                          <span className="text-emerald-ink-800">{e.lastWeek.delivered ?? 0}</span>
-                          {' · '}
-                          <span>{e.lastWeek.pending ?? 0}</span>
-                          {' · '}
-                          <span className={e.lastWeek.failed ? 'text-red-ink-800' : ''}>
-                            {e.lastWeek.failed ?? 0}
-                          </span>
-                        </span>
-                        <span className="sr-only">{week}</span>
-                      </td>
-                      <td className="py-1 text-right">
-                        <span className="inline-flex items-center gap-2">
-                          <button type="button" className={smallBtn} onClick={() => setLog(e)}>
-                            {t('admin.webhooksPage.deliveries')}
-                          </button>
-                          {canManage ? (
-                            <MoreMenu
-                              label={t('admin.webhooksPage.actionsFor', { url: e.url })}
-                              entries={[
-                                {
-                                  type: 'item',
-                                  id: 'toggle',
-                                  label: e.enabled
-                                    ? t('admin.webhooksPage.disable')
-                                    : t('admin.webhooksPage.enable'),
-                                  onSelect: () =>
-                                    act.mutate({
-                                      path: `/webhooks/${e.id}`,
-                                      method: 'PATCH',
-                                      body: { enabled: !e.enabled },
-                                    }),
-                                },
-                                {
-                                  type: 'item',
-                                  id: 'test',
-                                  label: t('admin.webhooksPage.test'),
-                                  onSelect: () =>
-                                    act.mutate({ path: `/webhooks/${e.id}/test`, method: 'POST' }),
-                                },
-                                {
-                                  type: 'item',
-                                  id: 'rotate',
-                                  label: t('admin.webhooksPage.rotate'),
-                                  onSelect: () => {
-                                    if (window.confirm(t('admin.webhooksPage.confirmRotate')))
-                                      act.mutate({
-                                        path: `/webhooks/${e.id}/rotate-secret`,
-                                        method: 'POST',
-                                      });
-                                  },
-                                },
-                                { type: 'separator' },
-                                {
-                                  type: 'item',
-                                  id: 'delete',
-                                  label: t('admin.webhooksPage.remove'),
-                                  onSelect: () => {
-                                    if (window.confirm(t('admin.webhooksPage.confirmDelete')))
-                                      act.mutate({ path: `/webhooks/${e.id}`, method: 'DELETE' });
-                                  },
-                                },
-                              ]}
-                            />
-                          ) : null}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableScroll>
-        </Card>
+        <DataTable
+          label={t('admin.webhooks')}
+          rows={list.data}
+          rowKey={(e) => e.id}
+          rowLabel={(e) => e.url}
+          rowProps={(e) => ({ 'data-webhook': e.url })}
+          busy={list.isFetching}
+          columns={columns}
+          primaryAction={(e) => (
+            <button type="button" className={smallBtn} onClick={() => setLog(e)}>
+              {t('admin.webhooksPage.deliveries')}
+            </button>
+          )}
+          moreLabel={(e) => t('admin.webhooksPage.actionsFor', { url: e.url })}
+          moreActions={
+            canManage
+              ? (e) => [
+                  {
+                    type: 'item',
+                    id: 'toggle',
+                    label: e.enabled
+                      ? t('admin.webhooksPage.disable')
+                      : t('admin.webhooksPage.enable'),
+                    onSelect: () =>
+                      act.mutate({
+                        path: `/webhooks/${e.id}`,
+                        method: 'PATCH',
+                        body: { enabled: !e.enabled },
+                      }),
+                  },
+                  {
+                    type: 'item',
+                    id: 'test',
+                    label: t('admin.webhooksPage.test'),
+                    onSelect: () => act.mutate({ path: `/webhooks/${e.id}/test`, method: 'POST' }),
+                  },
+                  {
+                    type: 'item',
+                    id: 'rotate',
+                    label: t('admin.webhooksPage.rotate'),
+                    onSelect: () => {
+                      if (window.confirm(t('admin.webhooksPage.confirmRotate')))
+                        act.mutate({ path: `/webhooks/${e.id}/rotate-secret`, method: 'POST' });
+                    },
+                  },
+                  { type: 'separator' },
+                  {
+                    type: 'item',
+                    id: 'delete',
+                    label: t('admin.webhooksPage.remove'),
+                    onSelect: () => {
+                      if (window.confirm(t('admin.webhooksPage.confirmDelete')))
+                        act.mutate({ path: `/webhooks/${e.id}`, method: 'DELETE' });
+                    },
+                  },
+                ]
+              : undefined
+          }
+        />
       ) : null}
       {creating ? (
         <NewDialog
@@ -380,43 +393,46 @@ function LogDialog({
   return (
     <Dialog title={t('admin.webhooksPage.deliveries')} onClose={onClose} wide>
       <QueryState query={q}>{null}</QueryState>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-            <tr>
-              <th className="py-2 pr-3">{t('admin.webhooksPage.when')}</th>
-              <th className="py-2 pr-3">{t('admin.webhooksPage.event')}</th>
-              <th className="py-2 pr-3">{t('admin.webhooksPage.state')}</th>
-              <th className="py-2 pr-3">{t('admin.webhooksPage.attempts')}</th>
-              <th className="py-2">
-                <span className="sr-only">{t('admin.webhooksPage.actions')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {(q.data ?? []).map((d) => (
-              <tr key={d.id} className="border-b border-slate-100">
-                <td className="whitespace-nowrap py-2 pr-3">
-                  {when.format(new Date(d.createdAt))}
-                </td>
-                <td className="py-2 pr-3">{d.event}</td>
-                <td className="py-2 pr-3">
-                  {t(`admin.webhooksPage.status.${d.status}`)}
-                  {d.statusCode ? ` (${d.statusCode})` : d.error ? ` (${d.error})` : ''}
-                </td>
-                <td className="py-2 pr-3">{d.attempt}</td>
-                <td className="py-2">
-                  {canManage ? (
-                    <button type="button" className={smallBtn} onClick={() => again.mutate(d.id)}>
-                      {t('admin.webhooksPage.redeliver')}
-                    </button>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        label={t('admin.webhooksPage.deliveries')}
+        className=""
+        rows={q.data ?? []}
+        rowKey={(d) => d.id}
+        rowLabel={(d) => `${d.event} · ${when.format(new Date(d.createdAt))}`}
+        columns={[
+          {
+            id: 'when',
+            header: t('admin.webhooksPage.when'),
+            sticky: 'start',
+            className: 'whitespace-nowrap',
+            cell: (d) => when.format(new Date(d.createdAt)),
+          },
+          { id: 'event', header: t('admin.webhooksPage.event'), cell: (d) => d.event },
+          {
+            id: 'state',
+            header: t('admin.webhooksPage.state'),
+            card: 'status',
+            maxWidth: '16rem',
+            cell: (d) =>
+              `${t(`admin.webhooksPage.status.${d.status}`)}${d.statusCode ? ` (${d.statusCode})` : d.error ? ` (${d.error})` : ''}`,
+          },
+          {
+            id: 'attempts',
+            header: t('admin.webhooksPage.attempts'),
+            align: 'end',
+            cell: (d) => d.attempt,
+          },
+        ]}
+        primaryAction={
+          canManage
+            ? (d) => (
+                <button type="button" className={smallBtn} onClick={() => again.mutate(d.id)}>
+                  {t('admin.webhooksPage.redeliver')}
+                </button>
+              )
+            : undefined
+        }
+      />
     </Dialog>
   );
 }

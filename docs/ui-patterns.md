@@ -283,6 +283,29 @@ const columns: DataColumn<Team>[] = [
 - Ids for end-to-end tests: `data-testid` goes on the table or the list of cards,
   `rowProps` on each `tr` or `li` (`data-view` says which: `table` or `cards`).
 
+**A row's details that unfold** (the activity log): a button in a cell opens them, and
+`expanded(row)` returns them while open (`null` closed). They are drawn under the row across the
+whole table (kept at the scroller's left edge), or at the foot of the card on a phone, so a long
+panel is never squeezed into one column or cut at two lines.
+
+The activity log uses **cards** on a phone, not `'scroll'`: each entry is read on its own (who,
+what, when), never compared down a column, and a five-column log scrolled sideways on a phone
+leaves the details out of view. The card's title is what was done; under it who and when, what
+it was about, and the details one tap away (_View details_, with the raw JSON).
+
+## Roles: one role at a time
+
+A matrix of permissions by role (seven roles) does not fit under 1024 px. There
+`admin/RolesPage` shows **one role at a time**: a "Role" picker (owners and administrators
+read "(every permission)", fixed), its "Defaults" button, then the permissions grouped by area
+as **switches** (`<input type="checkbox" role="switch">`), each row the switch's 44 px target.
+The areas fold as in the matrix, with the role's count in each (`2/5`). From 1024 px the matrix
+stays, with 44 px cells.
+
+Both views share the screen's draft, the folded areas and the confirmation before saving (which
+points out a sensitive permission given), so turning a tablet does not lose a change. A switch
+is named as the matrix's tick box (`Reviewer: See personal data`, plus "(changed)").
+
 ## Row actions: MoreMenu
 
 ```tsx

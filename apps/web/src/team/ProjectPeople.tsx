@@ -7,7 +7,15 @@ import { api, ApiError } from '../api.js';
 import { Dialog } from '../designer/Dialog.js';
 import { FoldedHelp, inputCls } from '../designer/fields.js';
 import { useMe } from '../routes/AppLayout.js';
-import { Button, Card, Drawer, ErrorText, MoreMenu, type MenuEntry } from '../routes/ui.js';
+import {
+  Button,
+  Card,
+  DataTable,
+  Drawer,
+  ErrorText,
+  type DataColumn,
+  type MenuEntry,
+} from '../routes/ui.js';
 import { ExternalReason } from './ExternalReason.js';
 import { RoleGuide } from './RoleGuide.js';
 
@@ -92,6 +100,40 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
     },
   ];
 
+  const roleChip = (r: Role) => (
+    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-indigo-ink-700">
+      {roleName(r)}
+    </span>
+  );
+  const columns: DataColumn<People['members'][number]>[] = [
+    {
+      id: 'person',
+      header: t('team.projectPeople.person'),
+      sticky: 'start',
+      maxWidth: '18rem',
+      title: (m) => `${m.name} · ${m.email}`,
+      cell: (m) => (
+        <>
+          <span className="block truncate font-medium">{m.name}</span>
+          <span className="block truncate text-sm font-normal text-slate-600">{m.email}</span>
+        </>
+      ),
+    },
+    {
+      id: 'role',
+      header: t('team.projectPeople.role'),
+      title: (m) => roleName(m.role),
+      cell: (m) => roleChip(m.role),
+    },
+    {
+      id: 'orgRole',
+      header: t('team.projectPeople.orgRole'),
+      priority: 2,
+      className: 'text-xs text-slate-600',
+      cell: (m) => (m.orgRole ? roleName(m.orgRole) : '—'),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -124,63 +166,39 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
         </p>
       ) : null}
       {save.isError && !editing ? <ErrorText>{errorText(save.error)}</ErrorText> : null}
-      <Card className="overflow-x-auto p-4">
-        {data && !data.members.length ? (
+      {data && !data.members.length ? (
+        <Card>
           <p className="text-slate-600">{t('team.projectPeople.none')}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm" aria-busy={people.isLoading}>
-              <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-                <tr className="whitespace-nowrap">
-                  <th className="py-2 pr-4 font-semibold">{t('team.projectPeople.person')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('team.projectPeople.role')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('team.projectPeople.orgRole')}</th>
-                  {data?.canManage ? (
-                    <th className="py-2 font-semibold">
-                      <span className="sr-only">{t('team.projectPeople.actions')}</span>
-                    </th>
-                  ) : null}
-                </tr>
-              </thead>
-              <tbody>
-                {(data?.members ?? []).map((m) => {
-                  const mine = data!.grantable.includes(m.role) && m.userId !== me.data?.user.id;
-                  return (
-                    <tr
-                      key={m.userId}
-                      data-person={m.email}
-                      className="border-b border-slate-100 whitespace-nowrap"
-                    >
-                      <td className="py-1.5 pr-4">
-                        <span className="font-medium">{m.name}</span>{' '}
-                        <span className="text-xs text-slate-600">{m.email}</span>
-                      </td>
-                      <td className="py-1.5 pr-4">
-                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-ink-700">
-                          {roleName(m.role)}
-                        </span>
-                      </td>
-                      <td className="py-1.5 pr-4 text-xs text-slate-600">
-                        {m.orgRole ? roleName(m.orgRole) : '—'}
-                      </td>
-                      {data?.canManage ? (
-                        <td className="py-1 text-right">
-                          {mine ? (
-                            <MoreMenu
-                              label={t('team.projectPeople.rowActions', { name: m.name })}
-                              entries={entriesFor(m)}
-                            />
-                          ) : null}
-                        </td>
-                      ) : null}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+        </Card>
+      ) : (
+        <DataTable
+          label={t('team.projectPeople.title')}
+          rows={data?.members ?? []}
+          rowKey={(m) => m.userId}
+          rowLabel={(m) => m.name}
+          rowProps={(m) => ({ 'data-person': m.email })}
+          busy={people.isLoading}
+          columns={columns}
+          // On a phone: the name and e-mail, then the role in the project and in the organisation.
+          card={(m) => (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {roleChip(m.role)}
+              <span className="text-xs text-slate-600">
+                {t('team.projectPeople.orgRole')}: {m.orgRole ? roleName(m.orgRole) : '—'}
+              </span>
+            </div>
+          )}
+          moreActions={
+            data?.canManage
+              ? (m) =>
+                  data.grantable.includes(m.role) && m.userId !== me.data?.user.id
+                    ? entriesFor(m)
+                    : []
+              : undefined
+          }
+          moreLabel={(m) => t('team.projectPeople.rowActions', { name: m.name })}
+        />
+      )}
       {removing ? (
         <Dialog
           title={t('team.projectPeople.removeTitle', { name: removing.name })}

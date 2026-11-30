@@ -11,7 +11,8 @@ import {
   Card,
   FilterBar,
   PageHeader,
-  TableScroll,
+  DataTable,
+  type DataColumn,
   type ActiveFilter,
 } from '../routes/ui.js';
 import { AUDIT_ACTIONS, AUDIT_PRESETS, type AuditPreset } from './audit-actions.js';
@@ -264,6 +265,115 @@ export function AuditPage() {
   ];
   const canExport = !!me.data?.permissions.includes('audit.export');
 
+  /** An entry's details in short, and the button that opens them whole (under the row). */
+  const details = (e: Entry) => {
+    const rows = describeDetails(e.action, e.details, ctx);
+    if (!rows.length) return null;
+    const isOpen = open.has(e.id);
+    return (
+      <div className="min-w-[7rem]">
+        <span
+          className="block truncate"
+          title={rows.map((r) => `${r.label}: ${r.value}`).join(' · ')}
+        >
+          {rows
+            .slice(0, 2)
+            .map((r) => `${r.label}: ${r.value}`)
+            .join(' · ')}
+        </span>
+        <button
+          type="button"
+          className="text-xs font-semibold text-indigo-ink-600 underline pointer-coarse:min-h-11"
+          aria-expanded={isOpen}
+          aria-controls={`audit-detail-${e.id}`}
+          aria-label={
+            isOpen
+              ? t('admin.log.hideDetails')
+              : t('admin.log.viewDetailsOf', { action: actionLabel(t, e.action), who: who(e) })
+          }
+          onClick={() => toggle(e.id)}
+        >
+          {isOpen ? t('admin.log.hideDetails') : t('admin.log.viewDetails')}
+        </button>
+      </div>
+    );
+  };
+  /** An open entry's details, whole, and its raw JSON: across the table, or under the card. */
+  const panel = (e: Entry) =>
+    open.has(e.id) ? (
+      <div
+        id={`audit-detail-${e.id}`}
+        data-detail-of={e.id}
+        className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800"
+      >
+        <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[minmax(8rem,max-content)_minmax(0,1fr)]">
+          {describeDetails(e.action, e.details, ctx).map((r, i) => (
+            <Fragment key={i}>
+              <dt className="font-medium text-slate-700">{r.label}</dt>
+              <dd className="min-w-0 break-words">{r.value}</dd>
+            </Fragment>
+          ))}
+        </dl>
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-semibold text-slate-600 pointer-coarse:min-h-11 pointer-coarse:py-3">
+            {t('admin.log.rawJson')}
+          </summary>
+          <pre className="mt-1 max-h-64 overflow-auto rounded bg-white p-2 font-mono text-xs break-all whitespace-pre-wrap text-slate-700">
+            {JSON.stringify(e.details, null, 2)}
+          </pre>
+        </details>
+      </div>
+    ) : null;
+  // On a phone a card each: what was done, then who and when, what it was about, and the details.
+  const columns: DataColumn<Entry>[] = [
+    {
+      id: 'when',
+      header: t('admin.log.when'),
+      sticky: 'start',
+      className: 'whitespace-nowrap tabular-nums text-slate-700',
+      cell: (e) => when.format(new Date(e.at)),
+    },
+    {
+      id: 'who',
+      header: t('admin.log.who'),
+      maxWidth: '10rem',
+      cell: who,
+    },
+    {
+      id: 'what',
+      header: t('admin.log.what'),
+      card: 'title',
+      title: (e) => `${actionLabel(t, e.action)} (${e.action})`,
+      cell: (e) => (
+        <>
+          <span className="block font-medium break-words text-slate-800 sm:max-w-[13rem] sm:truncate">
+            {actionLabel(t, e.action)}
+          </span>
+          <span className="flex items-center gap-2 text-xs font-normal whitespace-nowrap text-slate-500">
+            <span className="rounded-full bg-slate-100 px-2 font-medium text-slate-700">
+              {area(e.action)}
+            </span>
+            <code className="truncate">{e.action}</code>
+          </span>
+        </>
+      ),
+    },
+    {
+      id: 'target',
+      header: t('admin.log.target'),
+      priority: 3,
+      className: 'text-xs text-slate-600',
+      cell: (e) => <div className="w-[10rem]">{target(e)}</div>,
+    },
+    {
+      id: 'details',
+      header: t('admin.log.details'),
+      // Takes the width left over (max-w-0 + w-full), so the table fits and the summary is cut
+      // with "…" inside the cell, not by the table's edge.
+      className: 'w-full max-w-0 text-xs text-slate-600',
+      cell: details,
+    },
+  ];
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -437,131 +547,43 @@ export function AuditPage() {
             {t('admin.log.caseRefHint')}
           </p>
         </FilterBar>
-        <TableScroll label={t('admin.audit')}>
-          <table className="w-full text-left text-sm" aria-busy={log.isLoading}>
-            <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="py-2 pr-4 font-semibold">{t('admin.log.when')}</th>
-                <th className="py-2 pr-4 font-semibold">{t('admin.log.who')}</th>
-                <th className="py-2 pr-4 font-semibold">{t('admin.log.what')}</th>
-                <th className="py-2 pr-4 font-semibold">{t('admin.log.target')}</th>
-                <th className="py-2 font-semibold">{t('admin.log.details')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {log.data && !entries.length ? (
-                <tr data-testid="audit-empty">
-                  <td colSpan={5} className="py-6 text-center text-slate-600">
-                    {chips.length ? t('admin.log.emptyFiltered') : t('admin.log.emptyAll')}
-                  </td>
-                </tr>
-              ) : null}
-              {entries.map((e) => {
-                const rows = describeDetails(e.action, e.details, ctx);
-                const isOpen = open.has(e.id);
-                const panel = `audit-detail-${e.id}`;
-                return (
-                  <Fragment key={e.id}>
-                    <tr
-                      data-action={e.action}
-                      className={`align-top ${isOpen ? '' : 'border-b border-slate-100'}`}
-                    >
-                      <td className="whitespace-nowrap py-1.5 pr-4 tabular-nums text-slate-700">
-                        {when.format(new Date(e.at))}
-                      </td>
-                      <td className="py-1.5 pr-4">
-                        <span
-                          title={who(e)}
-                          className="block max-w-[10rem] truncate whitespace-nowrap"
-                        >
-                          {who(e)}
-                        </span>
-                      </td>
-                      <td className="py-1.5 pr-4">
-                        <span
-                          title={actionLabel(t, e.action)}
-                          className="block max-w-[13rem] truncate whitespace-nowrap font-medium text-slate-800"
-                        >
-                          {actionLabel(t, e.action)}
-                        </span>
-                        <span className="flex items-center gap-2 whitespace-nowrap text-xs text-slate-500">
-                          <span className="rounded-full bg-slate-100 px-2 font-medium text-slate-700">
-                            {area(e.action)}
-                          </span>
-                          <code>{e.action}</code>
-                        </span>
-                      </td>
-                      <td className="py-1.5 pr-4 text-xs text-slate-600">
-                        <div className="w-[10rem]">{target(e)}</div>
-                      </td>
-                      {/* Takes the width left over (max-w-0 + w-full), so the table fits and
-                          the summary is cut with "…" inside the cell, not by the table's edge. */}
-                      <td className="w-full max-w-0 py-1.5 text-xs text-slate-600">
-                        {rows.length ? (
-                          <div className="min-w-[7rem]">
-                            <span
-                              className="block truncate"
-                              title={rows.map((r) => `${r.label}: ${r.value}`).join(' · ')}
-                            >
-                              {rows
-                                .slice(0, 2)
-                                .map((r) => `${r.label}: ${r.value}`)
-                                .join(' · ')}
-                            </span>
-                            <button
-                              type="button"
-                              className="text-xs font-semibold text-indigo-ink-600 underline"
-                              aria-expanded={isOpen}
-                              aria-controls={panel}
-                              aria-label={
-                                isOpen
-                                  ? t('admin.log.hideDetails')
-                                  : t('admin.log.viewDetailsOf', {
-                                      action: actionLabel(t, e.action),
-                                      who: who(e),
-                                    })
-                              }
-                              onClick={() => toggle(e.id)}
-                            >
-                              {isOpen ? t('admin.log.hideDetails') : t('admin.log.viewDetails')}
-                            </button>
-                          </div>
-                        ) : null}
-                      </td>
-                    </tr>
-                    {isOpen ? (
-                      <tr className="border-b border-slate-100" data-detail-of={e.id}>
-                        <td colSpan={5} className="pb-3">
-                          <div
-                            id={panel}
-                            className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm"
-                          >
-                            <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[minmax(8rem,max-content)_1fr]">
-                              {rows.map((r, i) => (
-                                <Fragment key={i}>
-                                  <dt className="font-medium text-slate-700">{r.label}</dt>
-                                  <dd className="break-words text-slate-800">{r.value}</dd>
-                                </Fragment>
-                              ))}
-                            </dl>
-                            <details className="mt-2">
-                              <summary className="cursor-pointer text-xs font-semibold text-slate-600">
-                                {t('admin.log.rawJson')}
-                              </summary>
-                              <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-white p-2 font-mono text-xs text-slate-700">
-                                {JSON.stringify(e.details, null, 2)}
-                              </pre>
-                            </details>
-                          </div>
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </TableScroll>
+        <DataTable
+          label={t('admin.audit')}
+          className=""
+          rows={entries}
+          rowKey={(e) => e.id}
+          rowLabel={(e) =>
+            `${actionLabel(t, e.action)} · ${who(e)} · ${when.format(new Date(e.at))}`
+          }
+          rowProps={(e) => ({ 'data-action': e.action })}
+          busy={log.isLoading}
+          columns={columns}
+          expanded={panel}
+          card={(e) => (
+            <div className="flex flex-col gap-1">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
+                <dt className="text-slate-600">{t('admin.log.who')}</dt>
+                <dd className="min-w-0 break-words">{who(e)}</dd>
+                <dt className="text-slate-600">{t('admin.log.when')}</dt>
+                <dd className="min-w-0 tabular-nums">{when.format(new Date(e.at))}</dd>
+                {e.targetType ? (
+                  <>
+                    <dt className="text-slate-600">{t('admin.log.target')}</dt>
+                    <dd className="min-w-0 break-words">{target(e)}</dd>
+                  </>
+                ) : null}
+              </dl>
+              <div className="text-xs text-slate-600">{details(e)}</div>
+            </div>
+          )}
+          empty={
+            log.data ? (
+              <p data-testid="audit-empty" className="py-6 text-center text-slate-600">
+                {chips.length ? t('admin.log.emptyFiltered') : t('admin.log.emptyAll')}
+              </p>
+            ) : undefined
+          }
+        />
         {log.hasNextPage ? (
           <div>
             <Button
