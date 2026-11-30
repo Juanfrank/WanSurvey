@@ -64,7 +64,7 @@ test('home shows a project manager the projects with their fieldwork', async ({ 
   await expect(table.getByRole('columnheader', { name: 'Team pace' })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: 'Callbacks due' })).toBeVisible();
   await expect(table.getByTestId('home-last-activity')).toHaveCount(0);
-  const more = table.getByRole('button', { name: 'More on Household Survey 2026' });
+  const more = table.getByRole('button', { name: 'More data for Household Survey 2026' });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');

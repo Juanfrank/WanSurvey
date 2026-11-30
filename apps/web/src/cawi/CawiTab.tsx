@@ -10,7 +10,8 @@ import { localiseError, useNote } from '../i18n-messages.js';
 import { LinkBuilder } from './LinkBuilder.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { maskLink } from './linkParams.js';
-import { Button, Drawer, MoreMenu, type MenuEntry } from '../routes/ui.js';
+import { Button, Drawer, type MenuEntry } from '../routes/ui.js';
+import { DataTable, type DataColumn } from '../routes/DataTable.js';
 
 interface TemplateRow {
   kind: 'invitation' | 'reminder';
@@ -831,6 +832,44 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
   ];
   const all = links.data ?? [];
   const rows = all.slice(0, limit);
+  const linkColumns: DataColumn<WaveLink>[] = [
+    {
+      id: 'case',
+      header: t('cawi.links.case'),
+      sticky: 'start',
+      className: 'font-mono whitespace-nowrap',
+      cell: (l) => l.externalId,
+    },
+    {
+      // Cut short until shown (like a password); a long address wraps instead of widening.
+      id: 'url',
+      header: t('cawi.links.url'),
+      maxWidth: '28rem',
+      className: 'font-mono text-xs [overflow-wrap:anywhere]',
+      cell: (l) => (
+        <span data-link-url="">
+          {shown.has(l.externalId) ? withParams(l.url) : maskLink(withParams(l.url))}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: t('cawi.links.status'),
+      card: 'status',
+      className: 'whitespace-nowrap',
+      cell: (l) => t(`cawi.links.statuses.${l.status}`),
+    },
+    {
+      id: 'expires',
+      header: t('cawi.links.expiresCol'),
+      className: 'whitespace-nowrap tabular-nums',
+      cell: (l) => (
+        <span data-testid="link-expiry">
+          {l.expiresAt ? localDay(l.expiresAt) : t('cawi.links.noExpiry')}
+        </span>
+      ),
+    },
+  ];
   return (
     <div className="mb-3 flex flex-col gap-2 rounded-md bg-slate-50 p-3" data-testid="wave-links">
       <p className="flex items-center text-sm font-medium text-amber-ink-900" role="note">
@@ -887,49 +926,16 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
           />
         </label>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-slate-600">
-              <th scope="col" className="pr-4">
-                {t('cawi.links.case')}
-              </th>
-              <th scope="col" className="pr-4">
-                {t('cawi.links.url')}
-              </th>
-              <th scope="col" className="pr-4">
-                {t('cawi.links.status')}
-              </th>
-              <th scope="col" className="pr-2">
-                {t('cawi.links.expiresCol')}
-              </th>
-              <th scope="col">
-                <span className="sr-only">{t('cawi.links.actions')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((l) => (
-              <tr key={l.externalId} data-link={l.externalId} className="whitespace-nowrap">
-                <td className="py-0.5 pr-4 font-mono">{l.externalId}</td>
-                <td className="max-w-[28rem] truncate pr-4 font-mono text-xs" data-link-url="">
-                  {shown.has(l.externalId) ? withParams(l.url) : maskLink(withParams(l.url))}
-                </td>
-                <td className="pr-4">{t(`cawi.links.statuses.${l.status}`)}</td>
-                <td className="pr-2 tabular-nums" data-testid="link-expiry">
-                  {l.expiresAt ? localDay(l.expiresAt) : t('cawi.links.noExpiry')}
-                </td>
-                <td className="py-0.5 text-right">
-                  <MoreMenu
-                    label={t('cawi.links.actionsOne', { id: l.externalId })}
-                    entries={entriesFor(l)}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        label={t('cawi.links.listOf', { name: wave.name })}
+        rows={rows}
+        rowKey={(l) => l.externalId}
+        rowLabel={(l) => l.externalId}
+        columns={linkColumns}
+        rowProps={(l) => ({ 'data-link': l.externalId })}
+        moreActions={entriesFor}
+        moreLabel={(l) => t('cawi.links.actionsOne', { id: l.externalId })}
+      />
       {all.length > rows.length ? (
         <div>
           <button
@@ -1020,7 +1026,7 @@ function FunnelChart({ name, funnel }: { name: string; funnel: Funnel }) {
   const total = Math.max(1, funnel.total);
   return (
     <figure aria-label={t('cawi.waves.funnel', { name })} data-testid="funnel">
-      <dl className="grid grid-cols-[11rem_minmax(0,1fr)_6rem] items-center gap-x-3 gap-y-1">
+      <dl className="grid grid-cols-[minmax(0,11rem)_minmax(3rem,1fr)_6rem] items-center gap-x-3 gap-y-1">
         {STEPS.map((s) => {
           const n = funnel[s];
           return (

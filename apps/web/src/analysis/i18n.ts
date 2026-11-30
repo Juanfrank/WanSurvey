@@ -92,6 +92,8 @@ export const analysisEn = {
     quotaMissing: 'Missing',
     quotaState: 'State',
     quotaExpected: '{{count}} due by today',
+    quotaBar: 'Progress towards the target',
+    quotaLine: '{{count}} of {{aim}} ({{pct}}) · {{missing}} missing · maximum {{max}}',
     quotaHelp:
       'Target: the cell’s own target, or its maximum when it has none. Cells at risk come first; a nearly full cell is the time to stop sending cases that fall in it.',
     quotaStates: {
@@ -542,6 +544,8 @@ export const analysisEs: typeof analysisEn = {
     quotaMissing: 'Faltan',
     quotaState: 'Estado',
     quotaExpected: '{{count}} correspondían a hoy',
+    quotaBar: 'Avance hacia la meta',
+    quotaLine: '{{count}} de {{aim}} ({{pct}}) · faltan {{missing}} · máximo {{max}}',
     quotaHelp:
       'Meta: la de la celda o, si no tiene, su máximo. Primero las celdas en riesgo; una celda casi llena es el momento de dejar de enviar casos que caen en ella.',
     quotaStates: {

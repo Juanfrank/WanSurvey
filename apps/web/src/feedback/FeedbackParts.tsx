@@ -275,7 +275,7 @@ export function FeedbackResults({ projectId, point }: { projectId: string; point
   const total = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0;
   return (
     <div
-      className="grid gap-4 rounded-md bg-slate-50 p-3 md:grid-cols-2"
+      className="grid gap-4 rounded-md bg-slate-50 p-3 md:grid-cols-2 [&>*]:min-w-0"
       data-testid="feedback-results"
     >
       <div className="flex flex-col gap-2">
@@ -375,7 +375,10 @@ export function FeedbackResults({ projectId, point }: { projectId: string; point
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.code}>
-                        <th scope="row" className="w-48 py-0.5 pr-2 text-left font-normal">
+                        <th
+                          scope="row"
+                          className="w-48 max-w-[40vw] py-0.5 pr-2 text-left font-normal break-words"
+                        >
                           {r.label}
                         </th>
                         <td className="w-full py-0.5">

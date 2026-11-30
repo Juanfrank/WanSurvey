@@ -37,6 +37,15 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   Supervision and Distribution fold into «Más» the same way instead of wrapping, the pending
   coding count stays in Coding's «Más» entry, and on touch screens second-level tabs are 44 px
   high. Desktop is unchanged.
+- **The dashboard, exports, web links and Home fit a phone and a tablet.** The live dashboard's
+  cards go in one column on a phone and two on a tablet, and no card widens the page any more
+  (the quota table did); on a phone each quota cell is a card with its state, its bar and one
+  line of figures. The list of exports, the personal links of a web outreach and the projects
+  on Home use the new shared table: on a phone one card per row with its download or «⋯» in
+  view. A project's fieldwork dates and last activity stay under «⌄ More data». The cross
+  tables of Results keep their row labels in view while the figures scroll, and the titles of
+  Results and Metrics go above their filter bar under 1024 px. On the print slips, the label of
+  a preset answer goes above its list on a phone.
 
 - **Filters and selection bar on phones and tablets.** Under 900 px, _Filtros_ opens a sheet
   from the bottom of the screen instead of a panel over the list: the filters one under the

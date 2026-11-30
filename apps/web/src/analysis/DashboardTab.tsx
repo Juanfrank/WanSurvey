@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { useCan } from '../designer/hooks.js';
 import { DevicesCard } from '../device/DevicesCard.js';
 import { Card } from '../routes/ui.js';
+import { DataTable, type DataColumn } from '../routes/DataTable.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { BarTable, DayColumns, fmtNum, fmtPct, Progress } from './charts.js';
 import {
@@ -166,6 +167,75 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
       )
     : [];
   const quotasBehind = quotas.filter((q) => q.state === 'behind').length;
+  const quotaColumns: DataColumn<(typeof quotas)[number]>[] = [
+    {
+      id: 'cell',
+      header: t('analysis.live.quotaCell'),
+      sticky: 'start',
+      maxWidth: '16rem',
+      cell: (q) => q.name,
+    },
+    { id: 'count', header: t('analysis.live.quotaCount'), align: 'end', cell: (q) => q.count },
+    {
+      id: 'aim',
+      header: t('analysis.live.quotaAim'),
+      align: 'end',
+      priority: 2,
+      cell: (q) => q.aim,
+    },
+    {
+      id: 'max',
+      header: t('analysis.live.quotaMax'),
+      align: 'end',
+      priority: 3,
+      cell: (q) => q.max,
+    },
+    {
+      id: 'share',
+      header: '%',
+      align: 'end',
+      cell: (q) => fmtPct(i18n.language, q.share),
+    },
+    {
+      id: 'missing',
+      header: t('analysis.live.quotaMissing'),
+      align: 'end',
+      priority: 2,
+      cell: (q) => q.missing,
+    },
+    {
+      id: 'state',
+      header: t('analysis.live.quotaState'),
+      card: 'status',
+      // Room for the state and "N due by today" on two lines.
+      className: 'min-w-36',
+      title: (q) =>
+        q.state === 'behind' && q.expected !== null
+          ? t('analysis.live.quotaExpected', { count: q.expected })
+          : undefined,
+      cell: (q) => (
+        <>
+          <span className={`${PILL} whitespace-nowrap ${QUOTA_CLS[q.state]}`}>
+            {t(`analysis.live.quotaStates.${q.state}`)}
+          </span>
+          {q.state === 'behind' && q.expected !== null ? (
+            <span className="block text-xs text-slate-600">
+              {t('analysis.live.quotaExpected', { count: q.expected })}
+            </span>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'bar',
+      header: <span className="sr-only">{t('analysis.live.quotaBar')}</span>,
+      className: 'w-1/4 min-w-24',
+      // In the table at every width (a bar does not read as a folded value); the card draws
+      // its own.
+      card: 'hidden',
+      cell: (q) => <Progress value={q.count} max={q.aim} label={q.name} />,
+    },
+  ];
   // Goals needing attention first (behind, missed), as the quota cells.
   const goalList = [...(goals.data ?? [])].sort(
     (a, b) => (GOAL_ORDER[a.state] ?? 9) - (GOAL_ORDER[b.state] ?? 9),
@@ -215,7 +285,12 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
       {!snap ? (
         <p className="text-slate-600">…</p>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        // As many columns of 320 px or more as fit (one on a phone, two on a tablet), two from
+        // 1024 px; a card never widens the grid (`min-w-0`), its tables scroll inside it.
+        <div
+          className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-4 lg:grid-cols-2 [&>*]:min-w-0"
+          data-testid="dashboard-grid"
+        >
           <Card className="flex flex-col gap-3">
             <h3 className="eyebrow">{t('analysis.live.completes')}</h3>
             <p className="flex flex-wrap items-baseline gap-2">
@@ -314,7 +389,7 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
             />
           </Card>
           {quotas.length ? (
-            <Card className="flex flex-col gap-2 lg:col-span-2">
+            <Card className="col-span-full flex flex-col gap-2">
               {/* How the target is read, behind an ⓘ beside the title (not a paragraph). */}
               <h3 className="flex items-center gap-1 font-medium">
                 {t('analysis.live.quotas')}
@@ -325,65 +400,31 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
                   align="start"
                 />
               </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm" data-testid="quotas">
-                  <thead>
-                    <tr className="text-left text-slate-600">
-                      <th scope="col">{t('analysis.live.quotaCell')}</th>
-                      <th scope="col" className="pl-3 text-right">
-                        {t('analysis.live.quotaCount')}
-                      </th>
-                      <th scope="col" className="pl-3 text-right">
-                        {t('analysis.live.quotaAim')}
-                      </th>
-                      <th scope="col" className="pl-3 text-right">
-                        {t('analysis.live.quotaMax')}
-                      </th>
-                      <th scope="col" className="pl-3 text-right">
-                        %
-                      </th>
-                      <th scope="col" className="pl-3 text-right">
-                        {t('analysis.live.quotaMissing')}
-                      </th>
-                      <th scope="col" className="pl-3">
-                        {t('analysis.live.quotaState')}
-                      </th>
-                      <th scope="col" className="w-1/4">
-                        <span className="sr-only">{t('analysis.live.quotaAim')}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {quotas.map((q) => (
-                      <tr key={q.id} data-quota={q.id} data-state={q.state}>
-                        <th scope="row" className="py-1 text-left font-normal">
-                          {q.name}
-                        </th>
-                        <td className="pl-3 text-right tabular-nums">{q.count}</td>
-                        <td className="pl-3 text-right tabular-nums">{q.aim}</td>
-                        <td className="pl-3 text-right tabular-nums">{q.max}</td>
-                        <td className="pl-3 text-right tabular-nums">
-                          {fmtPct(i18n.language, q.share)}
-                        </td>
-                        <td className="pl-3 text-right tabular-nums">{q.missing}</td>
-                        <td className="pl-3">
-                          <span className={`${PILL} whitespace-nowrap ${QUOTA_CLS[q.state]}`}>
-                            {t(`analysis.live.quotaStates.${q.state}`)}
-                          </span>
-                          {q.state === 'behind' && q.expected !== null ? (
-                            <span className="block text-xs text-slate-600">
-                              {t('analysis.live.quotaExpected', { count: q.expected })}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="pl-3">
-                          <Progress value={q.count} max={q.aim} label={q.name} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                label={t('analysis.live.quotas')}
+                rows={quotas}
+                rowKey={(q) => q.id}
+                rowLabel={(q) => q.name}
+                columns={quotaColumns}
+                rowProps={(q) => ({ 'data-quota': q.id, 'data-state': q.state })}
+                // On a phone, one line per cell: its state, its bar and its figures.
+                card={(q) => (
+                  <div className="flex flex-col gap-1">
+                    <Progress value={q.count} max={q.aim} label={q.name} />
+                    <p className="text-slate-700 tabular-nums">
+                      {t('analysis.live.quotaLine', {
+                        count: q.count,
+                        aim: q.aim,
+                        pct: fmtPct(i18n.language, q.share),
+                        missing: q.missing,
+                        max: q.max,
+                      })}
+                    </p>
+                  </div>
+                )}
+                className=""
+                data-testid="quotas"
+              />
             </Card>
           ) : null}
           {canTeam && (goalList.length || onGoals) ? (

@@ -276,6 +276,52 @@ describe('DataTable', () => {
     expect(card.className).toMatch(/bg-indigo-50/);
   });
 
+  it('folds `details` under "More data" at every width, in a table and in a card', async () => {
+    const user = userEvent.setup();
+    const details = (r: Case) => (
+      <div className="contents">
+        <dt>Note</dt>
+        <dd>{r.note || '—'}</dd>
+      </div>
+    );
+    const few = columns.slice(0, 3);
+    atWidth(1280);
+    const { unmount } = render(
+      <DataTable
+        label="Cases"
+        rows={rows}
+        rowKey={(r) => r.id}
+        rowLabel={(r) => r.code}
+        columns={few}
+        details={details}
+      />,
+    );
+    // Every column is shown, and the row still folds its details.
+    expect(headings()).toEqual(['Case', 'State', 'Place', 'Actions']);
+    expect(screen.queryByText('Gate')).toBeNull();
+    const more = screen.getByRole('button', { name: 'More data for HH0043' });
+    await user.click(more);
+    const detail = document.getElementById(more.getAttribute('aria-controls')!)!;
+    expect(within(detail).getByText('Gate')).toBeTruthy();
+    unmount();
+
+    atWidth(390);
+    render(
+      <DataTable
+        label="Cases"
+        rows={rows}
+        rowKey={(r) => r.id}
+        rowLabel={(r) => r.code}
+        columns={few}
+        details={details}
+      />,
+    );
+    const card = screen.getByRole('listitem', { name: 'HH0043' });
+    expect(within(card).queryByText('Gate')).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'More data for HH0043' }));
+    expect(within(card).getByText('Gate')).toBeTruthy();
+  });
+
   it('shows the empty message instead of a table with no rows', () => {
     atWidth(1280);
     render(

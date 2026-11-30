@@ -83,6 +83,12 @@ export interface DataTableProps<T> {
   mobile?: 'cards' | 'scroll';
   /** The body of a card, instead of the label/value pairs (title, status and actions stay). */
   card?: (row: T) => ReactNode;
+  /**
+   * What a row always folds, at every width, under its "More data" button (⌄), after the
+   * columns a narrow screen leaves out: seldom read figures that would widen the table. Give
+   * label/value pairs, each `<div className="contents"><dt>…</dt><dd>…</dd></div>`.
+   */
+  details?: (row: T) => ReactNode;
   /** `data-*` attributes (and a class) for a row's `tr` or `li`. */
   rowProps?: (
     row: T,
@@ -179,6 +185,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     selection,
     mobile = 'cards',
     card,
+    details,
     rowProps,
     empty,
     className = 'rounded-xl border border-slate-200 bg-white',
@@ -304,7 +311,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                   ))}
                 </dl>
               ) : null}
-              {rest.length ? (
+              {rest.length || details ? (
                 <>
                   <button
                     type="button"
@@ -330,6 +337,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                           <dd className="min-w-0 break-words">{c.cell(row)}</dd>
                         </div>
                       ))}
+                      {details?.(row)}
                     </dl>
                   ) : null}
                 </>
@@ -352,7 +360,9 @@ export function DataTable<T>(props: DataTableProps<T>) {
   };
   const shown = columns.filter(shownCol);
   const hidden = columns.filter((c) => !shownCol(c));
-  const hasActions = !!primaryAction || !!moreActions || hidden.length > 0;
+  // A row folds the columns left out and its `details`.
+  const folds = hidden.length > 0 || !!details;
+  const hasActions = !!primaryAction || !!moreActions || folds;
   const span = shown.length + (selection ? 1 : 0) + (hasActions ? 1 : 0);
   const startLeft = selection ? 'left-11' : 'left-0';
   const stickyStart = shown.some((c) => c.sticky === 'start');
@@ -421,7 +431,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
             const ticked = !!selection?.selected.has(key);
             const extra = rowProps?.(row);
             const detailId = `${baseId}-more-${i}`;
-            const expanded = hidden.length > 0 && open.has(key);
+            const expanded = folds && open.has(key);
             const entries = moreActions?.(row) ?? [];
             return (
               <Fragment key={key}>
@@ -459,7 +469,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     >
                       <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                         {primaryAction?.(row)}
-                        {hidden.length ? (
+                        {folds ? (
                           <button
                             type="button"
                             aria-expanded={expanded}
@@ -500,6 +510,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                             <dd className="min-w-0 break-words">{c.cell(row)}</dd>
                           </div>
                         ))}
+                        {details?.(row)}
                       </dl>
                     </td>
                   </tr>

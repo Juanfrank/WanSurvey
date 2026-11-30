@@ -61,6 +61,9 @@ interface Crosstab {
 /** Bases under this many interviews are flagged (the same threshold as the API's LOW_BASE). */
 const LOW_BASE = 30;
 const PCT_KINDS = ['col', 'row', 'total'] as const;
+/** A crosstab's row labels: kept at the left edge, with a shadow once the figures scroll. */
+const STICKY_LABEL =
+  'sticky left-0 z-10 max-w-[40vw] break-words bg-white group-data-[left]/scroll:shadow-[6px_0_6px_-4px_rgb(15_23_42/0.18)]';
 type PctKind = (typeof PCT_KINDS)[number];
 
 /**
@@ -316,10 +319,12 @@ export function ResultsTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex flex-col gap-4 text-sm" data-testid="results">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {/* Under 1024 px the title on top and the bar under it, at full width; side by side
+          beyond. */}
+      <div className="flex flex-col items-start gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-4">
         <h2 className="text-lg font-semibold">{t('analysis.results.title')}</h2>
         <FilterBar
-          className="min-w-0 flex-1"
+          className="w-full min-w-0 lg:w-auto lg:flex-1"
           active={chips}
           count={
             top.data ? (
@@ -540,14 +545,15 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
         </span>
       </div>
       <ErrorText>{xlsxError}</ErrorText>
-      <TableScroll label={`${x.row.name} × ${x.col.name}`}>
+      {/* The row labels stay at the left while the figures scroll (with a shadow). */}
+      <TableScroll label={`${x.row.name} × ${x.col.name}`} stickyEdges={{ start: true }}>
         <table className="min-w-full text-sm" data-testid="crosstab">
           <caption className="mb-1 text-left text-slate-600">
             {x.row.name} × {x.col.name}. {t(`analysis.results.pctNote.${kind}`)}
           </caption>
           <thead>
             <tr className="border-b border-slate-200">
-              <td />
+              <td className={STICKY_LABEL} />
               {x.col.categories.map((c) => (
                 <th key={c.code} scope="col" className="px-2 py-1 text-right font-medium">
                   {c.label}
@@ -561,7 +567,7 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
           <tbody>
             {x.row.categories.map((r, i) => (
               <tr key={r.code} className="border-b border-slate-100">
-                <th scope="row" className="py-1 pr-2 text-left font-normal">
+                <th scope="row" className={`${STICKY_LABEL} py-1 pr-2 text-left font-normal`}>
                   {r.label}
                 </th>
                 {x.col.categories.map((c, j) => {
@@ -584,7 +590,7 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
               </tr>
             ))}
             <tr>
-              <th scope="row" className="py-1 pr-2 text-left font-medium">
+              <th scope="row" className={`${STICKY_LABEL} py-1 pr-2 text-left font-medium`}>
                 {t('analysis.results.baseRow')}
               </th>
               {x.colTotals.map((n, j) => (
