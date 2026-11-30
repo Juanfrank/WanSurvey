@@ -130,6 +130,34 @@ export async function expectWhole(target: Locator) {
  * A full-page screenshot when SCREENSHOTS is set. Pictures are always of the Spanish
  * interface: the language is switched for the picture only, then put back.
  */
+/**
+ * SHOT_WIDTHS (e.g. "390,820"): the same screen also at those widths, in `<width>/<name>.png`
+ * under SCREENSHOTS, for checking the responsive layout; the page goes back to its own size
+ * afterwards. A screen already taken narrower than 1000 px (a phone test) is left as it is.
+ */
+async function atOtherWidths(page: Page, name: string, fullPage: boolean) {
+  const widths = (process.env.SHOT_WIDTHS ?? '')
+    .split(',')
+    .map((w) => Number(w.trim()))
+    .filter((w) => w > 0);
+  const own = page.viewportSize();
+  if (!widths.length || !own || own.width < 1000) return;
+  try {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: width < 600 ? 844 : 1180 });
+      await page.waitForTimeout(300);
+      await page.screenshot({
+        path: `${process.env.SCREENSHOTS}/${width}/${name}.png`,
+        fullPage,
+        animations: 'disabled',
+      });
+    }
+  } finally {
+    await page.setViewportSize(own);
+    await page.waitForTimeout(300);
+  }
+}
+
 export async function shot(page: Page, name: string, opts: { fullPage?: boolean } = {}) {
   if (!process.env.SCREENSHOTS) return;
   const html = page.locator('html');
@@ -148,6 +176,7 @@ export async function shot(page: Page, name: string, opts: { fullPage?: boolean 
     // "100 % complete" over a bar 70 % full.
     animations: 'disabled',
   });
+  await atOtherWidths(page, name, opts.fullPage ?? true);
   if (before !== 'es') {
     await setLang(before);
     await expect(html).toHaveAttribute('lang', before);
