@@ -313,6 +313,135 @@
   .bg-navy-fill :focus-visible {
     outline-color: var(--color-sidebar-fg);
   }
+
+  /*
+   * Responsive base (docs/ui-patterns.md, "Responsive base"): nothing widens the page on a
+   * phone or a tablet. Zero specificity (`:where`), in the base layer: any utility wins
+   * (`min-w-fit`, `break-normal`…). On a desktop where everything fits, none of it changes a
+   * thing; e2e/responsive.spec.ts measures 390 and 820 px.
+   */
+
+  /* Responsive tokens: the smallest area a finger presses, and the smallest text, on a touch
+     screen. */
+  :root {
+    --touch-target: 2.75rem;
+    --text-min: 0.75rem;
+  }
+
+  /* A safety net only: the page never scrolls sideways. The test measures the content itself,
+     so this does not hide a real overflow. `clip`, not `hidden`: sticky bars keep working. */
+  html,
+  body {
+    overflow-x: clip;
+  }
+  /* A word longer than its line breaks instead of pushing the box wider (it does not change
+     the boxes' minimum widths, so tables keep their columns). */
+  body {
+    overflow-wrap: break-word;
+  }
+  /* Running text may break anywhere when it must (a long id, an e-mail, a URL), so the flex
+     and grid boxes around it can narrow. Not in tables: their columns would fold letter by
+     letter instead of the table scrolling in its card. */
+  :where(h1, h2, h3, h4, p, li, dt, dd, label, legend, figcaption, blockquote):not(
+    :where(table *)
+  ) {
+    overflow-wrap: anywhere;
+  }
+  /* …and nothing inherits it into a table or a button (a table in a list item, say). */
+  :where(table, button) {
+    overflow-wrap: break-word;
+  }
+  /* Grid cells and the growing parts of a flex row may shrink below their content: the content
+     wraps, or scrolls in its own box (a table in TableScroll), instead of stretching the track
+     and the page. Fixed-size flex parts (buttons, icons, badges) keep their own minimum. */
+  :where(.grid, .inline-grid) > *,
+  :where(.flex-1, .flex-auto, .grow, .basis-0, .basis-full) {
+    min-width: 0;
+  }
+  /* Text for screen readers only is placed at the left of its positioned box: left where it
+     stands, one in the last column of a table that scrolls in its card escapes the card (the
+     card is not positioned) and widens the page by the table's overflow. */
+  :where(.sr-only) {
+    left: 0;
+  }
+  /* Media and form fields never come out of their card. */
+  :where(img, video, canvas, iframe, input, select, textarea) {
+    max-width: 100%;
+  }
+  /* A closed overlay that stays in the page takes no room (a menu, popover or drawer is
+     normally unmounted when closed; this covers one that is kept, with `data-state`). */
+  :where([role='dialog'], [role='menu'], [role='listbox'], [role='tooltip'])[data-state='closed'] {
+    display: none;
+  }
+
+  /*
+   * Touch screens (R8): every control a finger presses is at least 44 px tall (the area,
+   * `--touch-target`); a box or round to tick, through its label. A `min-h-*` utility still
+   * wins where a screen needs another height. A text button set in a sentence (underlined, like
+   * a link) keeps the line's height.
+   */
+  @media (pointer: coarse) {
+    :where(
+      button,
+      [role='button'],
+      [role='tab'],
+      [role='menuitem'],
+      [role='menuitemradio'],
+      [role='menuitemcheckbox'],
+      [role='option'],
+      [role='switch'],
+      [role='checkbox'],
+      [role='radio'],
+      summary,
+      select,
+      input:not([type='checkbox'], [type='radio'], [type='range'], [type='hidden'], [type='file'])
+    ):where(:not(.sr-only, [hidden], [class*='underline'])) {
+      min-height: var(--touch-target);
+    }
+    /* Icon-only buttons are as wide as they are tall. */
+    :where(button, [role='button'], [role='menuitem']):where(
+        :not(.sr-only, [hidden], [class*='underline'])
+      ):has(> svg:only-child) {
+      min-width: var(--touch-target);
+    }
+    /* A link styled as a button (a block or flex box: inline links in a sentence are not). */
+    :where(a[class*='inline-flex'], a[class*='rounded']):where(
+      :not(.sr-only, [hidden], [class*='underline'])
+    ) {
+      min-height: var(--touch-target);
+    }
+    :where(label:has(input[type='checkbox'], input[type='radio'])):where(
+      :not(.sr-only, [hidden], [class*='underline'])
+    ) {
+      min-height: var(--touch-target);
+    }
+    :where(input[type='checkbox'], input[type='radio']):where(:not(.sr-only)) {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+  }
+}
+
+/*
+ * Outside the layers, so they beat the utilities they correct (`text-[10px]`, `inline-flex`).
+ */
+@media screen and (pointer: coarse) {
+  /* No text under 12 px (`--text-min`) on a touch screen: the 10 and 11 px labels, badges and
+     eyebrows grow to it. */
+  [class~='text-[10px]'],
+  [class~='text-[11px]'],
+  [class~='text-[0.6875rem]'],
+  .eyebrow {
+    font-size: var(--text-min);
+  }
+}
+/* Without hover (a phone or a tablet) there is no keyboard to hint at: `kbd`, and anything
+   marked `data-kbd-hint` ("Intro", "Mayús+Intro", "Atajos de teclado", a line of keys). */
+@media (hover: none) {
+  kbd,
+  [data-kbd-hint] {
+    display: none !important;
+  }
 }
 
 /* A small uppercase label above a figure or a group (KPI cards, section eyebrows). */

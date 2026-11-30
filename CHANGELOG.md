@@ -55,6 +55,16 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   bar no longer overflows (the interviewer metrics header included). The bar of ticked rows
   (cases) is a single line there: how many, _Acciones_ (the actions open above it) and ✕, and
   the list keeps its height free so it never covers the last row. Wide screens are unchanged.
+- **Phones and tablets: a responsive base.** No page should scroll sideways at 390 or 820 px:
+  grid cells and the growing parts of a row may shrink below their content, long words, ids and
+  addresses break instead of widening the page, fields and pictures stay inside their card, and
+  `html`/`body` clip sideways as a last safety net. On a touch screen every button, tab, menu
+  item, field and select is at least 44 px tall (a box to tick, through its label), no text is
+  smaller than 12 px (paper forms keep their print sizes), and keyboard hints (`kbd` and those
+  marked `data-kbd-hint`, such as "Intro" and "Mayús+Intro" in the interview) are hidden when
+  there is no hover; the remaining hints are marked screen by screen. The desktop is unchanged. A new browser test opens the main screens at both
+  widths and names the element that sticks out when one does (`docs/ui-patterns.md`,
+  "Responsive base").
 - **Case deadlines with a starting point, business days and the end of the day.** Project
   settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:
   a period after they are **assigned** (as before: reassigning starts it again), after they are
