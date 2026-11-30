@@ -14,7 +14,7 @@ import {
   MoreMenu,
   QueryState,
   PageHeader,
-  TableScroll,
+  DataTable,
 } from '../routes/ui.js';
 import { parseTable, pick } from './registry-csv.js';
 import { locale } from '../format.js';
@@ -323,52 +323,69 @@ export function RegistryPage() {
         <QueryState query={list}>{null}</QueryState>
         {list.data ? (
           list.data.rows.length ? (
-            <>
-              <TableScroll label={t('admin.registry.listTitle')}>
-                <table className="w-full text-left text-sm [&_td]:whitespace-nowrap">
-                  <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="py-2 pr-4 font-semibold">{t('admin.registry.value')}</th>
-                      <th className="py-2 pr-4 font-semibold">{t('admin.registry.reason')}</th>
-                      <th className="py-2 pr-4 font-semibold">{t('admin.registry.channels')}</th>
-                      <th className="py-2 pr-4 font-semibold">{t('admin.registry.validity')}</th>
-                      <th className="py-2 pr-4 font-semibold">{t('admin.registry.origin')}</th>
-                      <th className="py-2">
-                        <span className="sr-only">{t('admin.registry.actions')}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {list.data.rows.map((n: Entry) => (
-                      <tr key={n.id} className="border-b border-slate-100">
-                        <td className="py-1.5 pr-4 font-mono">{n.value}</td>
-                        <td className="py-1.5 pr-4">{t(`admin.registry.reasons.${n.reason}`)}</td>
-                        <td className="py-1.5 pr-4">{channelsText(n.channels)}</td>
-                        <td className="py-1.5 pr-4">
-                          {n.liftedAt
-                            ? t('admin.registry.liftedOn', { date: when(n.liftedAt) })
-                            : n.expiresAt
-                              ? t('admin.registry.until', { date: when(n.expiresAt) })
-                              : t('admin.registry.permanent')}
-                        </td>
-                        <td className="py-1.5 pr-4">{t(`admin.registry.sources.${n.source}`)}</td>
-                        <td className="py-1 text-right">
-                          {canManage && !n.liftedAt ? (
-                            <button
-                              type="button"
-                              className={smallBtn}
-                              onClick={() => lift.mutate(n.id)}
-                            >
-                              {t('admin.registry.lift')}
-                            </button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </TableScroll>
-            </>
+            <DataTable
+              label={t('admin.registry.listTitle')}
+              className=""
+              rows={list.data.rows as Entry[]}
+              rowKey={(n) => n.id}
+              rowLabel={(n) => n.value}
+              busy={list.isFetching}
+              // On a phone a card each: the number or address, the reason, channels and validity.
+              columns={[
+                {
+                  id: 'value',
+                  header: t('admin.registry.value'),
+                  sticky: 'start',
+                  className: 'font-mono whitespace-nowrap',
+                  cell: (n) => n.value,
+                },
+                {
+                  id: 'reason',
+                  header: t('admin.registry.reason'),
+                  maxWidth: '14rem',
+                  cell: (n) => t(`admin.registry.reasons.${n.reason}`),
+                },
+                {
+                  id: 'channels',
+                  header: t('admin.registry.channels'),
+                  maxWidth: '14rem',
+                  cell: (n) => channelsText(n.channels),
+                },
+                {
+                  id: 'validity',
+                  header: t('admin.registry.validity'),
+                  className: 'whitespace-nowrap',
+                  cell: (n) =>
+                    n.liftedAt
+                      ? t('admin.registry.liftedOn', { date: when(n.liftedAt) })
+                      : n.expiresAt
+                        ? t('admin.registry.until', { date: when(n.expiresAt) })
+                        : t('admin.registry.permanent'),
+                },
+                {
+                  id: 'origin',
+                  header: t('admin.registry.origin'),
+                  priority: 3,
+                  cell: (n) => t(`admin.registry.sources.${n.source}`),
+                },
+              ]}
+              primaryAction={
+                canManage
+                  ? (n) =>
+                      n.liftedAt ? null : (
+                        <button
+                          type="button"
+                          className={smallBtn}
+                          aria-label={t('admin.registry.liftFor', { value: n.value })}
+                          disabled={lift.isPending}
+                          onClick={() => lift.mutate(n.id)}
+                        >
+                          {t('admin.registry.lift')}
+                        </button>
+                      )
+                  : undefined
+              }
+            />
           ) : (
             <p className="text-slate-600">{t('admin.registry.empty')}</p>
           )

@@ -159,8 +159,8 @@ test('at 200% zoom the administration pages reflow without scrolling sideways', 
     await page.getByLabel('Code').fill(totp(secret));
     await page.getByRole('button', { name: 'Turn on' }).click();
     await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-    // Wide tables (Users, the matrix of Roles and permissions) scroll inside their own region,
-    // not the page.
+    // Wide tables (Users, the activity log) scroll inside their own region, not the page; Roles
+    // and permissions shows one role at a time.
     for (const [path, title] of [
       ['/admin/audit', 'Activity log'],
       ['/admin/organisation', 'Organisation'],

@@ -15,7 +15,8 @@ import {
   ErrorText,
   QueryState,
   PageHeader,
-  TableScroll,
+  DataTable,
+  type DataColumn,
 } from '../routes/ui.js';
 import { wordsLocale } from '../format.js';
 
@@ -76,6 +77,76 @@ export function ApiKeysPage() {
   const projectName = (id: string | null) =>
     id ? (projects.data?.find((p) => p.id === id)?.name ?? id) : t('admin.apiKeysPage.allProjects');
 
+  // On a phone a card each: the name and its key, the state, what it reads and its project.
+  const columns: DataColumn<Key>[] = [
+    {
+      id: 'name',
+      header: t('admin.apiKeysPage.name'),
+      sticky: 'start',
+      title: (k) => `${k.name} · wsk_${k.keyId}_…`,
+      cell: (k) => (
+        <>
+          <span className="font-medium break-words">{k.name}</span>
+          <span className="ml-2 font-mono text-xs font-normal whitespace-nowrap text-slate-500">
+            wsk_{k.keyId}_…
+          </span>
+        </>
+      ),
+    },
+    {
+      id: 'scopes',
+      header: t('admin.apiKeysPage.scopes'),
+      title: (k) => k.scopes.map((s) => t(`admin.apiKeysPage.scopeNames.${s}`)).join(', '),
+      cell: (k) => (
+        <ul className="flex flex-wrap gap-1">
+          {k.scopes.map((s) => (
+            <li
+              key={s}
+              className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-slate-700"
+            >
+              <span aria-hidden="true">{t(`admin.apiKeysPage.scopeShort.${s}`)}</span>
+              <span className="sr-only">{t(`admin.apiKeysPage.scopeNames.${s}`)}</span>
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      id: 'project',
+      header: t('admin.apiKeysPage.project'),
+      maxWidth: '14rem',
+      cell: (k) => projectName(k.projectId),
+    },
+    {
+      id: 'expires',
+      header: t('admin.apiKeysPage.expires'),
+      priority: 2,
+      className: 'whitespace-nowrap',
+      cell: (k) => when.format(new Date(k.expiresAt)),
+    },
+    {
+      id: 'lastUsed',
+      header: t('admin.apiKeysPage.lastUsed'),
+      priority: 3,
+      className: 'whitespace-nowrap',
+      cell: (k) =>
+        k.lastUsedAt ? when.format(new Date(k.lastUsedAt)) : t('admin.apiKeysPage.never'),
+    },
+    {
+      id: 'status',
+      header: t('admin.apiKeysPage.status'),
+      card: 'status',
+      className: 'whitespace-nowrap',
+      cell: (k) => (
+        <span
+          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${k.revokedAt || new Date(k.expiresAt) <= new Date() ? 'bg-slate-100 text-slate-700' : 'bg-emerald-50 text-emerald-ink-800'}`}
+        >
+          {state(k)}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -103,81 +174,34 @@ export function ApiKeysPage() {
         </Card>
       ) : null}
       {keys.data?.length ? (
-        <Card className="p-4!">
-          <TableScroll label={t('admin.apiKeys')}>
-            <table
-              className="w-full text-left text-sm [&_td]:whitespace-nowrap"
-              data-testid="api-keys"
-            >
-              <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.apiKeysPage.name')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.apiKeysPage.scopes')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.apiKeysPage.project')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.apiKeysPage.expires')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.apiKeysPage.lastUsed')}</th>
-                  <th className="py-2 pr-4 font-semibold">{t('admin.apiKeysPage.status')}</th>
-                  {canManage ? (
-                    <th className="py-2">
-                      <span className="sr-only">{t('admin.apiKeysPage.actions')}</span>
-                    </th>
-                  ) : null}
-                </tr>
-              </thead>
-              <tbody>
-                {keys.data.map((k) => (
-                  <tr key={k.id} data-key={k.name} className="border-b border-slate-100">
-                    <td className="py-1.5 pr-4">
-                      <span className="font-medium">{k.name}</span>
-                      <span className="ml-2 font-mono text-xs text-slate-500">wsk_{k.keyId}_…</span>
-                    </td>
-                    <td className="py-1.5 pr-4">
-                      <ul className="flex gap-1">
-                        {k.scopes.map((s) => (
-                          <li
-                            key={s}
-                            title={t(`admin.apiKeysPage.scopeNames.${s}`)}
-                            className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"
-                          >
-                            <span aria-hidden="true">{t(`admin.apiKeysPage.scopeShort.${s}`)}</span>
-                            <span className="sr-only">
-                              {t(`admin.apiKeysPage.scopeNames.${s}`)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </td>
-                    <td className="py-1.5 pr-4">{projectName(k.projectId)}</td>
-                    <td className="py-1.5 pr-4">{when.format(new Date(k.expiresAt))}</td>
-                    <td className="py-1.5 pr-4">
-                      {k.lastUsedAt
-                        ? when.format(new Date(k.lastUsedAt))
-                        : t('admin.apiKeysPage.never')}
-                    </td>
-                    <td className="py-1.5 pr-4">{state(k)}</td>
-                    {canManage ? (
-                      <td className="py-1 text-right">
-                        {k.revokedAt ? null : (
-                          <button
-                            type="button"
-                            className={smallBtn}
-                            aria-label={t('admin.apiKeysPage.revokeName', { name: k.name })}
-                            onClick={() => {
-                              revoke.reset();
-                              setRevoking(k);
-                            }}
-                          >
-                            {t('admin.apiKeysPage.revoke')}
-                          </button>
-                        )}
-                      </td>
-                    ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        </Card>
+        <DataTable
+          label={t('admin.apiKeys')}
+          data-testid="api-keys"
+          rows={keys.data}
+          rowKey={(k) => k.id}
+          rowLabel={(k) => k.name}
+          rowProps={(k) => ({ 'data-key': k.name })}
+          busy={keys.isFetching}
+          columns={columns}
+          primaryAction={
+            canManage
+              ? (k) =>
+                  k.revokedAt ? null : (
+                    <button
+                      type="button"
+                      className={smallBtn}
+                      aria-label={t('admin.apiKeysPage.revokeName', { name: k.name })}
+                      onClick={() => {
+                        revoke.reset();
+                        setRevoking(k);
+                      }}
+                    >
+                      {t('admin.apiKeysPage.revoke')}
+                    </button>
+                  )
+              : undefined
+          }
+        />
       ) : null}
       {creating ? (
         <NewKeyDialog

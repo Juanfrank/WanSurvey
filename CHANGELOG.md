@@ -29,6 +29,14 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   view while the rest scrolls, with a shadow on the side that has more, and that leaves out its
   less important columns under 1024 and 768 px (shown under the row with «⌄ More data»). The
   cases on "My device" and the organisation's teams use it; the rest of the lists follow.
+- **Administration and people on a phone and a tablet.** Users, the people of a project, API
+  keys, webhooks (and their deliveries), the people registry and the activity log use the new
+  table: on a phone a card each (for a user: name and e-mail, state, roles and open cases, with
+  _Assign a role_ as a button and the rest under «⋯»), on a tablet the name and the actions stay
+  in view. A deactivated user's roles are no longer struck through. In the activity log the
+  details open inside the entry. **Roles and permissions** shows, under 1024 px, one role at a
+  time: a _Role_ picker and its permissions as switches, by area; the matrix stays on a
+  computer, now with 44 px boxes.
 
 - **Case deadlines with a starting point, business days and the end of the day.** Project
   settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:

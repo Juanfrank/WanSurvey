@@ -291,4 +291,33 @@ describe('DataTable', () => {
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByText('No teams yet.')).toBeTruthy();
   });
+
+  it('shows what a row has open across the table, or at the foot of its card', () => {
+    const open = (r: Case) => (r.id === '2' ? <p>Details of {r.code}</p> : null);
+    for (const width of [1280, 390]) {
+      atWidth(width);
+      const { unmount } = render(
+        <DataTable
+          label="Cases"
+          rows={rows}
+          rowKey={(r) => r.id}
+          rowLabel={(r) => r.code}
+          columns={columns}
+          expanded={open}
+        />,
+      );
+      expect(screen.getAllByText(/^Details of/).map((e) => e.textContent)).toEqual([
+        'Details of HH0046',
+      ]);
+      if (width === 1280) {
+        const cell = screen.getByText('Details of HH0046').closest('td')!;
+        expect(cell.colSpan).toBe(columns.length);
+        expect(cell.closest('tr')!.previousElementSibling!.textContent).toContain('HH0046');
+      } else {
+        const card = screen.getByRole('listitem', { name: 'HH0046' });
+        expect(within(card).getByText('Details of HH0046')).toBeTruthy();
+      }
+      unmount();
+    }
+  });
 });

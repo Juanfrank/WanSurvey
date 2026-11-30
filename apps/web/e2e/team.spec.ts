@@ -29,6 +29,16 @@ const linkTo = (email: string) => {
   return url.pathname + url.search;
 };
 
+/**
+ * A row's menu item. A screenshot at other widths (SHOT_WIDTHS) draws the list as cards and back,
+ * which closes the row's «⋯»: it is opened again then.
+ */
+async function rowMenuItem(page: Page, actions: string, item: string) {
+  const entry = page.getByRole('menuitem', { name: item });
+  if (!(await entry.isVisible())) await page.getByRole('button', { name: actions }).click();
+  return entry;
+}
+
 async function freshPage(browser: Browser) {
   const ctx = await browser.newContext();
   return { ctx, page: await ctx.newPage() };
@@ -46,6 +56,8 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
     .click();
   await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
   const team = page.getByTestId('team');
+  // On a computer the users are a table (cards on a phone).
+  await expect(team).toHaveAttribute('data-view', 'table');
   await expect(team.locator(`[data-member="${ADMIN}"]`)).toContainText('(you)');
   // Nobody manages their own roles.
   await expect(
@@ -349,6 +361,22 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
     ratio: 1,
   });
   await shot(page, 'p2-roles-sticky-header', { fullPage: false });
+  // On a phone, one role at a time: its picker and its permissions as switches, by area.
+  const own = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  const byRole = page.getByTestId('roles-by-role');
+  await expect(matrix).toHaveCount(0);
+  await byRole.getByRole('combobox', { name: 'Role' }).selectOption({ label: 'Reviewer' });
+  const dashboard = byRole.getByRole('switch', { name: 'Reviewer: See the dashboard and results' });
+  await expect(dashboard).toBeVisible();
+  await expect(dashboard).not.toBeChecked();
+  const box = await dashboard.locator('xpath=..').boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(
+    await page.evaluate(() => document.scrollingElement!.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+  await page.setViewportSize(own);
+  await expect(matrix).toBeVisible();
 
   // Where roles are given, a guide says what each one may do.
   await nav.getByRole('link', { name: 'Users', exact: true }).click();
@@ -493,7 +521,7 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
   await page.getByRole('button', { name: 'Actions for Demo interviewer' }).click();
   await expect(page.getByRole('menuitem', { name: 'See their activity' })).toBeVisible();
   await shot(page, 'v2-users-actions-activity', { fullPage: false });
-  await page.getByRole('menuitem', { name: 'See their activity' }).click();
+  await (await rowMenuItem(page, 'Actions for Demo interviewer', 'See their activity')).click();
   await expect(page).toHaveURL(/\/admin\/audit\?actor=/);
   await expect(
     page.getByRole('button', { name: 'Remove filter: Who Demo interviewer' }),

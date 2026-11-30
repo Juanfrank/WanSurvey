@@ -83,6 +83,11 @@ export interface DataTableProps<T> {
   mobile?: 'cards' | 'scroll';
   /** The body of a card, instead of the label/value pairs (title, status and actions stay). */
   card?: (row: T) => ReactNode;
+  /**
+   * What a row has open (its details, unfolded by a button in a cell), shown under the row across
+   * the whole table, or at the foot of its card; nothing (null) while closed.
+   */
+  expanded?: (row: T) => ReactNode;
   /** `data-*` attributes (and a class) for a row's `tr` or `li`. */
   rowProps?: (
     row: T,
@@ -179,6 +184,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     selection,
     mobile = 'cards',
     card,
+    expanded: unfolded,
     rowProps,
     empty,
     className = 'rounded-xl border border-slate-200 bg-white',
@@ -255,6 +261,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
           const ticked = !!selection?.selected.has(key);
           const entries = moreActions?.(row) ?? [];
           const primary = primaryAction?.(row);
+          const opened = unfolded?.(row);
           const extra = rowProps?.(row);
           return (
             <li
@@ -333,6 +340,9 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     </dl>
                   ) : null}
                 </>
+              ) : null}
+              {opened != null && opened !== false ? (
+                <div className="mt-2 min-w-0">{opened}</div>
               ) : null}
               {primary ? (
                 <div className="mt-3 flex [&>*]:min-h-11 [&>*]:w-full [&>*]:justify-center">
@@ -422,6 +432,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
             const extra = rowProps?.(row);
             const detailId = `${baseId}-more-${i}`;
             const expanded = hidden.length > 0 && open.has(key);
+            // What the row has open (`expanded`), drawn across the table under it.
+            const rowOpen = unfolded?.(row);
             const entries = moreActions?.(row) ?? [];
             return (
               <Fragment key={key}>
@@ -501,6 +513,14 @@ export function DataTable<T>(props: DataTableProps<T>) {
                           </div>
                         ))}
                       </dl>
+                    </td>
+                  </tr>
+                ) : null}
+                {rowOpen != null && rowOpen !== false ? (
+                  <tr className={ticked ? 'bg-indigo-50' : 'bg-white'} data-expanded="">
+                    <td colSpan={span} className={`${tdBase} h-auto`}>
+                      {/* Kept at the left edge of the scroller when the table is scrolled. */}
+                      <div className="sticky left-3 max-w-[calc(100vw-4rem)]">{rowOpen}</div>
                     </td>
                   </tr>
                 ) : null}

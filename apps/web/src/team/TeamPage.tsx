@@ -13,14 +13,14 @@ import { InfoTip } from '../cases/samplingControls.js';
 import {
   Button,
   Card,
+  DataTable,
   Drawer,
   ErrorText,
   Field,
   FilterBar,
-  MoreMenu,
   PageHeader,
-  TableScroll,
   type ActiveFilter,
+  type DataColumn,
   type MenuEntry,
 } from '../routes/ui.js';
 import { ExternalReason } from './ExternalReason.js';
@@ -290,6 +290,94 @@ export function TeamPage() {
       : t('team.wholeOrg');
   const grantText = (g: Grant) => `${t(`team.roleNames.${g.role}`)} · ${scope(g)}`;
 
+  // On a phone a card each: the name and e-mail, the status, the roles and open cases; the
+  // two-step sign-in under "More data".
+  const columns: DataColumn<Member>[] = [
+    {
+      id: 'person',
+      header: t('team.columns.person'),
+      sticky: 'start',
+      title: (m) => `${m.name}\n${m.email}`,
+      cell: (m) => (
+        <>
+          <div className="max-w-[16rem] truncate font-medium">
+            {m.name}
+            {m.id === me.data?.user.id ? (
+              <span className="ml-1 font-normal text-slate-500">({t('team.you')})</span>
+            ) : null}
+            {m.idCode ? (
+              <span className="ml-2 font-mono text-xs font-normal text-slate-500">{m.idCode}</span>
+            ) : null}
+          </div>
+          <div className="max-w-[16rem] truncate text-sm font-normal text-slate-600">{m.email}</div>
+        </>
+      ),
+    },
+    {
+      id: 'roles',
+      header: t('team.columns.roles'),
+      title: (m) => m.memberships.map(grantText).join('\n') || undefined,
+      cell: (m) => {
+        // Two roles in view, one per line; the others behind "+n", named in full.
+        const first = m.memberships.slice(0, 2);
+        const rest = m.memberships.slice(2);
+        return m.memberships.length ? (
+          <ul className={`flex flex-col ${m.status === 'deactivated' ? 'text-slate-500' : ''}`}>
+            {first.map((g, i) => (
+              <li key={i} className="flex min-w-0 items-center whitespace-nowrap">
+                <span className="max-w-[12rem] min-w-0 truncate">
+                  <span className="font-medium">{t(`team.roleNames.${g.role}`)}</span>{' '}
+                  <span className="text-slate-600">· {scope(g)}</span>
+                </span>
+                {i === 1 && rest.length ? (
+                  <span className="ml-1.5 flex-none rounded-full bg-slate-100 px-1.5 text-xs font-semibold text-slate-700">
+                    <span aria-hidden="true">+{rest.length}</span>
+                    <span className="sr-only">{rest.map(grantText).join(', ')}</span>
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className="whitespace-nowrap text-slate-500">{t('team.noRoles')}</span>
+        );
+      },
+    },
+    {
+      id: 'cases',
+      header: t('team.columns.cases'),
+      align: 'end',
+      className: 'tabular-nums',
+      cell: (m) => <OpenCases member={m} />,
+    },
+    {
+      id: 'status',
+      header: t('team.columns.status'),
+      card: 'status',
+      maxWidth: '10rem',
+      cell: (m) => (
+        <>
+          <StatusChip status={statusOf(m)} />
+          {m.status === 'deactivated' && m.memberships.length ? (
+            <div className="mt-0.5 text-xs text-slate-600">{t('team.rolesInactive')}</div>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'security',
+      priority: 3,
+      className: 'whitespace-nowrap',
+      header: (
+        <span title={t('team.columns.security')}>
+          <span aria-hidden="true">{t('team.columns.securityShort')}</span>
+          <span className="sr-only">{t('team.columns.security')}</span>
+        </span>
+      ),
+      cell: (m) => (m.totpEnabled ? t('team.totpOn') : t('team.totpOff')),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -408,122 +496,33 @@ export function TeamPage() {
             </select>
           </label>
         </FilterBar>
-        <TableScroll label={t('team.title')}>
-          <table className="w-full text-left text-sm" data-testid="team">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-600">
-                <th className="px-2 py-2 font-semibold">{t('team.columns.person')}</th>
-                <th className="px-2 py-2 font-semibold">{t('team.columns.roles')}</th>
-                <th className="px-2 py-2 text-right font-semibold">{t('team.columns.cases')}</th>
-                <th className="px-2 py-2 font-semibold">{t('team.columns.status')}</th>
-                <th
-                  className="whitespace-nowrap px-2 py-2 font-semibold"
-                  title={t('team.columns.security')}
-                >
-                  <span aria-hidden="true">{t('team.columns.securityShort')}</span>
-                  <span className="sr-only">{t('team.columns.security')}</span>
-                </th>
-                <th className="px-2 py-2">
-                  <span className="sr-only">{t('designer.qActions.label')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((m) => {
-                // Two roles in view, one per line; the others behind "+n", named in full.
-                const first = m.memberships.slice(0, 2);
-                const rest = m.memberships.slice(2);
-                return (
-                  <tr
-                    key={m.id}
-                    className="border-b border-slate-100 align-top"
-                    data-member={m.email}
-                    data-status={statusOf(m)}
-                  >
-                    <td className="whitespace-nowrap px-2 py-1.5">
-                      <div className="font-medium">
-                        {m.name}
-                        {m.id === me.data?.user.id ? (
-                          <span className="ml-1 font-normal text-slate-500">({t('team.you')})</span>
-                        ) : null}
-                        {m.idCode ? (
-                          <span className="ml-2 font-mono text-xs font-normal text-slate-500">
-                            {m.idCode}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="max-w-[16rem] truncate text-slate-600" title={m.email}>
-                        {m.email}
-                      </div>
-                    </td>
-                    <td className="px-2 py-1.5">
-                      {m.memberships.length ? (
-                        <ul
-                          className={`flex flex-col ${m.status === 'deactivated' ? 'text-slate-500 line-through decoration-slate-400' : ''}`}
-                        >
-                          {first.map((g, i) => (
-                            <li key={i} className="flex items-center whitespace-nowrap">
-                              <span className="max-w-[12rem] truncate" title={grantText(g)}>
-                                <span className="font-medium">{t(`team.roleNames.${g.role}`)}</span>{' '}
-                                <span className="text-slate-600">· {scope(g)}</span>
-                              </span>
-                              {i === 1 && rest.length ? (
-                                <span
-                                  className="ml-1.5 flex-none rounded-full bg-slate-100 px-1.5 text-xs font-semibold text-slate-700"
-                                  title={rest.map(grantText).join('\n')}
-                                >
-                                  <span aria-hidden="true">+{rest.length}</span>
-                                  <span className="sr-only">{rest.map(grantText).join(', ')}</span>
-                                </span>
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <span className="whitespace-nowrap text-slate-500">
-                          {t('team.noRoles')}
-                        </span>
-                      )}
-                      {m.awaitingRole && manageable(m) ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="ml-2 whitespace-nowrap"
-                          aria-label={t('team.assignRoleFor', { name: m.name })}
-                          onClick={() => setEditing(m)}
-                        >
-                          {t('team.assignRole')}
-                        </Button>
-                      ) : null}
-                    </td>
-                    <td className="px-2 py-1.5 text-right tabular-nums" data-testid="open-cases">
-                      <OpenCases member={m} />
-                    </td>
-                    <td className="whitespace-nowrap px-2 py-1.5">
-                      <StatusChip status={statusOf(m)} />
-                      {m.status === 'deactivated' && m.memberships.length ? (
-                        <div className="mt-0.5 text-xs text-slate-600">
-                          {t('team.rolesInactive')}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="whitespace-nowrap px-2 py-1.5">
-                      {m.totpEnabled ? t('team.totpOn') : t('team.totpOff')}
-                    </td>
-                    <td className="px-2 py-1 text-right">
-                      {manageable(m) ? (
-                        <MoreMenu
-                          label={t('team.actions', { name: m.name })}
-                          entries={entriesFor(m)}
-                        />
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </TableScroll>
+        <DataTable
+          label={t('team.title')}
+          className=""
+          data-testid="team"
+          rows={shown}
+          rowKey={(m) => m.id}
+          rowLabel={(m) => m.name}
+          rowProps={(m) => ({ 'data-member': m.email, 'data-status': statusOf(m) })}
+          busy={members.isFetching}
+          columns={columns}
+          // Someone waiting for a role: giving one is the thing to do, in view on every width.
+          primaryAction={(m) =>
+            m.awaitingRole && manageable(m) ? (
+              <Button
+                type="button"
+                size="sm"
+                className="whitespace-nowrap"
+                aria-label={t('team.assignRoleFor', { name: m.name })}
+                onClick={() => setEditing(m)}
+              >
+                {t('team.assignRole')}
+              </Button>
+            ) : null
+          }
+          moreActions={(m) => (manageable(m) ? entriesFor(m) : [])}
+          moreLabel={(m) => t('team.actions', { name: m.name })}
+        />
         {canManage ? null : <p className="text-xs text-slate-600">{t('team.readOnly')}</p>}
       </Card>
       {leaving ? (

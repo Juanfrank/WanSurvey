@@ -34,6 +34,8 @@ test('the project manager gives someone a role in the project, from the project'
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Demo client_viewer is now Reviewer in this project.')).toBeVisible();
   const row = page.locator('tr[data-person="client.viewer@demo.wansurvey.test"]');
+  // On a computer, a table (cards on a phone).
+  await expect(row).toBeVisible();
   await expect(row).toContainText('Reviewer');
   await expect(row).toContainText('Client (read only)');
   await shot(page, 'project-people');
@@ -42,8 +44,13 @@ test('the project manager gives someone a role in the project, from the project'
   // Back as it was for the other tests.
   // Change role and Remove are in the row's "⋯".
   await row.getByRole('button', { name: 'Actions for Demo client_viewer' }).click();
+  const remove = page.getByRole('menuitem', { name: 'Remove Demo client_viewer from the project' });
+  await expect(remove).toBeVisible();
   await shot(page, 'p2-project-people-row-menu', { fullPage: false });
-  await page.getByRole('menuitem', { name: 'Remove Demo client_viewer from the project' }).click();
+  // A screenshot at other widths (SHOT_WIDTHS) draws the cards and back, closing the «⋯».
+  if (!(await remove.isVisible()))
+    await row.getByRole('button', { name: 'Actions for Demo client_viewer' }).click();
+  await remove.click();
   const confirm = page.getByRole('dialog', {
     name: 'Remove Demo client_viewer from this project?',
   });
