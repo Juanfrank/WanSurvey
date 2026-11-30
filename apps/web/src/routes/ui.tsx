@@ -196,13 +196,13 @@ export function Field({
   ...rest
 }: InputHTMLAttributes<HTMLInputElement> & { label: string; id: string }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium text-slate-700">
         {label}
       </label>
       <input
         id={id}
-        className="rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         {...rest}
       />
     </div>

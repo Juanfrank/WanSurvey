@@ -37,6 +37,19 @@ test('the information notice is part of the questionnaire: added from the design
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await expect(page.getByText('Settings saved.', { exact: true })).toBeVisible();
   await shot(page, 'settings-notice', { fullPage: true });
+  // Below 1024 px the topics are one "Section" selector and the form takes the whole width (R11).
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const section = page.getByRole('combobox', { name: 'Section:' });
+  await expect(section).toHaveValue('privacy');
+  await expect(page.getByRole('tab', { name: 'Privacy', exact: true })).toBeHidden();
+  await section.selectOption('phone');
+  await expect(page.getByTestId('cati-settings')).toBeVisible();
+  const form = await page.getByTestId('cati-settings').boundingBox();
+  expect(form!.x).toBeLessThan(80);
+  await section.selectOption('privacy');
+  await expect(page.getByTestId('notice-settings')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.getByRole('tab', { name: 'Privacy', exact: true })).toBeVisible();
 
   // A new questionnaire: the button adds the standard pair at the start.
   await page.getByRole('tab', { name: 'Questionnaires', exact: true }).click();

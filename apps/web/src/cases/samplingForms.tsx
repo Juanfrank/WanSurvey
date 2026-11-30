@@ -93,7 +93,7 @@ export function BatchForm({
         ))}
         <p className="text-slate-600">{t('cases.sampling.mode.substituteHelp')}</p>
       </fieldset>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 max-sm:flex-col max-sm:items-stretch">
         <Num
           label={t('cases.sampling.batchConfidence')}
           value={confidence}
@@ -126,7 +126,7 @@ export function BatchForm({
           {t('cases.sampling.batchUseSuggested', { count: suggested })}
         </button>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 max-sm:flex-col max-sm:items-stretch">
         <label className="flex min-w-0 sm:min-w-[16rem] flex-1 flex-col gap-1 text-sm">
           <span className="font-medium text-slate-700">{t('cases.sampling.releaseReason')}</span>
           <input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -188,7 +188,7 @@ export function ReleaseForm({
           {t('cases.sampling.reservesLeft', { count: data.reservesLeft })}
         </span>
       </h3>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 max-sm:flex-col max-sm:items-stretch">
         <Num
           label={t('cases.sampling.releaseCount')}
           value={count}
@@ -200,7 +200,7 @@ export function ReleaseForm({
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-slate-700">{t('cases.sampling.releaseStratum')}</span>
             <select
-              className={`${controlCls} w-auto`}
+              className={`${controlCls} w-auto max-w-full`}
               value={stratum}
               onChange={(e) => setStratum(e.target.value)}
             >
@@ -261,7 +261,7 @@ export function FieldForm({ projectId, onDone }: { projectId: string; onDone(): 
     >
       <h3 className="font-semibold">{t('cases.sampling.fieldCases')}</h3>
       <p className="text-xs text-slate-600">{t('cases.sampling.fieldHelp')}</p>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3 max-sm:flex-col max-sm:items-stretch">
         <Num
           label={t('cases.sampling.fieldCount')}
           value={count}

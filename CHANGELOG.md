@@ -37,6 +37,14 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   Supervision and Distribution fold into «Más» the same way instead of wrapping, the pending
   coding count stays in Coding's «Más» entry, and on touch screens second-level tabs are 44 px
   high. Desktop is unchanged.
+- **Forms, the sampling selector and the project settings on a phone and a tablet.** Forms go
+  to one column under 640 px and no field leaves its card (the Microsoft sign-in ids of the
+  organisation, the reason when releasing reserves, the cross-case checks). The import's column
+  mapping is one card per column on a phone, with _Becomes_ at the full width instead of cut
+  («Campo de m»). The sampling selector's steps fit one line: «Paso 2 de 4 · Diseño ▾» opens the
+  list under 1024 px. Its choice cards are one per row on a phone and two on a tablet. Project
+  settings show «Sección: … ▾» instead of the list down the side under 1024 px, so the form
+  takes the whole width. The appearance preview fits a phone. Desktop is unchanged.
 
 - **Case deadlines with a starting point, business days and the end of the day.** Project
   settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:

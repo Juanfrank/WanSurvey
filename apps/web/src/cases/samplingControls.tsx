@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -208,15 +209,14 @@ export function Choice<T extends string>({
         {legend}
         {tip ? <InfoTip id={tip} term={legend} /> : null}
       </legend>
+      {/* One card per row on a phone, two on a tablet; on a wide screen as many as fit. */}
       <div
-        className="grid gap-2"
-        style={{
-          gridTemplateColumns: `repeat(auto-fit, minmax(${columns > 2 ? 12 : 16}rem, 1fr))`,
-        }}
+        className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(var(--choice-min),1fr))]"
+        style={{ '--choice-min': `${columns > 2 ? 12 : 16}rem` } as CSSProperties}
       >
         {options.map((o) => (
-          <div key={o.value} className="relative">
-            <label className="flex h-full cursor-pointer gap-2 rounded-lg border border-slate-200 bg-white p-3 pr-8 text-sm has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50">
+          <div key={o.value} className="relative min-w-0">
+            <label className="flex h-full min-h-12 cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 pr-9 text-sm has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50">
               <input
                 type="radio"
                 name={name}
@@ -224,7 +224,7 @@ export function Choice<T extends string>({
                 checked={value === o.value}
                 onChange={() => onChange(o.value)}
               />
-              <span>
+              <span className="min-w-0">
                 <span className="block font-medium">{o.label}</span>
                 {/* One line; the whole hint stays in the text (screen readers read it) and in
                     the (i) beside the card. */}
@@ -371,7 +371,7 @@ export function VarSelect({
       </span>
       <select
         id={id}
-        className={`${controlCls} w-auto`}
+        className={`${controlCls} w-auto max-w-full`}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}

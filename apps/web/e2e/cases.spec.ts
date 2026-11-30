@@ -60,7 +60,16 @@ test('sampling selector: load a frame from Excel, see the problems, select a cen
   await expect(page.getByTestId('pii-help')).toContainText('Exact age, city or region');
   await expect(mapping.getByLabel('Type: region')).toHaveValue('number');
   await page.getByLabel('Country code for phones without one').fill('51');
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'cases-import-mapping');
+  // On a phone each column of the file is a card: what it becomes is a whole, full-width select.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const becomes = mapping.getByLabel('Becomes: first_name');
+  const card = mapping.locator('tr[data-column="first_name"]');
+  const [sel, box] = [await becomes.boundingBox(), await card.boundingBox()];
+  expect(sel!.x + sel!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  expect(sel!.width).toBeGreaterThan(box!.width * 0.7);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expectAccessible(page);
 
   await page.getByRole('button', { name: 'Check the file' }).click();
@@ -73,6 +82,7 @@ test('sampling selector: load a frame from Excel, see the problems, select a cen
   const load = page.getByRole('button', { name: 'Load 10 units into the frame' });
   await expect(load).toBeDisabled();
   await page.getByLabel('Leave out the 3 rows with problems').check();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'cases-import-report');
   await expectAccessible(page);
   await load.click();
@@ -119,8 +129,31 @@ test('sampling selector: load a frame from Excel, see the problems, select a cen
   await expect(index.getByTestId('checks-summary')).toContainText(
     'No blocking problems · 1 warning',
   );
+  // From the top: a sticky index drawn in a full-page picture sits where the window was.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'cases-sampling', { fullPage: true });
   await expectAccessible(page);
+  // On a phone the index is one line (R10): "Step 1 of 4 · Source ▾" opens the four steps.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const step = index.getByTestId('sampling-step');
+  await expect(step).toHaveText(/^Step 1 of 4 · Source/);
+  await expect(index.getByRole('link', { name: '2 · Selection design' })).toBeHidden();
+  expect((await index.boundingBox())!.height).toBeLessThan(60);
+  await expect(index.getByTestId('checks-summary')).toBeVisible();
+  await step.click();
+  await expect(step).toHaveAttribute('aria-expanded', 'true');
+  await index.getByRole('link', { name: '3 · Check and preview' }).click();
+  await expect(step).toHaveAttribute('aria-expanded', 'false');
+  await expect(step).toHaveText(/^Step 3 of 4 · Check/);
+  // Nothing wider than the screen: the choice cards in one column, each field in its card.
+  expect(
+    await page.evaluate(() => document.scrollingElement!.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+  const cards = selector.getByTestId('layer-2').getByRole('radio');
+  const [a, b] = [await cards.nth(0).boundingBox(), await cards.nth(1).boundingBox()];
+  expect(b!.y).toBeGreaterThan(a!.y + 30);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   page.once('dialog', (d) => void d.accept());
   await selector.getByRole('button', { name: 'Select the sample and create the cases…' }).click();
   await expect(selector.getByTestId('selected-on')).toBeVisible();
@@ -524,6 +557,7 @@ test('duplicates across projects are flagged; the drawer says where the case com
   const issues = page.getByTestId('import-issues');
   await expect(issues.locator('[data-issue="duplicate_elsewhere"]')).toContainText(`Panel ${code}`);
   await expect(page.getByTestId('import-elsewhere')).toContainText(`Panel ${code} (1 row)`);
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'cases-import-duplicates');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Load 2 units into the frame' }).click();
