@@ -297,14 +297,14 @@ export function MetricsTab({ projectId }: { projectId: string }) {
                   <tr key={r.interviewerId} data-testid="metrics-row">
                     <th
                       scope="row"
-                      className="sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-1.5 text-left font-medium"
+                      className={`sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-1.5 text-left font-medium ${data.data?.team && canReview ? 'pointer-coarse:py-0' : ''}`}
                     >
                       {data.data?.team && canReview ? (
                         <Link
                           to="/projects/$projectId"
                           params={{ projectId }}
                           search={{ tab: 'review', interviewer: r.interviewerId }}
-                          className="text-indigo-ink-700 hover:underline"
+                          className="text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
                           aria-label={t('analysis.metrics.openQueue', { name: r.name })}
                           title={t('analysis.metrics.openQueue', { name: r.name })}
                         >

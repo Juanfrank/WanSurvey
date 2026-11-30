@@ -17,6 +17,16 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Touch targets, second pass.** On a phone or a tablet the permission switches of the roles
+  keep their shape (a 44 × 24 track, the whole row to touch) instead of turning into circles;
+  tick boxes and rounds keep their size when their label takes two lines; links drawn as buttons
+  («Mi dispositivo», «Abrir el resumen imprimible», the administration pills) have their text in
+  the middle; «Cargar archivo de escenario» and the ↑ ↓ of the feedback designer are 44 px. The
+  interview's answer options are 48 px on a tablet too. «Marcar como atendido», the changes of an
+  answer, «Mis casos» and «Llamadas» of «Mi jornada», «Abrir» of the feedback links, the names in
+  the interviewer metrics, the two-step link of the account menu and the legal links (about,
+  privacy, terms and «No acepto») are 44 px tall to a finger.
+
 - **Fixes from the responsive review (phones and tablets).** In the questionnaire designer, the
   phone's top bar keeps room for the questionnaire's name (about ten letters, it was cut to one
   or two): beside it only Publish (an icon) and «⋯», which holds undo, redo and the questionnaire

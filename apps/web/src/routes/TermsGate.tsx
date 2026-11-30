@@ -48,7 +48,11 @@ export function TermsGate({ version, onSignOut }: { version: number; onSignOut()
             <Button type="submit" disabled={!ticked || accept.isPending}>
               {t('info.termsButton')}
             </Button>
-            <button type="button" className="text-sm underline" onClick={onSignOut}>
+            <button
+              type="button"
+              className="text-sm underline pointer-coarse:min-h-11"
+              onClick={onSignOut}
+            >
               {t('info.termsSignOut')}
             </button>
           </div>

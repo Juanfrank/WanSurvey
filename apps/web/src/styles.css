@@ -376,9 +376,15 @@
 
   /*
    * Touch screens (R8): every control a finger presses is at least 44 px tall (the area,
-   * `--touch-target`); a box or round to tick, through its label. A `min-h-*` utility still
-   * wins where a screen needs another height. A text button set in a sentence (underlined, like
-   * a link) keeps the line's height.
+   * `--touch-target`); a box or round to tick, through its label. A text button set in a
+   * sentence (underlined, like a link) keeps the line's height; an underlined action that stands
+   * on its own says so (`pointer-coarse:inline-flex pointer-coarse:min-h-11
+   * pointer-coarse:items-center`).
+   *
+   * Zero specificity, in the base layer: a utility wins. So a component that sets a smaller
+   * `min-h-*` on a control also sets its touch height (`min-h-10 pointer-coarse:min-h-12`). Not
+   * `!important` here: it would also beat the deliberate `min-h-0` of a scrolling flex child and
+   * every `pointer-coarse:` size a component chooses (48 px CATI outcomes, a 44 × 24 switch).
    */
   @media (pointer: coarse) {
     :where(
@@ -389,25 +395,30 @@
       [role='menuitemradio'],
       [role='menuitemcheckbox'],
       [role='option'],
-      [role='switch'],
-      [role='checkbox'],
-      [role='radio'],
+      [role='switch']:not(input),
+      [role='checkbox']:not(input),
+      [role='radio']:not(input),
       summary,
       select,
       input:not([type='checkbox'], [type='radio'], [type='range'], [type='hidden'], [type='file'])
     ):where(:not(.sr-only, [hidden], [class*='underline'])) {
       min-height: var(--touch-target);
     }
-    /* Icon-only buttons are as wide as they are tall. */
+    /* Icon-only buttons are as wide as they are tall: an SVG, or a glyph named by its
+       `aria-label` (↑ ↓ ‹ › ×: text only, no element inside). */
     :where(button, [role='button'], [role='menuitem']):where(
         :not(.sr-only, [hidden], [class*='underline'])
-      ):has(> svg:only-child) {
+      ):where(:has(> svg:only-child), [aria-label]:not(:has(*))) {
       min-width: var(--touch-target);
     }
-    /* A link styled as a button (a block or flex box: inline links in a sentence are not). */
+    /* A link styled as a button (a box with rounded corners: inline links in a sentence are
+       not). Its text sits in the middle of the 44 px, not at the top; a link that sets its
+       own display (`block`, `grid`…) keeps it, the utility wins. */
     :where(a[class*='inline-flex'], a[class*='rounded']):where(
       :not(.sr-only, [hidden], [class*='underline'])
     ) {
+      display: inline-flex;
+      align-items: center;
       min-height: var(--touch-target);
     }
     :where(label:has(input[type='checkbox'], input[type='radio'])):where(
@@ -415,7 +426,16 @@
     ) {
       min-height: var(--touch-target);
     }
-    :where(input[type='checkbox'], input[type='radio']):where(:not(.sr-only)) {
+    /* A label that opens the file picker is a button. */
+    :where(label:has(input[type='file'])):where(:not(.sr-only, [hidden], [class*='underline'])) {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--touch-target);
+    }
+    /* A box or round to tick keeps its size when its label wraps onto two lines. A switch
+       (`role=switch`) keeps its own track (44 × 24): its row, the label, is the 44 px area. */
+    :where(input[type='checkbox'], input[type='radio']):where(:not(.sr-only, [role='switch'])) {
+      flex: none;
       width: 1.25rem;
       height: 1.25rem;
     }

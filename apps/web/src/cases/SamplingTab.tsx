@@ -1259,7 +1259,7 @@ function StepIndex({ checks }: { checks: PlanCheck[] }) {
       <div ref={menu} className="relative min-w-0 lg:hidden">
         <button
           type="button"
-          className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-md px-1.5 font-medium text-indigo-ink-700 hover:bg-indigo-50"
+          className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-md px-1.5 font-medium text-indigo-ink-700 hover:bg-indigo-50 pointer-coarse:min-h-11"
           aria-expanded={open}
           aria-controls={listId}
           onClick={() => setOpen((o) => !o)}

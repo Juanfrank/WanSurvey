@@ -384,7 +384,7 @@ function MyDay({
                     to="/projects/$projectId"
                     params={{ projectId: p.id }}
                     search={{ tab: 'cases' }}
-                    className="text-indigo-ink-700 hover:underline"
+                    className="text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
                   >
                     {t('home.day.openCases')}
                   </Link>
@@ -393,7 +393,7 @@ function MyDay({
                       to="/projects/$projectId"
                       params={{ projectId: p.id }}
                       search={{ tab: 'calls' }}
-                      className="text-indigo-ink-700 hover:underline"
+                      className="text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
                     >
                       {t('home.day.openCalls')}
                     </Link>
