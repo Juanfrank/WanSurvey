@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { Group, smallBtn } from './fields.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import type { Draft } from './tree.js';
+import { DataTable } from '../routes/DataTable.js';
 import { FileInput } from '../routes/ui.js';
 
 const PREVIEW_ROWS = 50;
@@ -137,39 +138,47 @@ export function TranslationsPanel({ draft, change }: { draft: Draft; change(next
             <li>{t('designer.translations.missing', { count: result.missing.length })}</li>
           </ul>
           {result.changes.length ? (
-            <div className="max-h-72 overflow-auto rounded border border-slate-200 bg-white">
-              <table className="w-full text-xs">
-                <caption className="sr-only">{t('designer.translations.changesTable')}</caption>
-                <thead className="bg-slate-50 text-left text-slate-600">
-                  <tr>
-                    <th scope="col" className="px-2 py-1">
-                      {t('designer.translations.key')}
-                    </th>
-                    <th scope="col" className="px-2 py-1">
-                      {t('designer.translations.lang')}
-                    </th>
-                    <th scope="col" className="px-2 py-1">
-                      {t('designer.translations.before')}
-                    </th>
-                    <th scope="col" className="px-2 py-1">
-                      {t('designer.translations.after')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {result.changes.slice(0, PREVIEW_ROWS).map((c) => (
-                    <tr key={`${c.key}:${c.lang}`}>
-                      <td className="px-2 py-1 font-mono">{c.key}</td>
-                      <td className="px-2 py-1">{c.lang}</td>
-                      <td className="px-2 py-1 text-slate-600">{c.from || '—'}</td>
-                      <td className="px-2 py-1">{c.to}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            // A table from 600 px (the key and the language fixed while it scrolls); on a phone
+            // one card per text: the key and its language, then now and from the file.
+            <div className="max-h-96 overflow-y-auto rounded border border-slate-200 bg-white max-sm:border-0 max-sm:bg-transparent">
+              <DataTable
+                label={t('designer.translations.changesTable')}
+                className=""
+                rows={result.changes.slice(0, PREVIEW_ROWS)}
+                rowKey={(c) => `${c.key}:${c.lang}`}
+                rowLabel={(c) => `${c.key} (${c.lang})`}
+                columns={[
+                  {
+                    id: 'key',
+                    header: t('designer.translations.key'),
+                    sticky: 'start',
+                    className: 'font-mono',
+                    cell: (c) => c.key,
+                  },
+                  {
+                    id: 'lang',
+                    header: t('designer.translations.lang'),
+                    card: 'status',
+                    cell: (c) => c.lang,
+                  },
+                  {
+                    id: 'before',
+                    header: t('designer.translations.before'),
+                    maxWidth: '20rem',
+                    className: 'text-slate-600',
+                    cell: (c) => c.from || '—',
+                  },
+                  {
+                    id: 'after',
+                    header: t('designer.translations.after'),
+                    maxWidth: '20rem',
+                    cell: (c) => c.to,
+                  },
+                ]}
+              />
             </div>
           ) : null}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={smallBtn}

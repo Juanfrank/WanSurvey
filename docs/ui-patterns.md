@@ -457,6 +457,39 @@ first under 1024 px (R9):
   `pointer-coarse:hidden [@media(hover:none)]:hidden`, which does the same.
 - **CATI outcomes are 48 px tall** on a touch screen (`pointer-coarse:min-h-12`).
 
+## The questionnaire designer on a phone and a tablet
+
+The work comes first: the item being edited takes the room, the outline waits beside it or behind
+a button (`designer/OutlinePane.tsx`).
+
+| Width        | The outline (`useOutlineLayout`)                                                             |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| From 1024 px | As before: a pinned column of 22 rem, or the rail along the side panel (`SideDrawer`).       |
+| 768–1023 px  | Docked: a column of 15 rem (240 px) beside the editor, always there, sticky while scrolling. |
+| Under 768 px | "Outline · A2_AGE ▾", a button above the editor; the editor takes the whole width.           |
+
+- **The sheet.** The button opens the outline in a `Dialog side` (the whole screen on a phone,
+  title and ✕ at the top). It starts on the selected row; tapping a row (`Outline`'s `onPick`)
+  opens it and closes the sheet, the arrows move without closing it, Enter goes to the editor.
+  Alt+O opens and closes it as it does the rail.
+- **Options are cards on a phone** (`OptionsEditor`, the same table with `max-sm:` classes):
+  the code and the label stacked, each with its name, then one row of 44 px buttons: the flags
+  (⊘ ✎ ⇥), then ↑ ↓ ✕. From 640 px it is the table.
+- **A condition is a card on a phone** (`ConditionBuilder`): its parts one under the other at the
+  full width, ✕ at the top right. A group is ruled off on top instead of indented, so nested
+  groups do not narrow their conditions.
+- **Versions** are a `DataTable` (one card per version on a phone, download and retire in its
+  «⋯»). **A difference between two versions** is a card on a phone: the field, then the older
+  version and "→ Current draft", each whole. The translations' import preview is a `DataTable`.
+- **The questionnaire's name** in the phone's bar is text cut with "…" (an input cannot end in
+  "…"); tapping it turns it into the field, which then has the bar to itself until Enter, Escape
+  or leaving it. The designer passes `phoneBack={false}` to `PageHeader`: no "‹" before the name
+  (☰ leads to the project), so the name keeps the room. From 640 px it is the field, as before.
+- **The save conflict** asks for a choice and has nothing to go back to: `Dialog`'s `noClose`
+  shows no ✕ at any width (Escape does nothing either); its two buttons are in `footer`.
+- The publish and library dialogs keep their buttons in `footer`, in view while a long body
+  scrolls.
+
 ## Long explanations: FoldedHelp
 
 A paragraph of grey help that is always on screen goes in `FoldedHelp` (`designer/fields.tsx`):
@@ -555,9 +588,7 @@ classes of its own:
   hidden with `@media (hover: none)`. `kbd` is hidden as is; mark any other hint with the
   attribute **`data-kbd-hint`** (`<span data-kbd-hint>{t('nav.nextKey')}</span>`). Hints not
   yet marked: the line of keys under the review queue (`review.queue.keys`, `ReviewTab`) and the
-  review screen (`review.screen.keys`, `ReviewPage`), the options editor's keys
-  (`designer.opt.keys`, `OptionsEditor`), the outline's keys and its "Keyboard shortcuts"
-  (`Outline`), the keys of the insert menu (`designer.pipe.keys`, `PipeAssist`), the calls'
+  review screen (`review.screen.keys`, `ReviewPage`), the calls'
   "Keyboard shortcuts" (`cati.shortcuts`, `CallsTab`) and the interview's "Keyboard shortcuts"
   button (`interview.help`, `InterviewPage`).
 

@@ -17,6 +17,18 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **The questionnaire designer on phones and tablets.** On a phone the outline is no longer a
+  rail of about 60 px beside a narrow editor: an "Outline · A2_AGE" button above the editor opens
+  it over the whole screen, and picking an item closes it, so the editor takes the whole width.
+  On a tablet (768–1024 px) the outline is a column of 240 px beside the editor (it was a rail of
+  30 px). Answer options are cards with the code and the label stacked and a row of 44 px buttons
+  (the page no longer scrolls sideways); each condition of the logic is a card, and nested groups
+  no longer narrow it step by step. The versions, the differences between two versions and the
+  preview of a translations import are cards on a phone instead of tables cut at the edge. The
+  questionnaire's name in the phone's bar ends in "…" and becomes a field when tapped. The save
+  conflict no longer shows a ✕ that did nothing. The keyboard hints of the options, the outline
+  and the insert menu are hidden on touch screens, and their buttons are 44 px there.
+
 - **A one-row header on phones.** Under 640 px the band with the logo and the page pills, the
   title row and the tabs no longer take about 250 px: the top is one bar of about 56 px with ☰,
   the page's title (cut short with "…"), up to two icons and the avatar. ☰ opens the navigation

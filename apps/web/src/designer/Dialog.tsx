@@ -28,6 +28,7 @@ export function Dialog({
   side,
   closeLabel,
   footer,
+  noClose = false,
 }: {
   title: ReactNode;
   children: ReactNode;
@@ -44,6 +45,11 @@ export function Dialog({
   closeLabel?: string;
   /** Kept at the bottom, in view while the rest scrolls (the dialog's or panel's buttons). */
   footer?: ReactNode;
+  /**
+   * No ✕ at any width, for a dialog that asks for a choice and has nothing to go back to (the
+   * designer's save conflict): its buttons are the only ways out. Escape still calls `onClose`.
+   */
+  noClose?: boolean;
 }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
@@ -81,16 +87,18 @@ export function Dialog({
         {title}
       </h2>
       {/* On a phone the dialog is the whole screen: the ✕ is the visible way out there. */}
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label={name}
-        title={name}
-        className={`-mr-2 -mt-1 grid h-8 w-8 flex-none place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-navy pointer-coarse:h-11 pointer-coarse:w-11 ${closeLabel ? '' : 'sm:hidden'}`}
-        data-dialog-close=""
-      >
-        <CloseIcon className="h-4 w-4" />
-      </button>
+      {noClose ? null : (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={name}
+          title={name}
+          className={`-mr-2 -mt-1 grid h-8 w-8 flex-none place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-navy pointer-coarse:h-11 pointer-coarse:w-11 ${closeLabel ? '' : 'sm:hidden'}`}
+          data-dialog-close=""
+        >
+          <CloseIcon className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
   // The box in the middle scrolls as a whole. Its side padding is `--dp` (1 rem on a phone,

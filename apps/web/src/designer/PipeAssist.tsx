@@ -209,7 +209,7 @@ export function PipeField({ multiline, ...props }: FieldProps & { multiline?: bo
               </li>
             ))}
           </ul>
-          <p aria-hidden className="px-2 pt-1 text-[11px] text-slate-500">
+          <p aria-hidden className="px-2 pt-1 text-[11px] text-slate-500" data-kbd-hint="">
             {t('designer.pipe.keys')}
           </p>
         </div>

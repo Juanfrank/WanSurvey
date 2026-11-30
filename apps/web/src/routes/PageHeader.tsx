@@ -74,6 +74,7 @@ export function PageHeader({
   aside,
   actions,
   phoneActions,
+  phoneBack = true,
   noPrint = false,
 }: {
   /** The `h1`'s content. */
@@ -93,6 +94,11 @@ export function PageHeader({
    * (named), or one short button. `null` shows nothing there; left out, `actions` go behind «⋯».
    */
   phoneActions?: ReactNode;
+  /**
+   * `false`: no "‹" before the title in the phone's bar (its ☰ already leads to the parent),
+   * leaving the room to a title that is cut short otherwise (the questionnaire designer).
+   */
+  phoneBack?: boolean;
   /** Left out of the printout (a page that is printed, like the paper forms). */
   noPrint?: boolean;
   /**
@@ -201,7 +207,7 @@ export function PageHeader({
           it (the top bar has the way back). */}
       <ol className="flex min-w-0 items-center gap-x-1.5">
         {/* On a phone: "‹", the way back to the last step before the title. */}
-        {back ? <li className="flex flex-none sm:hidden">{back}</li> : null}
+        {back && phoneBack ? <li className="flex flex-none sm:hidden">{back}</li> : null}
         {parents.map((p, i) => (
           <li
             key={i}

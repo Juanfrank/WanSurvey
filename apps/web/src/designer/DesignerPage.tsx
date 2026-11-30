@@ -17,9 +17,9 @@ import { api } from '../api.js';
 import { DiagnosticsPanel, ScenariosPanel } from '../preview/panels.js';
 import { PreviewWorkbench } from '../preview/PreviewPage.js';
 import { usePreview } from '../preview/usePreview.js';
-import { ListIcon } from '../routes/icons.js';
+import { DataTable } from '../routes/DataTable.js';
 import { MoreMenu } from '../routes/MoreMenu.js';
-import { SideDrawer, useDrawer, useMedia } from '../routes/SideDrawer.js';
+import { useDrawer, useMedia } from '../routes/SideDrawer.js';
 import { Button, Card, Drawer } from '../routes/ui.js';
 import { OverflowTabList, tabCls, type TrailingLink } from '../routes/tabs.js';
 import { HeaderMore, PageHeader } from '../routes/PageHeader.js';
@@ -34,6 +34,7 @@ import {
 import { download, useApiScenarios, useCan, useRetire, useVersions } from './hooks.js';
 import { ItemEditor } from './ItemEditor.js';
 import { initials, Outline, SETTINGS_ID } from './Outline.js';
+import { focusOutlineRow, outlineGrid, OutlinePane, useOutlineLayout } from './OutlinePane.js';
 import { PipeVariablesContext } from './PipeAssist.js';
 import { PublishDialog } from './PublishDialog.js';
 import { RoutingMap } from './RoutingMap.js';
@@ -120,6 +121,13 @@ export function DesignerPage() {
   const [savingToLibrary, setSavingToLibrary] = useState(false);
   const editorRef = useRef<HTMLElement>(null);
   const outline = useDrawer('ws.outline.pinned');
+  // Pinned column or rail from 1024 px, a docked column on a tablet, a sheet on a phone.
+  const outlineLayout = useOutlineLayout(outline);
+  // On a phone the questionnaire's name is text cut with "…" until it is tapped to edit.
+  const phoneBar = useMedia('(max-width: 639px)');
+  const [editingName, setEditingName] = useState(false);
+  // The outline's folded rows, kept while the phone's sheet is closed.
+  const outlineFolded = useState<ReadonlySet<string>>(new Set());
   // The sticky toolbar's height (it wraps when narrow): the pinned outline sticks just under it.
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   // The toolbar is its own sticky row from 1024 px; below, its tools go to the top row.
@@ -139,17 +147,16 @@ export function DesignerPage() {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.code !== 'KeyO' || tab !== 'design') return;
       if (top !== 'design') return;
       e.preventDefault();
-      if (!outline.inline && outline.open) return outline.setOpen(false);
-      if (!outline.inline) outline.setOpen(true);
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('#designer-outline [role=treeitem][tabindex="0"]')
-          ?.focus(),
-      );
+      // Docked beside the editor (a tablet), it is always there: only the focus goes to it.
+      if (outlineLayout !== 'docked' && outlineLayout !== 'pinned') {
+        if (outline.open) return outline.setOpen(false);
+        outline.setOpen(true);
+      }
+      requestAnimationFrame(focusOutlineRow);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [outline, tab, top]);
+  }, [outline, outlineLayout, tab, top]);
   const canComment = useCan('questionnaires.comment', projectId) || canEdit;
   const comments = useComments(projectId, qid);
   const commentCounts = useMemo(() => openCounts(comments.data), [comments.data]);
@@ -355,10 +362,15 @@ export function DesignerPage() {
 
   const focusEditor = () => {
     outline.setOpen(false);
-    const first = editorRef.current?.querySelector<HTMLElement>(
-      'input:not([type=hidden]), select, textarea, button[role=tab]',
-    );
-    (first ?? editorRef.current)?.focus();
+    const go = () => {
+      const first = editorRef.current?.querySelector<HTMLElement>(
+        'input:not([type=hidden]), select, textarea, button[role=tab]',
+      );
+      (first ?? editorRef.current)?.focus();
+    };
+    go();
+    // The phone's sheet gives the focus back to its button as it closes: after that.
+    if (outlineLayout === 'sheet') requestAnimationFrame(go);
   };
 
   return (
@@ -402,14 +414,12 @@ export function DesignerPage() {
                       toolbar below does not repeat it). It grows with the name and is cut short
                       with "…" when the row has no room (shown whole on pointing). */}
                       {canEdit ? (
-                        <input
-                          aria-label={t('designer.name')}
-                          className="field-sizing-content max-w-full min-w-[8ch] truncate rounded-md border border-transparent px-1.5 py-0.5 font-bold text-navy hover:border-slate-300 focus:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                          title={d.name}
-                          value={d.name}
-                          placeholder={t('designer.untitled')}
-                          size={Math.max(8, (d.name || t('designer.untitled')).length)}
-                          onChange={(e) => d.rename(e.target.value)}
+                        <NameField
+                          name={d.name}
+                          onRename={d.rename}
+                          compact={phoneBar}
+                          editing={editingName}
+                          onEditing={setEditingName}
                         />
                       ) : (
                         <span className="truncate" title={d.name}>
@@ -422,10 +432,14 @@ export function DesignerPage() {
                     </>
                   }
                   actions={wideTools ? null : tools}
+                  // No "‹" in the phone's bar: ☰ leads to the project, and the name keeps the
+                  // room (it was cut to a few letters).
+                  phoneBack={false}
                   // On a phone's bar: the save state only when it is not "saved" (a sign, named),
                   // undo, redo and Publish; the content language behind «⋯».
                   phoneActions={
-                    wideTools ? null : (
+                    // While the name is edited on a phone, it has the bar to itself.
+                    wideTools || editingName ? null : (
                       <>
                         {d.status === 'saved' ? null : <SaveStatus status={d.status} />}
                         {draft.languages.length > 1 ? (
@@ -575,24 +589,31 @@ export function DesignerPage() {
 
                       <Tabs.Content
                         value="design"
-                        className={`grid gap-4 ${
-                          outline.inline
-                            ? 'grid-cols-[22rem_minmax(0,1fr)]'
-                            : 'grid-cols-[3rem_minmax(0,1fr)] min-[900px]:grid-cols-1'
-                        }`}
+                        className={`grid gap-4 max-sm:gap-3 ${outlineGrid[outlineLayout]}`}
                       >
                         {/* Pinned, the outline is a column under the header and the toolbar,
                         which keep the page's whole width (the breadcrumb and the name read in
-                        full); folded, it is the rail along the side panel. */}
-                        <SideDrawer
-                          id="designer-outline"
-                          column
+                        full); folded, it is the rail along the side panel. On a tablet it is a
+                        docked column; on a phone a button that opens it over the page. */}
+                        <OutlinePane
+                          layout={outlineLayout}
                           drawer={outline}
-                          side="left"
                           label={t('designer.outline.title')}
-                          icon={<ListIcon />}
+                          current={
+                            selected === SETTINGS_ID
+                              ? ''
+                              : (() => {
+                                  const n = locate(draft, selected)?.node;
+                                  return n ? nodeName(n) : '';
+                                })()
+                          }
                         >
                           <Outline
+                            titleHidden={outlineLayout === 'sheet'}
+                            folded={outlineFolded}
+                            onPick={
+                              outlineLayout === 'sheet' ? () => outline.setOpen(false) : undefined
+                            }
                             draft={draft}
                             selected={selected}
                             onSelect={setSelected}
@@ -613,13 +634,13 @@ export function DesignerPage() {
                               setSavingToLibrary(true);
                             }}
                           />
-                        </SideDrawer>
+                        </OutlinePane>
                         <div className="flex min-w-0 flex-col gap-4">
                           <section
                             ref={editorRef}
                             tabIndex={-1}
                             aria-label={t('designer.editor')}
-                            className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm focus:outline-none"
+                            className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm focus:outline-none max-sm:p-3"
                           >
                             {others.get(selected)?.length ? (
                               <p
@@ -842,7 +863,27 @@ export function DesignerPage() {
                   />
                 ) : null}
                 {d.conflict ? (
-                  <Dialog title={t('designer.conflict.title')} onClose={() => undefined}>
+                  // Closing would leave the draft unsaved with nothing to do about it: no ✕,
+                  // one of the two choices (Escape does nothing).
+                  <Dialog
+                    title={t('designer.conflict.title')}
+                    onClose={() => undefined}
+                    noClose
+                    footer={
+                      <>
+                        <Button
+                          variant="secondary"
+                          type="button"
+                          onClick={() => void d.reloadTheirs()}
+                        >
+                          {t('designer.conflict.reload')}
+                        </Button>
+                        <Button type="button" onClick={() => void d.overwriteMine()}>
+                          {t('designer.conflict.overwrite')}
+                        </Button>
+                      </>
+                    }
+                  >
                     <p className="mb-4 text-sm">
                       {t('designer.conflict.text', {
                         who: d.conflict.updatedBy ?? t('designer.conflict.someone'),
@@ -854,18 +895,6 @@ export function DesignerPage() {
                         {t('designer.collab.conflictItems', { list: d.conflict.items.join(', ') })}
                       </p>
                     ) : null}
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <Button
-                        variant="secondary"
-                        type="button"
-                        onClick={() => void d.reloadTheirs()}
-                      >
-                        {t('designer.conflict.reload')}
-                      </Button>
-                      <Button type="button" onClick={() => void d.overwriteMine()}>
-                        {t('designer.conflict.overwrite')}
-                      </Button>
-                    </div>
                   </Dialog>
                 ) : null}
               </div>
@@ -874,6 +903,79 @@ export function DesignerPage() {
         </EditingLanguageContext.Provider>
       </PipeVariablesContext.Provider>
     </TypeEnvContext.Provider>
+  );
+}
+
+/**
+ * The questionnaire's name, edited in place in the breadcrumb (the page's h1). It grows with the
+ * name and is cut short with "…" when the row has no room (shown whole on pointing). On a phone
+ * (`compact`) the bar leaves it a few letters, and an input cannot end in "…": there it is text
+ * cut with "…", and tapping it turns it into the field (with the bar to itself, `onEditing`)
+ * until Enter, Escape or leaving it.
+ */
+function NameField({
+  name,
+  onRename,
+  compact,
+  editing,
+  onEditing,
+}: {
+  name: string;
+  onRename(name: string): void;
+  compact: boolean;
+  editing: boolean;
+  onEditing(on: boolean): void;
+}) {
+  const { t } = useTranslation();
+  const shown = name || t('designer.untitled');
+  // The name when the editing started: Escape goes back to it.
+  const before = useRef(name);
+  // Back to text when the bar is no longer a phone's, or the field goes (no right to edit).
+  useEffect(() => {
+    if (!compact && editing) onEditing(false);
+  }, [compact, editing, onEditing]);
+  useEffect(() => () => onEditing(false), [onEditing]);
+  if (compact && !editing)
+    return (
+      <button
+        type="button"
+        className="block max-w-full min-w-0 truncate rounded-md px-1 text-left font-bold focus-visible:ring-2 focus-visible:ring-focus"
+        aria-label={t('designer.renameNamed', { name: shown })}
+        title={shown}
+        onClick={() => {
+          before.current = name;
+          onEditing(true);
+        }}
+        data-testid="questionnaire-name"
+      >
+        {shown}
+      </button>
+    );
+  return (
+    <input
+      aria-label={t('designer.name')}
+      className="field-sizing-content max-w-full min-w-[8ch] truncate rounded-md border border-transparent px-1.5 py-0.5 font-bold text-navy hover:border-slate-300 focus:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      title={name}
+      value={name}
+      placeholder={t('designer.untitled')}
+      size={Math.max(8, shown.length)}
+      onChange={(e) => onRename(e.target.value)}
+      autoFocus={compact}
+      onFocus={compact ? (e) => e.currentTarget.select() : undefined}
+      onBlur={compact ? () => onEditing(false) : undefined}
+      onKeyDown={
+        compact
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') {
+                e.preventDefault();
+                // Escape leaves the name as it was.
+                if (e.key === 'Escape' && name !== before.current) onRename(before.current);
+                e.currentTarget.blur();
+              }
+            }
+          : undefined
+      }
+    />
   );
 }
 
@@ -915,7 +1017,7 @@ function EditorHeader({
     return n ? nodeName(n) : id;
   };
   const arrow =
-    'flex size-8 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-30';
+    'flex size-8 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-30 pointer-coarse:size-11';
   return (
     <div className="-mx-1 mb-4 flex items-center gap-2 border-b border-slate-200 pb-3">
       <button
@@ -1242,68 +1344,68 @@ function VersionsPanel({
   if (!versions.data?.length) return <Card>{t('designer.versions.none')}</Card>;
   return (
     <Card>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm" data-testid="versions">
-          <caption className="mb-2 text-left font-semibold">{t('designer.versions.title')}</caption>
-          <thead>
-            <tr className="text-left text-xs text-slate-600">
-              <th scope="col" className="py-1">
-                {t('designer.versions.version')}
-              </th>
-              <th scope="col">{t('designer.versions.status')}</th>
-              <th scope="col">{t('designer.versions.publishedAt')}</th>
-              <th scope="col">{t('designer.versions.mapping')}</th>
-              <th scope="col">
-                <span className="sr-only">{t('designer.opt.actions')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {versions.data.map((v) => (
-              <tr key={v.version} data-version={v.version}>
-                <td className="py-2 font-mono">v{v.version}</td>
-                <td>{t(`designer.versions.${v.status}`)}</td>
-                <td>
-                  {dateTime(v.publishedAt)}
-                  {v.publishedBy ? ` · ${v.publishedBy}` : ''}
-                </td>
-                <td>{v.hasMapping ? t('designer.versions.yes') : '—'}</td>
-                <td className="whitespace-nowrap text-right">
-                  {/* Download and retire behind the row's "⋯". */}
-                  <MoreMenu
-                    label={t('designer.versions.actions', { version: v.version })}
-                    entries={[
-                      {
-                        type: 'item',
-                        id: 'download',
-                        label: t('designer.versions.download'),
-                        onSelect: () => setViewing(v.version),
-                      },
-                      ...(canPublish && v.status === 'published'
-                        ? [
-                            {
-                              type: 'item' as const,
-                              id: 'retire',
-                              label: t('designer.versions.retire'),
-                              onSelect: () => {
-                                if (
-                                  window.confirm(
-                                    t('designer.versions.confirmRetire', { version: v.version }),
-                                  )
-                                )
-                                  retire.mutate(v.version);
-                              },
-                            },
-                          ]
-                        : []),
-                    ]}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* A table from 600 px; on a phone one card per version (its status beside it, the
+      date and the data mapping under it, download and retire behind its «⋯»). */}
+      <h2 className="mb-2 font-semibold">{t('designer.versions.title')}</h2>
+      <DataTable
+        label={t('designer.versions.title')}
+        className=""
+        data-testid="versions"
+        rows={versions.data}
+        rowKey={(v) => String(v.version)}
+        rowLabel={(v) => `v${v.version}`}
+        rowProps={(v) => ({ 'data-version': v.version })}
+        columns={[
+          {
+            id: 'version',
+            header: t('designer.versions.version'),
+            sticky: 'start',
+            className: 'font-mono',
+            cell: (v) => `v${v.version}`,
+          },
+          {
+            id: 'status',
+            header: t('designer.versions.status'),
+            card: 'status',
+            cell: (v) => t(`designer.versions.${v.status}`),
+          },
+          {
+            id: 'published',
+            header: t('designer.versions.publishedAt'),
+            maxWidth: '22rem',
+            cell: (v) => `${dateTime(v.publishedAt)}${v.publishedBy ? ` · ${v.publishedBy}` : ''}`,
+          },
+          {
+            id: 'mapping',
+            header: t('designer.versions.mapping'),
+            cell: (v) => (v.hasMapping ? t('designer.versions.yes') : '—'),
+          },
+        ]}
+        moreLabel={(v) => t('designer.versions.actions', { version: v.version })}
+        moreActions={(v) => [
+          {
+            type: 'item',
+            id: 'download',
+            label: t('designer.versions.download'),
+            onSelect: () => setViewing(v.version),
+          },
+          ...(canPublish && v.status === 'published'
+            ? [
+                {
+                  type: 'item' as const,
+                  id: 'retire',
+                  label: t('designer.versions.retire'),
+                  onSelect: () => {
+                    if (
+                      window.confirm(t('designer.versions.confirmRetire', { version: v.version }))
+                    )
+                      retire.mutate(v.version);
+                  },
+                },
+              ]
+            : []),
+        ]}
+      />
       <div className="mt-6 border-t border-slate-200 pt-4">
         <ComparePanel projectId={projectId} qid={qid} versions={versions.data} draft={draft} />
       </div>
