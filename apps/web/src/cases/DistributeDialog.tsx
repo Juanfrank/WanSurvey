@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { Dialog } from '../designer/Dialog.js';
@@ -51,6 +51,7 @@ export function DistributeDialog({
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const formId = useId();
   const field = people.filter(isFieldWorker);
   const others = people.filter((p) => !isFieldWorker(p));
   // Field workers are chosen to begin with; owners or administrators only when ticked.
@@ -141,8 +142,23 @@ export function DistributeDialog({
     </label>
   );
   return (
-    <Dialog title={t('cases.distribute.title')} onClose={onClose}>
+    <Dialog
+      title={t('cases.distribute.title')}
+      onClose={onClose}
+      // The actions stay in view at the bottom while the people and the preview scroll.
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('cases.distribute.cancel')}
+          </Button>
+          <Button type="submit" form={formId} disabled={!chosen.size || run.isPending}>
+            {t('cases.distribute.run')}
+          </Button>
+        </>
+      }
+    >
       <form
+        id={formId}
         className="flex flex-col gap-4 text-sm"
         onSubmit={(e) => {
           e.preventDefault();
@@ -336,14 +352,6 @@ export function DistributeDialog({
         ) : null}
         {preview.isError ? <ErrorText>{localiseError(t, preview.error)}</ErrorText> : null}
         {run.isError ? <ErrorText>{localiseError(t, run.error)}</ErrorText> : null}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            {t('cases.distribute.cancel')}
-          </Button>
-          <Button type="submit" disabled={!chosen.size || run.isPending}>
-            {t('cases.distribute.run')}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

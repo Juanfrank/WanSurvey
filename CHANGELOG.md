@@ -17,6 +17,12 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Dialogs and menus on phones and tablets.** On a phone every dialog and side panel takes the
+  whole screen, with the title and a ✕ at the top and the actions at the bottom (the case card,
+  _Share out at random_, the personal data of a case…). On a tablet a dialog is never taller
+  than the window, so its buttons stay in view. Turning the device or resizing the window no
+  longer closes a "⋯" menu (it moves with its button) or a dialog, and the ⓘ explanations stay
+  inside the screen near its edges.
 - **Case deadlines with a starting point, business days and the end of the day.** Project
   settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:
   a period after they are **assigned** (as before: reassigning starts it again), after they are

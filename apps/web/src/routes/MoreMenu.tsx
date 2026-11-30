@@ -89,7 +89,14 @@ export function MoreMenu({
         )}
       </button>
       {at ? (
-        <Menu label={label} entries={entries} at={at} onClose={close} minWidth={minWidth} />
+        <Menu
+          label={label}
+          entries={entries}
+          at={at}
+          anchor={button.current}
+          onClose={close}
+          minWidth={minWidth}
+        />
       ) : null}
     </>
   );
