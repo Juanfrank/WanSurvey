@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { below, Menu, type MenuCloseReason, type MenuEntry } from '../designer/Menu.js';
 
 export type { MenuEntry } from '../designer/Menu.js';
@@ -25,6 +25,10 @@ export type { MenuEntry } from '../designer/Menu.js';
  *   </MoreMenu>
  *
  * Renders nothing when there are no entries.
+ *
+ * `open` / `onOpenChange` keep whether it is open outside it, for a menu whose button may be
+ * unmounted and drawn again while it is open (a table row that becomes a card when the screen
+ * narrows, DataTable): mounted with `open`, it opens again under its new button.
  */
 export function MoreMenu({
   label,
@@ -33,6 +37,8 @@ export function MoreMenu({
   className = '',
   unstyled = false,
   minWidth,
+  open,
+  onOpenChange,
 }: {
   /**
    * Names the button and the menu. With visible text (`children`), start it with that text
@@ -46,9 +52,49 @@ export function MoreMenu({
   /** `className` is the button's whole look (the default one is left out). */
   unstyled?: boolean;
   minWidth?: number;
+  /** Open (kept by the caller): set with `onOpenChange`. Left out, the menu keeps it itself. */
+  open?: boolean;
+  onOpenChange?(open: boolean): void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const [place, setPlace] = useState<{ x: number; y: number } | null>(null);
+  const controlled = open !== undefined;
+  // Opened by its caller (or still open after the button was drawn again): placed under the
+  // button once it is on the page.
+  useLayoutEffect(() => {
+    if (controlled && open && !place && button.current) setPlace(below(button.current));
+    else if (controlled && !open && place) setPlace(null);
+  }, [controlled, open, place]);
+  const at = controlled && !open ? null : place;
+  // While open, the menu stays under its button when the rows around it are laid out again
+  // after the window changed (a table whose columns change at a width, a link that wraps): the
+  // menu itself only follows a resize or a scroll, which may come before that layout.
+  const shown = !!at;
+  useEffect(() => {
+    const btn = button.current;
+    if (!shown || !btn || typeof ResizeObserver === 'undefined') return;
+    let frame = 0;
+    const check = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!btn.isConnected || !btn.getClientRects().length) return;
+        const b = below(btn);
+        setPlace((p) => (!p || (Math.abs(p.x - b.x) < 1 && Math.abs(p.y - b.y) < 1) ? p : b));
+      });
+    };
+    const ro = new ResizeObserver(check);
+    ro.observe(document.body);
+    const box = btn.closest('table, ul');
+    if (box) ro.observe(box);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
+  }, [shown]);
+  const setAt = (next: { x: number; y: number } | null) => {
+    setPlace(next);
+    onOpenChange?.(!!next);
+  };
   if (!entries.length) return null;
   const close = (reason?: MenuCloseReason) => {
     setAt(null);

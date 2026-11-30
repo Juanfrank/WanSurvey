@@ -96,6 +96,8 @@ export function SamplingTab({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [importing, setImporting] = useState(false);
+  // Where the import puts its buttons: the drawer's footer, in view at every step (R5).
+  const [importFooter, setImportFooter] = useState<HTMLDivElement | null>(null);
   // An upload being mapped or checked: closing the panel asks first, since it would be lost.
   const [importBusy, setImportBusy] = useState(false);
   const closeImport = () => {
@@ -304,6 +306,7 @@ export function SamplingTab({ projectId }: { projectId: string }) {
                 wide
                 title={locked ? t('cases.sampling.addAfter') : t('cases.import.title')}
                 onClose={closeImport}
+                footer={<div ref={setImportFooter} className="flex flex-wrap justify-end gap-2" />}
               >
                 <div className="flex flex-col gap-4">
                   <label className="flex max-w-md flex-col gap-1 text-sm">
@@ -319,6 +322,7 @@ export function SamplingTab({ projectId }: { projectId: string }) {
                   </label>
                   <ImportTab
                     inPanel
+                    footer={importFooter}
                     projectId={projectId}
                     target="frame"
                     sourceLabel={sourceLabel}

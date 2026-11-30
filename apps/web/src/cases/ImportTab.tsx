@@ -1,6 +1,7 @@
 import './sampling-i18n.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuestionnaireScope, useScoped } from './scope.js';
 import { api, upload } from '../api.js';
@@ -95,6 +96,7 @@ export function ImportTab({
   sourceLabel,
   inPanel = false,
   onBusy,
+  footer,
 }: {
   projectId: string;
   onDone(): void;
@@ -105,7 +107,15 @@ export function ImportTab({
   inPanel?: boolean;
   /** Told whether a file is uploaded and not loaded yet (closing would lose the mapping). */
   onBusy?(busy: boolean): void;
+  /**
+   * The panel's footer: the step's buttons (upload, test the import, load, done) go there,
+   * in view however long the step is, instead of at the end of the step.
+   */
+  footer?: HTMLElement | null;
 }) {
+  const formId = useId();
+  /** A step's buttons: in the panel's footer when there is one, else where they are. */
+  const actions = (node: ReactNode) => (footer ? createPortal(node, footer) : node);
   const { t } = useTranslation();
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -211,6 +221,7 @@ export function ImportTab({
         <p className="text-sm text-slate-700">{t('cases.import.intro')}</p>
         {!uploaded ? (
           <form
+            id={formId}
             className="flex flex-wrap items-end gap-3"
             onSubmit={(e) => {
               e.preventDefault();
@@ -223,9 +234,11 @@ export function ImportTab({
               accept=".csv,.xlsx,.txt,.tsv"
               inputRef={fileRef}
             />
-            <Button type="submit" disabled={send.isPending}>
-              {send.isPending ? t('cases.import.reading') : t('cases.import.upload')}
-            </Button>
+            {actions(
+              <Button type="submit" form={formId} disabled={send.isPending}>
+                {send.isPending ? t('cases.import.reading') : t('cases.import.upload')}
+              </Button>,
+            )}
           </form>
         ) : (
           <p className="text-sm">
@@ -418,15 +431,20 @@ export function ImportTab({
               </span>
             </label>
           </div>
-          <div>
-            <Button
-              type="button"
-              disabled={validate.isPending}
-              onClick={() => validate.mutate(mapping)}
-            >
-              {t('cases.import.validate')}
-            </Button>
-          </div>
+          {/* In the footer only while it is the step's next thing to do (no report yet). */}
+          {!footer || !report
+            ? actions(
+                <div>
+                  <Button
+                    type="button"
+                    disabled={validate.isPending}
+                    onClick={() => validate.mutate(mapping)}
+                  >
+                    {t('cases.import.validate')}
+                  </Button>
+                </div>,
+              )
+            : null}
         </Box>
       ) : null}
 
@@ -535,26 +553,28 @@ export function ImportTab({
           {report.invalid && !mapping.skipInvalid ? (
             <p className="text-sm text-slate-700">{t('cases.import.mustFix')}</p>
           ) : null}
-          <div>
-            <Button
-              type="button"
-              disabled={
-                commit.isPending ||
-                (report.invalid > 0 && !mapping.skipInvalid) ||
-                report.toCreate + report.toUpdate === 0
-              }
-              onClick={() => commit.mutate()}
-            >
-              {target === 'frame'
-                ? t('cases.sampling.loadFrame', { count: report.toCreate + report.toUpdate })
-                : report.toUpdate
-                  ? t('cases.import.commitUpdate', {
-                      create: report.toCreate,
-                      update: report.toUpdate,
-                    })
-                  : t('cases.import.commit', { count: report.toCreate })}
-            </Button>
-          </div>
+          {actions(
+            <div>
+              <Button
+                type="button"
+                disabled={
+                  commit.isPending ||
+                  (report.invalid > 0 && !mapping.skipInvalid) ||
+                  report.toCreate + report.toUpdate === 0
+                }
+                onClick={() => commit.mutate()}
+              >
+                {target === 'frame'
+                  ? t('cases.sampling.loadFrame', { count: report.toCreate + report.toUpdate })
+                  : report.toUpdate
+                    ? t('cases.import.commitUpdate', {
+                        create: report.toCreate,
+                        update: report.toUpdate,
+                      })
+                    : t('cases.import.commit', { count: report.toCreate })}
+              </Button>
+            </div>,
+          )}
         </Box>
       ) : null}
 
@@ -572,14 +592,16 @@ export function ImportTab({
                   ? ` ${t('cases.import.crossChecked', { count: summary.crossChecked })}`
                   : '')}
           </p>
-          <div className="flex gap-2">
-            <Button type="button" onClick={onDone}>
-              {target === 'frame' ? t('cases.sampling.toDesign') : t('cases.import.viewCases')}
-            </Button>
-            <Button type="button" variant="secondary" onClick={reset}>
-              {t('cases.import.another')}
-            </Button>
-          </div>
+          {actions(
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" onClick={reset}>
+                {t('cases.import.another')}
+              </Button>
+              <Button type="button" onClick={onDone}>
+                {target === 'frame' ? t('cases.sampling.toDesign') : t('cases.import.viewCases')}
+              </Button>
+            </div>,
+          )}
         </Box>
       ) : null}
 

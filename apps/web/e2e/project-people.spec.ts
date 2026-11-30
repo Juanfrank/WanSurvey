@@ -47,9 +47,8 @@ test('the project manager gives someone a role in the project, from the project'
   const remove = page.getByRole('menuitem', { name: 'Remove Demo client_viewer from the project' });
   await expect(remove).toBeVisible();
   await shot(page, 'p2-project-people-row-menu', { fullPage: false });
-  // A screenshot at other widths (SHOT_WIDTHS) draws the cards and back, closing the «⋯».
-  if (!(await remove.isVisible()))
-    await row.getByRole('button', { name: 'Actions for Demo client_viewer' }).click();
+  // A screenshot at other widths (SHOT_WIDTHS) draws the cards and back: the «⋯» stays open.
+  await expect(remove).toBeVisible();
   await remove.click();
   const confirm = page.getByRole('dialog', {
     name: 'Remove Demo client_viewer from this project?',

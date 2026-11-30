@@ -83,11 +83,13 @@ function PublicApp() {
         </main>
       );
   }
+  // The page and the privacy link together fill the screen, and no more: the page's shell
+  // takes what the link leaves (a page as tall as the screen above it would scroll).
   return (
-    <>
+    <div className="flex min-h-dvh flex-col [&>[data-respondent-shell]]:min-h-0 [&>[data-respondent-shell]]:flex-1">
       <Suspense fallback={null}>{page}</Suspense>
       {route?.page === 'f' ? null : <PrivacyFooter />}
-    </>
+    </div>
   );
 }
 

@@ -11,6 +11,8 @@ import { startInterview } from '../interview/useInterview.js';
 import { Dialog } from '../designer/Dialog.js';
 import { Button, DataTable, type DataColumn } from '../routes/ui.js';
 import { ScanForms } from './ScanForms.js';
+import { useMedia } from '../routes/SideDrawer.js';
+import type { MenuEntry } from '../routes/MoreMenu.js';
 
 interface Mismatch {
   id: string;
@@ -261,6 +263,7 @@ function Mismatches({ projectId }: { projectId: string }) {
   >(null);
   // The difference whose right value is being typed (both entries wrong).
   const [typing, setTyping] = useState<string | null>(null);
+  const narrow = useMedia('(max-width: 1023px)');
   const resolve = useMutation({
     mutationFn: (v: { m: Mismatch } & Choice) => {
       const { m, ...body } = v;
@@ -289,6 +292,32 @@ function Mismatches({ projectId }: { projectId: string }) {
         </span>
       ) : null}
     </>
+  );
+  const choiceLabel = {
+    first: 'papi.mismatches.keepFirst',
+    second: 'papi.mismatches.useSecond',
+    other: 'papi.mismatches.other',
+  } as const;
+  const choose = (m: Mismatch, c: keyof typeof choiceLabel) => {
+    if (c !== 'other') resolve.mutate({ m, choice: c });
+    else {
+      setMessage(null);
+      setTyping(m.id);
+    }
+  };
+  const choice = (m: Mismatch, c: keyof typeof choiceLabel) => (
+    <button
+      type="button"
+      className={smallBtn}
+      disabled={resolve.isPending}
+      onClick={() => choose(m, c)}
+    >
+      {t(choiceLabel[c])}
+      <span className="sr-only">
+        {' '}
+        {m.externalId} {m.variable}
+      </span>
+    </button>
   );
   const mismatchColumns: DataColumn<Mismatch>[] = [
     { id: 'case', header: t('papi.mismatches.case'), sticky: 'start', cell: (m) => m.externalId },
@@ -375,50 +404,31 @@ function Mismatches({ projectId }: { projectId: string }) {
           rowLabel={(m) => `${m.externalId} · ${m.variable}`}
           rowProps={(m) => ({ 'data-mismatch': `${m.externalId}:${m.variable}` })}
           columns={mismatchColumns}
-          // On a phone, one card per difference with its three choices at the foot.
-          primaryAction={(m) => (
-            <div className="flex flex-wrap gap-2 min-[600px]:flex-nowrap max-[599px]:[&>button]:min-h-11 max-[599px]:[&>button]:flex-1">
-              <button
-                type="button"
-                className={smallBtn}
-                disabled={resolve.isPending}
-                onClick={() => resolve.mutate({ m, choice: 'first' })}
-              >
-                {t('papi.mismatches.keepFirst')}
-                <span className="sr-only">
-                  {' '}
-                  {m.externalId} {m.variable}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={smallBtn}
-                disabled={resolve.isPending}
-                onClick={() => resolve.mutate({ m, choice: 'second' })}
-              >
-                {t('papi.mismatches.useSecond')}
-                <span className="sr-only">
-                  {' '}
-                  {m.externalId} {m.variable}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={smallBtn}
-                disabled={resolve.isPending}
-                onClick={() => {
-                  setMessage(null);
-                  setTyping(m.id);
-                }}
-              >
-                {t('papi.mismatches.other')}
-                <span className="sr-only">
-                  {' '}
-                  {m.externalId} {m.variable}
-                </span>
-              </button>
-            </div>
-          )}
+          // From 1024 px the three choices side by side; narrower (a tablet's fixed actions
+          // column, a phone's card) only the first in view and the other two in the row's «⋯»,
+          // so the actions do not cover the second value, the one to compare (R2).
+          primaryAction={(m) =>
+            narrow ? (
+              choice(m, 'first')
+            ) : (
+              <div className="flex flex-nowrap gap-2">
+                {choice(m, 'first')}
+                {choice(m, 'second')}
+                {choice(m, 'other')}
+              </div>
+            )
+          }
+          moreActions={(m): MenuEntry[] =>
+            narrow
+              ? (['second', 'other'] as const).map((c) => ({
+                  type: 'item',
+                  id: c,
+                  label: t(choiceLabel[c]),
+                  disabled: resolve.isPending,
+                  onSelect: () => choose(m, c),
+                }))
+              : []
+          }
         />
       ) : (
         <p className="text-slate-600">{t('papi.mismatches.none')}</p>

@@ -9,6 +9,7 @@ import { Dialog } from '../designer/Dialog.js';
 import { FoldedHelp, inputCls } from '../designer/fields.js';
 import { dateTime } from '../format.js';
 import { useMe } from '../routes/AppLayout.js';
+import { useMedia } from '../routes/SideDrawer.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import {
   Button,
@@ -183,6 +184,7 @@ export function TeamPage() {
       matchesGrants(m.memberships, roleFilter, projectFilter),
   );
   const canSeeActivity = !!me.data?.permissions.includes('audit.read');
+  const tablet = useMedia('(min-width: 600px) and (max-width: 1023px)');
   const manageable = (m: Member) =>
     canManage &&
     m.id !== me.data?.user.id &&
@@ -193,7 +195,8 @@ export function TeamPage() {
     {
       type: 'item',
       id: 'roles',
-      label: t('team.editRoles'),
+      // Someone waiting for a role: what the row's button says (in «⋯» on a tablet).
+      label: m.awaitingRole ? t('team.assignRole') : t('team.editRoles'),
       onSelect: () => setEditing(m),
     },
     ...(m.status === 'invited'
@@ -290,8 +293,8 @@ export function TeamPage() {
       : t('team.wholeOrg');
   const grantText = (g: Grant) => `${t(`team.roleNames.${g.role}`)} · ${scope(g)}`;
 
-  // On a phone a card each: the name and e-mail, the status, the roles and open cases; the
-  // two-step sign-in under "More data".
+  // On a phone a card each: the name and e-mail, the status and the roles; the open cases and
+  // the two-step sign-in under "More data".
   const columns: DataColumn<Member>[] = [
     {
       id: 'person',
@@ -346,6 +349,8 @@ export function TeamPage() {
     {
       id: 'cases',
       header: t('team.columns.cases'),
+      // Left out under 1024 px (under the row's ⌄, and on a card): the status keeps its place.
+      priority: 3,
       align: 'end',
       className: 'tabular-nums',
       cell: (m) => <OpenCases member={m} />,
@@ -506,9 +511,11 @@ export function TeamPage() {
           rowProps={(m) => ({ 'data-member': m.email, 'data-status': statusOf(m) })}
           busy={members.isFetching}
           columns={columns}
-          // Someone waiting for a role: giving one is the thing to do, in view on every width.
+          // Someone waiting for a role: giving one is the thing to do, in view on a computer and
+          // on a card. On a tablet it is the first entry of the row's «⋯»: one row's button would
+          // widen the fixed actions column of every row over their status (R2).
           primaryAction={(m) =>
-            m.awaitingRole && manageable(m) ? (
+            m.awaitingRole && manageable(m) && !tablet ? (
               <Button
                 type="button"
                 size="sm"
@@ -586,7 +593,20 @@ function DeactivateDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <Dialog title={t('team.deactivateDialog.title', { name: member.name })} onClose={onCancel}>
+    <Dialog
+      title={t('team.deactivateDialog.title', { name: member.name })}
+      onClose={onCancel}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onCancel}>
+            {t('team.invite.cancel')}
+          </Button>
+          <Button type="button" disabled={pending} onClick={onConfirm}>
+            {t('team.deactivateDialog.confirm')}
+          </Button>
+        </>
+      }
+    >
       <div className="flex flex-col gap-3 text-sm">
         <p className="text-slate-700">{t('team.deactivateDialog.body')}</p>
         {member.workload.length ? (
@@ -625,14 +645,6 @@ function DeactivateDialog({
         ) : (
           <p className="text-slate-600">{t('team.deactivateDialog.noCases')}</p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onCancel}>
-            {t('team.invite.cancel')}
-          </Button>
-          <Button type="button" disabled={pending} onClick={onConfirm}>
-            {t('team.deactivateDialog.confirm')}
-          </Button>
-        </div>
       </div>
     </Dialog>
   );

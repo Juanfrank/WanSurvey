@@ -135,13 +135,104 @@ export async function expectWhole(target: Locator) {
 }
 
 /**
- * A full-page screenshot when SCREENSHOTS is set. Pictures are always of the Spanish
- * interface: the language is switched for the picture only, then put back.
+ * The page's style sheets told how the mouse hovers, while Chromium cannot say it (below):
+ * `hover` true rewrites each `(hover: none)` of a media rule as never true and each
+ * `(hover: hover)` as always true, so the page looks as on a computer; `false` puts the rules
+ * back as they were written. The rewrite lasts until the page is loaded again.
  */
+async function sheetsHover(page: Page, hover: boolean) {
+  await page.evaluate((on) => {
+    const w = window as unknown as { __shotHover?: [CSSMediaRule, string][] };
+    for (const [rule, text] of w.__shotHover ?? []) rule.media.mediaText = text;
+    w.__shotHover = undefined;
+    if (!on) return;
+    const changed: [CSSMediaRule, string][] = [];
+    const walk = (rules: CSSRuleList) => {
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSMediaRule) {
+          const text = rule.media.mediaText;
+          const next = text
+            .replace(/\(\s*(any-)?hover\s*:\s*none\s*\)/g, '(max-width: 0px)')
+            .replace(/\(\s*(any-)?hover\s*:\s*hover\s*\)/g, '(min-width: 0px)');
+          if (next !== text) {
+            changed.push([rule, text]);
+            rule.media.mediaText = next;
+          }
+        }
+        if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules);
+      }
+    };
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        walk(sheet.cssRules);
+      } catch {
+        // A sheet of another origin: not readable, and none of the app's.
+      }
+    }
+    w.__shotHover = changed;
+  }, hover);
+}
+
+/**
+ * A touch screen for the pictures at other widths: Chromium's touch emulation (DevTools), which
+ * makes `(pointer: coarse)` and `(hover: none)` true, so the pictures show what a phone or a
+ * tablet does (44 px targets, no keyboard hints: R8).
+ *
+ * `on()` turns it on, again after each change of the window's size: Playwright's own emulation
+ * of a desktop (no touch) is applied again with the size, and with a full-page screenshot
+ * (Chromium's capture beyond the window), so the full page is taken as a window that tall.
+ *
+ * `off()` turns it off. The pointer is then no longer coarse, but Chromium cannot give back the
+ * hover of Playwright's headless mouse (it comes from `--blink-settings`, read when a page
+ * loads): `(hover: none)` stays true on this page until it is loaded again. So that the rest of
+ * the test sees a computer's page (keyboard hints shown, the names that include them, hover
+ * styles), `off` rewrites the hover rules of the page's style sheets (`sheetsHover`); the next
+ * picture puts them back first.
+ */
+async function touchScreen(page: Page) {
+  await sheetsHover(page, false);
+  const cdp = await page.context().newCDPSession(page);
+  const media = () =>
+    page.evaluate(() => [
+      matchMedia('(pointer: coarse)').matches,
+      matchMedia('(hover: none)').matches,
+    ]);
+  return {
+    async on() {
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      await cdp.send('Emulation.setEmitTouchEventsForMouse', {
+        enabled: true,
+        configuration: 'mobile',
+      });
+      await expect
+        .poll(media, { message: 'touch emulation for the pictures' })
+        .toEqual([true, true]);
+    },
+    async off() {
+      await cdp.send('Emulation.setEmitTouchEventsForMouse', { enabled: false });
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await cdp.detach();
+      await expect
+        .poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches))
+        .toBe(false);
+      if (await page.evaluate(() => matchMedia('(hover: none)').matches))
+        await sheetsHover(page, true);
+    },
+  };
+}
+
+/** The tallest window a full-page picture is taken with (Chromium draws no taller). */
+const TALLEST = 16_000;
+
 /**
  * SHOT_WIDTHS (e.g. "390,820"): the same screen also at those widths, in `<width>/<name>.png`
- * under SCREENSHOTS, for checking the responsive layout; the page goes back to its own size
- * afterwards. A screen already taken narrower than 1000 px (a phone test) is left as it is.
+ * under SCREENSHOTS, for checking the responsive layout, as on a touch screen (`touchScreen`);
+ * the page goes back to its own size and pointer afterwards. A screen already taken narrower
+ * than 1000 px (a phone test) is left as it is.
+ *
+ * A full page is taken with a window as tall as the page (Playwright's full-page capture would
+ * drop the touch emulation), unless a modal dialog is open: then the window's own height, as a
+ * person sees it (a phone's dialog fills the screen; a taller window would stretch it).
  */
 async function atOtherWidths(page: Page, name: string, fullPage: boolean) {
   const widths = (process.env.SHOT_WIDTHS ?? '')
@@ -150,19 +241,39 @@ async function atOtherWidths(page: Page, name: string, fullPage: boolean) {
     .filter((w) => w > 0);
   const own = page.viewportSize();
   if (!widths.length || !own || own.width < 1000) return;
+  const touch = await touchScreen(page);
   try {
     for (const width of widths) {
-      await page.setViewportSize({ width, height: width < 600 ? 844 : 1180 });
+      const height = width < 600 ? 844 : 1180;
+      await page.setViewportSize({ width, height });
+      await touch.on();
       await page.waitForTimeout(300);
+      const tall = fullPage
+        ? await page.evaluate(() =>
+            [...document.querySelectorAll('dialog[open]:modal, [aria-modal="true"]')].some((d) =>
+              d.checkVisibility(),
+            )
+              ? 0
+              : document.scrollingElement!.scrollHeight,
+          )
+        : 0;
+      if (tall > height) {
+        await page.setViewportSize({ width, height: Math.min(tall, TALLEST) });
+        await touch.on();
+        await page.waitForTimeout(300);
+      }
       await page.screenshot({
         path: `${process.env.SCREENSHOTS}/${width}/${name}.png`,
-        fullPage,
         animations: 'disabled',
       });
     }
   } finally {
-    await page.setViewportSize(own);
-    await page.waitForTimeout(300);
+    try {
+      await touch.off();
+    } finally {
+      await page.setViewportSize(own);
+      await page.waitForTimeout(300);
+    }
   }
 }
 
@@ -193,6 +304,10 @@ export async function expectWholeTabs(page: Page) {
   return tabs.map((x) => x.name);
 }
 
+/**
+ * A full-page screenshot when SCREENSHOTS is set. Pictures are always of the Spanish
+ * interface: the language is switched for the picture only, then put back.
+ */
 export async function shot(page: Page, name: string, opts: { fullPage?: boolean } = {}) {
   if (!process.env.SCREENSHOTS) return;
   const html = page.locator('html');

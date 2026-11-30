@@ -4,7 +4,7 @@ import { respondentFromCase, type CompiledQuestionnaire } from '@wansurvey/logic
 import { PaperForm, pick } from '@wansurvey/renderer';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { Button, PageHeader } from '../routes/ui.js';
+import { Button, PageHeader, TableScroll } from '../routes/ui.js';
 import { QrCode } from './QrCode.js';
 import { chosenFormatLocale } from '../format.js';
 
@@ -91,7 +91,7 @@ export function PrintPage() {
       {f?.cases.map((c) => (
         <article
           key={c.id}
-          className="paper-form break-after-page rounded-xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:p-0 print:shadow-none"
+          className="paper-form min-w-0 break-after-page rounded-xl border border-slate-200 bg-white p-6 shadow-sm max-sm:p-4 print:border-0 print:p-0 print:shadow-none"
           data-case={c.externalId}
           lang={lang}
         >
@@ -123,13 +123,17 @@ export function PrintPage() {
             </div>
             <QrCode value={c.externalId} label={t('papi.print.qr', { id: c.externalId })} />
           </header>
-          <PaperForm
-            compiled={f.compiled}
-            lang={lang}
-            formatLocale={chosenFormatLocale()}
-            formId={c.externalId}
-            context={{ case: c.sample, respondent: respondentFromCase(c.sample) }}
-          />
+          {/* On a narrow screen a wide part of the form (a roster's table) scrolls inside the
+              form instead of widening the page (R1); printed, it is laid out whole. */}
+          <TableScroll label={t('papi.print.formOf', { id: c.externalId })} className="min-w-0">
+            <PaperForm
+              compiled={f.compiled}
+              lang={lang}
+              formatLocale={chosenFormatLocale()}
+              formId={c.externalId}
+              context={{ case: c.sample, respondent: respondentFromCase(c.sample) }}
+            />
+          </TableScroll>
           {/* The end of each form has the case's code too: a stack is split and matched. */}
           <footer className="mt-4 flex items-center justify-end gap-3 text-sm">
             <span className="font-mono">{c.externalId}</span>
