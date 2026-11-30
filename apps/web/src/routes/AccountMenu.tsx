@@ -161,7 +161,7 @@ export function AccountMenu({
         {me.user.totpEnabled ? null : (
           <Link
             to="/login/2fa/setup"
-            className="text-sm font-medium text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+            className="touch-link text-sm font-medium text-indigo-ink-700 hover:underline"
             data-testid="enable-2fa"
           >
             {t('app.enable2fa')}

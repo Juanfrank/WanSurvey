@@ -262,22 +262,13 @@ export function InfoLinks({ className = '' }: { className?: string }) {
       aria-label={t('info.about')}
       className={`flex flex-wrap gap-4 text-sm pointer-coarse:gap-y-0 ${className}`}
     >
-      <a
-        className="text-indigo-ink-700 underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-        href="/about"
-      >
+      <a className="touch-link text-indigo-ink-700 underline" href="/about">
         {t('info.about')}
       </a>
-      <a
-        className="text-indigo-ink-700 underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-        href="/privacy"
-      >
+      <a className="touch-link text-indigo-ink-700 underline" href="/privacy">
         {t('info.privacy')}
       </a>
-      <a
-        className="text-indigo-ink-700 underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-        href="/terms"
-      >
+      <a className="touch-link text-indigo-ink-700 underline" href="/terms">
         {t('info.terms')}
       </a>
     </nav>

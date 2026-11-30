@@ -25,7 +25,7 @@ export function SimilarQuestions({ text, lang }: { text: string; lang: string })
     <div className="flex flex-col gap-1 text-sm" data-testid="similar">
       <button
         type="button"
-        className="self-start text-indigo-ink-700 underline"
+        className="touch-link self-start text-indigo-ink-700 underline"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >

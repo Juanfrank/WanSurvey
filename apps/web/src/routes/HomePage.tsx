@@ -231,7 +231,7 @@ export function HomePage() {
 function Tile({ label, value, children }: { label: string; value: number; children?: ReactNode }) {
   return (
     <div
-      className={`inline-flex flex-wrap items-baseline gap-x-2 rounded-lg border px-3 py-1.5 ${value ? 'border-indigo-200 bg-indigo-50' : 'border-slate-200 bg-white'}`}
+      className={`inline-flex flex-wrap items-baseline gap-x-2 rounded-lg border px-3 py-1.5 pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:py-0 ${value ? 'border-indigo-200 bg-indigo-50' : 'border-slate-200 bg-white'}`}
     >
       <span className="text-lg font-bold leading-none tabular-nums">{number(value)}</span>
       <span className="text-sm text-slate-700">{label}</span>
@@ -246,7 +246,10 @@ function AdminPending({ members }: { members: Member[] }) {
   const invited = members.filter((m) => m.status === 'invited').length;
   const noTwoFactor = members.filter((m) => m.status === 'active' && !m.totpEnabled).length;
   const link = (
-    <Link to="/admin/users" className="text-sm font-medium text-indigo-ink-700 hover:underline">
+    <Link
+      to="/admin/users"
+      className="touch-link text-sm font-medium text-indigo-ink-700 hover:underline"
+    >
       {t('home.admin.open')}
     </Link>
   );
@@ -384,7 +387,7 @@ function MyDay({
                     to="/projects/$projectId"
                     params={{ projectId: p.id }}
                     search={{ tab: 'cases' }}
-                    className="text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                    className="touch-link text-indigo-ink-700 hover:underline"
                   >
                     {t('home.day.openCases')}
                   </Link>
@@ -393,7 +396,7 @@ function MyDay({
                       to="/projects/$projectId"
                       params={{ projectId: p.id }}
                       search={{ tab: 'calls' }}
-                      className="text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                      className="touch-link text-indigo-ink-700 hover:underline"
                     >
                       {t('home.day.openCalls')}
                     </Link>

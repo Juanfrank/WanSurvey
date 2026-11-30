@@ -157,7 +157,7 @@ function DataProtection() {
         <dd>{f?.privacyContact ?? t('admin.org.dp.notSet')}</dd>
       </dl>
       <p className="text-sm">
-        <Link to="/privacy" className="font-medium text-indigo-ink-700 hover:underline">
+        <Link to="/privacy" className="touch-link font-medium text-indigo-ink-700 hover:underline">
           {t('admin.org.dp.policy')}
         </Link>
       </p>
@@ -568,7 +568,7 @@ function TwoFactorPolicy() {
           <Link
             to="/admin/users"
             search={{ twoStep: 'required' }}
-            className="self-start text-indigo-ink-700 underline"
+            className="touch-link self-start text-indigo-ink-700 underline"
           >
             {t('admin.org.security.pending', { count: pending })}
           </Link>

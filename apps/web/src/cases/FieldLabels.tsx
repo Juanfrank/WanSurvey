@@ -74,10 +74,11 @@ export function FieldLabels({
         }}
       >
         <FoldedHelp>{t('cases.labels.help')}</FoldedHelp>
-        <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5">
+        {/* The code beside its field; on a phone above it (one column, R6). */}
+        <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 max-sm:grid-cols-1 max-sm:gap-y-1">
           {fields.map((f) => (
             <div key={f.name} className="contents">
-              <span className="font-mono text-slate-700">{f.name}</span>
+              <span className="font-mono text-slate-700 max-sm:pt-2">{f.name}</span>
               <input
                 aria-label={t('cases.labels.of', { name: f.name })}
                 className={controlCls}

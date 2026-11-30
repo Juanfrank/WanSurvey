@@ -241,7 +241,7 @@ export function FilterBar({
             <li>
               <button
                 type="button"
-                className="rounded px-1 text-xs font-medium text-indigo-ink-700 underline-offset-2 hover:underline"
+                className="touch-link rounded px-1 text-xs font-medium text-indigo-ink-700 underline-offset-2 hover:underline"
                 onClick={() => {
                   active.forEach((f) => f.onRemove());
                   removed(0);

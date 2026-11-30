@@ -37,7 +37,9 @@ function PrivacyFooter() {
   const lang = respondentLang(usePageLang());
   return (
     <footer lang={lang} style={{ padding: '1rem', textAlign: 'center', fontSize: '0.875rem' }}>
-      <a href="/privacy">{respondentText(lang).privacy}</a>
+      <a href="/privacy" className="touch-link">
+        {respondentText(lang).privacy}
+      </a>
     </footer>
   );
 }

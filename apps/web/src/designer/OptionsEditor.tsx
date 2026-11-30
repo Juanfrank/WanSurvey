@@ -80,27 +80,29 @@ export function OptionsEditor({
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      {/* A table from 640 px; on a phone each option is a card (the same table, laid out with
-      `max-sm:`): the code and the label stacked at the full width, each with its name, then one
-      row of 44 px buttons (the flags, then up, down and remove). */}
-      <div className="overflow-x-auto max-sm:overflow-visible">
-        <table ref={table} className="w-full min-w-[28rem] text-sm max-sm:block max-sm:min-w-0">
-          <caption className="mb-1 text-left text-sm font-medium text-slate-700 max-sm:block">
+    <div className="@container flex min-w-0 flex-col gap-2">
+      {/* A table; each option is a card (the same table, laid out with `row-card:`) on a phone,
+      and on a touch screen whose editor is narrow (the docked outline of a tablet): the code
+      and the label stacked at the full width, each with its name, then one row of 44 px
+      buttons (the flags, then up, down and remove), so the 44 px buttons do not leave the
+      texts a few letters of room. */}
+      <div className="overflow-x-auto row-card:overflow-visible">
+        <table ref={table} className="w-full min-w-[28rem] text-sm row-card:block row-card:min-w-0">
+          <caption className="mb-1 text-left text-sm font-medium text-slate-700 row-card:block">
             {label}
           </caption>
-          <thead className="max-sm:hidden">
+          <thead className="row-card:hidden">
             <tr className="text-left text-xs text-slate-600">
               <th scope="col" className="w-20 pb-1 font-medium">
                 {t('designer.opt.code')}
               </th>
               {source ? (
-                <th scope="col" className="pb-1 font-medium">
+                <th scope="col" className="pb-1 pr-2 font-medium">
                   {t('designer.sourceText', { lang: source })}
                 </th>
               ) : null}
               {shown.map((l) => (
-                <th key={l} scope="col" className="pb-1 font-medium">
+                <th key={l} scope="col" className="pb-1 pr-2 font-medium">
                   {t('designer.opt.label')} ({l})
                 </th>
               ))}
@@ -114,11 +116,11 @@ export function OptionsEditor({
               </th>
             </tr>
           </thead>
-          <tbody className="max-sm:flex max-sm:flex-col max-sm:gap-2">
+          <tbody className="row-card:flex row-card:flex-col row-card:gap-2">
             {rows.map((r, i) => (
               <tr
                 key={i}
-                className="align-top max-sm:grid max-sm:grid-cols-[auto_auto] max-sm:justify-between max-sm:gap-x-2 max-sm:gap-y-2 max-sm:rounded-lg max-sm:border max-sm:border-slate-200 max-sm:bg-white max-sm:p-3"
+                className="align-top row-card:grid row-card:grid-cols-[auto_auto] row-card:justify-between row-card:gap-x-2 row-card:gap-y-2 row-card:rounded-lg row-card:border row-card:border-slate-200 row-card:bg-white row-card:p-3"
                 data-testid="option-row"
                 onKeyDown={(e) => {
                   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
@@ -128,8 +130,11 @@ export function OptionsEditor({
                   }
                 }}
               >
-                <td className="py-1 pr-2 max-sm:col-span-2 max-sm:p-0">
-                  <span aria-hidden="true" className="mb-1 block text-xs text-slate-600 sm:hidden">
+                <td className="py-1 pr-2 row-card:col-span-2 row-card:p-0">
+                  <span
+                    aria-hidden="true"
+                    className="mb-1 hidden text-xs text-slate-600 row-card:block"
+                  >
                     {t('designer.opt.code')}
                   </span>
                   <input
@@ -143,12 +148,12 @@ export function OptionsEditor({
                 </td>
                 {source ? (
                   <td
-                    className="py-2 pr-2 text-slate-700 max-sm:col-span-2 max-sm:p-0"
+                    className="py-2 pr-2 text-slate-700 row-card:col-span-2 row-card:p-0"
                     data-testid="source-label"
                   >
                     <span
                       aria-hidden="true"
-                      className="mb-1 block text-xs text-slate-600 sm:hidden"
+                      className="mb-1 hidden text-xs text-slate-600 row-card:block"
                     >
                       {t('designer.sourceText', { lang: source })}
                     </span>
@@ -158,10 +163,10 @@ export function OptionsEditor({
                   </td>
                 ) : null}
                 {shown.map((l, li) => (
-                  <td key={l} className="py-1 pr-2 max-sm:col-span-2 max-sm:p-0">
+                  <td key={l} className="py-1 pr-2 row-card:col-span-2 row-card:p-0">
                     <span
                       aria-hidden="true"
-                      className="mb-1 block text-xs text-slate-600 sm:hidden"
+                      className="mb-1 hidden text-xs text-slate-600 row-card:block"
                     >
                       {t('designer.opt.label')} ({l})
                     </span>
@@ -191,7 +196,7 @@ export function OptionsEditor({
                   </td>
                 ))}
                 {flags ? (
-                  <td className="py-1 pr-2 max-sm:p-0">
+                  <td className="py-1 pr-2 row-card:p-0">
                     {/* One line of toggles (an icon each, named and titled), not three
                     checkboxes stacked under each other. */}
                     <div className="flex gap-1 whitespace-nowrap" data-testid="option-flags">
@@ -221,7 +226,7 @@ export function OptionsEditor({
                     </div>
                   </td>
                 ) : null}
-                <td className="whitespace-nowrap py-1 max-sm:col-start-2 max-sm:flex max-sm:justify-end max-sm:gap-1 max-sm:p-0 max-sm:[&>button]:min-w-11">
+                <td className="whitespace-nowrap py-1 row-card:col-start-2 row-card:flex row-card:justify-end row-card:gap-1 row-card:p-0 row-card:[&>button]:min-w-11">
                   <button
                     type="button"
                     className={`${smallBtn} pointer-coarse:min-w-11`}

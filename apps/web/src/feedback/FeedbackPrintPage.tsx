@@ -73,7 +73,7 @@ export function FeedbackPrintPage() {
         title={t('feedback.print')}
       />
       {p ? (
-        <p className="no-print -mt-3 text-sm text-slate-700" data-testid="slips-point">
+        <p className="no-print -mt-3 text-sm text-slate-700 max-sm:mt-0" data-testid="slips-point">
           {p.name}
         </p>
       ) : null}

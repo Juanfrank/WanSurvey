@@ -516,7 +516,7 @@ export function CommentList({
           {onChange ? (
             <button
               type="button"
-              className="text-xs text-indigo-ink-700 underline pointer-coarse:min-h-11"
+              className="touch-link text-xs text-indigo-ink-700 underline"
               onClick={() =>
                 void api(`/review/comments/${c.id}/resolve`, { method: 'POST' }).then(onChange)
               }

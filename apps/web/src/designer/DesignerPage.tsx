@@ -243,7 +243,7 @@ export function DesignerPage() {
   // The link to them sits at the right end of the topics' row, or in its "More" when it does
   // not fit there.
   const distributionCls =
-    'whitespace-nowrap py-1 text-xs font-medium text-indigo-ink-700 hover:underline';
+    'touch-link whitespace-nowrap py-1 text-xs font-medium text-indigo-ink-700 hover:underline';
   const toDistribution: TrailingLink | undefined = distributionSub
     ? {
         label: t('designer.top.distributionLink'),
@@ -1202,7 +1202,7 @@ function LogicCheck({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  className="text-sm font-medium text-indigo-ink-700 underline"
+                  className="touch-link text-sm font-medium text-indigo-ink-700 underline"
                   onClick={() => {
                     onHighlight(true);
                     setOpen(false);
@@ -1218,7 +1218,7 @@ function LogicCheck({
                     <li key={i}>
                       <button
                         type="button"
-                        className="text-left text-indigo-ink-700 underline"
+                        className="touch-link text-left text-indigo-ink-700 underline"
                         onClick={() => onGoTo(x.itemId!)}
                       >
                         {t('designer.goTo', { id: x.itemId })}

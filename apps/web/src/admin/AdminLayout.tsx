@@ -249,10 +249,16 @@ function AdminHome({ permissions }: { permissions: readonly string[] }) {
               <h2 id={`admin-home-${group}`} className="mb-2 text-base font-semibold">
                 {t(`admin.groups.${group}`)}
               </h2>
-              <ul aria-labelledby={`admin-home-${group}`} className="flex flex-col gap-1.5">
+              <ul
+                aria-labelledby={`admin-home-${group}`}
+                className="flex flex-col gap-1.5 pointer-coarse:gap-0"
+              >
                 {list.map((s) => (
                   <li key={s.to}>
-                    <Link to={s.to} className="font-medium text-indigo-ink-700 hover:underline">
+                    <Link
+                      to={s.to}
+                      className="touch-link font-medium text-indigo-ink-700 hover:underline"
+                    >
                       {t(`admin.${s.key}`)}
                     </Link>
                   </li>

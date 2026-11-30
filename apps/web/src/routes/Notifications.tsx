@@ -120,7 +120,7 @@ export function Notifications() {
       {chosen.length ? (
         <button
           type="button"
-          className="self-start text-xs text-indigo-ink-700 underline"
+          className="touch-link self-start text-xs text-indigo-ink-700 underline"
           onClick={() => void api('/push/test', { method: 'POST' })}
         >
           {t('app.notifications.test')}

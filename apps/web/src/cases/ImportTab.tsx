@@ -534,7 +534,7 @@ export function ImportTab({
           ) : null}
           {report.invalid ? (
             <a
-              className="text-sm text-indigo-ink-700 underline"
+              className="touch-link text-sm text-indigo-ink-700 underline"
               href={`/api/v1/projects/${projectId}/imports/${uploaded.id}/report.csv`}
             >
               {t('cases.import.report.download')}

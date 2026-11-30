@@ -618,14 +618,28 @@ classes of its own:
   pickers (`label` around `input type=file`) and links styled as buttons (`a` with `inline-flex`
   or `rounded`) are at least `--touch-target` tall, their text in the middle (`inline-flex`,
   `items-center`, unless the link sets its own display). Icon-only buttons are as wide too: an
-  SVG alone, or a glyph named by `aria-label` with no element inside (↑ ↓ ‹ › ×).
+  SVG alone, or a glyph named by `aria-label`, bare or alone in an `aria-hidden` span (↑ ↓ ‹ › ×,
+  the designer's ↶ ↷).
 - A checkbox or radio is drawn at 20 px and never shrinks (`flex: none`), even when its label
   wraps; its label is the 44 px area to touch. A switch (`input role=switch`) keeps its own
   44 × 24 track: the label around it is the 44 px row.
-- A text button set in a sentence (`underline`, like a link) keeps the line's height. An
-  underlined action that stands on its own ("Marcar como atendido", "Abrir", "Ver detalles",
-  the legal links) adds `pointer-coarse:min-h-11` (a button) or
-  `pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center` (a link).
+- A text button or link set in a sentence (`underline`, like a link) keeps the line's height.
+  An underlined action that stands on its own («Quitar los filtros», «Abrir usuarios», «← Volver»,
+  «Marcar como atendido», a footer's links, the respondent's «Política de privacidad») takes
+  the utility **`touch-link`**: with `pointer: coarse` it is `inline-flex`, `items-center` and
+  `--touch-target` tall; on a computer it changes nothing. The markup cannot tell the two
+  apart (a row of actions is often a `<p class="flex">`, a sentence is also a `<span>` or an
+  `<li>`), so the component says it; `e2e/responsive.spec.ts` lists any underlined action that
+  stands alone (no other words in its line box) and is under 44 px on the main screens. A
+  `touch-link` that also sets a display utility (`inline-block`) adds
+  `pointer-coarse:inline-flex`, which comes after it. A breadcrumb's steps and a title that is a
+  link are 44 px tall on a touch screen too (PageHeader).
+- **A row of fields that becomes a card** where the 44 px buttons would leave its texts no room:
+  the variant **`row-card:`** applies under 640 px (as `max-sm:`) and, on a touch screen, when
+  the nearest `@container` is narrower than 36rem (the options editor beside a tablet's docked
+  outline, or a translation beside its original). A computer's 32 px buttons fit the same width,
+  so its table stays. The labels the table had in its header show in each card
+  (`hidden row-card:block`).
 - The touch base has zero specificity, so a utility wins. A component that sets a smaller
   `min-h-*` on a control sets its touch height beside it (`min-h-10 pointer-coarse:min-h-12`, as
   the interview's answer options). The base does not use `!important`: it would also beat the
@@ -672,7 +686,10 @@ classes of its own:
 each with its demo person, and checks that `document.scrollingElement.scrollWidth <=
 innerWidth + 1` and that no element sticks out of the window on the right (unless a box of its own
 that scrolls or clips holds it). A failure names the element that sticks out furthest and the
-innermost ones that do (usually the cause). A new main screen goes in its list.
+innermost ones that do (usually the cause). It also lists the underlined actions that stand
+alone and are under 44 px (see "Touch tokens"; table cells and DataTable cards are the table's),
+and a screen may measure its own targets (`touch`, with `expectTouch`). A new main screen goes in
+its list.
 
 Chips: `page.getByRole('button', { name: 'Remove filter: Team North' })`; the bar:
 `page.getByRole('region', { name: '3 cases selected' })`.

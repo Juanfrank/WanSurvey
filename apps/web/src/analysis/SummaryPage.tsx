@@ -222,7 +222,7 @@ export function SummaryPage() {
           to="/projects/$projectId"
           params={{ projectId }}
           search={{ tab: 'results' }}
-          className="hover:underline"
+          className="touch-link hover:underline"
         >
           ← {t('analysis.results.title')}
         </Link>

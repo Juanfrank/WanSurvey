@@ -47,7 +47,7 @@ function BackLink() {
   return (
     <a
       href="/"
-      className="text-indigo-ink-700 underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+      className="touch-link text-indigo-ink-700 underline"
       onClick={(e) => {
         e.preventDefault();
         if (window.history.length > 1) window.history.back();
@@ -111,10 +111,7 @@ export function InfoShell({
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm pointer-coarse:gap-y-0">
               {page.sections.map((s) => (
                 <li key={s.id}>
-                  <a
-                    className="text-indigo-ink-700 underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-                    href={`#${s.id}`}
-                  >
+                  <a className="touch-link text-indigo-ink-700 underline" href={`#${s.id}`}>
                     {s.title.replace(/^\d+\.\s*/, '')}
                   </a>
                 </li>
@@ -148,7 +145,7 @@ export function InfoShell({
                 <ul className="ml-5 flex max-w-prose list-disc flex-col gap-1">
                   {s.links.map((l) => (
                     <li key={l.to}>
-                      <Link to={l.to} className="text-indigo-ink-700 underline">
+                      <Link to={l.to} className="touch-link text-indigo-ink-700 underline">
                         {l.label}
                       </Link>
                     </li>
@@ -160,13 +157,13 @@ export function InfoShell({
         </article>
       </Body>
       <footer className="flex flex-wrap items-center gap-4 text-sm">
-        <Link to="/about" className="text-indigo-ink-700 underline">
+        <Link to="/about" className="touch-link text-indigo-ink-700 underline">
           {t('info.about')}
         </Link>
-        <Link to="/privacy" className="text-indigo-ink-700 underline">
+        <Link to="/privacy" className="touch-link text-indigo-ink-700 underline">
           {t('info.privacy')}
         </Link>
-        <Link to="/terms" className="text-indigo-ink-700 underline">
+        <Link to="/terms" className="touch-link text-indigo-ink-700 underline">
           {t('info.terms')}
         </Link>
         <BackLink />

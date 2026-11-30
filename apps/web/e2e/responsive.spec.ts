@@ -55,6 +55,26 @@ interface Screen {
   path: () => string;
   /** What shows once the screen has loaded (besides the page's main heading). */
   ready?: (page: Page) => Locator;
+  /** The screen's own touch targets to measure (R8), at each width. */
+  touch?: (page: Page) => Promise<unknown>;
+  /** Where small text actions are known and left to another change (a CSS selector). */
+  knownSmall?: string;
+}
+
+/**
+ * Each of these that shows is at least 44 × 44 px (`wide`) or 44 px tall. Returns how many
+ * showed, for a screen that expects some at a width.
+ */
+async function expectTouch(targets: Locator, what: string, wide = false) {
+  let shown = 0;
+  for (const target of await targets.all()) {
+    if (!(await target.isVisible())) continue;
+    shown++;
+    const box = (await target.boundingBox())!;
+    expect.soft(box.height, `${what}: alto`).toBeGreaterThanOrEqual(43.5);
+    if (wide) expect.soft(box.width, `${what}: ancho`).toBeGreaterThanOrEqual(43.5);
+  }
+  return shown;
 }
 
 /** What sticks out of the window sideways, measured in the page. */
@@ -157,6 +177,58 @@ function measure(): Overflow {
   };
 }
 
+/**
+ * The underlined actions that stand on their own (not in a sentence) and are under 44 px tall
+ * on this touch screen (R8): a text button or link («Quitar los filtros», «Abrir usuarios», a
+ * footer's links) that forgot `touch-link`. One in a sentence keeps the line's height: its
+ * block has other words beside it. A table's cells and cards are left to the table (DataTable).
+ */
+function smallTextActions(known: string | null): string[] {
+  const words = /[\p{L}\p{N}]/u;
+  const actions = 'a[href], button, summary, [role="button"]';
+  const out: string[] = [];
+  for (const el of document.body.querySelectorAll<HTMLElement>(actions)) {
+    const cls = el.getAttribute('class') ?? '';
+    // A text action: underlined (always or on hover), or a bare link with no style at all.
+    if (!/(^|\s|:)underline(\s|$)/.test(cls) && !(el.tagName === 'A' && !cls)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    if (el.closest('td, th, [data-view="cards"], [aria-hidden="true"], .sr-only, [inert]'))
+      continue;
+    if (known && el.closest(known)) continue;
+    if (getComputedStyle(el).visibility === 'hidden') continue;
+    // In a sentence: words on the same lines, i.e. text whose nearest box that is not inline
+    // (not inside an action of its own) is the action's. A flex or grid item is a box.
+    const boxOf = (from: Element | null) => {
+      let b = from;
+      while (b && b.parentElement) {
+        const d = getComputedStyle(b).display;
+        const parentD = getComputedStyle(b.parentElement).display;
+        if (!d.startsWith('inline') || /flex|grid/.test(parentD)) break;
+        b = b.parentElement;
+      }
+      return b;
+    };
+    const box = boxOf(el.parentElement);
+    if (box) {
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      let sentence = false;
+      for (let n = walker.nextNode(); n && !sentence; n = walker.nextNode()) {
+        const parent = n.parentElement!;
+        if (el.contains(n) || parent.closest(actions) !== null) continue;
+        if (parent.closest('.sr-only, [aria-hidden="true"]')) continue;
+        if (boxOf(parent) !== box) continue;
+        if (words.test(n.textContent ?? '')) sentence = true;
+      }
+      if (sentence) continue;
+    }
+    if (r.height >= 43.5) continue;
+    const text = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 50);
+    out.push(`${el.tagName.toLowerCase()} «${text}» — ${Math.round(r.height)} px de alto`);
+  }
+  return out;
+}
+
 /** Opens each screen at each width and checks that nothing sticks out sideways. */
 async function checkScreens(page: Page, screens: Screen[]) {
   // The Spanish interface from here on (sign-in and set-up ran in English, as the helpers do).
@@ -187,6 +259,13 @@ async function checkScreens(page: Page, screens: Screen[]) {
         for (const x of m.innermost) problems.push(`Origen probable: ${x}`);
       }
       expect.soft(problems, `${screen.name} a ${size.width} px`).toEqual([]);
+      expect
+        .soft(
+          await page.evaluate(smallTextActions, screen.knownSmall ?? null),
+          `${screen.name} a ${size.width} px: táctil`,
+        )
+        .toEqual([]);
+      await screen.touch?.(page);
     }
 }
 
@@ -199,12 +278,36 @@ test('the manager’s screens do not scroll sideways on a phone or a tablet', as
   await pickOrganisation(page, 'Demo Research');
   await checkScreens(page, [
     { name: 'Inicio', path: () => '/' },
-    { name: 'Proyectos', path: () => '/projects' },
-    { name: 'Resumen del proyecto', path: project('overview'), ready: projectTabs },
+    {
+      name: 'Proyectos',
+      path: () => '/projects',
+      // The project's name in the list (designer/ProjectPages.tsx): its own change.
+      knownSmall: '[data-testid="projects"]',
+    },
+    { name: 'Privacidad', path: () => '/privacy' },
+    { name: 'Acerca de', path: () => '/about' },
+    {
+      name: 'Resumen del proyecto',
+      path: project('overview'),
+      ready: projectTabs,
+      // The retention notice's link, set in its sentence but the notice's one action.
+      touch: (p) =>
+        expectTouch(p.getByTestId('retention-notice').getByRole('link'), 'Conservación'),
+    },
     {
       name: 'Casos',
       path: project('cases'),
       ready: (p) => p.getByRole('tablist', { name: 'Secciones de casos' }),
+      // Two filters on: «Quitar los filtros» after their chips.
+      touch: async (p) => {
+        await p.locator('[data-kpi="assigned"] button').click();
+        await openFilters(p);
+        await p.getByRole('combobox', { name: /^Asignado a/ }).selectOption({ index: 1 });
+        await closeFilters(p);
+        const clear = p.getByRole('button', { name: 'Quitar los filtros' });
+        await expect.soft(clear).toBeVisible();
+        await expectTouch(clear, 'Quitar los filtros');
+      },
     },
     {
       name: 'Selector muestral',
@@ -213,12 +316,35 @@ test('the manager’s screens do not scroll sideways on a phone or a tablet', as
     },
     { name: 'Resultados', path: project('results'), ready: projectTabs },
     { name: 'Resumen de resultados', path: () => `/projects/${projectId}/summary` },
-    { name: 'Exportar', path: project('exports'), ready: projectTabs },
+    {
+      name: 'Exportar',
+      path: project('exports'),
+      ready: projectTabs,
+      // The download says what it gets, at a button's size (no 11 px capitals).
+      touch: async (p) => {
+        for (const link of await p.getByRole('link', { name: /^Descargar / }).all()) {
+          if (!(await link.isVisible())) continue;
+          const size = await link.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+          expect.soft(size, 'Descargar: tamaño de letra').toBeGreaterThanOrEqual(14);
+        }
+      },
+    },
     { name: 'Ajustes del proyecto', path: project('settings'), ready: projectTabs },
     {
       name: 'Diseñador',
       path: () => `/projects/${projectId}/questionnaires/${questionnaireId}`,
       ready: (p) => p.getByTestId('designer-tabs-row'),
+      // Undo and redo (a glyph in a hidden span) as wide as tall; the link to the distribution.
+      // On a tablet they are in the breadcrumb's row; on a phone in «⋯».
+      touch: async (p) => {
+        const undo = await expectTouch(
+          p.getByRole('button', { name: /^(Deshacer|Rehacer)$/ }),
+          'Deshacer',
+          true,
+        );
+        if (p.viewportSize()!.width >= 768) expect.soft(undo, 'Deshacer y Rehacer').toBe(2);
+        await expectTouch(p.getByRole('link', { name: 'Distribución →' }), 'Distribución');
+      },
     },
     {
       name: 'Vista previa',
@@ -267,7 +393,13 @@ test('the interviewer’s screens do not scroll sideways on a phone or a tablet'
   const interview = new URL(page.url()).pathname;
 
   await checkScreens(page, [
-    { name: 'Mis casos', path: project('cases'), ready: projectTabs },
+    {
+      name: 'Mis casos',
+      path: project('cases'),
+      ready: projectTabs,
+      // The whole strip of figures, the ones that only count too.
+      touch: (p) => expectTouch(p.locator('[data-kpi] > *'), 'Cifras de Mis casos'),
+    },
     { name: 'Mi dispositivo', path: () => `/projects/${projectId}/device` },
     {
       name: 'Entrevista',
@@ -296,6 +428,8 @@ test('the administration does not scroll sideways on a phone or a tablet', async
   await page.getByRole('button', { name: 'Turn on' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
   await checkScreens(page, [
+    { name: 'Inicio del administrador', path: () => '/' },
+    { name: 'Administración', path: () => '/admin' },
     { name: 'Usuarios', path: () => '/admin/users' },
     { name: 'Roles', path: () => '/admin/roles' },
     { name: 'Organización', path: () => '/admin/organisation' },

@@ -150,7 +150,7 @@ export function LoginPage() {
         <Button type="submit" disabled={busy}>
           {t('login.submit')}
         </Button>
-        <Link to="/forgot-password" className="text-sm text-indigo-ink-700 underline">
+        <Link to="/forgot-password" className="touch-link text-sm text-indigo-ink-700 underline">
           {t('password.forgotLink')}
         </Link>
       </form>

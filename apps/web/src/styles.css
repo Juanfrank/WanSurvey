@@ -313,6 +313,11 @@
   .bg-navy-fill :focus-visible {
     outline-color: var(--color-sidebar-fg);
   }
+  /* A tab in a row that scrolls sideways (OverflowTabList on a narrow screen): the scroller
+     would cut an outline drawn outside the tab, so it is drawn inside. */
+  :where([data-overflow-tabs][class*='overflow-x-auto']) > [role='tab']:focus-visible {
+    outline-offset: -2px;
+  }
 
   /*
    * Responsive base (docs/ui-patterns.md, "Responsive base"): nothing widens the page on a
@@ -376,10 +381,12 @@
 
   /*
    * Touch screens (R8): every control a finger presses is at least 44 px tall (the area,
-   * `--touch-target`); a box or round to tick, through its label. A text button set in a
-   * sentence (underlined, like a link) keeps the line's height; an underlined action that stands
-   * on its own says so (`pointer-coarse:inline-flex pointer-coarse:min-h-11
-   * pointer-coarse:items-center`).
+   * `--touch-target`); a box or round to tick, through its label. A text button or link set in
+   * a sentence (underlined, like a link) keeps the line's height; an underlined action that
+   * stands on its own says so with `touch-link` (below). The markup cannot tell the two apart
+   * (a row of actions is often a `<p class="flex">`, a sentence a `<span>` or an `<li>`), so
+   * the component says which it is, and e2e/responsive.spec.ts measures every underlined
+   * action that stands alone on the main screens.
    *
    * Zero specificity, in the base layer: a utility wins. So a component that sets a smaller
    * `min-h-*` on a control also sets its touch height (`min-h-10 pointer-coarse:min-h-12`). Not
@@ -405,10 +412,14 @@
       min-height: var(--touch-target);
     }
     /* Icon-only buttons are as wide as they are tall: an SVG, or a glyph named by its
-       `aria-label` (↑ ↓ ‹ › ×: text only, no element inside). */
+       `aria-label` (↑ ↓ ‹ › ×: text only, or the glyph alone in a hidden `<span>`). */
     :where(button, [role='button'], [role='menuitem']):where(
         :not(.sr-only, [hidden], [class*='underline'])
-      ):where(:has(> svg:only-child), [aria-label]:not(:has(*))) {
+      ):where(
+        :has(> svg:only-child),
+        [aria-label]:not(:has(*)),
+        [aria-label]:has(> [aria-hidden='true']:only-child)
+      ) {
       min-width: var(--touch-target);
     }
     /* A link styled as a button (a box with rounded corners: inline links in a sentence are
@@ -461,6 +472,34 @@
   kbd,
   [data-kbd-hint] {
     display: none !important;
+  }
+}
+
+/*
+ * A row of fields that is laid out as a card (OptionsEditor): on a phone, and on a touch screen
+ * when its container (`@container`) is narrower than 36rem. There the 44 px buttons beside the
+ * fields leave the texts a few letters of room (the docked outline of a tablet, a translation
+ * beside its original); a computer's 32 px buttons fit the same width, so its table stays.
+ */
+@custom-variant row-card {
+  @media (width < 40rem) {
+    @slot;
+  }
+  @container (width < 36rem) {
+    @media (pointer: coarse) {
+      @slot;
+    }
+  }
+}
+
+/* An underlined action that stands on its own (not in a sentence): «Quitar los filtros», a
+   card's «Abrir usuarios», a page's «← Volver», the links of a footer. On a touch screen it
+   is a 44 px target, its text in the middle; on a computer nothing changes. */
+@utility touch-link {
+  @media (pointer: coarse) {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target);
   }
 }
 

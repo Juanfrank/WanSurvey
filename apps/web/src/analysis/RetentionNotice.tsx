@@ -36,7 +36,7 @@ export function RetentionNotice({ projectId }: { projectId: string }) {
       to="/projects/$projectId"
       params={{ projectId }}
       search={{ tab: 'settings', topic: 'privacy' }}
-      className="font-medium underline"
+      className="touch-link font-medium underline"
     >
       {t('analysis.retention.change')}
     </Link>
@@ -60,7 +60,9 @@ export function RetentionNotice({ projectId }: { projectId: string }) {
           )}
         </p>
         {preview.data || change ? (
-          <p className="mt-1">
+          // On a touch screen the link is a 44 px target: the line is a row, its words in
+          // the middle of the link's height.
+          <p className="mt-1 pointer-coarse:flex pointer-coarse:flex-wrap pointer-coarse:items-center pointer-coarse:gap-x-1">
             {preview.data
               ? preview.data.due === 0
                 ? t('analysis.retention.tonightNone')

@@ -482,8 +482,10 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
                 </span>
               </>
             );
+            // One height for the whole strip: 44 px on a touch screen, the figures that filter
+            // (buttons) and the ones that only count alike.
             const pill =
-              'inline-flex h-full items-baseline gap-2 whitespace-nowrap rounded-lg border bg-white px-3 py-1.5 text-left shadow-sm';
+              'inline-flex h-full items-baseline gap-2 whitespace-nowrap rounded-lg border bg-white px-3 py-1.5 text-left shadow-sm pointer-coarse:min-h-11 pointer-coarse:items-center';
             return (
               <li key={k.key} data-kpi={k.key}>
                 {k.status ? (
@@ -510,7 +512,7 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
             <li data-kpi="goal">
               <div
                 title={t(`cases.list.kpi.goalState.${goal.state}`)}
-                className={`inline-flex h-full items-baseline gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-left shadow-sm ${goal.completes >= goal.target ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white'}`}
+                className={`inline-flex h-full items-baseline gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-left shadow-sm pointer-coarse:min-h-11 pointer-coarse:items-center ${goal.completes >= goal.target ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white'}`}
               >
                 <span className="text-xs font-medium text-slate-600">
                   {t(`cases.list.kpi.goal.${goalWindow(goal.frequency)}`)}

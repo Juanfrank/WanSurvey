@@ -153,7 +153,7 @@ export function SetupPage() {
         {status.isError ? (
           <Card>
             <p className="mb-3">{t('setup.alreadyDone')}</p>
-            <Link to="/login" className="text-indigo-ink-700 underline">
+            <Link to="/login" className="touch-link text-indigo-ink-700 underline">
               {t('setup.signIn')}
             </Link>
           </Card>

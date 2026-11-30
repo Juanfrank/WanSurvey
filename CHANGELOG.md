@@ -17,6 +17,18 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Touch targets, third pass.** On a phone or a tablet the text actions that stand on their own
+  are 44 px tall: «Quitar los filtros», «← Volver» of a paper form, «Fijar metas…» and «Abrir la
+  cola de revisión» of the dashboard, the retention notice's link, «Abrir usuarios» and the
+  links of the administration's start, the links at the foot of the legal pages and of a
+  survey, the breadcrumb and a project's name in the title. The designer's undo and redo are as
+  wide as they are tall, and the counts above «Mis casos» are all one height. A download in
+  Exportar says «Descargar ZIP» at a button's size instead of «⬇ ZIP» in small capitals. On a
+  tablet, the options of a question (with or without a translation beside them) are cards when
+  the docked outline leaves the editor narrow, so the labels get the whole width. The tab with
+  the focus in a row that scrolls shows its whole ring, the branch above printed slips is no
+  longer stuck to the top bar, and the names of the sample variables are one column on a phone.
+  Nothing changes on a computer.
 - **Tablets and phones, third pass (lists, paper, scans).** On a tablet a list's main button is
   cut short only when the list does not fit: the device's cases show «Iniciar entrevista» and the
   double-entry differences «Mantener la primera» whole. In the cases list the personal sample

@@ -190,7 +190,15 @@ export function PageHeader({
             'text-xl font-bold max-sm:min-w-0 max-sm:truncate max-sm:text-lg min-[900px]:text-2xl'
       }
     >
-      {parents?.length ? <span className="min-w-0 truncate">{title}</span> : title}
+      {/* A title that is a link (the project's name, back to its start) is a 44 px target on a
+          touch screen, as the steps before it: a block, cut short with "…" itself. */}
+      {parents?.length ? (
+        <span className="min-w-0 truncate pointer-coarse:[&>a]:block pointer-coarse:[&>a]:truncate pointer-coarse:[&>a]:py-3">
+          {title}
+        </span>
+      ) : (
+        title
+      )}
     </h1>
   );
   const back = parents?.length ? backLink(parents[parents.length - 1], t) : null;
@@ -212,7 +220,7 @@ export function PageHeader({
           <li
             key={i}
             data-crumb={i === fold - 1 ? 'folded' : ''}
-            className={`items-center gap-1.5 whitespace-nowrap ${
+            className={`items-center gap-1.5 whitespace-nowrap pointer-coarse:[&>a]:py-3 ${
               back || i < count - 1 ? 'max-sm:hidden' : ''
             } ${
               i < fold - 1
@@ -305,7 +313,7 @@ function backLink(step: ReactNode, t: TFunction) {
       'aria-label': t('ui.backTo', { place }),
       title: t('ui.backTo', { place }),
       className:
-        'grid h-10 w-8 flex-none place-items-center rounded-full text-2xl leading-none hover:bg-current/10',
+        '-mx-1.5 grid h-11 w-11 flex-none place-items-center rounded-full text-2xl leading-none hover:bg-current/10',
       'data-crumb-back': '',
     },
     <span aria-hidden="true">‹</span>,

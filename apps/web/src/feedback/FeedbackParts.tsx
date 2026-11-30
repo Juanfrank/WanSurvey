@@ -236,7 +236,7 @@ export function FeedbackLinks({ point }: { point: FeedbackPoint }) {
               {withQuery(point.url, { r: s })}
             </code>
             <a
-              className="text-indigo-ink-700 underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+              className="touch-link text-indigo-ink-700 underline"
               href={withQuery(point.url, { r: s })}
               target="_blank"
               rel="noreferrer"

@@ -455,12 +455,16 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
               </ul>
               <p className="flex flex-wrap gap-x-4 gap-y-1">
                 {goalList.length ? (
-                  <a className="text-indigo-ink-700 underline" href={href('metrics')}>
+                  <a className="touch-link text-indigo-ink-700 underline" href={href('metrics')}>
                     {t('analysis.live.goalsSeeAll')}
                   </a>
                 ) : null}
                 {onGoals ? (
-                  <button type="button" className="text-indigo-ink-700 underline" onClick={onGoals}>
+                  <button
+                    type="button"
+                    className="touch-link text-indigo-ink-700 underline"
+                    onClick={onGoals}
+                  >
                     {t('analysis.live.setGoals')}
                   </button>
                 ) : null}
@@ -495,7 +499,10 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
                 <p className="text-slate-600">{t('analysis.live.risksNone')}</p>
               )}
               {canReview && risks.data.interviewers.length ? (
-                <a className="text-indigo-ink-700 underline" href={href('review')}>
+                <a
+                  className="touch-link self-start text-indigo-ink-700 underline"
+                  href={href('review')}
+                >
                   {t('analysis.live.reviewQueue')}
                 </a>
               ) : null}

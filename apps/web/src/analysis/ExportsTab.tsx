@@ -444,13 +444,13 @@ export function ExportsTab({ projectId }: { projectId: string }) {
             primaryAction={(e) =>
               canDownload(e) ? (
                 <a
-                  className="inline-flex items-center gap-1 rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-on-fill hover:bg-indigo-500"
+                  className="inline-flex items-center whitespace-nowrap rounded-md border border-indigo-600 bg-indigo-600 px-3 py-1 text-sm font-semibold text-on-fill hover:bg-indigo-500"
                   href={fileUrl(e)}
                   download={e.fileName ?? undefined}
-                  aria-label={`${t('analysis.exports.download')} ${e.fileName ?? ''}`}
+                  aria-label={`${t('analysis.exports.download')} ${kind(e)}${e.fileName ? ` (${e.fileName})` : ''}`}
                   title={e.fileName ?? undefined}
                 >
-                  <span aria-hidden="true">⬇</span> {kind(e)}
+                  {t('analysis.exports.download')} {kind(e)}
                 </a>
               ) : null
             }

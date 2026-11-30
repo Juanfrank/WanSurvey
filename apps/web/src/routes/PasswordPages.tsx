@@ -78,7 +78,7 @@ function TokenPasswordPage({ kind }: { kind: 'accept' | 'reset' }) {
         <p role="status" className="mb-4">
           {kind === 'accept' ? t('password.acceptDone') : t('password.resetDone')}
         </p>
-        <Link to="/login" className="font-semibold text-indigo-ink-700 underline">
+        <Link to="/login" className="touch-link font-semibold text-indigo-ink-700 underline">
           {t('password.toLogin')}
         </Link>
       </AuthShell>
@@ -173,7 +173,10 @@ export function ForgotPasswordPage() {
           </Button>
         </form>
       )}
-      <Link to="/login" className="mt-4 inline-block text-sm text-indigo-ink-700 underline">
+      <Link
+        to="/login"
+        className="touch-link mt-4 inline-block text-sm text-indigo-ink-700 underline pointer-coarse:inline-flex"
+      >
         {t('password.toLogin')}
       </Link>
     </AuthShell>

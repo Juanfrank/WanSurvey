@@ -85,7 +85,10 @@ export function TwoFactorSetupPage() {
           >
             {setup.data.secret}
           </code>
-          <a className="text-sm text-indigo-ink-700 underline" href={setup.data.otpauthUrl}>
+          <a
+            className="touch-link text-sm text-indigo-ink-700 underline"
+            href={setup.data.otpauthUrl}
+          >
             {t('twofa.openApp')}
           </a>
         </div>

@@ -53,7 +53,7 @@ export function PrintPage() {
             to="/projects/$projectId"
             params={{ projectId }}
             search={{ tab: 'paper', ...(search.q ? { q: search.q } : {}) }}
-            className="flex-none whitespace-nowrap text-sm text-slate-600 hover:underline"
+            className="touch-link flex-none whitespace-nowrap text-sm text-slate-600 hover:underline"
             title={t('papi.print.back')}
           >
             ← {t('feedback.back')}

@@ -183,7 +183,7 @@ export function SettingsEditor({
                   ) : (
                     <button
                       type="button"
-                      className="text-xs underline"
+                      className="touch-link text-xs underline"
                       aria-label={t('designer.settings.removeLanguage', { lang: l })}
                       onClick={() => {
                         if (
