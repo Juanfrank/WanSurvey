@@ -73,7 +73,11 @@ basis-0 truncate` and its text in `title`, and its button in a bar under the row
 
 ```tsx
 <PageHeader
-  parents={[<Link key="p" to="/projects">{t('designer.projects')}</Link>]}
+  parents={[
+    <Link key="p" to="/projects">
+      {t('designer.projects')}
+    </Link>,
+  ]}
   title={project.name}
   actions={<DeviceStatusLink projectId={projectId} />}
   // A device with a dot in the state's colour, named "My device · Online · 0 to send".

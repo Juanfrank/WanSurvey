@@ -402,8 +402,14 @@ export function DesignerPage() {
                         {draft.languages.length > 1 ? (
                           <HeaderMore label={t('designer.contentLanguage')}>{langTool}</HeaderMore>
                         ) : null}
-                        {undoTools}
-                        {publishTool}
+                        {/* Tighter in the bar, so the name keeps some room: borderless arrows,
+                        a narrower Publish. */}
+                        <span className="flex flex-none items-center [&>button]:min-h-10 [&>button]:border-0 [&>button]:bg-transparent [&>button]:px-2.5 [&>button]:text-base [&>button]:text-current">
+                          {undoTools}
+                        </span>
+                        <span className="flex flex-none items-center [&>button]:px-3">
+                          {publishTool}
+                        </span>
                       </>
                     )
                   }
