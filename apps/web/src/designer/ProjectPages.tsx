@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { SAMPLES } from '@wansurvey/fixtures';
 import { MODES, type Mode, type ProjectSettings } from '@wansurvey/schema';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
 import { OverflowTabList } from '../routes/tabs.js';
@@ -35,7 +35,7 @@ import { CawiTab } from '../cawi/CawiTab.js';
 import { ExportsTab } from '../analysis/ExportsTab.js';
 import { MetricsTab } from '../analysis/MetricsTab.js';
 import { ResultsTab } from '../analysis/ResultsTab.js';
-import { inputCls } from './fields.js';
+import { inputCls, smallBtn } from './fields.js';
 import { Dialog } from './Dialog.js';
 import { type MenuEntry } from './Menu.js';
 import { DataTable } from '../routes/DataTable.js';
@@ -721,6 +721,29 @@ function QuestionnairesSection({
             t('designer.qActions.menu', { name: r.kind === 'q' ? r.q.name : r.p.name })
           }
           moreActions={(r) => (r.kind === 'q' ? actionsFor(r.q) : feedbackActions(r.p))}
+          // On a phone each card opens what it lists, in view; the rest stays in «⋯».
+          cardAction={(r) =>
+            r.kind === 'q' ? (
+              <Link
+                to="/projects/$projectId/questionnaires/$qid"
+                params={{ projectId, qid: r.q.id }}
+                className={`${smallBtn} inline-flex items-center`}
+                aria-label={t('designer.qActions.openFor', { name: r.q.name })}
+              >
+                {t('designer.qActions.open')}
+              </Link>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-label={t('designer.qActions.editFeedbackFor', { name: r.p.name })}
+                onClick={() => onPanel({ kind: 'feedbackDesign', name: r.p.name, point: r.p })}
+              >
+                {t('feedback.editQuestions')}
+              </Button>
+            )
+          }
           columns={[
             {
               id: 'name',
@@ -1633,9 +1656,25 @@ function CompleteDialog({
 }) {
   const { t } = useTranslation();
   const [successor, setSuccessor] = useState('');
+  const formId = useId();
   return (
-    <Dialog title={t('designer.qActions.completeTitle', { name: q.name })} onClose={onClose}>
+    <Dialog
+      title={t('designer.qActions.completeTitle', { name: q.name })}
+      onClose={onClose}
+      stackFooter
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('designer.qActions.cancel')}
+          </Button>
+          <Button type="submit" form={formId} disabled={pending}>
+            {t('designer.qActions.completeConfirm')}
+          </Button>
+        </>
+      }
+    >
       <form
+        id={formId}
         className="flex flex-col gap-4 text-sm"
         onSubmit={(e) => {
           e.preventDefault();
@@ -1664,14 +1703,6 @@ function CompleteDialog({
             {t('designer.qActions.successorHelp')}
           </span>
         </label>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            {t('designer.qActions.cancel')}
-          </Button>
-          <Button type="submit" disabled={pending}>
-            {t('designer.qActions.completeConfirm')}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

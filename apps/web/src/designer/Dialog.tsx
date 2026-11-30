@@ -28,6 +28,7 @@ export function Dialog({
   side,
   closeLabel,
   footer,
+  stackFooter = false,
   noClose = false,
 }: {
   title: ReactNode;
@@ -45,6 +46,12 @@ export function Dialog({
   closeLabel?: string;
   /** Kept at the bottom, in view while the rest scrolls (the dialog's or panel's buttons). */
   footer?: ReactNode;
+  /**
+   * On a phone (under 640 px), the footer's buttons one under the other at the whole width, the
+   * last one (the main action, where the footer puts it) on top: for a confirmation whose
+   * buttons have long names or are more than two (signing out with cases on the device).
+   */
+  stackFooter?: boolean;
   /**
    * No ✕ at any width, for a dialog that asks for a choice and has nothing to go back to (the
    * designer's save conflict): its buttons are the only ways out. Escape still calls `onClose`.
@@ -77,6 +84,19 @@ export function Dialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once, on mount
   }, []);
+  // In development: a row of buttons ending the body is the dialog's actions, and they belong
+  // in `footer` (R5). Looked for after every render of the dialog; said once.
+  const warned = useRef(false);
+  useEffect(() => {
+    if (!import.meta.env.DEV || warned.current || footer || !ref.current) return;
+    const row = trailingActions(ref.current, !!side);
+    if (!row) return;
+    warned.current = true;
+    console.warn(
+      `Dialog “${ref.current.querySelector('h2')?.textContent ?? ''}”: its actions end the body; pass them in \`footer\` (docs/ui-patterns.md, “Dialogs and drawers on every width”).`,
+      row,
+    );
+  });
   const name = closeLabel ?? t('app.close');
   const heading = (
     <div className="flex items-start justify-between gap-3">
@@ -139,7 +159,9 @@ export function Dialog({
             {children}
           </div>
           {footer ? (
-            <div className="flex flex-none flex-wrap justify-end gap-2 border-t border-slate-200 px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:px-4">
+            <div
+              className={`flex flex-none flex-wrap justify-end gap-2 border-t border-slate-200 px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:px-4 ${stackFooter ? stackCls : ''}`}
+            >
               {footer}
             </div>
           ) : null}
@@ -160,7 +182,7 @@ export function Dialog({
               the bottom of the screen even when the body is short). */}
           {footer ? (
             <div
-              className={`sticky bottom-[calc(-1*var(--dp))] z-10 ${edge} mt-4 mb-[calc(-1*var(--dp))] flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-white pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:bottom-0 max-sm:mt-auto max-sm:mb-0`}
+              className={`sticky bottom-[calc(-1*var(--dp))] z-10 ${edge} mt-4 mb-[calc(-1*var(--dp))] flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-white pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:bottom-0 max-sm:mt-auto max-sm:mb-0 ${stackFooter ? stackCls : ''}`}
               data-sticky-footer=""
             >
               {footer}
@@ -176,4 +198,36 @@ export function Dialog({
       )}
     </dialog>
   );
+}
+
+/** The footer stacked on a phone: the buttons at the whole width, the main one (the last) on top. */
+const stackCls = 'max-sm:flex-col-reverse max-sm:items-stretch';
+
+/**
+ * The row of buttons that ends a dialog's body, if there is one: the body's last element,
+ * followed down through its last `div` or `form`, when it is a button or holds only buttons. A
+ * lone button counts only near the top of the body (a "Done" under a message), not at the end of
+ * a form inside it (a search box's "Search"); lists and tables are not looked into.
+ */
+export function trailingActions(dialog: HTMLElement, side: boolean): HTMLElement | null {
+  const body = side ? dialog.querySelector<HTMLElement>('[data-dialog-body]') : dialog;
+  if (!body) return null;
+  // A box in the middle: its own children, less the heading, the footer and the space at the end.
+  const kids = Array.from(body.children).filter(
+    (c) => !c.hasAttribute('data-sticky-footer') && c.getAttribute('aria-hidden') !== 'true',
+  );
+  let el: Element | null = (side ? kids : kids.slice(1)).at(-1) ?? null;
+  for (let depth = 0; el && depth < 6; depth++) {
+    if (el.tagName === 'BUTTON') return depth <= 1 ? el.parentElement : null;
+    const children = Array.from(el.children);
+    // Only buttons, and no words between them: a sentence with a button in it is not a row.
+    const words = Array.from(el.childNodes).some(
+      (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+    );
+    if (children.length && !words && children.every((c) => c.tagName === 'BUTTON'))
+      return children.length >= 2 || depth <= 1 ? (el as HTMLElement) : null;
+    if (el.tagName !== 'DIV' && el.tagName !== 'FORM') return null;
+    el = el.lastElementChild;
+  }
+  return null;
 }

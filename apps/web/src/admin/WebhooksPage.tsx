@@ -260,7 +260,11 @@ export function WebhooksPage() {
         />
       ) : null}
       {secret ? (
-        <Dialog title={t('admin.webhooksPage.secretTitle')} onClose={() => setSecret(null)}>
+        <Dialog
+          title={t('admin.webhooksPage.secretTitle')}
+          onClose={() => setSecret(null)}
+          footer={<Button onClick={() => setSecret(null)}>{t('admin.webhooksPage.done')}</Button>}
+        >
           <div className="flex flex-col gap-4">
             <p role="status">{t('admin.webhooksPage.shownOnce')}</p>
             <code
@@ -269,7 +273,6 @@ export function WebhooksPage() {
             >
               {secret}
             </code>
-            <Button onClick={() => setSecret(null)}>{t('admin.webhooksPage.done')}</Button>
           </div>
         </Dialog>
       ) : null}

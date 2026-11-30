@@ -66,7 +66,27 @@ function LeaveDialog({ held, onDone }: { held: Held; onDone(go: boolean): void }
   };
 
   return (
-    <Dialog title={t('device.leave.title')} onClose={() => onDone(false)}>
+    <Dialog
+      title={t('device.leave.title')}
+      onClose={() => onDone(false)}
+      // Up to three long choices: one under the other on a phone, the main one first (R5).
+      stackFooter
+      footer={
+        <>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => onDone(false)}>
+            {t('device.leave.cancel')}
+          </Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => onDone(true)}>
+            {waiting ? t('device.leave.signOutAnyway') : t('device.leave.keep')}
+          </Button>
+          {canClear && held.cases ? (
+            <Button type="button" disabled={busy} onClick={() => void clear()}>
+              {busy ? t('device.leave.clearing') : t('device.leave.clear')}
+            </Button>
+          ) : null}
+        </>
+      }
+    >
       <div className="flex flex-col gap-3 text-sm" data-testid="leave-device">
         {held.unsent ? (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-ink-900">
@@ -87,19 +107,6 @@ function LeaveDialog({ held, onDone }: { held: Held; onDone(go: boolean): void }
         <p role="alert" className="text-red-ink-800 empty:hidden">
           {error}
         </p>
-        <div className="mt-2 flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => onDone(false)}>
-            {t('device.leave.cancel')}
-          </Button>
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => onDone(true)}>
-            {waiting ? t('device.leave.signOutAnyway') : t('device.leave.keep')}
-          </Button>
-          {canClear && held.cases ? (
-            <Button type="button" disabled={busy} onClick={() => void clear()}>
-              {busy ? t('device.leave.clearing') : t('device.leave.clear')}
-            </Button>
-          ) : null}
-        </div>
       </div>
     </Dialog>
   );

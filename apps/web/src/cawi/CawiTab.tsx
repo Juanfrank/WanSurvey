@@ -935,6 +935,21 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
         rowProps={(l) => ({ 'data-link': l.externalId })}
         moreActions={entriesFor}
         moreLabel={(l) => t('cawi.links.actionsOne', { id: l.externalId })}
+        // On a phone, copying the link is in view on its card (the rest in «⋯»); a revoked or
+        // completed link has nothing left to send.
+        cardAction={(l) =>
+          closed(l) ? null : (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label={t('cawi.links.copyOne', { id: l.externalId })}
+              onClick={() => void copy(l)}
+            >
+              {t('cawi.links.copy')}
+            </Button>
+          )
+        }
       />
       {all.length > rows.length ? (
         <div>
@@ -977,13 +992,29 @@ function ExpiryDialog({
   const { t } = useTranslation();
   const [day, setDay] = useState(localDay(link.expiresAt));
   const helpId = useId();
+  const formId = useId();
   return (
     <Dialog
       title={t('cawi.links.expiryTitle', { id: link.externalId })}
       onClose={onClose}
       closeLabel={t('app.close')}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('cawi.links.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            disabled={pending || day === localDay(link.expiresAt)}
+          >
+            {t('cawi.links.save')}
+          </Button>
+        </>
+      }
     >
       <form
+        id={formId}
         className="flex flex-col gap-3 text-sm"
         onSubmit={(e) => {
           e.preventDefault();
@@ -1007,14 +1038,6 @@ function ExpiryDialog({
         <p role="alert" className="text-red-ink-700 empty:hidden">
           {error}
         </p>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            {t('cawi.links.cancel')}
-          </Button>
-          <Button type="submit" disabled={pending || day === localDay(link.expiresAt)}>
-            {t('cawi.links.save')}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

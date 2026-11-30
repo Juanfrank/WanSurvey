@@ -28,7 +28,8 @@ import { TableScroll } from './ui.js';
  * - Under 600 px (`mobile: 'cards'`, the default): a list of cards. On top the title (the sticky
  *   column, else the first) and the status (`card: 'status'`), with the tick box on the left
  *   and «⋯» on the right (44 px each); then up to three label/value pairs from the other
- *   columns of priority 1–2 (or the screen's own `card(row)`); then the main action, full width.
+ *   columns of priority 1–2 (or the screen's own `card(row)`); then the main action, full width
+ *   (`primaryAction`, else `cardAction`: every card has one, the «⋯» holds the rest).
  *   `mobile: 'scroll'` (cross tables, analysis) keeps the table there too.
  *
  * No cell takes more than two lines: the rest is cut with «…», and the whole text is in its
@@ -41,11 +42,23 @@ export interface DataColumn<T> {
   id: string;
   /** The heading; also the label of the value in a card and in the row of hidden columns. */
   header: ReactNode;
+  /**
+   * The label of the value in a card and in the row of hidden columns, when the heading is more
+   * than a name (a button that sorts by the column).
+   */
+  label?: ReactNode;
+  /** The table is sorted by this column: `aria-sort` on its heading. */
+  sort?: 'ascending' | 'descending';
   cell: (row: T) => ReactNode;
   /** 1: always shown; 2: hidden under 768 px; 3: hidden under 1024 px. Default 1. */
   priority?: 1 | 2 | 3;
   /** 'start': the first column, the one naming the row, stays in view while the rest scrolls. */
   sticky?: 'start';
+  /**
+   * Its cells are the rows' headings (`th scope="row"`): each value of a row is read with them
+   * (a table of figures read across, the interviewer metrics).
+   */
+  rowHeader?: boolean;
   align?: 'start' | 'end' | 'center';
   /** Added to the heading and to each cell. */
   className?: string;
@@ -75,6 +88,13 @@ export interface DataTableProps<T> {
   caption?: ReactNode;
   /** The main action of a row: a visible button (full width in a card). */
   primaryAction?: (row: T) => ReactNode;
+  /**
+   * The main action of a card (under 600 px) when `primaryAction` gives none: what a row's
+   * «⋯» starts with ("Change roles…", "Open in the designer", "Copy"), in view on a phone. In
+   * the table it stays in the «⋯»: a button in every row would widen the fixed actions column
+   * of a tablet over the row's status.
+   */
+  cardAction?: (row: T) => ReactNode;
   /** The rest of the row's actions, in its «⋯». */
   moreActions?: (row: T) => MenuEntry[];
   /** The name of the row's «⋯» (default "Actions for {name}"). */
@@ -238,6 +258,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     label,
     caption,
     primaryAction,
+    cardAction,
     moreActions,
     moreLabel,
     selection,
@@ -372,7 +393,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
           const key = keys[i]!;
           const ticked = !!selection?.selected.has(key);
           const entries = moreActions?.(row) ?? [];
-          const primary = primaryAction?.(row);
+          const main = primaryAction?.(row);
+          const primary = main == null || main === false ? cardAction?.(row) : main;
           const opened = unfolded?.(row);
           const extra = rowProps?.(row);
           return (
@@ -416,7 +438,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
                   {pairs.map((c) => (
                     <div key={c.id} className="contents">
-                      <dt className="text-slate-600">{c.header}</dt>
+                      <dt className="text-slate-600">{c.label ?? c.header}</dt>
                       <dd className="min-w-0">
                         <Clamp col={c} row={row} />
                       </dd>
@@ -446,7 +468,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     >
                       {rest.map((c) => (
                         <div key={c.id} className="contents">
-                          <dt className="text-slate-600">{c.header}</dt>
+                          <dt className="text-slate-600">{c.label ?? c.header}</dt>
                           <dd className="min-w-0 break-words">{c.cell(row)}</dd>
                         </div>
                       ))}
@@ -530,6 +552,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 key={c.id}
                 scope="col"
                 data-col={c.id}
+                aria-sort={c.sort}
                 className={`${thBase} ${alignCls[c.align ?? 'start']} ${c.sticky === 'start' ? `${stickyCls} ${startLeft} ${startShadow}` : ''} ${c.className ?? ''}`}
               >
                 {c.header}
@@ -571,15 +594,19 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       />
                     </td>
                   ) : null}
-                  {shown.map((c) => (
-                    <td
-                      key={c.id}
-                      data-col={c.id}
-                      className={`${tdBase} ${alignCls[c.align ?? 'start']} ${c.sticky === 'start' ? `${stickyCls} ${startLeft} ${startShadow}` : ''} ${c.className ?? ''}`}
-                    >
-                      <Clamp col={c} row={row} />
-                    </td>
-                  ))}
+                  {shown.map((c) => {
+                    const Cell = c.rowHeader ? 'th' : 'td';
+                    return (
+                      <Cell
+                        key={c.id}
+                        scope={c.rowHeader ? 'row' : undefined}
+                        data-col={c.id}
+                        className={`${tdBase} ${alignCls[c.align ?? 'start']} ${c.sticky === 'start' ? `${stickyCls} ${startLeft} ${startShadow}` : ''} ${c.className ?? ''}`}
+                      >
+                        <Clamp col={c} row={row} />
+                      </Cell>
+                    );
+                  })}
                   {hasActions ? (
                     // Above the sticky cells of the rows below while its «⋯» menu is open (the
                     // menu is drawn inside the cell).
@@ -630,7 +657,9 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       <dl className="sticky left-3 grid max-w-[calc(100vw-4rem)] grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
                         {hidden.map((c) => (
                           <div key={c.id} className="contents">
-                            <dt className="text-xs font-semibold text-slate-600">{c.header}</dt>
+                            <dt className="text-xs font-semibold text-slate-600">
+                              {c.label ?? c.header}
+                            </dt>
                             <dd className="min-w-0 break-words">{c.cell(row)}</dd>
                           </div>
                         ))}

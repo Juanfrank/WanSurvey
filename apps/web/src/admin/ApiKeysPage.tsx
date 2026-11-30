@@ -218,23 +218,39 @@ export function ApiKeysPage() {
         <Dialog
           title={t('admin.apiKeysPage.revokeTitle', { name: revoking.name })}
           onClose={() => setRevoking(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setRevoking(null)}>
+                {t('admin.apiKeysPage.cancel')}
+              </Button>
+              <Button disabled={revoke.isPending} onClick={() => revoke.mutate(revoking)}>
+                {t('admin.apiKeysPage.revokeConfirm')}
+              </Button>
+            </>
+          }
         >
           <div className="flex flex-col gap-4">
             <p className="text-sm text-slate-700">{t('admin.apiKeysPage.revokeBody')}</p>
             {revoke.isError ? <ErrorText>{t('admin.apiKeysPage.error')}</ErrorText> : null}
-            <div className="flex gap-3">
-              <Button disabled={revoke.isPending} onClick={() => revoke.mutate(revoking)}>
-                {t('admin.apiKeysPage.revokeConfirm')}
-              </Button>
-              <Button variant="secondary" onClick={() => setRevoking(null)}>
-                {t('admin.apiKeysPage.cancel')}
-              </Button>
-            </div>
           </div>
         </Dialog>
       ) : null}
       {created ? (
-        <Dialog title={t('admin.apiKeysPage.add')} onClose={() => setCreated(null)}>
+        <Dialog
+          title={t('admin.apiKeysPage.add')}
+          onClose={() => setCreated(null)}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => void navigator.clipboard?.writeText(created)}
+              >
+                {t('admin.apiKeysPage.copy')}
+              </Button>
+              <Button onClick={() => setCreated(null)}>{t('admin.apiKeysPage.done')}</Button>
+            </>
+          }
+        >
           <div className="flex flex-col gap-4">
             <p role="status">{t('admin.apiKeysPage.shownOnce')}</p>
             <code
@@ -243,15 +259,6 @@ export function ApiKeysPage() {
             >
               {created}
             </code>
-            <div className="flex gap-3">
-              <Button
-                variant="secondary"
-                onClick={() => void navigator.clipboard?.writeText(created)}
-              >
-                {t('admin.apiKeysPage.copy')}
-              </Button>
-              <Button onClick={() => setCreated(null)}>{t('admin.apiKeysPage.done')}</Button>
-            </div>
           </div>
         </Dialog>
       ) : null}

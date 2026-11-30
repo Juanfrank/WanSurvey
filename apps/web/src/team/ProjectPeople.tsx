@@ -141,7 +141,7 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
         {canInvite ? (
           <Link
             to="/admin/users"
-            className="text-sm font-medium text-indigo-ink-700 hover:underline"
+            className="text-sm font-medium text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
           >
             {t('team.projectPeople.invite')}
           </Link>
@@ -197,26 +197,45 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
               : undefined
           }
           moreLabel={(m) => t('team.projectPeople.rowActions', { name: m.name })}
+          // On a phone, changing someone's role is in view on their card; removing stays in «⋯».
+          cardAction={
+            data?.canManage
+              ? (m) =>
+                  data.grantable.includes(m.role) && m.userId !== me.data?.user.id ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-label={t('team.projectPeople.change', { name: m.name })}
+                      onClick={() => setEditing({ userId: m.userId, role: m.role })}
+                    >
+                      {t('team.projectPeople.changeShort')}
+                    </Button>
+                  ) : null
+              : undefined
+          }
         />
       )}
       {removing ? (
         <Dialog
           title={t('team.projectPeople.removeTitle', { name: removing.name })}
           onClose={() => setRemoving(null)}
+          footer={
+            <>
+              <Button type="button" variant="secondary" onClick={() => setRemoving(null)}>
+                {t('team.projectPeople.cancel')}
+              </Button>
+              <Button
+                type="button"
+                disabled={save.isPending}
+                onClick={() => save.mutate({ userId: removing.userId, role: null })}
+              >
+                {t('team.projectPeople.removeShort')}
+              </Button>
+            </>
+          }
         >
-          <p className="mb-4 text-sm text-slate-700">{t('team.projectPeople.removeBody')}</p>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setRemoving(null)}>
-              {t('team.projectPeople.cancel')}
-            </Button>
-            <Button
-              type="button"
-              disabled={save.isPending}
-              onClick={() => save.mutate({ userId: removing.userId, role: null })}
-            >
-              {t('team.projectPeople.removeShort')}
-            </Button>
-          </div>
+          <p className="text-sm text-slate-700">{t('team.projectPeople.removeBody')}</p>
         </Dialog>
       ) : null}
       {editing && data ? (
