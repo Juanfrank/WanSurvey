@@ -228,6 +228,55 @@ A callback that reports to its parent (`onDone`) passes a `Note`, not a string. 
 The end-to-end tests run in English and switch to Spanish only for each screenshot, so a frozen
 message shows up in English in the pictures.
 
+## Responsive base
+
+The reference widths are a phone at **390 px** and a tablet at **820 px**; the desktop (1280 px)
+must not change. `apps/web/src/styles.css` holds the global rules, so a screen gets them without
+classes of its own:
+
+- **The page never scrolls sideways.** `html` and `body` have `overflow-x: clip`, as a safety net
+  only: `e2e/responsive.spec.ts` measures the content, so an element that sticks out still fails.
+  A table that is wider than the screen scrolls inside its card (`TableScroll`), never the page.
+- **Boxes may shrink below their content.** Grid cells (children of `.grid`) and the growing parts
+  of a flex row (`.flex-1`, `.flex-auto`, `.grow`, `.basis-0`, `.basis-full`) get `min-width: 0`.
+  A fixed-size part of a flex row (a button, a badge) keeps its own width: give a flex child that
+  should shrink `min-w-0` or `flex-1`. Any utility (`min-w-fit`) wins over the global rule.
+- **Long text breaks.** `body` has `overflow-wrap: break-word`; headings, paragraphs, list items,
+  `dt`/`dd`, labels and legends `anywhere` (a long id, e-mail or URL), except in tables, whose
+  columns would fold letter by letter. Opt out with `break-normal` where a word must stay whole.
+- **Text for screen readers stays put**: `.sr-only` is placed at `left: 0` of its positioned box,
+  so one in a table that scrolls in its card does not escape the card and widen the page.
+- **Fields and media stay in their card**: `max-width: 100%` on `input`, `select`, `textarea`,
+  `img`, `video`, `canvas` and `iframe`.
+- **A closed overlay takes no room**: menus, popovers and drawers are unmounted when closed; one
+  that stays in the page with `data-state="closed"` (a dialog, menu, listbox or tooltip role) is
+  not drawn.
+
+### Touch tokens
+
+| Token            | Value           | Where                                                                                      |
+| ---------------- | --------------- | ------------------------------------------------------------------------------------------ |
+| `--touch-target` | 2.75rem (44 px) | `@media (pointer: coarse)`: the least height of every pressable thing                      |
+| `--text-min`     | 0.75rem (12 px) | `@media (pointer: coarse)`: `text-[10px]`, `text-[11px]`, `text-[0.6875rem]` and `eyebrow` |
+
+- With `pointer: coarse`, buttons, tabs, menu items, options, switches, `summary`, selects,
+  inputs and links styled as buttons (`a` with `inline-flex` or `rounded`) are at least
+  `--touch-target` tall; icon-only buttons as wide too. A text button set in a sentence
+  (`underline`, like a link) keeps the line's height. A checkbox or radio is drawn at 20 px (unless a size
+  utility sets it) and its label is the 44 px area to touch. A `min-h-*` utility still wins where a screen needs it.
+- No text under `--text-min` on a touch screen: write `text-xs` (12 px) for new small text;
+  the old `text-[10px]`, `text-[11px]` and `text-[0.6875rem]` grow to 12 px there. Paper forms
+  and printed slips keep their print sizes (`text-[8px]`, `text-[9px]`).
+- **Keyboard hints** (`kbd`, "Intro", "Mayús+Intro", a line of keys, "Atajos de teclado") are
+  hidden with `@media (hover: none)`. `kbd` is hidden as is; mark any other hint with the
+  attribute **`data-kbd-hint`** (`<span data-kbd-hint>{t('nav.nextKey')}</span>`). Hints not
+  yet marked: the line of keys under the review queue (`review.queue.keys`, `ReviewTab`) and the
+  review screen (`review.screen.keys`, `ReviewPage`), the options editor's keys
+  (`designer.opt.keys`, `OptionsEditor`), the outline's keys and its "Keyboard shortcuts"
+  (`Outline`), the keys of the insert menu (`designer.pipe.keys`, `PipeAssist`), the calls'
+  "Keyboard shortcuts" (`cati.shortcuts`, `CallsTab`) and the interview's "Keyboard shortcuts"
+  button (`interview.help`, `InterviewPage`).
+
 ## End-to-end tests
 
 `e2e/helpers.ts` has:
@@ -239,6 +288,12 @@ message shows up in English in the pictures.
   Settings) from the row or from its "More".
 - `openFilters(page)` / `closeFilters(page)`: open the Filters panel before using a filter
   control, and close it before clicking rows it may cover.
+
+`e2e/responsive.spec.ts` opens the main screens at 390 × 844 and 820 × 1180 (touch, Spanish),
+each with its demo person, and checks that `document.scrollingElement.scrollWidth <=
+innerWidth + 1` and that no element sticks out of the window on the right (unless a box of its own
+that scrolls or clips holds it). A failure names the element that sticks out furthest and the
+innermost ones that do (usually the cause). A new main screen goes in its list.
 
 Chips: `page.getByRole('button', { name: 'Remove filter: Team North' })`; the bar:
 `page.getByRole('region', { name: '3 cases selected' })`.

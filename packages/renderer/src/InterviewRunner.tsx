@@ -613,6 +613,7 @@ function Runner(p: InterviewRunnerProps) {
             {/* Shortcut hints help with a keyboard; on a phone or a touch screen they are noise. */}
             <span
               aria-hidden
+              data-kbd-hint
               className={`ml-2 text-xs text-slate-500 pointer-coarse:hidden ${hintCls}`}
             >
               {t('nav.backKey')}
@@ -627,6 +628,7 @@ function Runner(p: InterviewRunnerProps) {
             {t('nav.next')}
             <span
               aria-hidden
+              data-kbd-hint
               className={`ml-2 text-xs text-on-fill/80 pointer-coarse:hidden ${hintCls}`}
             >
               {textOnScreen ? t('nav.nextKeyText') : t('nav.nextKey')}
