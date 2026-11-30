@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { controlCls } from '../designer/fields.js';
 import { localiseError, useNote } from '../i18n-messages.js';
-import { Button, Drawer, ErrorText, MoreMenu, TableScroll, type MenuEntry } from '../routes/ui.js';
+import { Button, Drawer, ErrorText, type MenuEntry } from '../routes/ui.js';
+import { DataTable, type DataColumn } from '../routes/DataTable.js';
 import { DataFilterFields, type DataFilters } from './ResultsTab.js';
 import { fileSize, locale } from '../format.js';
 import { useCan } from '../designer/hooks.js';
@@ -170,6 +171,128 @@ export function ExportsTab({ projectId }: { projectId: string }) {
         ]
       : []),
   ];
+  /** How long the file is kept and who downloaded it (nothing when neither applies). */
+  const fileNote = (e: ExportRow) =>
+    e.availableUntil || e.downloads?.last ? (
+      <span className="text-xs text-slate-600">
+        {e.availableUntil
+          ? t('analysis.exports.until', { date: dateOnly(e.availableUntil) })
+          : null}
+        {e.availableUntil && e.downloads?.last ? ' · ' : null}
+        {e.downloads?.last ? (
+          <span
+            data-testid="export-downloads"
+            title={t('analysis.exports.downloaded', {
+              count: e.downloads.count,
+              by: e.downloads.last.by ?? '–',
+              date: when(e.downloads.last.at),
+            })}
+          >
+            {t('analysis.exports.downloads', { count: e.downloads.count })}
+            <span className="sr-only">
+              {' '}
+              (
+              {t('analysis.exports.downloaded', {
+                count: e.downloads.count,
+                by: e.downloads.last.by ?? '–',
+                date: when(e.downloads.last.at),
+              })}
+              )
+            </span>
+          </span>
+        ) : null}
+      </span>
+    ) : (
+      '–'
+    );
+  const columns: DataColumn<ExportRow>[] = [
+    {
+      id: 'when',
+      header: t('analysis.exports.when'),
+      sticky: 'start',
+      className: 'whitespace-nowrap',
+      cell: (e) => when(e.createdAt),
+    },
+    {
+      id: 'format',
+      header: t('analysis.exports.format'),
+      card: 'title',
+      className: 'whitespace-nowrap',
+      cell: (e) => t(`analysis.exports.formats.${e.options.format}`),
+    },
+    {
+      // One line: the first option (the questionnaire) and "+N"; the whole list in its title
+      // and for screen readers.
+      id: 'params',
+      header: t('analysis.exports.params'),
+      cell: (e) => (
+        <span
+          className="inline-flex max-w-full flex-wrap items-center gap-1"
+          data-testid="export-params"
+          title={params(e.options).join(' · ')}
+        >
+          <span className="sr-only">{params(e.options).join(', ')}</span>
+          <span aria-hidden="true" className="inline-flex min-w-0 items-center gap-1">
+            {params(e.options)
+              .slice(0, 1)
+              .map((x) => (
+                <span key={x} className={`${TAG} max-w-[14rem] min-w-0 truncate`}>
+                  {x}
+                </span>
+              ))}
+            {params(e.options).length > 1 ? (
+              <span className={TAG}>+{params(e.options).length - 1}</span>
+            ) : null}
+          </span>
+          {e.personal ? (
+            <span
+              className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-ink-900"
+              title={t('analysis.exports.personal')}
+            >
+              {t('analysis.exports.personalTag')}
+              <span className="sr-only">: {t('analysis.exports.personal')}</span>
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: t('analysis.exports.status'),
+      card: 'status',
+      title: (e) => e.error ?? undefined,
+      cell: (e) => (
+        <>
+          <span className="whitespace-nowrap">{t(`analysis.exports.statuses.${e.status}`)}</span>
+          {e.error ? (
+            <span className="block max-w-[16rem] truncate text-xs text-red-ink-700">{e.error}</span>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'rows',
+      header: t('analysis.exports.rows'),
+      align: 'end',
+      priority: 2,
+      className: 'tabular-nums',
+      cell: (e) => e.rows ?? '–',
+    },
+    {
+      id: 'size',
+      header: t('analysis.exports.size'),
+      align: 'end',
+      priority: 2,
+      className: 'whitespace-nowrap tabular-nums',
+      cell: (e) => kb(e.size),
+    },
+    {
+      id: 'file',
+      header: t('analysis.exports.file'),
+      priority: 3,
+      cell: fileNote,
+    },
+  ];
   const radio = <T extends string>(
     name: string,
     value: T,
@@ -309,143 +432,33 @@ export function ExportsTab({ projectId }: { projectId: string }) {
       ) : null}
       <section>
         {list.data?.length ? (
-          <TableScroll
+          <DataTable
             label={t('analysis.exports.list')}
+            rows={list.data}
+            rowKey={(e) => e.id}
+            rowLabel={(e) =>
+              `${t(`analysis.exports.formats.${e.options.format}`)} · ${when(e.createdAt)}`
+            }
+            columns={columns}
+            rowProps={(e) => ({ 'data-status': e.status })}
+            primaryAction={(e) =>
+              canDownload(e) ? (
+                <a
+                  className="inline-flex items-center gap-1 rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-on-fill hover:bg-indigo-500"
+                  href={fileUrl(e)}
+                  download={e.fileName ?? undefined}
+                  aria-label={`${t('analysis.exports.download')} ${e.fileName ?? ''}`}
+                  title={e.fileName ?? undefined}
+                >
+                  <span aria-hidden="true">⬇</span> {kind(e)}
+                </a>
+              ) : null
+            }
+            moreActions={entries}
+            moreLabel={(e) => t('analysis.exports.actions', { when: when(e.createdAt) })}
             className="rounded-lg border border-slate-200 bg-white"
-          >
-            <table className="min-w-full text-sm" data-testid="exports-list">
-              <thead className="bg-slate-50 text-left">
-                <tr>
-                  <th scope="col" className="px-2.5 py-2">
-                    {t('analysis.exports.when')}
-                  </th>
-                  <th scope="col" className="px-2.5 py-2">
-                    {t('analysis.exports.format')}
-                  </th>
-                  <th scope="col" className="px-2.5 py-2">
-                    {t('analysis.exports.params')}
-                  </th>
-                  <th scope="col" className="px-2.5 py-2">
-                    {t('analysis.exports.status')}
-                  </th>
-                  <th scope="col" className="px-2.5 py-2 text-right">
-                    {t('analysis.exports.rows')}
-                  </th>
-                  <th scope="col" className="px-2.5 py-2 text-right">
-                    {t('analysis.exports.size')}
-                  </th>
-                  <th scope="col" className="px-2.5 py-2">
-                    {t('analysis.exports.file')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {list.data.map((e) => (
-                  <tr key={e.id} data-status={e.status}>
-                    <td className="whitespace-nowrap px-2.5 py-2">{when(e.createdAt)}</td>
-                    <td className="whitespace-nowrap px-2.5 py-2">
-                      {t(`analysis.exports.formats.${e.options.format}`)}
-                    </td>
-                    {/* One line: the first option (the questionnaire) and "+N"; the whole
-                        list in its title and for screen readers. */}
-                    <td
-                      className="whitespace-nowrap px-2.5 py-2"
-                      data-testid="export-params"
-                      title={params(e.options).join(' · ')}
-                    >
-                      <span className="sr-only">{params(e.options).join(', ')}</span>
-                      <span aria-hidden="true" className="inline-flex items-center gap-1">
-                        {params(e.options)
-                          .slice(0, 1)
-                          .map((x) => (
-                            <span key={x} className={`${TAG} max-w-[14rem] truncate`}>
-                              {x}
-                            </span>
-                          ))}
-                        {params(e.options).length > 1 ? (
-                          <span className={TAG}>+{params(e.options).length - 1}</span>
-                        ) : null}
-                      </span>
-                      {e.personal ? (
-                        <span
-                          className="ml-1 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-ink-900"
-                          title={t('analysis.exports.personal')}
-                        >
-                          {t('analysis.exports.personalTag')}
-                          <span className="sr-only">: {t('analysis.exports.personal')}</span>
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="whitespace-nowrap px-2.5 py-2">
-                      {t(`analysis.exports.statuses.${e.status}`)}
-                      {e.error ? (
-                        <span
-                          className="block max-w-[16rem] truncate text-xs text-red-ink-700"
-                          title={e.error}
-                        >
-                          {e.error}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="px-2.5 py-2 text-right tabular-nums">{e.rows ?? '–'}</td>
-                    <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                      {kb(e.size)}
-                    </td>
-                    <td className="whitespace-nowrap px-2.5 py-2">
-                      <span className="flex items-center gap-1.5">
-                        {canDownload(e) ? (
-                          <a
-                            className="inline-flex items-center gap-1 rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-on-fill hover:bg-indigo-500"
-                            href={fileUrl(e)}
-                            download={e.fileName ?? undefined}
-                            aria-label={`${t('analysis.exports.download')} ${e.fileName ?? ''}`}
-                            title={e.fileName ?? undefined}
-                          >
-                            <span aria-hidden="true">⬇</span> {kind(e)}
-                          </a>
-                        ) : null}
-                        <MoreMenu
-                          label={t('analysis.exports.actions', { when: when(e.createdAt) })}
-                          entries={entries(e)}
-                          className="px-2 py-0.5"
-                        />
-                      </span>
-                      {e.availableUntil || e.downloads?.last ? (
-                        <span className="mt-0.5 block text-xs text-slate-600">
-                          {e.availableUntil
-                            ? t('analysis.exports.until', { date: dateOnly(e.availableUntil) })
-                            : null}
-                          {e.availableUntil && e.downloads?.last ? ' · ' : null}
-                          {e.downloads?.last ? (
-                            <span
-                              data-testid="export-downloads"
-                              title={t('analysis.exports.downloaded', {
-                                count: e.downloads.count,
-                                by: e.downloads.last.by ?? '–',
-                                date: when(e.downloads.last.at),
-                              })}
-                            >
-                              {t('analysis.exports.downloads', { count: e.downloads.count })}
-                              <span className="sr-only">
-                                {' '}
-                                (
-                                {t('analysis.exports.downloaded', {
-                                  count: e.downloads.count,
-                                  by: e.downloads.last.by ?? '–',
-                                  date: when(e.downloads.last.at),
-                                })}
-                                )
-                              </span>
-                            </span>
-                          ) : null}
-                        </span>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
+            data-testid="exports-list"
+          />
         ) : (
           <p className="text-slate-600">{list.isLoading ? '…' : t('analysis.exports.none')}</p>
         )}

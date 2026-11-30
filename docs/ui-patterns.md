@@ -141,6 +141,28 @@ row of Design / Settings), and an item's `badge` (a count) shows after its label
   whole list without a selection (assign every free case by the rules, share them out) go in the
   toolbar's `MoreMenu`.
 
+## Grids of cards: the dashboard
+
+A grid of cards (the project's live dashboard) never makes the page wider than the screen:
+
+```tsx
+<div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+  <Card>…</Card>
+  <Card className="col-span-full">…a wide table…</Card>
+</div>
+```
+
+- As many columns of 320 px or more as fit: one on a phone, two on a tablet. From 1024 px the
+  columns the screen chose (here two, as before).
+- `[&>*]:min-w-0`: a card is as wide as its column, whatever it holds; a table in it scrolls
+  inside its card (or turns into cards, with `DataTable`).
+- A card across the whole grid takes `col-span-full`, not `col-span-2`: with one column,
+  `span 2` adds a column and widens the page.
+
+**A section's title and its FilterBar** (Results, Metrics) sit side by side from 1024 px and,
+narrower, the title on top and the bar under it at full width (`flex-col … lg:flex-row`, the
+bar `w-full lg:w-auto lg:flex-1`), so the bar is not squeezed into a column beside the title.
+
 ## Tables: DataTable
 
 `DataTable` (`routes/DataTable.tsx`, on top of `TableScroll`) draws a list of records from
@@ -210,8 +232,19 @@ const columns: DataColumn<Team>[] = [
   row), or it closes on rotating the phone.
 - `selection` ticks one box per row (Shift+click ticks a range) and the heading's box ticks every
   row shown. The selection is the screen's (a `Set` of `rowKey`s), for its `BulkBar`.
+- `details(row)` folds what is seldom read **at every width** under the row's "More data" (⌄),
+  after the columns a narrow screen leaves out: label/value pairs, each
+  `<div className="contents"><dt>…</dt><dd>…</dd></div>` (the fieldwork dates and the last
+  activity of a project on Home). Use it instead of a column that would widen the table on a
+  computer.
+- `card(row)` replaces the label/value pairs of a card with the screen's own body: the quotas of
+  the dashboard show their bar and one line ("16 de 150 (11 %) · faltan 134 · máximo 150").
 - `className` is the frame (a white box with a border by default; `''` for none, inside a
   `Card`); `tableClassName` goes on the `table` (e.g. a `min-w-[40rem]`).
+- **Where it is used:** the cases on "My device", teams, the projects of Home, the dashboard's
+  quotas, the exports, and the personal links of a web outreach. The cross tables of Results and
+  the interviewer metrics stay plain scrolling tables (`TableScroll`) with their first column
+  fixed: they are read across and compared by column.
 - Ids for end-to-end tests: `data-testid` goes on the table or the list of cards,
   `rowProps` on each `tr` or `li` (`data-view` says which: `table` or `cards`).
 

@@ -102,6 +102,7 @@ export const cawiEn = {
     /** The button that unfolds the link builder and the parameters typed by hand. */
     paramsOpen: 'Link parameters',
     actionsOne: 'Actions for the link of {{id}}',
+    listOf: 'Personal links of {{name}}',
     changeExpiry: 'Change the expiry date…',
     expiryTitle: 'Expiry date of the link of {{id}}',
     expiryEmpty: 'Leave it empty so the link does not expire.',
@@ -308,6 +309,7 @@ export const cawiEs: CawiCatalogue = {
     copiedOne: 'Se copió el enlace de {{id}}.',
     paramsOpen: 'Parámetros de los enlaces',
     actionsOne: 'Acciones del enlace de {{id}}',
+    listOf: 'Enlaces personales de {{name}}',
     changeExpiry: 'Cambiar el vencimiento…',
     expiryTitle: 'Vencimiento del enlace de {{id}}',
     expiryEmpty: 'Déjelo vacío para que el enlace no venza.',

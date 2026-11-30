@@ -7,13 +7,15 @@ import {
   grantReaches,
   type ProjectGrant,
 } from '@wansurvey/schema';
-import { Fragment, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectLogo } from './ProjectLogo.js';
 import { api, type Me } from '../api.js';
 import { dateTime, number, wordsLocale } from '../format.js';
 import { useMe } from './AppLayout.js';
 import { Card, QueryState, PageHeader } from './ui.js';
+import { DataTable, type DataColumn } from './DataTable.js';
+import { useMedia } from './SideDrawer.js';
 
 interface ProjectRow {
   id: string;
@@ -427,7 +429,7 @@ function ProjectList({ projects }: { projects: ProjectRow[] }) {
   return (
     <ul className="divide-y divide-slate-100">
       {projects.map((p) => (
-        <li key={p.id} className="flex items-center justify-between py-2">
+        <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 py-2">
           <ProjectName p={p} />
           <span className="font-mono text-sm text-slate-500">
             {p.code} · {t(`app.projectStatus.${p.status}`, { defaultValue: p.status })}
@@ -461,191 +463,193 @@ function Portfolio({
       {number(value)}
     </Link>
   );
-  const th = 'whitespace-nowrap px-3 py-2 text-right font-medium';
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (id: string) =>
-    setOpen((o) => {
-      const n = new Set(o);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
   /** A header written short on screen; the full name is its title and what it is read as. */
   const short = (full: string, abbr: string) => (
-    <>
+    <span title={full}>
       <span aria-hidden="true">{abbr}</span>
       <span className="sr-only">{full}</span>
-    </>
+    </span>
   );
   /** A planned fieldwork date (a calendar day), written short in the reader's language. */
   const day = (d: string) =>
     new Date(`${d}T12:00:00`).toLocaleDateString(wordsLocale(i18n.language), {
       dateStyle: 'medium',
     });
+  const field = (p: ProjectRow) => byId.get(p.id)?.field;
+  const phone = useMedia('(max-width: 599px)');
+  const columns: DataColumn<ProjectRow>[] = [
+    {
+      id: 'project',
+      header: t('home.portfolio.project'),
+      sticky: 'start',
+      maxWidth: '15rem',
+      title: (p) => p.name,
+      cell: (p) => {
+        const status = `${p.code} · ${t(`app.projectStatus.${p.status}`, { defaultValue: p.status })}`;
+        return (
+          <>
+            <ProjectName p={p} />
+            <span className="block truncate font-mono text-xs text-slate-500" title={status}>
+              {status}
+            </span>
+          </>
+        );
+      },
+    },
+    {
+      id: 'progress',
+      header: t('home.portfolio.progress'),
+      align: 'end',
+      className: 'whitespace-nowrap tabular-nums',
+      cell: (p) => {
+        const f = field(p);
+        const target = p.settings?.fieldwork?.targetCompletes ?? null;
+        if (!f) return '—';
+        return (
+          <>
+            {target
+              ? t('home.portfolio.ofTarget', {
+                  done: number(f.completes),
+                  target: number(target),
+                })
+              : number(f.completes)}
+            {target ? (
+              <span
+                className="mt-1 block h-1.5 w-24 overflow-hidden rounded bg-slate-200 sm:ml-auto"
+                aria-hidden
+              >
+                <span
+                  className="block h-full bg-indigo-600"
+                  style={{ width: `${Math.min(100, (100 * f.completes) / target)}%` }}
+                />
+              </span>
+            ) : null}
+          </>
+        );
+      },
+    },
+    {
+      id: 'pace',
+      header: short(t('home.portfolio.pace'), t('home.portfolio.paceShort')),
+      cell: (p) => {
+        const goal = teamGoal(p.id);
+        return goal ? <GoalBadge goal={goal} own={false} /> : t('home.portfolio.noGoal');
+      },
+    },
+    {
+      id: 'unassigned',
+      header: t('home.portfolio.unassigned'),
+      align: 'end',
+      className: 'tabular-nums',
+      cell: (p) => {
+        const f = field(p);
+        if (!f) return '—';
+        return seesCases(p.id) ? tab(p, 'cases', f.unassigned) : number(f.unassigned);
+      },
+    },
+    {
+      id: 'callbacks',
+      header: short(t('home.portfolio.callbacksDue'), t('home.portfolio.callbacksDueShort')),
+      align: 'end',
+      className: 'tabular-nums',
+      priority: 3,
+      cell: (p) => {
+        const f = field(p);
+        return f ? tab(p, 'dashboard', f.callbacksDue) : '—';
+      },
+    },
+    {
+      id: 'review',
+      header: t('home.portfolio.toReview'),
+      align: 'end',
+      className: 'whitespace-nowrap tabular-nums',
+      cell: (p) => {
+        const s = byId.get(p.id);
+        if (!s?.review) return '—';
+        return (
+          <>
+            {tab(p, 'review', s.review.toReview)}
+            {s.review.tooFast ? (
+              <span className="block text-xs text-amber-ink-900">
+                {t('home.portfolio.tooFast', { count: s.review.tooFast })}
+              </span>
+            ) : null}
+          </>
+        );
+      },
+    },
+    {
+      id: 'active',
+      header: short(t('home.portfolio.activeNow'), t('home.portfolio.activeNowShort')),
+      align: 'end',
+      className: 'tabular-nums',
+      priority: 3,
+      cell: (p) => {
+        const f = field(p);
+        return f ? tab(p, 'dashboard', f.activeNow) : '—';
+      },
+    },
+  ];
+  /** A column as label and value, in a card or under "More data" (the full names). */
+  const full: Record<string, string> = {
+    pace: t('home.portfolio.pace'),
+    callbacks: t('home.portfolio.callbacksDue'),
+    active: t('home.portfolio.activeNow'),
+  };
+  const pair = (id: string, p: ProjectRow) => {
+    const c = columns.find((x) => x.id === id)!;
+    return (
+      <div key={id} className="contents">
+        <dt className="text-slate-600">{full[id] ?? c.header}</dt>
+        <dd className="min-w-0">{c.cell(p)}</dd>
+      </div>
+    );
+  };
+  // A phone's card: what calls for action (completes, to review, unassigned); the rest folds.
+  const card = (p: ProjectRow) => (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
+      {['progress', 'review', 'unassigned'].map((id) => pair(id, p))}
+    </dl>
+  );
+  // Seldom read: under each row's "More data" (⌄), at every width (on a phone, with the
+  // figures its card leaves out).
+  const details = (p: ProjectRow) => {
+    const { startsOn, endsOn } = p.settings?.fieldwork ?? {};
+    const f = field(p);
+    return (
+      <>
+        {phone ? ['pace', 'callbacks', 'active'].map((id) => pair(id, p)) : null}
+        <div className="contents">
+          <dt className="text-slate-600">{t('home.portfolio.fieldwork')}</dt>
+          <dd data-testid="home-fieldwork">
+            {startsOn || endsOn
+              ? t('home.portfolio.dates', {
+                  from: startsOn ? day(startsOn) : '…',
+                  to: endsOn ? day(endsOn) : '…',
+                })
+              : t('home.portfolio.noDates')}
+          </dd>
+        </div>
+        <div className="contents">
+          <dt className="text-slate-600">{t('home.portfolio.lastActivity')}</dt>
+          <dd data-testid="home-last-activity">
+            {f ? (f.lastActivityAt ? dateTime(f.lastActivityAt) : t('home.portfolio.never')) : '—'}
+          </dd>
+        </div>
+      </>
+    );
+  };
   return (
-    // Relative: the headers' screen-reader text (placed absolutely) stays inside the scroller
-    // instead of widening the page on a phone.
-    <div className="relative overflow-x-auto">
-      <table className="min-w-full text-sm" data-testid="home-portfolio">
-        <thead className="bg-slate-50">
-          <tr>
-            <th scope="col" className="px-3 py-2 text-left font-medium">
-              {t('home.portfolio.project')}
-            </th>
-            <th scope="col" className={th}>
-              {t('home.portfolio.progress')}
-            </th>
-            <th
-              scope="col"
-              className="whitespace-nowrap px-3 py-2 text-left font-medium"
-              title={t('home.portfolio.pace')}
-            >
-              {short(t('home.portfolio.pace'), t('home.portfolio.paceShort'))}
-            </th>
-            <th scope="col" className={th}>
-              {t('home.portfolio.unassigned')}
-            </th>
-            <th scope="col" className={th} title={t('home.portfolio.callbacksDue')}>
-              {short(t('home.portfolio.callbacksDue'), t('home.portfolio.callbacksDueShort'))}
-            </th>
-            <th scope="col" className={th}>
-              {t('home.portfolio.toReview')}
-            </th>
-            <th scope="col" className={th} title={t('home.portfolio.activeNow')}>
-              {short(t('home.portfolio.activeNow'), t('home.portfolio.activeNowShort'))}
-            </th>
-            <th scope="col" className="px-3 py-2">
-              <span className="sr-only">{t('home.portfolio.moreColumn')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {projects.map((p) => {
-            const s = byId.get(p.id);
-            const f = s?.field;
-            const target = p.settings?.fieldwork?.targetCompletes ?? null;
-            const goal = teamGoal(p.id);
-            const { startsOn, endsOn } = p.settings?.fieldwork ?? {};
-            const expanded = open.has(p.id);
-            const detailsId = `home-more-${p.id}`;
-            const status = `${p.code} · ${t(`app.projectStatus.${p.status}`, { defaultValue: p.status })}`;
-            return (
-              <Fragment key={p.id}>
-                <tr>
-                  <td className="px-3 py-2">
-                    <div className="max-w-[15rem] whitespace-nowrap">
-                      <ProjectName p={p} />
-                      <span
-                        className="block truncate font-mono text-xs text-slate-500"
-                        title={status}
-                      >
-                        {status}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-                    {f ? (
-                      <>
-                        {target
-                          ? t('home.portfolio.ofTarget', {
-                              done: number(f.completes),
-                              target: number(target),
-                            })
-                          : number(f.completes)}
-                        {target ? (
-                          <span
-                            className="mt-1 block h-1.5 w-24 overflow-hidden rounded bg-slate-200 sm:ml-auto"
-                            aria-hidden
-                          >
-                            <span
-                              className="block h-full bg-indigo-600"
-                              style={{ width: `${Math.min(100, (100 * f.completes) / target)}%` }}
-                            />
-                          </span>
-                        ) : null}
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    {goal ? <GoalBadge goal={goal} own={false} /> : t('home.portfolio.noGoal')}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {f
-                      ? seesCases(p.id)
-                        ? tab(p, 'cases', f.unassigned)
-                        : number(f.unassigned)
-                      : '—'}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {f ? tab(p, 'dashboard', f.callbacksDue) : '—'}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-                    {s?.review ? (
-                      <>
-                        {tab(p, 'review', s.review.toReview)}
-                        {s.review.tooFast ? (
-                          <span className="block text-xs text-amber-ink-900">
-                            {t('home.portfolio.tooFast', { count: s.review.tooFast })}
-                          </span>
-                        ) : null}
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {f ? tab(p, 'dashboard', f.activeNow) : '—'}
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <button
-                      type="button"
-                      className="rounded px-2 py-0.5 text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                      aria-expanded={expanded}
-                      aria-controls={expanded ? detailsId : undefined}
-                      aria-label={t('home.portfolio.more', { name: p.name })}
-                      title={t('home.portfolio.more', { name: p.name })}
-                      onClick={() => toggle(p.id)}
-                    >
-                      <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-                    </button>
-                  </td>
-                </tr>
-                {expanded ? (
-                  <tr id={detailsId} className="bg-slate-50">
-                    <td colSpan={8} className="px-3 py-2">
-                      <dl className="flex flex-wrap gap-x-8 gap-y-1">
-                        <div className="flex gap-2">
-                          <dt className="text-slate-600">{t('home.portfolio.fieldwork')}</dt>
-                          <dd className="whitespace-nowrap" data-testid="home-fieldwork">
-                            {startsOn || endsOn
-                              ? t('home.portfolio.dates', {
-                                  from: startsOn ? day(startsOn) : '…',
-                                  to: endsOn ? day(endsOn) : '…',
-                                })
-                              : t('home.portfolio.noDates')}
-                          </dd>
-                        </div>
-                        <div className="flex gap-2">
-                          <dt className="text-slate-600">{t('home.portfolio.lastActivity')}</dt>
-                          <dd className="whitespace-nowrap" data-testid="home-last-activity">
-                            {f
-                              ? f.lastActivityAt
-                                ? dateTime(f.lastActivityAt)
-                                : t('home.portfolio.never')
-                              : '—'}
-                          </dd>
-                        </div>
-                      </dl>
-                    </td>
-                  </tr>
-                ) : null}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      label={t('home.projects')}
+      rows={projects}
+      rowKey={(p) => p.id}
+      rowLabel={(p) => p.name}
+      columns={columns}
+      card={card}
+      details={details}
+      className=""
+      data-testid="home-portfolio"
+    />
   );
 }

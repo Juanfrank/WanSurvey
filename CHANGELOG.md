@@ -29,6 +29,15 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   view while the rest scrolls, with a shadow on the side that has more, and that leaves out its
   less important columns under 1024 and 768 px (shown under the row with «⌄ More data»). The
   cases on "My device" and the organisation's teams use it; the rest of the lists follow.
+- **The dashboard, exports, web links and Home fit a phone and a tablet.** The live dashboard's
+  cards go in one column on a phone and two on a tablet, and no card widens the page any more
+  (the quota table did); on a phone each quota cell is a card with its state, its bar and one
+  line of figures. The list of exports, the personal links of a web outreach and the projects
+  on Home use the new shared table: on a phone one card per row with its download or «⋯» in
+  view. A project's fieldwork dates and last activity stay under «⌄ More data». The cross
+  tables of Results keep their row labels in view while the figures scroll, and the titles of
+  Results and Metrics go above their filter bar under 1024 px. On the print slips, the label of
+  a preset answer goes above its list on a phone.
 
 - **Case deadlines with a starting point, business days and the end of the day.** Project
   settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:

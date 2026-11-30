@@ -80,7 +80,11 @@ export function FeedbackPrintPage() {
         {items
           .filter((it) => it.param && (it.type === 'single' || it.type === 'yesno'))
           .map((it) => (
-            <label key={it.id} className="flex min-w-0 items-center gap-2">
+            // On a phone the label on top and the list under it, at full width.
+            <label
+              key={it.id}
+              className="flex w-full min-w-0 flex-col items-stretch gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-2"
+            >
               <span className="font-medium">
                 {t('feedback.presetOnSlips')}: {text(it.text)}
               </span>

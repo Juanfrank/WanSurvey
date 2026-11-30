@@ -167,7 +167,9 @@ export function MetricsTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex flex-col gap-4 text-sm" data-testid="metrics">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {/* Under 1024 px the title on top and the bar under it, at full width; side by side
+          beyond. */}
+      <div className="flex flex-col items-start gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-4">
         {/* What the ▲ and ▼ mean is behind an (i) beside the title, not a paragraph. */}
         <div className="flex items-center gap-1">
           <h2 className="text-lg font-semibold">
@@ -185,7 +187,7 @@ export function MetricsTab({ projectId }: { projectId: string }) {
           ) : null}
         </div>
         <FilterBar
-          className="min-w-0 flex-1"
+          className="w-full min-w-0 lg:w-auto lg:flex-1"
           active={chips}
           count={data.data ? t('analysis.metrics.count', { count: rows.length }) : undefined}
         >
