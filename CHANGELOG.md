@@ -29,6 +29,16 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   view while the rest scrolls, with a shadow on the side that has more, and that leaves out its
   less important columns under 1024 and 768 px (shown under the row with «⌄ More data»). The
   cases on "My device" and the organisation's teams use it; the rest of the lists follow.
+- **Case and field lists on phones and tablets.** The case list and _My cases_, the workload in
+  _Assignment rules_, the review queue and the coding of "other" answers, the paper scans and
+  the differences between two paper entries, the devices of the team and the answer changes of
+  an interview now use the shared table: on a tablet _Start_ and _Continue_ are never cut at the
+  edge, and on a phone each case, interview or difference is a card with its action at the
+  foot (the three choices of a difference too). Ticking cases still works on the cards (44 px
+  boxes), Shift+click ticks a range on a computer, and the header box ticks the 20 shown. The
+  _Start an interview_ dialog no longer closes when a tablet is turned or the window resized
+  across 600 px, and the value read on a paper form, when both entries are wrong, is now typed
+  in a dialog of its own.
 
 - **Case deadlines with a starting point, business days and the end of the day.** Project
   settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:

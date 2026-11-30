@@ -207,7 +207,19 @@ const columns: DataColumn<Team>[] = [
 
 - Table or cards is chosen in script (`useMedia`), so the rows are drawn again when the width
   crosses 600 px: keep a row's dialog **outside** the cells (state on the screen, not in the
-  row), or it closes on rotating the phone.
+  row), or it closes on rotating the phone. The work list does this with _Start an interview_:
+  the row's `StartInterviewButton` starts at once when there is nothing to choose, and otherwise
+  calls `onChoose(target)`; the screen keeps `target` in its state and draws
+  `StartInterviewDialog` (`cases/CaseInterviews.tsx`). The same for a form a row opens (the third
+  value of a paper difference is typed in a `Dialog`, not in the cell).
+- **The row's own card** (`card(row)`): when a row reads better as one line than as pairs
+  (the workload's figures, a queue's "who · mode · length", "old → new" of an answer change),
+  give the card's body; the title, the status and the main action stay where they are.
+- **Several actions at the foot of a card** (keep first, use second, other value): the main
+  action may be a group; on a phone its buttons share the width (`max-[599px]:[&>button]:flex-1`)
+  and are 44 px tall.
+- `rowProps` may carry a `className` that overrides the row's background, with `!`
+  (`bg-indigo-50!`: the row the keyboard is on in the review queue).
 - `selection` ticks one box per row (Shift+click ticks a range) and the heading's box ticks every
   row shown. The selection is the screen's (a `Set` of `rowKey`s), for its `BulkBar`.
 - `className` is the frame (a white box with a border by default; `''` for none, inside a

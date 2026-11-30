@@ -17,11 +17,12 @@ import {
   Badge,
   BulkBar,
   Button,
+  DataTable,
   Drawer,
   FilterBar,
   MoreMenu,
-  TableScroll,
   type ActiveFilter,
+  type DataColumn,
   type MenuEntry,
   type Tone,
 } from '../routes/ui.js';
@@ -29,7 +30,14 @@ import { ShowMoreButton } from '../routes/ShowMore.js';
 import { CaseMap } from './CaseMap.js';
 import { PersonalData } from './PersonalData.js';
 import { MyQuality, ReturnedToMe } from '../review/ReturnedToMe.js';
-import { CallHistory, InterviewHistory, StartInterview } from './CaseInterviews.js';
+import {
+  CallHistory,
+  InterviewHistory,
+  StartInterview,
+  StartInterviewButton,
+  StartInterviewDialog,
+  type StartTarget,
+} from './CaseInterviews.js';
 import { useMe } from '../routes/AppLayout.js';
 import {
   qs,
@@ -42,17 +50,12 @@ import {
 import type { SampleField } from '../designer/vars.js';
 import { FieldLabels } from './FieldLabels.js';
 import { InfoTip } from './samplingControls.js';
-import { useMedia } from '../routes/SideDrawer.js';
 import { dateTime, locale } from '../format.js';
 import { AssignmentsTab } from './AssignmentsTab.js';
 import { DistributeDialog } from './DistributeDialog.js';
 import { useQuestionnaireScope } from './scope.js';
 
 const MAX_FIELD_COLUMNS = 4;
-/** A column that stays in view while the table scrolls sideways (the case id, its tick box). */
-const stickyCell = 'sticky z-10';
-/** The line on the right of the last sticky column. */
-const stickyEdge = 'shadow-[1px_0_0_rgb(226_232_240)]';
 /**
  * The map view, column picker and rule filter come back later; their code stays. (With the rule
  * filter, "assign every matching case" would go in the list's "More" menu.)
@@ -80,12 +83,8 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   const canEditCases = useCan('cases.edit', projectId);
   // Interviewers and clerks: their own work list, what to do first at the top.
   const mine = !canReadAll;
-  // The tick box and the case id stay in view while the other columns scroll sideways.
-  const idLeft = canAssign ? 'left-8' : 'left-0';
   const canOwnMetrics = useCan('metrics.own', projectId);
   const me = useMe();
-  // Phones get one card per case instead of the wide table.
-  const narrow = useMedia('(max-width: 639px)');
   const [status, setStatus] = useState('');
   const [assignedTo, setAssignedTo] = useState('');
   const [team, setTeam] = useState('');
@@ -94,7 +93,9 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState<string | undefined>();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [lastClicked, setLastClicked] = useState<number | null>(null);
+  // The case an interview is being started on: the screen's, not the row's, so the dialog
+  // stays open when the row turns from table to card (R5).
+  const [starting, setStarting] = useState<StartTarget | null>(null);
   const [cols, setCols] = useState<string[] | null>(null);
   // The open case is in the address (?case=), so a link to it can be shared. Replaced like the
   // project's tabs, which are not read back from the address on Back.
@@ -128,7 +129,6 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   }, [search]);
   useEffect(() => {
     setSelected(new Set());
-    setLastClicked(null);
   }, [status, assignedTo, team, quick, term, filter]);
 
   // A new filter starts again from the first block (it is another query).
@@ -224,21 +224,96 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   const kpiTotal = totalOf.reduce((a, s) => a + (counts[s] ?? 0), 0);
 
   const rows = data?.rows ?? [];
-  const toggle = (i: number, shift: boolean) => {
-    const next = new Set(selected);
-    const id = rows[i]!.id;
-    const on = !next.has(id);
-    if (shift && lastClicked !== null) {
-      const [a, b] = [Math.min(lastClicked, i), Math.max(lastClicked, i)];
-      for (let k = a; k <= Math.min(b, rows.length - 1); k++) {
-        if (on) next.add(rows[k]!.id);
-        else next.delete(rows[k]!.id);
-      }
-    } else if (on) next.add(id);
-    else next.delete(id);
-    setLastClicked(i);
-    setSelected(next);
-  };
+  // The columns of the list (R2): the case id stays in view; what a narrower screen leaves out
+  // (priority 2 under 768 px, 3 under 1024 px) is under the row's "More data". The first sample
+  // fields name the case, so they stay longest.
+  const columns: DataColumn<CaseRow>[] = [
+    {
+      id: 'externalId',
+      header: t('cases.list.col.externalId'),
+      sticky: 'start',
+      title: (r) => r.externalId,
+      cell: (r) => (
+        <button
+          type="button"
+          className="font-mono text-indigo-ink-700 underline-offset-2 hover:underline"
+          aria-label={t('cases.list.open', { id: r.externalId })}
+          onClick={() => setOpen(r.id)}
+        >
+          {r.externalId}
+        </button>
+      ),
+    },
+    {
+      id: 'status',
+      header: t('cases.list.col.status'),
+      card: 'status',
+      // One line per case, as before: the table scrolls sideways with the id in view.
+      className: 'whitespace-nowrap',
+      cell: (r) => <StatusCell r={r} own={!canReadAll} />,
+    },
+    ...(canReadAll
+      ? ([
+          {
+            id: 'assignedTo',
+            header: t('cases.list.col.assignedTo'),
+            className: 'whitespace-nowrap',
+            cell: (r) => r.assignedName ?? '—',
+          },
+          {
+            id: 'assignedAt',
+            header: t('cases.list.col.assignedAt'),
+            priority: 3,
+            className: 'whitespace-nowrap',
+            cell: (r) => (r.assignedTo && r.assignedAt ? dateTime(r.assignedAt) : '—'),
+          },
+          {
+            id: 'since',
+            // A short heading (one line); the full one in its title and for screen readers.
+            header: (
+              <span title={t('cases.list.col.since')}>
+                <span aria-hidden="true">{t('cases.list.col.sinceShort')}</span>
+                <span className="sr-only">{t('cases.list.col.since')}</span>
+              </span>
+            ),
+            priority: 2,
+            title: () => undefined,
+            cell: (r) => (
+              <span>
+                {/* The clock stops once the case is closed. */}
+                {r.assignedTo &&
+                r.assignedAt &&
+                (r.status === 'assigned' || r.status === 'in_progress')
+                  ? assignedAge(t, r.assignedAt)
+                  : '—'}
+                {/* The deadline the server keeps (`due_at`): the same as the filters. */}
+                {r.dueAt &&
+                (r.status === 'fresh' || r.status === 'assigned' || r.status === 'in_progress') ? (
+                  <span className="ml-1.5 text-xs text-slate-600" data-col="due">
+                    · {t('cases.list.dueOn', { date: dateTime(r.dueAt) })}
+                  </span>
+                ) : null}
+              </span>
+            ),
+          },
+        ] satisfies DataColumn<CaseRow>[])
+      : []),
+    {
+      id: 'priority',
+      header: t('cases.list.col.priority'),
+      priority: 3,
+      align: 'end',
+      cell: (r) => r.priority,
+    },
+    ...shownFields.map((f, i): DataColumn<CaseRow> => ({
+      id: `field:${f.name}`,
+      header: <FieldName field={f} />,
+      priority: i < 2 ? 1 : i < 3 ? 2 : 3,
+      maxWidth: '14rem',
+      title: (r) => (r.sample[f.name] === MASK ? undefined : formatValue(r.sample[f.name])),
+      cell: (r) => <SampleValue value={r.sample[f.name]} />,
+    })),
+  ];
   // "Show 20 more (11 left)" under the list, loading the next block.
   const left = Math.max(0, (data?.total ?? 0) - rows.length);
   const more = {
@@ -253,7 +328,6 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
     },
     reset: () => undefined,
   };
-  const allOnPage = rows.length > 0 && rows.every((r) => selected.has(r.id));
 
   // The filters that are on, as chips under the search.
   const assignedLabel = (v: string) =>
@@ -628,255 +702,50 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
         </Drawer>
       ) : null}
 
-      {narrow ? (
-        <ul
-          className="flex flex-col gap-2"
-          aria-label={`${t('cases.list.title')} · ${t('cases.list.total', { count: data?.total ?? 0 })}`}
-          aria-busy={list.isFetching}
-          data-testid="cases-cards"
-        >
-          {rows.map((r, i) => (
-            <li
-              key={r.id}
-              data-card={r.externalId}
-              className={`rounded-lg border p-3 text-sm shadow-sm ${selected.has(r.id) ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white'}`}
-            >
-              <div className="flex items-start gap-2">
-                {canAssign ? (
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    aria-label={t('cases.list.select', { id: r.externalId })}
-                    checked={selected.has(r.id)}
-                    disabled={list.isPlaceholderData}
-                    onChange={() => toggle(i, false)}
+      <DataTable
+        data-testid="cases-table"
+        label={t('cases.list.table')}
+        rows={rows}
+        rowKey={(r) => r.id}
+        rowLabel={(r) => r.externalId}
+        rowProps={(r) => ({ 'data-case': r.externalId })}
+        columns={columns}
+        busy={list.isFetching}
+        primaryAction={
+          mine && canConductHere
+            ? (r) =>
+                startable(r, me.data?.user.id) ? (
+                  <RowAction
+                    projectId={projectId}
+                    r={r}
+                    onChoose={setStarting}
+                    onError={(e) => setMessage({ error: e })}
                   />
-                ) : null}
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    className="font-mono text-base font-semibold text-indigo-ink-700 underline-offset-2 hover:underline"
-                    aria-label={t('cases.list.open', { id: r.externalId })}
-                    onClick={() => setOpen(r.id)}
-                  >
-                    {r.externalId}
-                  </button>
-                  <div className="mt-1">
-                    <StatusCell r={r} own={!canReadAll} />
-                  </div>
-                </div>
-                {mine && canConductHere ? (
-                  <RowAction projectId={projectId} r={r} me={me.data?.user.id} />
-                ) : null}
-              </div>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-                {shownFields.map((f) => (
-                  <div key={f.name} className="contents">
-                    <dt className="text-slate-600">{f.label ?? f.name}</dt>
-                    <dd className="min-w-0 break-words">
-                      <SampleValue value={r.sample[f.name]} />
-                    </dd>
-                  </div>
-                ))}
-                {canReadAll ? (
-                  <>
-                    <dt className="text-slate-600">{t('cases.list.col.assignedTo')}</dt>
-                    <dd>
-                      {r.assignedName ?? '—'}
-                      {r.assignedTo &&
-                      r.assignedAt &&
-                      (r.status === 'assigned' || r.status === 'in_progress')
-                        ? ` · ${assignedAge(t, r.assignedAt)}`
-                        : ''}
-                    </dd>
-                  </>
-                ) : null}
-                {r.priority ? (
-                  <>
-                    <dt className="text-slate-600">{t('cases.list.col.priority')}</dt>
-                    <dd>{r.priority}</dd>
-                  </>
-                ) : null}
-              </dl>
-            </li>
-          ))}
-          {data && !rows.length ? (
-            <li className="rounded-lg border border-slate-200 bg-white p-4 text-slate-600">
-              {data.total === 0 && !status && !assignedTo && !team && !quick && !term && !filter
-                ? t('cases.list.none')
-                : t('cases.list.empty')}
-            </li>
-          ) : null}
-        </ul>
-      ) : (
-        <TableScroll
-          label={t('cases.list.table')}
-          className="rounded-md border border-slate-200 bg-white"
-        >
-          {/* One line per case: cells do not wrap (the table scrolls sideways, with a shade on
-              the edge that has more, and the case id stays in view). Separate borders: with
-              collapsed ones Chrome lets the cells scrolled under the sticky ones show through;
-              the row lines go on the cells. */}
-          <table
-            className="w-full min-w-[40rem] border-separate border-spacing-0 text-sm [&_td]:whitespace-nowrap [&_tbody_tr+tr>*]:border-t [&_tbody_tr+tr>*]:border-slate-100"
-            data-testid="cases-table"
-            aria-busy={list.isFetching}
-          >
-            <caption className="sr-only">
-              {t('cases.list.title')} · {t('cases.list.total', { count: data?.total ?? 0 })}
-            </caption>
-            <thead className="bg-slate-50 text-left text-xs whitespace-nowrap text-slate-600">
-              <tr>
-                {canAssign ? (
-                  <th
-                    scope="col"
-                    className={`${stickyCell} left-0 w-8 min-w-8 bg-slate-50 px-2 py-2`}
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={t('cases.list.selectPage')}
-                      checked={allOnPage}
-                      // Not while the previous list is shown during a reload.
-                      disabled={list.isPlaceholderData}
-                      onChange={() => {
-                        const next = new Set(selected);
-                        rows.forEach((r) => (allOnPage ? next.delete(r.id) : next.add(r.id)));
-                        setSelected(next);
-                      }}
-                    />
-                  </th>
-                ) : null}
-                <th
-                  scope="col"
-                  className={`${stickyCell} ${idLeft} bg-slate-50 px-2 py-2 ${stickyEdge}`}
-                >
-                  {t('cases.list.col.externalId')}
-                </th>
-                <th scope="col" className="px-2 py-2">
-                  {t('cases.list.col.status')}
-                </th>
-                {canReadAll ? (
-                  <>
-                    <th scope="col" className="px-2 py-2">
-                      {t('cases.list.col.assignedTo')}
-                    </th>
-                    <th scope="col" className="px-2 py-2">
-                      {t('cases.list.col.assignedAt')}
-                    </th>
-                    {/* A short heading (one line); the full one in its title and for screen readers. */}
-                    <th
-                      scope="col"
-                      className="px-2 py-2 whitespace-nowrap"
-                      title={t('cases.list.col.since')}
-                    >
-                      <span aria-hidden="true">{t('cases.list.col.sinceShort')}</span>
-                      <span className="sr-only">{t('cases.list.col.since')}</span>
-                    </th>
-                  </>
-                ) : null}
-                <th scope="col" className="px-2 py-2">
-                  {t('cases.list.col.priority')}
-                </th>
-                {shownFields.map((f) => (
-                  <th key={f.name} scope="col" className="px-2 py-2">
-                    <FieldName field={f} />
-                  </th>
-                ))}
-                {mine && canConductHere ? (
-                  <th scope="col" className="px-2 py-2">
-                    <span className="sr-only">{t('cases.list.col.action')}</span>
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr
-                  key={r.id}
-                  // The sticky cells take the row's background (`bg-inherit`).
-                  className={selected.has(r.id) ? 'bg-indigo-50' : 'bg-white'}
-                  data-case={r.externalId}
-                >
-                  {canAssign ? (
-                    <td className={`${stickyCell} left-0 w-8 min-w-8 bg-inherit px-2 py-1.5`}>
-                      <input
-                        type="checkbox"
-                        aria-label={t('cases.list.select', { id: r.externalId })}
-                        checked={selected.has(r.id)}
-                        disabled={list.isPlaceholderData}
-                        onChange={() => undefined}
-                        onClick={(e) => toggle(i, e.shiftKey)}
-                        onKeyDown={(e) => {
-                          if (e.key === ' ') {
-                            e.preventDefault();
-                            toggle(i, e.shiftKey);
-                          }
-                        }}
-                      />
-                    </td>
-                  ) : null}
-                  <td className={`${stickyCell} ${idLeft} bg-inherit px-2 py-1.5 ${stickyEdge}`}>
-                    <button
-                      type="button"
-                      className="font-mono text-indigo-ink-700 underline-offset-2 hover:underline"
-                      aria-label={t('cases.list.open', { id: r.externalId })}
-                      onClick={() => setOpen(r.id)}
-                    >
-                      {r.externalId}
-                    </button>
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <StatusCell r={r} own={!canReadAll} />
-                  </td>
-                  {canReadAll ? (
-                    <>
-                      <td className="px-2 py-1.5">{r.assignedName ?? '—'}</td>
-                      <td className="px-2 py-1.5 whitespace-nowrap">
-                        {r.assignedTo && r.assignedAt ? dateTime(r.assignedAt) : '—'}
-                      </td>
-                      <td className="px-2 py-1.5 whitespace-nowrap" data-col="since">
-                        {/* The clock stops once the case is closed. */}
-                        {r.assignedTo &&
-                        r.assignedAt &&
-                        (r.status === 'assigned' || r.status === 'in_progress')
-                          ? assignedAge(t, r.assignedAt)
-                          : '—'}
-                        {/* The deadline the server keeps (`due_at`): the same as the filters. */}
-                        {r.dueAt &&
-                        (r.status === 'fresh' ||
-                          r.status === 'assigned' ||
-                          r.status === 'in_progress') ? (
-                          <span className="ml-1.5 text-xs text-slate-600" data-col="due">
-                            · {t('cases.list.dueOn', { date: dateTime(r.dueAt) })}
-                          </span>
-                        ) : null}
-                      </td>
-                    </>
-                  ) : null}
-                  <td className="px-2 py-1.5">{r.priority}</td>
-                  {shownFields.map((f) => (
-                    <td key={f.name} className="px-2 py-1.5">
-                      <SampleValue value={r.sample[f.name]} />
-                    </td>
-                  ))}
-                  {mine && canConductHere ? (
-                    <td className="px-2 py-1.5 text-right">
-                      <RowAction projectId={projectId} r={r} me={me.data?.user.id} />
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {data && !rows.length ? (
-            <p className="p-4 text-sm text-slate-600">
+                ) : null
+            : undefined
+        }
+        selection={
+          canAssign
+            ? {
+                selected,
+                onChange: setSelected,
+                label: (r) => t('cases.list.select', { id: r.externalId }),
+                allLabel: t('cases.list.selectPage'),
+                // Not while the previous list is shown during a reload.
+                disabled: list.isPlaceholderData,
+              }
+            : undefined
+        }
+        empty={
+          data ? (
+            <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
               {data.total === 0 && !status && !assignedTo && !team && !quick && !term && !filter
                 ? t('cases.list.none')
                 : t('cases.list.empty')}
             </p>
-          ) : null}
-        </TableScroll>
-      )}
+          ) : undefined
+        }
+      />
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span data-testid="cases-count">
           {list.hasNextPage
@@ -984,6 +853,13 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
           onClose={() => setOpen(null)}
         />
       ) : null}
+      {starting ? (
+        <StartInterviewDialog
+          projectId={projectId}
+          target={starting}
+          onClose={() => setStarting(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1083,24 +959,37 @@ function StatusCell({ r, own }: { r: CaseRow; own: boolean }) {
   );
 }
 
-/** Start or continue the interview of one's own open case, straight from the list. */
-function RowAction({ projectId, r, me }: { projectId: string; r: CaseRow; me?: string }) {
+/** One's own open case: its interview starts (or continues) straight from the list. */
+const startable = (r: CaseRow, me?: string) =>
+  (r.status === 'assigned' || r.status === 'in_progress') && !!me && r.assignedTo === me;
+
+/**
+ * Start or continue the interview of one's own open case, straight from the list. When there is
+ * something to choose, the screen opens the dialog (`onChoose`), out of the row.
+ */
+function RowAction({
+  projectId,
+  r,
+  onChoose,
+  onError,
+}: {
+  projectId: string;
+  r: CaseRow;
+  onChoose(target: StartTarget): void;
+  onError(error: unknown): void;
+}) {
   const { t } = useTranslation();
-  if (!(r.status === 'assigned' || r.status === 'in_progress') || !me || r.assignedTo !== me)
-    return null;
   const resume = r.status === 'in_progress';
   return (
-    <StartInterview
+    <StartInterviewButton
       projectId={projectId}
-      caseId={r.id}
-      externalId={r.externalId}
-      resume={resume}
-      compact={{
-        label: t(resume ? 'cases.list.continue' : 'cases.list.start'),
-        ariaLabel: t(resume ? 'cases.list.continueCase' : 'cases.list.startCase', {
-          id: r.externalId,
-        }),
-      }}
+      target={{ caseId: r.id, externalId: r.externalId, resume }}
+      label={t(resume ? 'cases.list.continue' : 'cases.list.start')}
+      ariaLabel={t(resume ? 'cases.list.continueCase' : 'cases.list.startCase', {
+        id: r.externalId,
+      })}
+      onChoose={onChoose}
+      onError={onError}
     />
   );
 }

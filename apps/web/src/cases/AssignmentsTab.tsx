@@ -16,8 +16,8 @@ import { ConditionBuilder } from '../designer/ConditionBuilder.js';
 import { controlCls, FoldedHelp, NumberField, smallBtn, TextField } from '../designer/fields.js';
 import type { Project } from '../designer/ProjectPages.js';
 import { caseVariables } from '../designer/vars.js';
-import { Button, Card, Drawer, ErrorText, TableScroll } from '../routes/ui.js';
-import { STATUSES, useAssignees, useSampleFields } from './hooks.js';
+import { Button, Card, DataTable, Drawer, ErrorText, type DataColumn } from '../routes/ui.js';
+import { STATUSES, useAssignees, useSampleFields, type Assignee } from './hooks.js';
 import { dateTime } from '../format.js';
 
 interface Rule {
@@ -37,9 +37,6 @@ interface Rule {
 const stopCancel = {
   onCancel: (e: SyntheticEvent) => e.stopPropagation(),
 } as HTMLAttributes<HTMLDivElement>;
-
-/** The workload's first column, held at the left edge while the table scrolls sideways. */
-const stickyCol = 'sticky left-0 z-10 bg-white shadow-[1px_0_0_rgb(226_232_240)]';
 
 /** Workload per person, assignment rules, and applying them. */
 export function AssignmentsTab({ projectId }: { projectId: string }) {
@@ -165,6 +162,71 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
   const nameOf = (id: string) => people.data?.find((p) => p.userId === id)?.name ?? '';
   const movable = people.data?.find((p) => p.userId === moveFrom)?.workload.assigned ?? 0;
 
+  // A table to compare people by: the person stays in view, the figures scroll sideways, and
+  // what a narrower screen leaves out is under each row's "More data" (R2).
+  const workloadColumns: DataColumn<Assignee>[] = [
+    {
+      id: 'person',
+      header: t('cases.rules.person'),
+      sticky: 'start',
+      title: (p) => p.name,
+      cell: (p) => (
+        <>
+          <span className="font-medium">{p.name}</span>
+          {/* Their teams, a detail under the name rather than a column of its own. */}
+          {p.teams?.length ? (
+            <span
+              className="block max-w-[12rem] truncate text-xs font-normal text-slate-600"
+              title={p.teams.map((tm) => tm.name).join(', ')}
+              data-col="teams"
+            >
+              {p.teams.map((tm) => tm.name).join(', ')}
+            </span>
+          ) : null}
+        </>
+      ),
+    },
+    ...STATUSES.filter((s) => s !== 'fresh').map((s): DataColumn<Assignee> => ({
+      id: s,
+      header: t(`cases.status.${s}`),
+      align: 'end',
+      priority: s === 'withdrawn' ? 2 : 1,
+      cell: (p) => p.workload[s] ?? 0,
+    })),
+    {
+      id: 'overdue',
+      header: <span title={t('cases.rules.overdueHint')}>{t('cases.rules.overdue')}</span>,
+      align: 'end',
+      cell: (p) => (
+        <span className={p.overdue ? 'font-semibold text-red-ink-800' : ''}>
+          {p.overdue ?? '—'}
+        </span>
+      ),
+      title: (p) => String(p.overdue ?? '—'),
+    },
+    {
+      id: 'callbacks',
+      header: <span title={t('cases.rules.callbacksHint')}>{t('cases.rules.callbacks')}</span>,
+      align: 'end',
+      priority: 2,
+      cell: (p) => p.callbacks ?? 0,
+    },
+    {
+      id: 'completes-today',
+      header: t('cases.rules.completesToday'),
+      align: 'end',
+      priority: 2,
+      cell: (p) => p.completesToday ?? 0,
+    },
+    {
+      id: 'last-contact',
+      header: t('cases.rules.lastContact'),
+      priority: 3,
+      className: 'whitespace-nowrap text-slate-700',
+      cell: (p) => (p.lastContactAt ? dateTime(p.lastContactAt) : t('cases.rules.never')),
+    },
+  ];
+
   const describe = (src: string | null) => {
     if (!src) return '';
     const p = tryParse(src);
@@ -190,79 +252,27 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
       <Card>
         <h2 className="mb-1 text-lg font-semibold">{t('cases.rules.workload')}</h2>
         {people.data?.length ? (
-          <TableScroll label={t('cases.rules.workload')}>
-            {/* Separate borders: with collapsed ones Chrome lets the cells scrolled under the
-                sticky column show through at its edge. The row lines go on the cells. */}
-            <table
-              className="w-full border-separate border-spacing-0 text-sm [&_tbody_tr+tr>*]:border-t [&_tbody_tr+tr>*]:border-slate-100"
-              data-testid="workload"
-            >
-              <thead className="text-left text-xs whitespace-nowrap text-slate-600">
-                <tr>
-                  {/* The person stays in view while the figures scroll sideways. */}
-                  <th scope="col" className={`${stickyCol} py-1 pr-2`}>
-                    {t('cases.rules.person')}
-                  </th>
-                  {STATUSES.filter((s) => s !== 'fresh').map((s) => (
-                    <th key={s} scope="col" className="px-2">
-                      {t(`cases.status.${s}`)}
-                    </th>
-                  ))}
-                  <th scope="col" className="px-2" title={t('cases.rules.overdueHint')}>
-                    {t('cases.rules.overdue')}
-                  </th>
-                  <th scope="col" className="px-2" title={t('cases.rules.callbacksHint')}>
-                    {t('cases.rules.callbacks')}
-                  </th>
-                  <th scope="col" className="px-2">
-                    {t('cases.rules.completesToday')}
-                  </th>
-                  <th scope="col" className="px-2">
-                    {t('cases.rules.lastContact')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {people.data.map((p) => (
-                  <tr key={p.userId} data-person={p.email} className="whitespace-nowrap">
-                    <th scope="row" className={`${stickyCol} py-1 pr-2 text-left font-medium`}>
-                      {p.name}
-                      {/* Their teams, a detail under the name rather than a column of its own. */}
-                      {p.teams?.length ? (
-                        <span
-                          className="block max-w-[12rem] truncate text-xs font-normal text-slate-600"
-                          title={p.teams.map((tm) => tm.name).join(', ')}
-                          data-col="teams"
-                        >
-                          {p.teams.map((tm) => tm.name).join(', ')}
-                        </span>
-                      ) : null}
-                    </th>
-                    {STATUSES.filter((s) => s !== 'fresh').map((s) => (
-                      <td key={s} data-status={s} className="px-2">
-                        {p.workload[s] ?? 0}
-                      </td>
-                    ))}
-                    <td
-                      data-col="overdue"
-                      className={`px-2 ${p.overdue ? 'font-semibold text-red-ink-800' : ''}`}
-                    >
-                      {p.overdue ?? '—'}
-                    </td>
-                    <td data-col="callbacks" className="px-2">
-                      {p.callbacks ?? 0}
-                    </td>
-                    <td data-col="completes-today" className="px-2">
-                      {p.completesToday ?? 0}
-                    </td>
-                    <td data-col="last-contact" className="px-2 whitespace-nowrap text-slate-700">
-                      {p.lastContactAt ? dateTime(p.lastContactAt) : t('cases.rules.never')}
-                    </td>
-                  </tr>
+          <DataTable
+            data-testid="workload"
+            // Inside the card: no frame of its own.
+            className=""
+            label={t('cases.rules.workload')}
+            rows={people.data}
+            rowKey={(p) => p.userId}
+            rowLabel={(p) => p.name}
+            rowProps={(p) => ({ 'data-person': p.email })}
+            columns={workloadColumns}
+            // On a phone, one line of figures per person instead of label/value pairs.
+            card={(p) => (
+              <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-slate-700">
+                {workloadColumns.slice(1).map((c) => (
+                  <span key={c.id} className="whitespace-nowrap">
+                    {c.header} <span className="font-semibold text-navy">{c.cell(p)}</span>
+                  </span>
                 ))}
-              </tbody>
-            </table>
-          </TableScroll>
+              </p>
+            )}
+          />
         ) : (
           <p className="text-sm text-slate-600">{t('cases.rules.noPeople')}</p>
         )}

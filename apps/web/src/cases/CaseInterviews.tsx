@@ -1,15 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import type { Mode } from '@wansurvey/schema';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
-import { dispositionLabel, localiseError } from '../i18n-messages.js';
+import { dispositionLabel, localiseError, modeLabel } from '../i18n-messages.js';
 import { CallList, type CallRow } from '../cati/CallsTab.js';
 import { startInterview } from '../interview/useInterview.js';
 import { Dialog } from '../designer/Dialog.js';
-import { Button } from '../routes/ui.js';
+import { Button, DataTable, type DataColumn } from '../routes/ui.js';
 import { timeOnly } from '../format.js';
 
 interface QuestionnaireRow {
@@ -21,32 +21,15 @@ interface QuestionnaireRow {
 
 const MODES: Mode[] = ['CAPI', 'CATI'];
 
-/**
- * Start (or resume) an interview on a case: the person confirms the questionnaire and the mode,
- * then the interview opens. `compact` is the work list's row button: with nothing to choose (one
- * questionnaire, and one mode or a resume) it starts at once; otherwise the same choices open in
- * a dialog.
- */
-export function StartInterview({
-  projectId,
-  caseId,
-  externalId,
-  resume,
-  compact,
-}: {
-  projectId: string;
+/** The case an interview is being started (or resumed) on. */
+export interface StartTarget {
   caseId: string;
   externalId: string;
   resume: boolean;
-  compact?: { label: string; ariaLabel: string };
-}) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
-  const [qid, setQid] = useState('');
-  const [picked, setMode] = useState<Mode>('CAPI');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+}
+
+/** The project's questionnaires an interviewer can start, and the modes each offers (Q1). */
+function useStartChoices(projectId: string) {
   const list = useQuery({
     queryKey: ['questionnaires', projectId],
     queryFn: () => api<QuestionnaireRow[]>(`/projects/${projectId}/questionnaires`),
@@ -55,6 +38,44 @@ export function StartInterview({
   const modesOf = (q?: QuestionnaireRow) =>
     MODES.filter((m) => !q?.modes?.length || q.modes.includes(m));
   const usable = (list.data ?? []).filter((q) => q.publishedVersions > 0 && modesOf(q).length > 0);
+  return { list, usable, modesOf };
+}
+
+/** Starts the interview on the server, then opens it. */
+function useOpenInterview(projectId: string) {
+  const navigate = useNavigate();
+  return async (caseId: string, questionnaireId: string, mode: Mode) => {
+    const p = await startInterview(projectId, { caseId, questionnaireId, mode });
+    await navigate({
+      to: '/projects/$projectId/interviews/$interviewId',
+      params: { projectId, interviewId: p.interview.id },
+    });
+  };
+}
+
+/**
+ * The choice of questionnaire and mode, then "Start interview": inline in the case panel, or
+ * (`inDialog`) as a dialog whose buttons stay in its fixed footer, tied to the form by its id.
+ */
+function StartForm({
+  projectId,
+  target,
+  onCancel,
+  inDialog,
+}: {
+  projectId: string;
+  target: StartTarget;
+  onCancel(): void;
+  inDialog?: boolean;
+}) {
+  const { t } = useTranslation();
+  const formId = useId();
+  const { usable, modesOf } = useStartChoices(projectId);
+  const open = useOpenInterview(projectId);
+  const [qid, setQid] = useState('');
+  const [picked, setMode] = useState<Mode>('CAPI');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const chosen = qid || usable[0]?.id || '';
   const offered = modesOf(usable.find((q) => q.id === chosen));
   const mode = offered.includes(picked) ? picked : (offered[0] ?? 'CAPI');
@@ -63,31 +84,42 @@ export function StartInterview({
     setBusy(true);
     setError('');
     try {
-      const p = await startInterview(projectId, { caseId, questionnaireId: chosen, mode });
-      await navigate({
-        to: '/projects/$projectId/interviews/$interviewId',
-        params: { projectId, interviewId: p.interview.id },
-      });
+      await open(target.caseId, chosen, mode);
     } catch (e) {
       setError(localiseError(t, e));
       setBusy(false);
     }
   };
 
+  const buttons = (
+    <>
+      <Button type="submit" form={formId} busy={busy} disabled={!chosen}>
+        {target.resume ? t('interview.resumeCase') : t('interview.start')}
+      </Button>
+      <button type="button" className={smallBtn} onClick={onCancel}>
+        {t('interview.close')}
+      </button>
+    </>
+  );
   const form = (
     <form
-      className="flex flex-wrap items-end gap-3 rounded-md border border-indigo-200 bg-indigo-50 p-3"
-      aria-label={t('interview.startTitle', { id: externalId })}
+      id={formId}
+      className={
+        inDialog
+          ? 'flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end'
+          : 'flex flex-wrap items-end gap-3 rounded-md border border-indigo-200 bg-indigo-50 p-3'
+      }
+      aria-label={t('interview.startTitle', { id: target.externalId })}
       onSubmit={(e) => {
         e.preventDefault();
         void go();
       }}
     >
       {usable.length > 1 ? (
-        <label className="flex flex-col gap-1">
+        <label className="flex min-w-0 flex-col gap-1">
           <span className="font-medium">{t('interview.questionnaire')}</span>
           <select
-            className={`${controlCls} w-auto`}
+            className={`${controlCls} w-auto max-w-full`}
             value={chosen}
             onChange={(e) => setQid(e.target.value)}
           >
@@ -99,11 +131,11 @@ export function StartInterview({
           </select>
         </label>
       ) : null}
-      {!resume ? (
-        <label className="flex flex-col gap-1">
+      {!target.resume ? (
+        <label className="flex min-w-0 flex-col gap-1">
           <span className="font-medium">{t('interview.mode')}</span>
           <select
-            className={`${controlCls} w-auto`}
+            className={`${controlCls} w-auto max-w-full`}
             value={mode}
             onChange={(e) => setMode(e.target.value as Mode)}
           >
@@ -115,65 +147,133 @@ export function StartInterview({
           </select>
         </label>
       ) : null}
-      <Button type="submit" busy={busy} disabled={!chosen}>
-        {resume ? t('interview.resumeCase') : t('interview.start')}
-      </Button>
-      <button type="button" className={smallBtn} onClick={() => setOpen(false)}>
-        {t('interview.close')}
-      </button>
+      {inDialog ? null : buttons}
     </form>
   );
-
-  if (compact) {
-    if (list.isSuccess && !usable.length) return null;
-    const direct = usable.length === 1 && (resume || offered.length === 1);
+  const status = (
+    <p role="status" aria-live="polite" className="text-red-ink-800 empty:hidden">
+      {error}
+    </p>
+  );
+  if (!inDialog)
     return (
       <>
-        <Button
-          type="button"
-          size="sm"
-          className="whitespace-nowrap"
-          aria-label={compact.ariaLabel}
-          busy={busy && !open}
-          disabled={!list.isSuccess}
-          onClick={() =>
-            !direct
-              ? setOpen(true)
-              : !resume && mode === 'CATI'
-                ? // A phone case goes through the call screen, as from the case panel.
-                  void navigate({
-                    to: '/projects/$projectId',
-                    params: { projectId },
-                    search: { tab: 'calls', call: caseId },
-                  })
-                : void go()
-          }
-        >
-          {compact.label}
-        </Button>
-        {open ? (
-          // Out of the row cell's right alignment.
-          <div className="text-left">
-            <Dialog
-              title={t('interview.startTitle', { id: externalId })}
-              onClose={() => setOpen(false)}
-            >
-              <div className="flex flex-col gap-2 text-sm">
-                {form}
-                <p role="status" aria-live="polite" className="text-red-ink-800 empty:hidden">
-                  {error}
-                </p>
-              </div>
-            </Dialog>
-          </div>
-        ) : (
-          <p role="status" aria-live="polite" className="text-xs text-red-ink-800 empty:hidden">
-            {error}
-          </p>
-        )}
+        {form}
+        {status}
       </>
     );
-  }
+  return (
+    <Dialog
+      title={t('interview.startTitle', { id: target.externalId })}
+      onClose={onCancel}
+      footer={<div className="flex flex-wrap items-center justify-end gap-2">{buttons}</div>}
+    >
+      <div className="flex flex-col gap-2 text-sm">
+        {form}
+        {status}
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * The dialog asking for the questionnaire and the mode before an interview starts from a work
+ * list. It belongs to the screen, not to the row: the row is drawn again (table or card) when
+ * the width crosses 600 px, and the dialog must stay open (R5).
+ */
+export function StartInterviewDialog({
+  projectId,
+  target,
+  onClose,
+}: {
+  projectId: string;
+  target: StartTarget;
+  onClose(): void;
+}) {
+  return <StartForm projectId={projectId} target={target} onCancel={onClose} inDialog />;
+}
+
+/**
+ * A work list's row button to start (or resume) an interview: with nothing to choose (one
+ * questionnaire, and one mode or a resume) it starts at once; otherwise it asks the screen to
+ * open `StartInterviewDialog` (`onChoose`). A failure to start goes to `onError`.
+ */
+export function StartInterviewButton({
+  projectId,
+  target,
+  label,
+  ariaLabel,
+  onChoose,
+  onError,
+}: {
+  projectId: string;
+  target: StartTarget;
+  label: string;
+  ariaLabel: string;
+  onChoose(target: StartTarget): void;
+  onError(error: unknown): void;
+}) {
+  const navigate = useNavigate();
+  const { list, usable, modesOf } = useStartChoices(projectId);
+  const open = useOpenInterview(projectId);
+  const [busy, setBusy] = useState(false);
+  if (list.isSuccess && !usable.length) return null;
+  const offered = modesOf(usable[0]);
+  const direct = usable.length === 1 && (target.resume || offered.length === 1);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await open(target.caseId, usable[0]!.id, offered[0] ?? 'CAPI');
+    } catch (e) {
+      onError(e);
+      setBusy(false);
+    }
+  };
+  return (
+    <Button
+      type="button"
+      size="sm"
+      className="whitespace-nowrap"
+      aria-label={ariaLabel}
+      busy={busy}
+      disabled={!list.isSuccess}
+      onClick={() =>
+        !direct
+          ? onChoose(target)
+          : !target.resume && offered[0] === 'CATI'
+            ? // A phone case goes through the call screen, as from the case panel.
+              void navigate({
+                to: '/projects/$projectId',
+                params: { projectId },
+                search: { tab: 'calls', call: target.caseId },
+              })
+            : void go()
+      }
+    >
+      {label}
+    </Button>
+  );
+}
+
+/**
+ * Start (or resume) an interview from the case panel: the person confirms the questionnaire and
+ * the mode, then the interview opens.
+ */
+export function StartInterview({
+  projectId,
+  caseId,
+  externalId,
+  resume,
+}: {
+  projectId: string;
+  caseId: string;
+  externalId: string;
+  resume: boolean;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const { list, usable, modesOf } = useStartChoices(projectId);
 
   if (list.isSuccess && !usable.length)
     return <p className="text-slate-600">{t('interview.noQuestionnaire')}</p>;
@@ -202,11 +302,12 @@ export function StartInterview({
           ) : null}
         </div>
       ) : (
-        form
+        <StartForm
+          projectId={projectId}
+          target={{ caseId, externalId, resume }}
+          onCancel={() => setOpen(false)}
+        />
       )}
-      <p role="status" aria-live="polite" className="text-red-ink-800">
-        {error}
-      </p>
     </div>
   );
 }
@@ -231,6 +332,9 @@ interface HistoryRow {
   }[];
 }
 
+/** One answer change, keyed by its place in the interview's list. */
+type Change = HistoryRow['events'][number] & { key: string };
+
 const show = (v: unknown) =>
   v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
 
@@ -241,6 +345,37 @@ export function InterviewHistory({ projectId, caseId }: { projectId: string; cas
     queryKey: ['case-interviews', caseId],
     queryFn: () => api<HistoryRow[]>(`/projects/${projectId}/cases/${caseId}/interviews`),
   });
+  const historyColumns: DataColumn<Change>[] = [
+    {
+      id: 'variable',
+      header: t('interview.variable'),
+      sticky: 'start',
+      cell: (e) => <span className="font-mono">{e.variable}</span>,
+      title: (e) => e.variable,
+    },
+    { id: 'from', header: t('interview.from'), maxWidth: '14rem', cell: (e) => show(e.oldValue) },
+    {
+      id: 'to',
+      header: t('interview.to'),
+      maxWidth: '14rem',
+      title: (e) =>
+        e.reason
+          ? `${show(e.newValue)} (${t(`interview.reason.${e.reason}`, { defaultValue: e.reason })})`
+          : show(e.newValue),
+      cell: (e) => (
+        <>
+          {show(e.newValue)}
+          {e.reason ? (
+            <span className="ml-1 text-slate-600">
+              ({t(`interview.reason.${e.reason}`, { defaultValue: e.reason })})
+            </span>
+          ) : null}
+        </>
+      ),
+    },
+    { id: 'when', header: t('interview.when'), cell: (e) => timeOnly(e.at) },
+    { id: 'who', header: t('interview.who'), priority: 2, cell: (e) => e.by ?? e.source },
+  ];
   return (
     <section aria-labelledby="cd-interviews" data-testid="interviews">
       <h3 id="cd-interviews" className="mb-1 font-semibold">
@@ -268,37 +403,29 @@ export function InterviewHistory({ projectId, caseId }: { projectId: string; cas
                   <summary className="cursor-pointer text-sm">
                     {t('interview.change')} ({r.events.length})
                   </summary>
-                  <div className="overflow-x-auto">
-                    <table className="mt-1 w-full text-xs" data-testid="answer-history">
-                      <thead className="text-left text-slate-600">
-                        <tr>
-                          <th scope="col">{t('interview.variable')}</th>
-                          <th scope="col">{t('interview.from')}</th>
-                          <th scope="col">{t('interview.to')}</th>
-                          <th scope="col">{t('interview.when')}</th>
-                          <th scope="col">{t('interview.who')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {r.events.map((e, i) => (
-                          <tr key={i} data-reason={e.reason ?? undefined}>
-                            <td className="font-mono">{e.variable}</td>
-                            <td>{show(e.oldValue)}</td>
-                            <td>
-                              {show(e.newValue)}
-                              {e.reason ? (
-                                <span className="ml-1 text-slate-600">
-                                  ({t(`interview.reason.${e.reason}`, { defaultValue: e.reason })})
-                                </span>
-                              ) : null}
-                            </td>
-                            <td>{timeOnly(e.at)}</td>
-                            <td>{e.by ?? e.source}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable
+                    data-testid="answer-history"
+                    className="mt-1"
+                    label={`${t('interview.change')} · ${modeLabel(t, r.mode)} · ${timeOnly(r.startedAt)}`}
+                    rows={r.events.map((e, i) => ({ ...e, key: String(i) }))}
+                    rowKey={(e) => e.key}
+                    rowLabel={(e) => `${e.variable} · ${timeOnly(e.at)}`}
+                    rowProps={(e) => (e.reason ? { 'data-reason': e.reason } : {})}
+                    columns={historyColumns}
+                    // On a phone: "old → new (why)", then when and who, under the variable.
+                    card={(e) => (
+                      <>
+                        <p className="break-words">
+                          {show(e.oldValue)} <span aria-hidden="true">→</span>
+                          <span className="sr-only">{t('interview.to')}</span>{' '}
+                          {historyColumns[2]!.cell(e)}
+                        </p>
+                        <p className="text-xs text-slate-600">
+                          {timeOnly(e.at)} · {e.by ?? e.source}
+                        </p>
+                      </>
+                    )}
+                  />
                 </details>
               ) : null}
             </li>

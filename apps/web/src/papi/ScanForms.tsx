@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, upload } from '../api.js';
 import { smallBtn } from '../designer/fields.js';
@@ -8,7 +8,7 @@ import { dateTime } from '../format.js';
 import { localiseError } from '../i18n-messages.js';
 import { deviceId, keepOnDevice, type InterviewPayload } from '../interview/useInterview.js';
 import { ShowMoreButton, useShowMore } from '../routes/ShowMore.js';
-import { Button, Drawer, FileInput } from '../routes/ui.js';
+import { Button, DataTable, Drawer, FileInput, type DataColumn } from '../routes/ui.js';
 import { InfoTip } from '../cases/samplingControls.js';
 
 interface ScanForm {
@@ -173,11 +173,11 @@ export function ScanForms({
       {(list.data ?? []).slice(0, batches.shown).map((b) => (
         <article
           key={b.id}
-          className="rounded-lg border border-slate-200 bg-white p-3"
+          className="min-w-0 rounded-lg border border-slate-200 bg-white p-3"
           data-batch={b.fileName}
         >
           <header className="mb-2 flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold">
+            <h3 className="min-w-0 font-semibold [overflow-wrap:anywhere]">
               {t('papi.scans.batch', {
                 file: b.fileName,
                 pages: b.pages,
@@ -193,65 +193,12 @@ export function ScanForms({
             {b.error ? <span className="text-xs text-red-ink-800">{b.error}</span> : null}
           </header>
           {b.forms.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[40rem] text-left">
-                <thead className="text-xs text-slate-600">
-                  <tr>
-                    <th className="py-1 pr-3">{t('papi.scans.form')}</th>
-                    <th className="py-1 pr-3">{t('papi.scans.pages')}</th>
-                    <th className="py-1 pr-3">{t('papi.scans.state')}</th>
-                    <th className="py-1 pr-3">{t('papi.scans.toCheck')}</th>
-                    <th className="py-1">
-                      <span className="sr-only">{t('papi.scans.complete')}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <InBlocks rows={b.forms} cols={5}>
-                  {(f) => {
-                    const counts = new Map<string, number>();
-                    for (const i of f.issues) counts.set(i.kind, (counts.get(i.kind) ?? 0) + 1);
-                    const short = f.pagesFound.length < f.pagesExpected;
-                    return (
-                      <tr key={f.id} data-form={f.externalId}>
-                        <td className="py-1.5 pr-3 font-mono">{f.externalId}</td>
-                        <td className="py-1.5 pr-3 tabular-nums">
-                          {f.pagesFound.length}/{f.pagesExpected}
-                          {short ? (
-                            <span className="ml-1 text-xs text-red-ink-800">
-                              {t('papi.scans.missingPages')}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="py-1.5 pr-3">
-                          <span className={`rounded px-1.5 py-0.5 text-xs ${STATUS_CLS[f.status]}`}>
-                            {t(`papi.scans.formStatus.${f.status}`)}
-                          </span>
-                        </td>
-                        <td className="py-1.5 pr-3 text-xs text-slate-700">
-                          {f.status === 'review'
-                            ? [...counts]
-                                .map(([k, n]) => `${n} ${t(`papi.scans.kinds.${k}`)}`)
-                                .join(' · ')
-                            : '—'}
-                        </td>
-                        <td className="py-1.5 text-right">
-                          {canComplete && f.status === 'review' && f.interviewId ? (
-                            <button
-                              type="button"
-                              className={smallBtn}
-                              aria-label={t('papi.scans.completeCase', { id: f.externalId })}
-                              onClick={() => void complete(f)}
-                            >
-                              {t('papi.scans.complete')}
-                            </button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    );
-                  }}
-                </InBlocks>
-              </table>
-            </div>
+            <BatchForms
+              forms={b.forms}
+              label={b.fileName}
+              canComplete={canComplete}
+              onComplete={(f) => void complete(f)}
+            />
           ) : null}
           {b.unreadPages.length ? (
             <div className="mt-2 text-xs">
@@ -272,27 +219,94 @@ export function ScanForms({
   );
 }
 
-/** The forms of a batch, 20 at a time: a PDF may hold a whole stack of them. */
-function InBlocks({
-  rows,
-  cols,
-  children,
+/**
+ * The forms of a batch, 20 at a time (a PDF may hold a whole stack of them): a table, and one
+ * card per form on a phone with "Complete" at its foot (R2).
+ */
+function BatchForms({
+  forms,
+  label,
+  canComplete,
+  onComplete,
 }: {
-  rows: ScanForm[];
-  cols: number;
-  children(f: ScanForm): ReactNode;
+  forms: ScanForm[];
+  label: string;
+  canComplete: boolean;
+  onComplete(f: ScanForm): void;
 }) {
-  const more = useShowMore(rows.length);
+  const { t } = useTranslation();
+  const more = useShowMore(forms.length);
+  const columns: DataColumn<ScanForm>[] = [
+    {
+      id: 'form',
+      header: t('papi.scans.form'),
+      sticky: 'start',
+      cell: (f) => <span className="font-mono">{f.externalId}</span>,
+      title: (f) => f.externalId,
+    },
+    {
+      id: 'state',
+      header: t('papi.scans.state'),
+      card: 'status',
+      cell: (f) => (
+        <span className={`rounded px-1.5 py-0.5 text-xs ${STATUS_CLS[f.status]}`}>
+          {t(`papi.scans.formStatus.${f.status}`)}
+        </span>
+      ),
+      title: (f) => t(`papi.scans.formStatus.${f.status}`),
+    },
+    {
+      id: 'pages',
+      header: t('papi.scans.pages'),
+      className: 'tabular-nums',
+      title: (f) => `${f.pagesFound.length}/${f.pagesExpected}`,
+      cell: (f) => (
+        <>
+          {f.pagesFound.length}/{f.pagesExpected}
+          {f.pagesFound.length < f.pagesExpected ? (
+            <span className="ml-1 text-xs text-red-ink-800">{t('papi.scans.missingPages')}</span>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'to-check',
+      header: t('papi.scans.toCheck'),
+      maxWidth: '20rem',
+      className: 'text-xs text-slate-700',
+      cell: (f) => {
+        if (f.status !== 'review') return '—';
+        const counts = new Map<string, number>();
+        for (const i of f.issues) counts.set(i.kind, (counts.get(i.kind) ?? 0) + 1);
+        return [...counts].map(([k, n]) => `${n} ${t(`papi.scans.kinds.${k}`)}`).join(' · ');
+      },
+    },
+  ];
   return (
-    <tbody className="divide-y divide-slate-100">
-      {rows.slice(0, more.shown).map(children)}
-      {more.left ? (
-        <tr>
-          <td colSpan={cols} className="py-1.5">
-            <ShowMoreButton more={more} />
-          </td>
-        </tr>
-      ) : null}
-    </tbody>
+    <div className="flex flex-col gap-2">
+      <DataTable
+        // Inside the batch's box: no frame of its own.
+        className=""
+        label={`${t('papi.scans.form')} · ${label}`}
+        rows={forms.slice(0, more.shown)}
+        rowKey={(f) => f.id}
+        rowLabel={(f) => f.externalId}
+        rowProps={(f) => ({ 'data-form': f.externalId })}
+        columns={columns}
+        primaryAction={(f) =>
+          canComplete && f.status === 'review' && f.interviewId ? (
+            <button
+              type="button"
+              className={smallBtn}
+              aria-label={t('papi.scans.completeCase', { id: f.externalId })}
+              onClick={() => onComplete(f)}
+            >
+              {t('papi.scans.complete')}
+            </button>
+          ) : null
+        }
+      />
+      <ShowMoreButton more={more} />
+    </div>
   );
 }
