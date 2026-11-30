@@ -1,6 +1,14 @@
 import { expect, test, type Page } from './fixtures.js';
 import { connectDb } from './db.js';
-import { PM, expectAccessible, login, shot, pickOrganisation, gotoTab } from './helpers.js';
+import {
+  PM,
+  expectAccessible,
+  login,
+  shot,
+  pickOrganisation,
+  gotoTab,
+  realPointer,
+} from './helpers.js';
 
 const INTERVIEWER = 'interviewer@demo.wansurvey.test';
 const GOAL_ID = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f';
@@ -97,6 +105,7 @@ test('a telephone shift by keyboard: callback, callback served first, answered i
     await expect(form.getByTestId('case-sample')).toBeVisible();
     await sampleFold.click();
     // On a touch screen each outcome is 48 px tall and the keyboard hints are gone.
+    await realPointer(page);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await cdp.send('Emulation.setEmulatedMedia', {

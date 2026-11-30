@@ -195,6 +195,14 @@ export function desktopPointerShim() {
  * `(hover: hover)` as always true, so the page looks as on a computer; `false` puts the rules
  * back as they were written. The rewrite lasts until the page is loaded again.
  */
+/**
+ * Gives a test the browser's own answers about the pointer again (no computer stand-in left by
+ * the pictures at other widths): for a test that turns on a touch screen itself.
+ */
+export async function realPointer(page: Page) {
+  await sheetsHover(page, false);
+}
+
 async function sheetsHover(page: Page, hover: boolean) {
   await page.evaluate((on) => {
     const w = window as unknown as {
