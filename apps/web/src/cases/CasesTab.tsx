@@ -1442,12 +1442,19 @@ function CaseDrawer({
       onClose={onClose}
       wide
       header={header}
+      // Kept in view under a long history (R5), as every dialog's actions.
+      footer={
+        <Button type="button" variant="secondary" onClick={onClose}>
+          {t('cases.detail.close')}
+        </Button>
+      }
     >
       {!c ? (
         <p aria-busy="true">…</p>
       ) : (
         <div
-          className="flex flex-col gap-4 text-sm [&>section]:border-t [&>section]:border-slate-200 [&>section]:pt-3"
+          // The first section is ruled off by the heading's own line already.
+          className="flex flex-col gap-4 text-sm [&>section]:border-t [&>section]:border-slate-200 [&>section]:pt-3 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"
           data-testid="case-detail"
         >
           <section aria-labelledby="cd-sample">
@@ -1600,11 +1607,6 @@ function CaseDrawer({
               ))}
             </ol>
           </section>
-          <div className="flex justify-end">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              {t('cases.detail.close')}
-            </Button>
-          </div>
         </div>
       )}
     </Dialog>

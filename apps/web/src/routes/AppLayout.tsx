@@ -93,6 +93,7 @@ export function AppLayout() {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // On a phone the navigation is a drawer opened by ☰ in the top bar.
   const phone = useMedia(PHONE);
+  const narrow = useMedia('(max-width: 899.98px)');
   const [navOpen, setNavOpen] = useState(false);
   const burger = useRef<HTMLButtonElement>(null);
   const navId = useId();
@@ -146,6 +147,16 @@ export function AppLayout() {
   // The phone's one bar (☰, title, actions, avatar); waiting for a role, there is no navigation
   // and the logo keeps its own band.
   const bar = phone && !waiting;
+  // Waiting, below 900 px the avatar sits in the logo's band, the one bar there is (R3), and
+  // not on a row of its own under it.
+  const accountInBand = waiting && narrow;
+  const account = (
+    <AccountMenu
+      me={me.data}
+      onSwitchTenant={(id) => void switchTenant(id)}
+      onSignOut={() => void logout()}
+    />
+  );
   // Nobody works before accepting the current terms of use and confidentiality undertaking
   // (an answer cached by an older version of the app carries no terms: it does not block).
   // A person with no role yet sees the waiting page first: they accept when they can work.
@@ -162,6 +173,7 @@ export function AppLayout() {
       </a>
       <SidePanel
         waiting={waiting}
+        account={accountInBand ? account : undefined}
         drawer={bar ? { id: navId, open: navOpen, onClose: () => setNavOpen(false), burger } : null}
       />
       <main
@@ -202,13 +214,7 @@ export function AppLayout() {
               </button>
             ) : null}
             <div ref={setSlot} className="min-w-0 flex-1" data-testid="page-header-slot" />
-            <div className="no-print flex-none">
-              <AccountMenu
-                me={me.data}
-                onSwitchTenant={(id) => void switchTenant(id)}
-                onSignOut={() => void logout()}
-              />
-            </div>
+            {accountInBand ? null : <div className="no-print flex-none">{account}</div>}
           </div>
           <HeaderSlotContext.Provider value={slot}>
             <HeaderBarContext.Provider value={bar}>
@@ -242,7 +248,16 @@ interface NavDrawer {
  * ☰ in the top bar, with the same links as the open panel: the focus stays in it, Escape, ×, a
  * click beside it or following a link close it, and the focus goes back to ☰.
  */
-function SidePanel({ waiting, drawer }: { waiting: boolean; drawer: NavDrawer | null }) {
+function SidePanel({
+  waiting,
+  drawer,
+  account,
+}: {
+  waiting: boolean;
+  drawer: NavDrawer | null;
+  /** The account (avatar), at the end of the logo's row: the top bar of a narrow screen. */
+  account?: ReactNode;
+}) {
   const { t } = useTranslation();
   const me = useMe();
   const admin = adminMenuGroups(me.data?.permissions);
@@ -456,6 +471,7 @@ function SidePanel({ waiting, drawer }: { waiting: boolean; drawer: NavDrawer | 
           {place === 'sub' && !wide && !drawer ? (
             <WithWanSurvey onFill className="flex-none" />
           ) : null}
+          {account ? <div className="flex-none">{account}</div> : null}
           {drawer ? (
             <button
               type="button"

@@ -28,6 +28,21 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   on a tablet. On a phone the sampling cross checks no longer stick out of their box, the web
   survey's style settings are one column, a version's date is no longer cut on its card, and the
   appearance preview no longer splits "Administration" in two.
+- **Phones and tablets, second pass.** The sample import's buttons (_Upload and read_, _Test the
+  import_, _Load_) and a case's _Close_ stay at the foot of their panel however long it is, and
+  the case's details no longer start with an empty double line; deactivating someone has its
+  buttons at the foot too. A row's «⋯» menu stays open when the screen turns and the table becomes
+  cards, or back. On a tablet the actions column of a table is narrower: a long main button is
+  cut with «…» (whole on hover); among the users, _Assign a role_ moves into the row's «⋯» and the
+  open cases under its ⌄, so the status is in view; and a double-entry difference shows _Keep
+  first_ with the other two choices in «⋯», no longer covering the second value. In the calls workspace the number and its
+  kind no longer break inside a word on a phone and _Call_ is an icon there; "Press N" is no
+  longer shown on touch screens, nor are the review's keys. Waiting for a role, the avatar sits
+  in the top bar; the slips to print have the usual breadcrumb with the Likert's name under it.
+  The results' filters and a new export are one field per line on a phone; a printed paper form
+  scrolls inside itself on a phone instead of widening the page; a withdrawn survey link no
+  longer scrolls a little on a tablet.
+
 - **The questionnaire designer on phones and tablets.** On a phone the outline is no longer a
   rail of about 60 px beside a narrow editor: an "Outline · A2_AGE" button above the editor opens
   it over the whole screen, and picking an item closes it, so the editor takes the whole width.

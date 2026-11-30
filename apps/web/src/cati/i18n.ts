@@ -97,7 +97,8 @@ export const catiEn = {
   saved: 'Saved: {{outcome}}.',
   savedRetry: 'Saved: {{outcome}}. Next try after {{time}}.',
   savedFinal: 'Saved: {{outcome}}. The case is finished ({{disposition}}).',
-  interviewDone: 'Interview submitted. Press N for the next case.',
+  interviewDone: 'Interview submitted.',
+  nextCaseKey: 'Press N for the next case.',
   history: 'Earlier calls',
   noHistory: 'No calls yet.',
   historyRow: '{{when}} · {{outcome}} · {{who}}',
@@ -136,7 +137,8 @@ export const catiEn = {
     not_due: 'Not due yet',
   },
   due: 'due',
-  callbackDue: 'Callback due: case {{id}}. Press N.',
+  callbackDue: 'Callback due: case {{id}}.',
+  callbackKey: 'Press N.',
   shortcuts:
     'N: next case · Alt+1–3: choose the number · 1–9, 0: outcome · Ctrl+Enter: save outcome',
   settings: {
@@ -256,7 +258,8 @@ export const catiEs: CatiCatalogue = {
   saved: 'Guardado: {{outcome}}.',
   savedRetry: 'Guardado: {{outcome}}. Próximo intento después de las {{time}}.',
   savedFinal: 'Guardado: {{outcome}}. El caso terminó ({{disposition}}).',
-  interviewDone: 'Entrevista enviada. Pulse N para el siguiente caso.',
+  interviewDone: 'Entrevista enviada.',
+  nextCaseKey: 'Pulse N para el siguiente caso.',
   history: 'Llamadas anteriores',
   noHistory: 'Aún no hay llamadas.',
   historyRow: '{{when}} · {{outcome}} · {{who}}',
@@ -295,7 +298,8 @@ export const catiEs: CatiCatalogue = {
     not_due: 'Aún no corresponde',
   },
   due: 'pendiente',
-  callbackDue: 'Rellamada pendiente: caso {{id}}. Pulse N.',
+  callbackDue: 'Rellamada pendiente: caso {{id}}.',
+  callbackKey: 'Pulse N.',
   shortcuts:
     'N: siguiente caso · Alt+1–3: elegir número · 1–9, 0: resultado · Ctrl+Enter: guardar resultado',
   settings: {

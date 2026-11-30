@@ -435,6 +435,8 @@ export function Shell({
   return (
     <div
       className={`${embedded ? '' : 'min-h-screen'} bg-slate-50`}
+      // In the public pages' column (respondent/entry.tsx) it fills what the privacy link leaves.
+      data-respondent-shell=""
       style={themeStyle(branding?.theme, dark)}
       data-testid="respondent-shell"
     >

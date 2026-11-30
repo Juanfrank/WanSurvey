@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDownIcon } from './icons.js';
 import { MoreMenu, type MenuEntry } from './MoreMenu.js';
@@ -11,7 +19,8 @@ import { TableScroll } from './ui.js';
  *
  * - From 1024 px: every column, as the other tables of the app.
  * - 600–1023 px: the table, its first (`sticky: 'start'`) and its actions column fixed while the
- *   rest scrolls sideways, each casting a shadow on the side that has more. Columns of priority
+ *   rest scrolls sideways, each casting a shadow on the side that has more. The main action
+ *   there is at most 8 rem wide (its text cut with «…», whole in its `title`). Columns of priority
  *   3 are left out under 1024 px and those of priority 2 under 768 px; what is left out of a
  *   row shows under it, as label and value, with its "More data" button (⌄) in the actions
  *   column.
@@ -176,6 +185,48 @@ function Tick({
   );
 }
 
+/**
+ * The main action of a row in the fixed actions column of a tablet (600–1023 px): at most 8 rem
+ * wide, its text cut with «…» and whole in its `title`, so one long button ("Assign a role")
+ * does not widen the column over the data of every row (R2).
+ */
+function CompactAction({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const measure = () => {
+      const el = box.firstElementChild as HTMLElement | null;
+      if (!el) return;
+      const text = el.textContent?.trim() ?? '';
+      // A title of the action's own is left alone; the one put here follows the width.
+      if (el.getAttribute('title') && el.dataset.compactTitle === undefined) return;
+      if (el.scrollWidth > el.clientWidth + 1 && text) {
+        el.setAttribute('title', text);
+        el.dataset.compactTitle = '';
+      } else if (el.dataset.compactTitle !== undefined) {
+        el.removeAttribute('title');
+        delete el.dataset.compactTitle;
+      }
+    };
+    measure();
+    // The column narrows or widens without a render (turning a tablet).
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(box);
+    return () => ro?.disconnect();
+  });
+  if (children == null || children === false) return null;
+  return (
+    <div
+      ref={ref}
+      className="max-w-32 min-w-0 [&>*]:max-w-full [&>*]:overflow-hidden [&>*]:text-ellipsis [&>*]:whitespace-nowrap"
+      data-compact-action=""
+    >
+      {children}
+    </div>
+  );
+}
+
 export function DataTable<T>(props: DataTableProps<T>) {
   const {
     rows,
@@ -204,14 +255,29 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const below768 = useMedia('(max-width: 767px)');
   const below1024 = useMedia('(max-width: 1023px)');
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // The row whose «⋯» is open, kept here and not in the menu: a row and its card are different
+  // elements, so turning the device across 600 px draws the menu again under the new button
+  // instead of closing it (R5).
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   // The key of the last box ticked, the start of a Shift+click range.
   const last = useRef<string | null>(null);
+  // A row gone, or left with no actions, while its menu was open: it is closed, so it does not
+  // open by itself when the row or its actions come back.
+  useEffect(() => {
+    if (menuFor === null) return;
+    const row = rows.find((r) => rowKey(r) === menuFor);
+    if (!row || !moreActions?.(row).length) setMenuFor(null);
+  }, [menuFor, rows, rowKey, moreActions]);
 
   if (!rows.length && empty !== undefined) return <>{empty}</>;
 
   const keys = rows.map(rowKey);
   const moreName = (row: T) =>
     moreLabel?.(row) ?? t('ui.table.actionsFor', { name: rowLabel(row) });
+  const menuProps = (key: string) => ({
+    open: menuFor === key,
+    onOpenChange: (o: boolean) => setMenuFor((cur) => (o ? key : cur === key ? null : cur)),
+  });
   const tickName = (row: T) =>
     selection?.label?.(row) ?? t('ui.table.select', { name: rowLabel(row) });
   const toggle = (i: number, shift: boolean) => {
@@ -299,6 +365,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                   <MoreMenu
                     label={moreName(row)}
                     entries={entries}
+                    {...menuProps(key)}
                     unstyled
                     className="-my-2.5 -mr-2.5 grid h-11 w-11 flex-none place-items-center rounded-md text-lg font-semibold text-navy hover:bg-slate-100 aria-expanded:bg-slate-100"
                   />
@@ -480,7 +547,11 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       className={`${tdBase} ${stickyCls} right-0 py-1 ${endShadow} has-[[data-more-menu][aria-expanded=true]]:z-30`}
                     >
                       <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                        {primaryAction?.(row)}
+                        {below1024 ? (
+                          <CompactAction>{primaryAction?.(row)}</CompactAction>
+                        ) : (
+                          primaryAction?.(row)
+                        )}
                         {folds ? (
                           <button
                             type="button"
@@ -500,6 +571,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                           <MoreMenu
                             label={moreName(row)}
                             entries={entries}
+                            {...menuProps(key)}
                             className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
                           />
                         ) : null}

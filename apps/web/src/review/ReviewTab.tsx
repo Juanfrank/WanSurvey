@@ -575,7 +575,7 @@ function Queue({ projectId }: { projectId: string }) {
             </p>
           ) : null}
           {/* Keyboard hints only where there is a keyboard (R8). */}
-          <p className="mt-2 text-xs text-slate-600 [@media(hover:none)]:hidden">
+          <p className="mt-2 text-xs text-slate-600" data-kbd-hint="">
             {t('review.queue.keys')}
           </p>
         </div>

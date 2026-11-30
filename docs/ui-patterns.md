@@ -245,7 +245,13 @@ declared columns, and fits it to the screen:
 | under 600 px     | `mobile: 'cards'` (default): one card per row. `mobile: 'scroll'`: the table (priority 1 only), scrolling sideways. |
 
 In the table the first column (`sticky: 'start'`), the tick boxes and the actions column stay in
-view while the rest scrolls, each with a shadow on the side that has more to see. **What a
+view while the rest scrolls, each with a shadow on the side that has more to see. Under 1024 px
+the main action in the fixed actions column is **at most 8 rem wide**: a longer text ("Assign a
+role") is cut with «…» and is whole in the button's `title`, so one row's button does not widen
+the column over the data of every row. A row with several actions keeps one in view there and
+puts the others in its «⋯» (the paper differences: _Keep first_ visible, _Use second_ and
+_Other value…_ in «⋯» under 1024 px). An action only a few rows have goes into «⋯» on a tablet
+(the users' _Assign a role_, the first entry of «⋯» there), so the column stays narrow for all. **What a
 narrow screen leaves out** shows under its row, as label and value, with the row's
 "More data" button (⌄) in the actions column. We chose that over sending it to the detail
 because not every list has a detail, and the data stays one tap away, in place. Keep
@@ -306,9 +312,12 @@ const columns: DataColumn<Team>[] = [
 - **The row's own card** (`card(row)`): when a row reads better as one line than as pairs
   (the workload's figures, a queue's "who · mode · length", "old → new" of an answer change),
   give the card's body; the title, the status and the main action stay where they are.
-- **Several actions at the foot of a card** (keep first, use second, other value): the main
-  action may be a group; on a phone its buttons share the width (`max-[599px]:[&>button]:flex-1`)
-  and are 44 px tall.
+- **Several actions for a row**: give one `primaryAction` and the rest in `moreActions` under
+  1024 px (`useMedia('(max-width: 1023px)')`); from 1024 px the main action may be a group.
+- **An open «⋯» survives the change of table and cards.** DataTable keeps which row's menu is
+  open (by `rowKey`) and passes it to the row's `MoreMenu` (`open` / `onOpenChange`): when the
+  width crosses 600 px the row becomes a card (another button), and the menu opens again under
+  the card's «⋯». A `MoreMenu` elsewhere that may be drawn again while open does the same.
 - `rowProps` may carry a `className` that overrides the row's background, with `!`
   (`bg-indigo-50!`: the row the keyboard is on in the review queue).
 - `selection` ticks one box per row (Shift+click ticks a range) and the heading's box ticks every
@@ -395,7 +404,12 @@ instead of a form card above the list or a form at the bottom of the page. `wide
 - **Tablet and up:** a dialog in the middle is at most `100dvh - 2rem` high and scrolls inside,
   so its `footer` is always in view.
 - **The actions go in `footer`,** not at the end of the body, where a long body hides them. A
-  form's submit button there links to it with `form="<form id>"` (see `DistributeDialog`).
+  form's submit button there links to it with `form="<form id>"` (see `DistributeDialog`). A
+  piece that has its own buttons and is put in a drawer by another screen (the sample import,
+  `ImportTab` in `SamplingTab`'s drawer) gets the footer's element (`footer={el}`, from a `ref`
+  state on an empty `div` in the drawer's `footer`) and draws its buttons there with
+  `createPortal`. A case's details close with _Close_ in the footer, and the details deactivating
+  someone with _Cancel_ / _Deactivate_ there.
 - **Turning the device or resizing the window closes nothing.** The `Menu` behind "⋯" follows
   its button (`anchor`) when the window resizes or the page scrolls; on Android the on-screen
   keyboard also resizes the window, so closing on `resize` would close a menu as one types.
@@ -600,11 +614,11 @@ classes of its own:
   and printed slips keep their print sizes (`text-[8px]`, `text-[9px]`).
 - **Keyboard hints** (`kbd`, "Intro", "Mayús+Intro", a line of keys, "Atajos de teclado") are
   hidden with `@media (hover: none)`. `kbd` is hidden as is; mark any other hint with the
-  attribute **`data-kbd-hint`** (`<span data-kbd-hint>{t('nav.nextKey')}</span>`). Hints not
-  yet marked: the line of keys under the review queue (`review.queue.keys`, `ReviewTab`) and the
-  review screen (`review.screen.keys`, `ReviewPage`), the calls'
-  "Keyboard shortcuts" (`cati.shortcuts`, `CallsTab`) and the interview's "Keyboard shortcuts"
-  button (`interview.help`, `InterviewPage`).
+  attribute **`data-kbd-hint`** (`<span data-kbd-hint>{t('nav.nextKey')}</span>`), as the lines
+  of keys of the review queue and the review screen. **Never put a key in a sentence** of the
+  catalogue ("Callback due: case HH0011. Press N."): the sentence says what happened, and the
+  key goes in a string of its own drawn in a `data-kbd-hint` span after it
+  (`cati.callbackDue` + `cati.callbackKey`, `cati.interviewDone` + `cati.nextCaseKey`).
 
 ## End-to-end tests
 
@@ -617,6 +631,15 @@ classes of its own:
   Settings) from the row or from its "More".
 - `openFilters(page)` / `closeFilters(page)`: open the Filters panel before using a filter
   control, and close it before clicking rows it may cover.
+- `shot(page, name)`: with `SHOT_WIDTHS=390,820` the same screen is also taken at those widths
+  **as a touch screen** (Chromium's touch emulation through DevTools: `(pointer: coarse)` and
+  `(hover: none)` are true), so the pictures show the 44 px targets and no keyboard hints (R8).
+  Playwright's full-page capture drops that emulation, so a full page is taken with a window as
+  tall as the page (the window's own height while a modal dialog is open).
+  Afterwards the size and the coarse pointer are put back. Chromium cannot give back the
+  headless mouse's hover until the page is loaded again, so the helper rewrites the hover rules
+  of the page's style sheets (`(hover: none)` never true, `(hover: hover)` always) until then:
+  the rest of the test sees the keyboard hints and the names that include them ("Next case N").
 
 `e2e/responsive.spec.ts` opens the main screens at 390 × 844 and 820 × 1180 (touch, Spanish),
 each with its demo person, and checks that `document.scrollingElement.scrollWidth <=

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures.js';
-import { login, pickOrganisation, shot } from './helpers.js';
+import { gotoTab, login, pickOrganisation, shot } from './helpers.js';
 
 /**
  * Turning a tablet or a phone, or resizing the window, closes nothing: a "⋯" menu stays open and
@@ -78,6 +78,44 @@ test('resizing keeps a ⋯ menu and a dialog open, and a phone shows the dialog 
   await share.getByRole('button', { name: 'Close' }).click();
   await expect(share).toBeHidden();
   await expect(more).toBeFocused();
+});
+
+test("a row's «⋯» stays open while its table turns into cards and back", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openProject(page);
+  await gotoTab(page, 'People');
+  // A row's «⋯» open on a computer (a table)…
+  const row = page
+    .locator('tr[data-person]')
+    .filter({ has: page.getByRole('button', { name: /^Actions for / }) })
+    .first();
+  const button = row.getByRole('button', { name: /^Actions for / });
+  const name = (await button.getAttribute('aria-label'))!;
+  await button.click();
+  const menu = page.getByRole('menu', { name });
+  await expect(menu).toBeVisible();
+  // …is open on a phone, under the same person's card (a different element: R5)…
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('[data-view="cards"]')).toBeVisible();
+  const card = page.getByRole('button', { name, exact: true });
+  await expect(card).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu).toBeVisible();
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  const b = (await card.boundingBox())!;
+  expect(Math.abs((await menu.boundingBox())!.y - (b.y + b.height + 4))).toBeLessThan(2);
+  // …and again on the computer, under the row's button.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('[data-view="table"]')).toBeVisible();
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  // Escape still closes it, and only one row's menu is ever open.
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('menu')).toHaveCount(0);
 });
 
 test('an ⓘ near the edge of a phone opens inside the screen', async ({ page }) => {

@@ -563,6 +563,10 @@ export function CallsTab({
           data-testid="calls-message"
         >
           {message}
+          {/* The key is said apart, and not on a touch screen, which has no N to press (R8). */}
+          {message === t('cati.interviewDone') ? (
+            <span data-kbd-hint=""> {t('cati.nextCaseKey')}</span>
+          ) : null}
         </p>
         <p
           role="status"
@@ -570,7 +574,12 @@ export function CallsTab({
           className="empty:hidden rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-ink-900"
           data-testid="callback-due"
         >
-          {due ? t('cati.callbackDue', { id: due }) : ''}
+          {due ? (
+            <>
+              {t('cati.callbackDue', { id: due })}
+              <span data-kbd-hint=""> {t('cati.callbackKey')}</span>
+            </>
+          ) : null}
         </p>
         {!served && seeking ? (
           <p className="text-slate-700" data-testid="queue-loading">
@@ -633,8 +642,14 @@ export function CallsTab({
               {served.phones.map((p, i) => {
                 const kind = phoneKind(p.label);
                 return (
-                  <div key={p.id} className="flex items-stretch gap-1.5" data-testid="phone">
-                    <label className="flex min-w-0 items-center gap-2 rounded-md border border-slate-300 px-3 py-1.5 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 pointer-coarse:min-h-11">
+                  // On a phone the number fills the line: the number and its kind one under the
+                  // other, never cut inside a word, and Call as an icon beside them.
+                  <div
+                    key={p.id}
+                    className="flex max-w-full min-w-0 items-stretch gap-1.5 max-sm:w-full"
+                    data-testid="phone"
+                  >
+                    <label className="flex min-w-0 items-center gap-2 rounded-md border border-slate-300 px-3 py-1.5 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50 max-sm:flex-1 pointer-coarse:min-h-11">
                       <input
                         type="radio"
                         name="phone"
@@ -642,14 +657,16 @@ export function CallsTab({
                         onChange={() => setPhone(i)}
                         aria-keyshortcuts={i < 3 ? `Alt+${i + 1}` : undefined}
                       />
-                      <span className="font-mono">{p.masked}</span>
-                      {p.label ? (
-                        <span className="text-slate-600">
-                          {kind ? t(`cati.phoneKind.${kind}`) : p.label}
-                        </span>
-                      ) : null}
+                      <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-2">
+                        <span className="font-mono whitespace-nowrap">{p.masked}</span>
+                        {p.label ? (
+                          <span className="truncate text-slate-600" title={p.label}>
+                            {kind ? t(`cati.phoneKind.${kind}`) : p.label}
+                          </span>
+                        ) : null}
+                      </span>
                       {i < 3 ? (
-                        <kbd className="text-xs text-slate-600 [@media(hover:none)]:hidden pointer-coarse:hidden">
+                        <kbd className="whitespace-nowrap text-xs text-slate-600 max-sm:ml-auto [@media(hover:none)]:hidden pointer-coarse:hidden">
                           {t('cati.phoneKey', { n: i + 1 })}
                         </kbd>
                       ) : null}
@@ -660,7 +677,7 @@ export function CallsTab({
                       aria-label={t('cati.dial', { number: p.masked })}
                     >
                       <PhoneIcon className="h-4 w-4" />
-                      {t('cati.dialShort')}
+                      <span className="max-sm:hidden">{t('cati.dialShort')}</span>
                     </a>
                   </div>
                 );

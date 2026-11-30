@@ -199,7 +199,9 @@ export function DataFilterFields({
   const qs = useDataQuestionnaires(projectId);
   const [whereVar, whereCodes] = (value.where ?? ':').split(':');
   return (
-    <fieldset className="flex flex-wrap items-end gap-3">
+    // Under 600 px one field per line, each the whole width (R6): the filters' sheet and the
+    // export drawer of a phone.
+    <fieldset className="flex flex-wrap items-end gap-3 max-[599px]:flex-col max-[599px]:items-stretch max-[599px]:[&_select]:w-full max-[599px]:[&_input[type=date]]:w-full">
       <legend className="sr-only">{t('analysis.results.filters')}</legend>
       {(qs.data?.length ?? 0) > 1 ? (
         <label className="flex flex-col gap-1">
@@ -252,7 +254,7 @@ export function DataFilterFields({
       </label>
       {variables?.length ? (
         <div className="flex items-end gap-1">
-          <label className="flex flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1 max-[599px]:flex-1">
             {t('analysis.results.where')}
             <select
               className={controlCls}

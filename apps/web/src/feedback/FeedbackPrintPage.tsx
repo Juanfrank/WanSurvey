@@ -30,6 +30,10 @@ export function FeedbackPrintPage() {
     queryKey: ['feedback', projectId],
     queryFn: () => api<FeedbackPoint[]>(`/projects/${projectId}/feedback`),
   });
+  const project = useQuery({
+    queryKey: ['project', projectId],
+    queryFn: () => api<{ name: string }>(`/projects/${projectId}`),
+  });
   const p = list.data?.find((x) => x.id === pointId);
   const labels = p ? (t(`feedback.labels${p.faces}`, { returnObjects: true }) as string[]) : [];
   const question = p ? (p.question[i18n.language] ?? Object.values(p.question)[0] ?? '') : '';
@@ -42,22 +46,37 @@ export function FeedbackPrintPage() {
   const small = perPage === 8;
   return (
     <div className="flex flex-col gap-6" data-testid="feedback-print">
-      {/* "← Back", the title and the Likert's name on the account's row. */}
+      {/* The app's breadcrumb (on a phone "‹ project" and the title, R3); the Likert's name
+          under it, not squeezed into the account's row. */}
       <PageHeader
         noPrint
-        icon={
+        parents={[
           <Link
+            key="projects"
+            to="/projects"
+            activeOptions={{ exact: true }}
+            className="hover:underline"
+          >
+            {t('designer.projects')}
+          </Link>,
+          <Link
+            key="project"
             to="/projects/$projectId"
             params={{ projectId }}
             search={{ tab: 'questionnaires' }}
-            className="text-sm text-slate-600 hover:underline"
+            activeOptions={{ exact: true }}
+            className="hover:underline"
           >
-            ← {t('feedback.back')}
-          </Link>
-        }
+            {project.data?.name ?? '…'}
+          </Link>,
+        ]}
         title={t('feedback.print')}
-        aside={p ? <span className="text-sm text-slate-700">{p.name}</span> : null}
       />
+      {p ? (
+        <p className="no-print -mt-3 text-sm text-slate-700" data-testid="slips-point">
+          {p.name}
+        </p>
+      ) : null}
       {/* The controls in one bar, each label beside its control. */}
       <div
         className="no-print flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm shadow-card"

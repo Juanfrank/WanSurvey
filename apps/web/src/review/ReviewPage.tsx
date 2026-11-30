@@ -256,7 +256,10 @@ export function ReviewPage() {
         ) : null}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {d.allowed.length ? (
-            <span className="text-xs text-slate-600">{t('review.screen.keys')}</span>
+            // Keyboard hints only where there is a keyboard (R8).
+            <span className="text-xs text-slate-600" data-kbd-hint="">
+              {t('review.screen.keys')}
+            </span>
           ) : null}
           {d.allowed.map((to) => (
             <Button

@@ -469,6 +469,13 @@
   .no-print {
     display: none !important;
   }
+  /* A paper form's scroller (narrow screens) lets the form be laid out whole on paper. */
+  .paper-form [role='region'] {
+    overflow: visible !important;
+  }
+  .paper-form [role='region'] ~ [aria-hidden='true'] {
+    display: none !important;
+  }
   body {
     background: white;
   }
