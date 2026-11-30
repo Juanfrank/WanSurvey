@@ -81,6 +81,47 @@ test('a telephone shift by keyboard: callback, callback served first, answered i
     await shot(page, 'cati-workspace');
     await expectAccessible(page);
 
+    // On a tablet or a phone the number, Call and the script first; the case's data and the
+    // earlier calls at the end, folded behind a line each (R9).
+    await page.setViewportSize({ width: 820, height: 1180 });
+    const sampleFold = form.getByRole('button', { name: /^Case data/ });
+    await expect(sampleFold).toHaveAttribute('aria-expanded', 'false');
+    await expect(form.getByTestId('case-sample')).toBeHidden();
+    expect((await sampleFold.boundingBox())!.y).toBeGreaterThan(
+      (await form.getByTestId('outcomes').boundingBox())!.y,
+    );
+    expect((await form.getByTestId('script').first().boundingBox())!.y).toBeLessThan(
+      (await form.getByTestId('outcomes').boundingBox())!.y,
+    );
+    await sampleFold.click();
+    await expect(form.getByTestId('case-sample')).toBeVisible();
+    await sampleFold.click();
+    // On a touch screen each outcome is 48 px tall and the keyboard hints are gone.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await cdp.send('Emulation.setEmulatedMedia', {
+      features: [
+        { name: 'pointer', value: 'coarse' },
+        { name: 'hover', value: 'none' },
+      ],
+    });
+    await expect
+      .poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches))
+      .toBe(true);
+    const outcomeHeights = await form
+      .getByTestId('outcomes')
+      .locator('label')
+      .evaluateAll((ls) => ls.map((l) => l.getBoundingClientRect().height));
+    expect(Math.min(...outcomeHeights)).toBeGreaterThanOrEqual(48);
+    await expect(form.getByTestId('outcomes').locator('kbd').first()).toBeHidden();
+    await expect(page.getByTestId('calls-keys')).toBeHidden();
+    await shot(page, 'u8-cati-touch', { fullPage: false });
+    await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await cdp.detach();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(form.getByTestId('case-sample')).toBeVisible();
+
     // 8: call back later, in an hour, for me; Ctrl+Enter saves.
     await page.keyboard.press('8');
     await expect(form.getByRole('radio', { name: /Call back later/ })).toBeChecked();

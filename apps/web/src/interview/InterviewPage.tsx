@@ -5,7 +5,14 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { own, type InterviewSession } from '@wansurvey/logic';
 import { InterviewRunner, ScriptBox } from '@wansurvey/renderer';
 import { DEFAULT_SHORTCUTS, type LocalizedText } from '@wansurvey/schema';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '../designer/Dialog.js';
 import { useCan } from '../designer/hooks.js';
@@ -15,7 +22,7 @@ import { Button, MoreMenu, PageHeader } from '../routes/ui.js';
 import { useMedia } from '../routes/SideDrawer.js';
 import { api } from '../api.js';
 import type { ReviewComment } from '../review/ReviewPage.js';
-import { ago, AnswersSoFar, FieldworkData, SampleData } from './side.js';
+import { ago, AnswersSoFar, CaseDetails, caseSummary, FieldworkData, SampleData } from './side.js';
 import { useInterview, type SaveState } from './useInterview.js';
 import { chosenFormatLocale } from '../format.js';
 
@@ -92,10 +99,12 @@ export function InterviewPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const iv = useInterview(interviewId);
-  // On a tablet or phone the question comes first; the case details open on demand.
-  const [side, setSide] = useState(
-    () => typeof window === 'undefined' || !window.matchMedia?.('(max-width: 1023px)').matches,
-  );
+  // From 1024 px the case details are a column beside the question, which the interviewer can
+  // hide. Under 1024 px (a tablet or a phone) the question comes first and the details are
+  // folded below it, opened on demand. Both kept apart, and only CSS picks which one applies,
+  // so turning a tablet neither shows nor hides anything by itself.
+  const [side, setSide] = useState(true);
+  const [caseOpen, setCaseOpen] = useState(false);
   const [resumeSeen, setResumeSeen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteText, setNoteText] = useState('');
@@ -113,8 +122,20 @@ export function InterviewPage() {
   const canCasesAll = useCan('cases.read_all', projectId);
   // Under 1024 px (a tablet or a phone) the breadcrumb is only "‹ Case HH0031".
   const compact = useMedia('(max-width: 1023px)');
-  // Under 640 px (a phone) the bar of actions keeps one line: the rarer ones go under "⋯".
-  const narrow = useMedia('(max-width: 639px)');
+  // On a phone the bar of actions is fixed at the bottom of the screen: the page keeps room for
+  // it (its height, measured, in --ws-bottom-bar), and the runner's Back and Next, kept under
+  // the thumb on a touch screen, stand just above it.
+  const barRef = useRef<HTMLElement>(null);
+  const [barHeight, setBarHeight] = useState(0);
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setBarHeight(Math.ceil(bar.getBoundingClientRect().height));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [iv.session]);
 
   // Clocks in the header.
   useEffect(() => {
@@ -171,6 +192,7 @@ export function InterviewPage() {
     } else if ((e.ctrlKey || e.metaKey) && k === keys.navigator) {
       e.preventDefault();
       setSide(true);
+      setCaseOpen(true);
       requestAnimationFrame(() => navRef.current?.querySelector<HTMLElement>('button')?.focus());
     } else if ((e.ctrlKey || e.metaKey) && k === keys.pause) {
       e.preventDefault();
@@ -275,7 +297,12 @@ export function InterviewPage() {
   );
 
   return (
-    <div className="flex flex-col gap-3" onKeyDown={onKeyDown}>
+    <div
+      // Until measured, room for a bar of one line.
+      className="flex flex-col gap-3 max-sm:pb-[var(--ws-bottom-bar,4rem)]"
+      style={barHeight ? ({ '--ws-bottom-bar': `${barHeight}px` } as CSSProperties) : undefined}
+      onKeyDown={onKeyDown}
+    >
       {/* The breadcrumb, with the case as the page's title, on the app's top row. */}
       {/* Under 1024 px (a tablet or a phone), only "‹ Case HH0031" (the ‹ goes back where it
           came from), so that the case id is never cut and the question is reached without
@@ -459,54 +486,13 @@ export function InterviewPage() {
         </p>
       ) : null}
 
-      <div className={`grid gap-4 ${side ? 'lg:grid-cols-[18rem_minmax(0,1fr)]' : ''}`}>
-        {side ? (
-          <aside
-            aria-label={t('interview.side')}
-            className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm"
-          >
-            <section aria-labelledby="iv-sections">
-              <h2 id="iv-sections" className="mb-1 font-semibold">
-                {t('interview.sections')}
-              </h2>
-              <ol ref={navRef} className="flex flex-col gap-1" data-testid="section-nav">
-                {sections.map((s) => {
-                  const can = !!s.first && s.status !== 'locked' && session.canJumpTo(s.first);
-                  return (
-                    <li key={s.id}>
-                      <button
-                        type="button"
-                        disabled={!can || paused}
-                        aria-current={s.status === 'current' ? 'step' : undefined}
-                        className="flex w-full justify-between gap-2 rounded px-2 py-1 text-left hover:bg-indigo-50 disabled:text-slate-500 aria-[current=step]:bg-indigo-100"
-                        onClick={() => {
-                          session.jumpTo(s.first!);
-                          iv.onChange();
-                        }}
-                      >
-                        <span>{s.title}</span>
-                        <span className="text-xs">{t(`interview.section.${s.status}`)}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-            {Object.keys(fieldworkData).length || payload.context.addresses?.length ? (
-              <FieldworkData
-                data={fieldworkData}
-                addresses={payload.context.addresses ?? []}
-                headingId="iv-fieldwork"
-              />
-            ) : null}
-            <SampleData session={session} data={caseData} headingId="iv-sample" />
-            <AnswersSoFar session={session} headingId="iv-answers" />
-          </aside>
-        ) : null}
-
+      {/* Under 1024 px the question first, the case details folded below it (R9). */}
+      <div
+        className={`grid grid-cols-[minmax(0,1fr)] gap-4 ${side ? 'lg:grid-cols-[18rem_minmax(0,1fr)]' : ''}`}
+      >
         <section
           aria-label={t('interview.title', { id: payload.context.externalId ?? '' })}
-          className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+          className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm [overflow-wrap:anywhere] max-sm:p-4"
         >
           {iv.resumed && !resumeSeen && !paused && !finished ? (
             <ResumeCard
@@ -587,19 +573,77 @@ export function InterviewPage() {
             />
           )}
         </section>
+        <CaseDetails
+          label={t('interview.side')}
+          summary={caseSummary(
+            session,
+            caseData,
+            sections.find((x) => x.status === 'current')?.title ?? null,
+            t,
+          )}
+          open={caseOpen}
+          onToggle={() => setCaseOpen((o) => !o)}
+          shown={side}
+        >
+          <section aria-labelledby="iv-sections">
+            <h2 id="iv-sections" className="mb-1 font-semibold">
+              {t('interview.sections')}
+            </h2>
+            <ol ref={navRef} className="flex flex-col gap-1" data-testid="section-nav">
+              {sections.map((s) => {
+                const can = !!s.first && s.status !== 'locked' && session.canJumpTo(s.first);
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      disabled={!can || paused}
+                      aria-current={s.status === 'current' ? 'step' : undefined}
+                      className="flex w-full min-w-0 justify-between gap-2 rounded px-2 py-1 text-left hover:bg-indigo-50 disabled:text-slate-500 aria-[current=step]:bg-indigo-100 pointer-coarse:min-h-11 pointer-coarse:items-center"
+                      onClick={() => {
+                        session.jumpTo(s.first!);
+                        iv.onChange();
+                      }}
+                    >
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{s.title}</span>
+                      <span className="flex-none text-xs">
+                        {t(`interview.section.${s.status}`)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+          {Object.keys(fieldworkData).length || payload.context.addresses?.length ? (
+            <FieldworkData
+              data={fieldworkData}
+              addresses={payload.context.addresses ?? []}
+              headingId="iv-fieldwork"
+            />
+          ) : null}
+          <SampleData session={session} data={caseData} headingId="iv-sample" />
+          <AnswersSoFar session={session} headingId="iv-answers" />
+        </CaseDetails>
       </div>
 
-      {/* On a tablet the bar stays at the bottom of the screen, under the thumb. On a phone's
-          touch screen that place is the runner's Back and Next: this bar follows the question. */}
+      {/* The interview's own actions. On a phone, fixed at the bottom of the screen in one line
+          (Note, Pause, "⋯"), clear of the home indicator, with 44 px buttons; the page keeps its
+          height free below the content (R10). On a tablet, it stays at the bottom while the
+          page scrolls; from 1024 px, under the question. Which buttons show is CSS alone: a
+          menu or dialog opened from here stays open when the screen turns. */}
       <footer
-        className="sticky bottom-0 z-10 max-sm:pointer-coarse:static -mx-4 flex flex-wrap items-center gap-2 border-t border-slate-200 bg-ground px-4 py-2 min-[900px]:max-lg:mr-[calc(-2rem-var(--pane-right,0px))] min-[900px]:max-lg:ml-[calc(-2rem-var(--pane-left,0px))] min-[900px]:max-lg:pr-[calc(2rem+var(--pane-right,0px))] min-[900px]:max-lg:pl-[calc(2rem+var(--pane-left,0px))] lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 [&_button]:pointer-coarse:min-h-11"
+        ref={barRef}
+        className="z-10 flex flex-wrap items-center gap-2 border-t border-slate-200 bg-ground px-4 py-2 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:flex-nowrap max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:[&_button]:min-h-11 max-sm:[&_button]:px-4 sm:sticky sm:bottom-0 sm:-mx-4 min-[900px]:max-lg:mr-[calc(-2rem-var(--pane-right,0px))] min-[900px]:max-lg:ml-[calc(-2rem-var(--pane-left,0px))] min-[900px]:max-lg:pr-[calc(2rem+var(--pane-right,0px))] min-[900px]:max-lg:pl-[calc(2rem+var(--pane-left,0px))] lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 [&_button]:pointer-coarse:min-h-11"
         data-testid="interview-actions"
       >
-        {narrow ? null : (
-          <button type="button" className={smallBtn} onClick={() => setSide((s) => !s)}>
-            {side ? t('interview.hideSide') : t('interview.showSide')}
-          </button>
-        )}
+        {/* Under 1024 px the case details have their own line under the question. */}
+        <button
+          type="button"
+          className={`${smallBtn} max-lg:hidden`}
+          onClick={() => setSide((s) => !s)}
+        >
+          {side ? t('interview.hideSide') : t('interview.showSide')}
+        </button>
         <button
           type="button"
           className={smallBtn}
@@ -616,44 +660,38 @@ export function InterviewPage() {
         >
           {paused ? t('interview.resume') : t('interview.pause')}
         </button>
-        {narrow ? (
-          // On a phone the bar keeps one line: the case data and leaving go under "⋯".
-          <MoreMenu
-            label={t('interview.moreActions')}
-            className={smallBtn}
-            unstyled
-            entries={[
-              {
-                type: 'item',
-                id: 'side',
-                label: side ? t('interview.hideSide') : t('interview.showSide'),
-                onSelect: () => setSide((s) => !s),
-              },
-              {
-                type: 'item',
-                id: 'suspend',
-                label: t('interview.suspend'),
-                onSelect: () => void suspend(),
-              },
-            ]}
-          />
-        ) : (
-          <button type="button" className={smallBtn} onClick={() => void suspend()}>
-            {t('interview.suspend')}
-          </button>
-        )}
-        {/* Keyboard shortcuts mean nothing on a touch screen or a phone. */}
-        {narrow ? null : (
-          <button
-            type="button"
-            className={`${smallBtn} pointer-coarse:hidden`}
-            onClick={() => setHelp(true)}
-            aria-keyshortcuts="?"
-          >
-            {t('interview.help')}
-          </button>
-        )}
-        <p role="status" aria-live="polite" className="text-sm">
+        {/* On a phone the bar keeps one line: leaving goes under "⋯". */}
+        <MoreMenu
+          label={t('interview.moreActions')}
+          className={`${smallBtn} sm:hidden`}
+          unstyled
+          entries={[
+            {
+              type: 'item',
+              id: 'suspend',
+              label: t('interview.suspend'),
+              onSelect: () => void suspend(),
+            },
+          ]}
+        />
+        <button
+          type="button"
+          className={`${smallBtn} max-sm:hidden`}
+          onClick={() => void suspend()}
+        >
+          {t('interview.suspend')}
+        </button>
+        {/* Keyboard shortcuts mean nothing on a touch screen or a phone. (A local rule for now:
+            the common attribute for keyboard hints, R8, is to replace it.) */}
+        <button
+          type="button"
+          className={`${smallBtn} max-sm:hidden pointer-coarse:hidden [@media(hover:none)]:hidden`}
+          onClick={() => setHelp(true)}
+          aria-keyshortcuts="?"
+        >
+          {t('interview.help')}
+        </button>
+        <p role="status" aria-live="polite" className="min-w-0 text-sm max-sm:truncate">
           {message}
         </p>
       </footer>

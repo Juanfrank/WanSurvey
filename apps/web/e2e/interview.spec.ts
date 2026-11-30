@@ -124,25 +124,55 @@ test('an interview autosaves, survives a reload and going offline, and submits',
     await small.setViewportSize(size);
     await small.goto(page.url());
     await expect(small.getByTestId('runner')).toBeVisible();
-    await expect(small.getByRole('complementary', { name: 'Case details' })).toBeHidden();
+    // The question first; the case details below it, folded behind one line (R9).
+    const details = small.getByRole('complementary', { name: 'Case details' });
+    const fold = details.getByRole('button', { name: /^Case details/ });
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(fold).toContainText('Section: ');
+    await expect(details.getByTestId('section-nav')).toBeHidden();
+    expect((await details.boundingBox())!.y).toBeGreaterThan(
+      (await small.getByTestId('runner').boundingBox())!.y,
+    );
     const actionBar = small.getByTestId('interview-actions');
     await expect(actionBar).toBeInViewport();
+    // The bar's own "Hide/Show case details" is for the column of a wide screen.
+    await expect(actionBar.getByRole('button', { name: /case details/ })).toHaveCount(0);
     if (size.width < 640) {
-      // On a phone the bar is one line: Note, Pause and "⋯" with the case data and leaving;
-      // keyboard shortcuts are not offered.
+      // On a phone the bar is one line fixed at the bottom: Note, Pause and "⋯" with leaving,
+      // 44 px tall; keyboard shortcuts are not offered. The page keeps room for it.
+      await expect(actionBar).toHaveCSS('position', 'fixed');
       await expect(actionBar.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveCount(0);
-      expect((await actionBar.boundingBox())!.height).toBeLessThan(64);
+      const barBox = (await actionBar.boundingBox())!;
+      expect(barBox.height).toBeLessThan(72);
+      expect(barBox.y + barBox.height).toBeCloseTo(size.height, 0);
+      for (const b of await actionBar.getByRole('button').all())
+        expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await small.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      expect((await details.boundingBox())!.y + (await details.boundingBox())!.height).toBeLessThan(
+        (await actionBar.boundingBox())!.y + 1,
+      );
+      await small.evaluate(() => window.scrollTo(0, 0));
       await actionBar.getByRole('button', { name: 'More actions of the interview' }).click();
       const more = small.getByRole('menu', { name: 'More actions of the interview' });
-      await expect(more.getByRole('menuitem', { name: 'Show case details' })).toBeVisible();
       await expect(more.getByRole('menuitem', { name: 'Suspend and leave' })).toBeVisible();
       await small.keyboard.press('Escape');
       await expect(more).toBeHidden();
+      // Nothing sideways: long wording wraps.
+      expect(
+        await small.evaluate(() => document.scrollingElement!.scrollWidth),
+      ).toBeLessThanOrEqual(size.width);
     } else {
       // A tablet keeps every action in view.
-      for (const label of ['Show case details', 'Note', 'Pause', 'Suspend and leave'])
+      for (const label of ['Note', 'Pause', 'Suspend and leave'])
         await expect(actionBar.getByRole('button', { name: label, exact: true })).toBeVisible();
     }
+    // Opened, the case details are in place under the question.
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await expect(details.getByTestId('section-nav')).toBeVisible();
+    await expect(details.getByTestId('answers-so-far')).toContainText('40');
+    await fold.click();
+    await expect(details.getByTestId('section-nav')).toBeHidden();
     // Under 1024 px only "‹ Case HH0031", whole; "Saved" on the line of the clocks.
     await expect(small.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0);
     await expect(small.getByRole('link', { name: 'Back to My cases' })).toBeVisible();
@@ -166,10 +196,58 @@ test('an interview autosaves, survives a reload and going offline, and submits',
   const bar = thumb.getByTestId('runner-nav');
   await expect(bar).toHaveCSS('position', 'sticky');
   await expect(bar.getByRole('button', { name: /^Next/ })).toBeInViewport();
+  // Just above the interview's own bar, fixed at the very bottom: neither covers the other.
+  const navBox = (await bar.boundingBox())!;
+  const actionsBox = (await thumb.getByTestId('interview-actions').boundingBox())!;
+  expect(navBox.y + navBox.height).toBeLessThanOrEqual(actionsBox.y + 1);
+  // No keyboard hints on a touch screen.
+  await expect(bar.getByText('Enter', { exact: true })).toBeHidden();
+  await expect(bar.getByText('Shift+Enter', { exact: true })).toBeHidden();
   await shot(thumb, 'v2-interview-phone-thumb-nav', { fullPage: false });
   await thumb.close();
   await page.getByTestId('resume-card').getByRole('button', { name: 'Continue here' }).click();
   await expect(page.getByTestId('resume-card')).toBeHidden();
+
+  // Turning the screen loses nothing (R5): the note dialog opened at 1280 px, half written, is
+  // still open at 820 px (where the case details fold) and on a phone; the case details opened
+  // on a tablet are still open after a turn to a laptop's width and back.
+  await page.getByTestId('interview-actions').getByRole('button', { name: 'Note' }).click();
+  const turning = page.getByRole('dialog', { name: /^Note on / });
+  await turning.getByLabel('Note').fill('Half a note');
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.waitForTimeout(200);
+  await expect(turning).toBeVisible();
+  await expect(turning.getByLabel('Note')).toHaveValue('Half a note');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  await expect(turning).toBeVisible();
+  await expect(turning.getByLabel('Note')).toHaveValue('Half a note');
+  await page.keyboard.press('Escape');
+  await expect(turning).toBeHidden();
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const folded = page.getByRole('button', { name: /^Case details/ });
+  await folded.click();
+  await expect(page.getByTestId('section-nav')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.getByTestId('section-nav')).toBeVisible();
+  await expect(folded).toBeHidden();
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(folded).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('section-nav')).toBeVisible();
+  // The "⋯" with leaving, open on a phone, is still open once turned to a tablet.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByTestId('interview-actions')
+    .getByRole('button', { name: 'More actions of the interview' })
+    .click();
+  const leaving = page.getByRole('menu', { name: 'More actions of the interview' });
+  await expect(leaving.getByRole('menuitem', { name: 'Suspend and leave' })).toBeVisible();
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.waitForTimeout(200);
+  await expect(leaving).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(leaving).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // In the dark theme the header and the action bar keep their contrast too.
   await page.evaluate(() => localStorage.setItem('ws.theme', 'dark'));
