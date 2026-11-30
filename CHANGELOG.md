@@ -29,6 +29,14 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   view while the rest scrolls, with a shadow on the side that has more, and that leaves out its
   less important columns under 1024 and 768 px (shown under the row with «⌄ More data»). The
   cases on "My device" and the organisation's teams use it; the rest of the lists follow.
+- **Tabs are never cut on a phone.** In the questionnaire designer the open topic showed as
+  «Fo», «Ge» or «Vi» between Settings and «Más» at 390 px: the topics and the «Distribución →»
+  link shared a line too short for them. Now a topic is in the row whole or under «Más ▾», and
+  «Distribución →» moves into «Más» when it does not fit (if even the open topic and «Más» do not
+  fit beside Diseño / Ajustes, they get a line of their own). The second-level tabs of Cases,
+  Supervision and Distribution fold into «Más» the same way instead of wrapping, the pending
+  coding count stays in Coding's «Más» entry, and on touch screens second-level tabs are 44 px
+  high. Desktop is unchanged.
 
 - **Case deadlines with a starting point, business days and the end of the day.** Project
   settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:

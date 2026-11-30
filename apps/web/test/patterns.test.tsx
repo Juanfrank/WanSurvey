@@ -339,6 +339,88 @@ describe('OverflowTabList', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  /** The designer's row: three topics and "Distribution →" at its end, `room` px wide. */
+  function withRoom(room: number, run: () => void) {
+    // Each topic, "More" and the link are 100 px wide (104 with the gap).
+    const restore = [
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100),
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(room),
+    ];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      run();
+    } finally {
+      restore.forEach((r) => r.mockRestore());
+      vi.unstubAllGlobals();
+    }
+  }
+  function Topics({ onDistribution = () => {} }: { onDistribution?: () => void }) {
+    const [tab, setTab] = useState('form');
+    const items = ['form', 'routing', 'preview'].map((v) => ({ value: v, label: v }));
+    return (
+      <Tabs.Root value={tab} onValueChange={setTab}>
+        <OverflowTabList
+          sub
+          minFit
+          label="Design sections"
+          value={tab}
+          onSelect={setTab}
+          items={items}
+          trailing={{
+            label: 'Distribution →',
+            className: 'text-xs',
+            node: <a href="#distribution">Distribution →</a>,
+            onSelect: onDistribution,
+          }}
+        />
+      </Tabs.Root>
+    );
+  }
+
+  it('keeps the link at the end of the row when everything fits', () => {
+    withRoom(1000, () => {
+      render(<Topics />);
+      const list = screen.getByRole('tablist', { name: 'Design sections' });
+      expect(within(list).getAllByRole('tab')).toHaveLength(3);
+      expect(screen.getByRole('link', { name: 'Distribution →' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'More sections' })).toBeNull();
+    });
+  });
+
+  it('never cuts a tab: what does not fit, the link included, goes in "More"', async () => {
+    const user = userEvent.setup();
+    const onDistribution = vi.fn();
+    // 350 px: the three topics fit (312) but not with the link (416).
+    withRoom(350, () => {
+      render(<Topics onDistribution={onDistribution} />);
+    });
+    const list = screen.getByRole('tablist', { name: 'Design sections' });
+    // The open topic, then the next while they fit beside "More": every tab whole.
+    expect(
+      within(list)
+        .getAllByRole('tab')
+        .map((x) => x.textContent),
+    ).toEqual(['form', 'routing']);
+    expect(screen.queryByRole('link', { name: 'Distribution →' })).toBeNull();
+    // The row asks for the room of the open tab and "More", so a wrapping parent moves it down.
+    expect((list.closest('[data-tab-row]') as HTMLElement).style.minWidth).toBe('208px');
+    await user.click(screen.getByRole('button', { name: 'More sections' }));
+    const menu = screen.getByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((x) => x.textContent),
+    ).toEqual(['preview', 'Distribution →']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Distribution →' }));
+    expect(onDistribution).toHaveBeenCalledOnce();
+  });
 });
 
 describe('PageHeader', () => {

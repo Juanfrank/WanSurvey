@@ -82,6 +82,22 @@ row of Design / Settings), and an item's `badge` (a count) shows after its label
 />
 ```
 
+**A tab is never cut.** It is in the row whole or in "More"; every tab list uses `OverflowTabList`
+(second-level ones with `sub`: Cases, Supervision and Distribution sections, the designer's
+topics), not a bare `Tabs.List`. A count that goes with a tab's `badge` also goes in its
+`menuLabel`, so it is not lost under "More". On a touch screen (`pointer: coarse`) the `sub` pills
+and their "More" are 44 px high.
+
+- `trailing` puts a link at the right end of the row (the designer's "Distribution →"): it stays
+  there only when every tab and it fit, otherwise it is the last entry of "More" (its `hint` under
+  it).
+- `minFit` (for a row that shares its line with other things, as the designer's topics beside
+  Design / Settings): the row's minimum width is what the open tab and "More" need, so a parent
+  with `flex-wrap` moves it to a line of its own rather than squeezing the open tab. The parent's
+  slot must not have `min-w-0`.
+- End-to-end, `expectWholeTabs(page)` (e2e/helpers.ts) checks that no visible tab of the page is
+  cut and returns their names.
+
 ## A list: FilterBar, table, BulkBar
 
 ```tsx

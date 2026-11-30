@@ -6,7 +6,7 @@ import { MODES, type Mode, type ProjectSettings } from '@wansurvey/schema';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
-import { OverflowTabList, subTabCls } from '../routes/tabs.js';
+import { OverflowTabList } from '../routes/tabs.js';
 import { PageHeader } from '../routes/PageHeader.js';
 import { api, ApiError } from '../api.js';
 import { localiseError } from '../i18n-messages.js';
@@ -27,7 +27,7 @@ import { SettingsTab } from '../cases/SettingsTab.js';
 import { ProjectPeople } from '../team/ProjectPeople.js';
 import { CallsTab } from '../cati/CallsTab.js';
 import { PaperTab } from '../papi/PaperTab.js';
-import { CodingTab, CodingTabLabel, ReviewTab, useCanCode } from '../review/ReviewTab.js';
+import { CodingTab, ReviewTab, useCanCode, useCodingPending } from '../review/ReviewTab.js';
 import { DashboardTab } from '../analysis/DashboardTab.js';
 import { RetentionNotice } from '../analysis/RetentionNotice.js';
 import { GoalsSection } from '../analysis/GoalsSection.js';
@@ -1177,6 +1177,7 @@ export function ProjectPage() {
     // The coding of "other" answers, beside the queue it used to sit under.
     ...(canCode && (canReview || canApprove) ? (['coding'] as const) : []),
   ];
+  const codingPending = useCodingPending(projectId, reviewSubs.includes('coding'));
   // Web surveys for who sends them; paper forms for who keys, scans or reviews them.
   const distributionSubs: DistributionSub[] = [
     ...(canWeb && showQuestionnaires ? (['web'] as const) : []),
@@ -1426,20 +1427,32 @@ export function ProjectPage() {
               className="flex flex-col gap-4"
             >
               {reviewSubs.length > 1 ? (
-                <Tabs.List
-                  aria-label={t('cases.tabs.supervisionSections')}
-                  className="flex flex-wrap gap-1"
-                >
-                  {reviewSubs.map((x) => (
-                    <Tabs.Trigger key={x} value={x} className={subTabCls}>
-                      {x === 'coding' ? (
-                        <CodingTabLabel projectId={projectId} />
-                      ) : (
-                        t(`cases.tabs.${x}`)
-                      )}
-                    </Tabs.Trigger>
-                  ))}
-                </Tabs.List>
+                <div className="flex min-w-0">
+                  <OverflowTabList
+                    sub
+                    label={t('cases.tabs.supervisionSections')}
+                    value={review}
+                    onSelect={(v) => setReviewSub(v as ReviewSub)}
+                    items={reviewSubs.map((x) =>
+                      x === 'coding'
+                        ? {
+                            value: x,
+                            label: t('review.coding.tab'),
+                            // The texts still to code, also in its entry of "More".
+                            menuLabel: codingPending
+                              ? `${t('review.coding.tab')} · ${codingPending}`
+                              : undefined,
+                            badge: codingPending ? (
+                              <span className="tabular-nums">
+                                {' · '}
+                                {codingPending}
+                              </span>
+                            ) : null,
+                          }
+                        : { value: x, label: t(`cases.tabs.${x}`) },
+                    )}
+                  />
+                </div>
               ) : null}
               <Tabs.Content value="coding">
                 {review === 'coding' ? <CodingTab projectId={projectId} /> : null}
@@ -1591,16 +1604,15 @@ function ProjectDistribution({
         className="flex flex-col gap-4"
       >
         {here.length > 1 ? (
-          <Tabs.List
-            aria-label={t('cases.tabs.distributionSections')}
-            className="flex flex-wrap gap-1"
-          >
-            {here.map((x) => (
-              <Tabs.Trigger key={x} value={x} className={subTabCls}>
-                {t(`cases.tabs.${x}`)}
-              </Tabs.Trigger>
-            ))}
-          </Tabs.List>
+          <div className="flex min-w-0">
+            <OverflowTabList
+              sub
+              label={t('cases.tabs.distributionSections')}
+              value={active}
+              onSelect={(v) => onSub(v as DistributionSub)}
+              items={here.map((x) => ({ value: x, label: t(`cases.tabs.${x}`) }))}
+            />
+          </div>
         ) : null}
         {/* Keyed by questionnaire, so each one's forms start from its own data. */}
         <Tabs.Content value="web">

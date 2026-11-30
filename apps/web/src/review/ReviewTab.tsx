@@ -122,29 +122,21 @@ export function useCanCode(projectId: string) {
   return !!(canCode || canReview);
 }
 
-const useCodingOverview = (projectId: string) =>
+const useCodingOverview = (projectId: string, enabled = true) =>
   useQuery({
     queryKey: ['coding', projectId],
     queryFn: () =>
       api<{ variable: string; total: number; uncoded: number }[]>(`/projects/${projectId}/coding`),
+    enabled,
   });
 
-/** The coding tab's name, with how many "other" texts still wait for a code. */
-export function CodingTabLabel({ projectId }: { projectId: string }) {
-  const { t } = useTranslation();
-  const overview = useCodingOverview(projectId);
-  const pending = (overview.data ?? []).reduce((n, v) => n + v.uncoded, 0);
-  return (
-    <>
-      {t('review.coding.tab')}
-      {pending ? (
-        <span className="tabular-nums" data-testid="coding-pending">
-          {' · '}
-          {pending}
-        </span>
-      ) : null}
-    </>
-  );
+/**
+ * How many "other" texts still wait for a code, shown after the coding tab's name (and in its
+ * entry of "More"). `enabled`: only for who has that tab.
+ */
+export function useCodingPending(projectId: string, enabled: boolean) {
+  const overview = useCodingOverview(projectId, enabled);
+  return (overview.data ?? []).reduce((n, v) => n + v.uncoded, 0);
 }
 
 function Queue({ projectId }: { projectId: string }) {

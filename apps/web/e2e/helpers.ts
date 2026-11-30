@@ -158,6 +158,33 @@ async function atOtherWidths(page: Page, name: string, fullPage: boolean) {
   }
 }
 
+/**
+ * No tab of the page is cut (R4): each one shown is whole, inside the visible part of its list
+ * (`scrollWidth <= clientWidth`, and its box within the list's). Returns the visible tabs' names.
+ */
+export async function expectWholeTabs(page: Page) {
+  const tabs = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('main [role="tab"]')]
+      .filter((x) => x.getClientRects().length > 0)
+      .map((x) => {
+        const list = x.closest<HTMLElement>('[role="tablist"]')!;
+        const r = x.getBoundingClientRect();
+        const l = list.getBoundingClientRect();
+        // A list's visible part is its box, but no more of it than the screen shows.
+        const right = Math.min(l.right, document.documentElement.clientWidth);
+        return {
+          name: x.textContent?.trim() ?? '',
+          whole:
+            x.scrollWidth <= x.clientWidth &&
+            r.left >= Math.max(l.left, 0) - 0.5 &&
+            r.right <= right + 0.5,
+        };
+      }),
+  );
+  expect(tabs.filter((x) => !x.whole).map((x) => x.name)).toEqual([]);
+  return tabs.map((x) => x.name);
+}
+
 export async function shot(page: Page, name: string, opts: { fullPage?: boolean } = {}) {
   if (!process.env.SCREENSHOTS) return;
   const html = page.locator('html');

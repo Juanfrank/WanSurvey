@@ -21,7 +21,7 @@ import { ListIcon } from '../routes/icons.js';
 import { MoreMenu } from '../routes/MoreMenu.js';
 import { SideDrawer, useDrawer } from '../routes/SideDrawer.js';
 import { Button, Card, Drawer } from '../routes/ui.js';
-import { OverflowTabList, tabCls } from '../routes/tabs.js';
+import { OverflowTabList, tabCls, type TrailingLink } from '../routes/tabs.js';
 import { PageHeader } from '../routes/PageHeader.js';
 import { TypeEnvContext } from './context.js';
 import { Dialog } from './Dialog.js';
@@ -229,6 +229,35 @@ export function DesignerPage() {
       : canPaper && modes.includes('PAPI')
         ? 'paper'
         : undefined;
+  // The link to them sits at the right end of the topics' row, or in its "More" when it does
+  // not fit there.
+  const distributionCls =
+    'whitespace-nowrap py-1 text-xs font-medium text-indigo-ink-700 hover:underline';
+  const toDistribution: TrailingLink | undefined = distributionSub
+    ? {
+        label: t('designer.top.distributionLink'),
+        hint: t('designer.top.distributionHint'),
+        className: distributionCls,
+        onSelect: () =>
+          void navigate({
+            to: '/projects/$projectId',
+            params: { projectId },
+            search: { tab: distributionSub, q: qid },
+          }),
+        node: (
+          <Link
+            to="/projects/$projectId"
+            params={{ projectId }}
+            search={{ tab: distributionSub, q: qid }}
+            title={t('designer.top.distributionHint')}
+            className={distributionCls}
+            data-testid="designer-distribution-link"
+          >
+            {t('designer.top.distributionLink')}
+          </Link>
+        ),
+      }
+    : undefined;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const mod = e.ctrlKey || e.metaKey;
@@ -439,7 +468,7 @@ export function DesignerPage() {
                   {/* One row: Design / Settings, the open one's topics (moved in from below,
                   the ones that do not fit in "More") and the link to the distribution. */}
                   <div
-                    className="flex min-w-0 items-center gap-x-2 border-b border-slate-200"
+                    className="flex min-w-0 flex-wrap items-center gap-x-2 border-b border-slate-200"
                     data-testid="designer-tabs-row"
                   >
                     <Tabs.List
@@ -447,25 +476,20 @@ export function DesignerPage() {
                       className="flex flex-none gap-1 self-end"
                     >
                       {TOPS.map((x) => (
-                        <Tabs.Trigger key={x} value={x} className={`${tabCls} whitespace-nowrap`}>
+                        <Tabs.Trigger
+                          key={x}
+                          value={x}
+                          className={`${tabCls} whitespace-nowrap max-sm:px-2`}
+                        >
                           {t(`designer.top.${x}`)}
                         </Tabs.Trigger>
                       ))}
                     </Tabs.List>
                     <span aria-hidden="true" className="h-5 w-px flex-none bg-slate-300" />
-                    <div ref={setSubSlot} className="flex min-w-0 flex-1 py-1" />
-                    {distributionSub ? (
-                      <Link
-                        to="/projects/$projectId"
-                        params={{ projectId }}
-                        search={{ tab: distributionSub, q: qid }}
-                        title={t('designer.top.distributionHint')}
-                        className="flex-none whitespace-nowrap py-1 text-xs font-medium text-indigo-ink-700 hover:underline"
-                        data-testid="designer-distribution-link"
-                      >
-                        {t('designer.top.distributionLink')}
-                      </Link>
-                    ) : null}
+                    {/* No min-w-0: the topics' row asks for room for the open one and "More"
+                    (minFit), and when that is not left beside Design / Settings it wraps to a
+                    line of its own instead of cutting the open topic. */}
+                    <div ref={setSubSlot} className="flex flex-1 py-1" />
                   </div>
                   <Tabs.Content value="design">
                     <Tabs.Root value={tab} onValueChange={setTab} className="flex flex-col gap-4">
@@ -473,6 +497,8 @@ export function DesignerPage() {
                         ? createPortal(
                             <OverflowTabList
                               sub
+                              minFit
+                              trailing={toDistribution}
                               label={t('designer.designSections')}
                               value={tab}
                               onSelect={setTab}
@@ -691,6 +717,8 @@ export function DesignerPage() {
                         ? createPortal(
                             <OverflowTabList
                               sub
+                              minFit
+                              trailing={toDistribution}
                               label={t('designer.settingsSections')}
                               value={settingsPart}
                               onSelect={(v) => go('settings', v)}

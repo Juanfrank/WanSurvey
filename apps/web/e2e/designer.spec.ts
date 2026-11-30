@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures.js';
 import {
   designerTab,
+  expectWholeTabs,
   expectAccessible,
   itemAction,
   login,
@@ -637,6 +638,33 @@ test('the routing map, outline arcs and nested condition builder on the househol
   await expect(toDistribution).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'v2-designer-distribution-link', { fullPage: false });
+
+  // On a phone no tab is cut: the topics that do not fit, and the link, go in "More" (R4).
+  const desk = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const lng of ['en', 'es']) {
+    await page.evaluate(
+      (l) => window.dispatchEvent(new CustomEvent('ws:lang', { detail: l })),
+      lng,
+    );
+    await expect(page.locator('html')).toHaveAttribute('lang', lng);
+    await expect(toDistribution).toBeHidden();
+    const shown = await expectWholeTabs(page);
+    await page.getByRole('button', { name: /^(More sections|Más secciones)$/ }).click();
+    const more = page.getByRole('menu', { name: /^(More sections|Más secciones)$/ });
+    const entries = (await more.getByRole('menuitem').allTextContents()).map((x) => x.trim());
+    await page.keyboard.press('Escape');
+    // "More" holds the rest: every topic is in the row or in it, and the link is its last entry.
+    const topics = ['Form', 'Routing', 'Preview', 'Scenarios', 'Versions'];
+    const temas = ['Formulario', 'Flujo', 'Vista previa', 'Escenarios', 'Versiones'];
+    const all = [...shown, ...entries].map((x) => x.replace(/\s*\(?\d+\)?$/, ''));
+    for (const x of lng === 'en' ? topics : temas) expect(all).toContain(x);
+    expect(entries.at(-1)).toMatch(lng === 'en' ? /^Distribution →/ : /^Distribución →/);
+  }
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('ws:lang', { detail: 'en' })));
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.setViewportSize(desk);
+  await expect(toDistribution).toBeVisible();
   await toDistribution.click();
   await expect(page.getByRole('tab', { name: 'Web survey', selected: true })).toBeVisible();
 });
