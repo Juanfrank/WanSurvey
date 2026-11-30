@@ -72,6 +72,16 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   list under 1024 px. Its choice cards are one per row on a phone and two on a tablet. Project
   settings show «Sección: … ▾» instead of the list down the side under 1024 px, so the form
   takes the whole width. The appearance preview fits a phone. Desktop is unchanged.
+- **Case and field lists on phones and tablets.** The case list and _My cases_, the workload in
+  _Assignment rules_, the review queue and the coding of "other" answers, the paper scans and
+  the differences between two paper entries, the devices of the team and the answer changes of
+  an interview now use the shared table: on a tablet _Start_ and _Continue_ are never cut at the
+  edge, and on a phone each case, interview or difference is a card with its action at the
+  foot (the three choices of a difference too). Ticking cases still works on the cards (44 px
+  boxes), Shift+click ticks a range on a computer, and the header box ticks the 20 shown. The
+  _Start an interview_ dialog no longer closes when a tablet is turned or the window resized
+  across 600 px, and the value read on a paper form, when both entries are wrong, is now typed
+  in a dialog of its own.
 
 - **Filters and selection bar on phones and tablets.** Under 900 px, _Filtros_ opens a sheet
   from the bottom of the screen instead of a panel over the list: the filters one under the

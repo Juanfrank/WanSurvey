@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
@@ -8,7 +8,8 @@ import { useCan } from '../designer/hooks.js';
 import { number } from '../format.js';
 import { localiseError } from '../i18n-messages.js';
 import { startInterview } from '../interview/useInterview.js';
-import { Button } from '../routes/ui.js';
+import { Dialog } from '../designer/Dialog.js';
+import { Button, DataTable, type DataColumn } from '../routes/ui.js';
 import { ScanForms } from './ScanForms.js';
 
 interface Mismatch {
@@ -277,6 +278,48 @@ function Mismatches({ projectId }: { projectId: string }) {
     onError: (e) => setMessage({ error: e }),
   });
   const a = agreement.data;
+  const typingRow = list.data?.find((m) => m.id === typing);
+  /** An entry's value and, under it, who keyed it. */
+  const entry = (value: unknown, clerk: string | null) => (
+    <>
+      <span className="font-mono">{show(value)}</span>
+      {clerk ? (
+        <span className="block text-xs text-slate-600">
+          {t('papi.mismatches.by', { name: clerk })}
+        </span>
+      ) : null}
+    </>
+  );
+  const mismatchColumns: DataColumn<Mismatch>[] = [
+    { id: 'case', header: t('papi.mismatches.case'), sticky: 'start', cell: (m) => m.externalId },
+    {
+      id: 'question',
+      header: t('papi.mismatches.question'),
+      card: 'status',
+      cell: (m) => <span className="font-mono">{m.variable}</span>,
+      title: (m) => m.variable,
+    },
+    {
+      id: 'first',
+      header: t('papi.mismatches.first'),
+      maxWidth: '14rem',
+      title: (m) =>
+        [show(m.firstValue), m.firstClerk ? t('papi.mismatches.by', { name: m.firstClerk }) : '']
+          .filter(Boolean)
+          .join(' · '),
+      cell: (m) => entry(m.firstValue, m.firstClerk),
+    },
+    {
+      id: 'second',
+      header: t('papi.mismatches.second'),
+      maxWidth: '14rem',
+      title: (m) =>
+        [show(m.secondValue), m.secondClerk ? t('papi.mismatches.by', { name: m.secondClerk }) : '']
+          .filter(Boolean)
+          .join(' · '),
+      cell: (m) => entry(m.secondValue, m.secondClerk),
+    },
+  ];
   return (
     <section aria-labelledby="papi-mismatches" className="flex flex-col gap-2">
       <h2 id="papi-mismatches" className="text-base font-semibold">
@@ -323,103 +366,75 @@ function Mismatches({ projectId }: { projectId: string }) {
               : t('papi.mismatches.resolved', message)}
       </p>
       {list.data?.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full" data-testid="mismatches">
-            <thead className="text-left text-slate-600">
-              <tr>
-                <th scope="col">{t('papi.mismatches.case')}</th>
-                <th scope="col">{t('papi.mismatches.question')}</th>
-                <th scope="col">{t('papi.mismatches.first')}</th>
-                <th scope="col">{t('papi.mismatches.second')}</th>
-                <th scope="col">
-                  <span className="sr-only">{t('cases.list.columns')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {list.data.map((m) => (
-                <tr
-                  key={m.id}
-                  className="align-top"
-                  data-mismatch={`${m.externalId}:${m.variable}`}
-                >
-                  <td className="py-1.5 font-medium">{m.externalId}</td>
-                  <td className="py-1.5 font-mono">{m.variable}</td>
-                  <td className="py-1.5">
-                    <span className="font-mono">{show(m.firstValue)}</span>
-                    {m.firstClerk ? (
-                      <span className="block text-xs text-slate-600">
-                        {t('papi.mismatches.by', { name: m.firstClerk })}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="py-1.5">
-                    <span className="font-mono">{show(m.secondValue)}</span>
-                    {m.secondClerk ? (
-                      <span className="block text-xs text-slate-600">
-                        {t('papi.mismatches.by', { name: m.secondClerk })}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="py-1">
-                    {typing === m.id ? (
-                      <OtherValue
-                        m={m}
-                        busy={resolve.isPending}
-                        onCancel={() => setTyping(null)}
-                        onSave={(value, note) =>
-                          resolve.mutate({ m, choice: 'other', value, ...(note ? { note } : {}) })
-                        }
-                      />
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          className={smallBtn}
-                          disabled={resolve.isPending}
-                          onClick={() => resolve.mutate({ m, choice: 'first' })}
-                        >
-                          {t('papi.mismatches.keepFirst')}
-                          <span className="sr-only">
-                            {' '}
-                            {m.externalId} {m.variable}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          className={smallBtn}
-                          disabled={resolve.isPending}
-                          onClick={() => resolve.mutate({ m, choice: 'second' })}
-                        >
-                          {t('papi.mismatches.useSecond')}
-                          <span className="sr-only">
-                            {' '}
-                            {m.externalId} {m.variable}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          className={smallBtn}
-                          disabled={resolve.isPending}
-                          onClick={() => setTyping(m.id)}
-                        >
-                          {t('papi.mismatches.other')}
-                          <span className="sr-only">
-                            {' '}
-                            {m.externalId} {m.variable}
-                          </span>
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          data-testid="mismatches"
+          // Not the section's name (two landmarks with one name): with how many there are.
+          label={`${t('papi.mismatches.title')} (${list.data.length})`}
+          rows={list.data}
+          rowKey={(m) => m.id}
+          rowLabel={(m) => `${m.externalId} · ${m.variable}`}
+          rowProps={(m) => ({ 'data-mismatch': `${m.externalId}:${m.variable}` })}
+          columns={mismatchColumns}
+          // On a phone, one card per difference with its three choices at the foot.
+          primaryAction={(m) => (
+            <div className="flex flex-wrap gap-2 min-[600px]:flex-nowrap max-[599px]:[&>button]:min-h-11 max-[599px]:[&>button]:flex-1">
+              <button
+                type="button"
+                className={smallBtn}
+                disabled={resolve.isPending}
+                onClick={() => resolve.mutate({ m, choice: 'first' })}
+              >
+                {t('papi.mismatches.keepFirst')}
+                <span className="sr-only">
+                  {' '}
+                  {m.externalId} {m.variable}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={smallBtn}
+                disabled={resolve.isPending}
+                onClick={() => resolve.mutate({ m, choice: 'second' })}
+              >
+                {t('papi.mismatches.useSecond')}
+                <span className="sr-only">
+                  {' '}
+                  {m.externalId} {m.variable}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={smallBtn}
+                disabled={resolve.isPending}
+                onClick={() => {
+                  setMessage(null);
+                  setTyping(m.id);
+                }}
+              >
+                {t('papi.mismatches.other')}
+                <span className="sr-only">
+                  {' '}
+                  {m.externalId} {m.variable}
+                </span>
+              </button>
+            </div>
+          )}
+        />
       ) : (
         <p className="text-slate-600">{t('papi.mismatches.none')}</p>
       )}
+      {/* The third value is typed in a dialog of the screen's, not in the row (R5). */}
+      {typingRow ? (
+        <OtherValue
+          m={typingRow}
+          error={message && 'error' in message ? localiseError(t, message.error) : ''}
+          busy={resolve.isPending}
+          onCancel={() => setTyping(null)}
+          onSave={(value, note) =>
+            resolve.mutate({ m: typingRow, choice: 'other', value, ...(note ? { note } : {}) })
+          }
+        />
+      ) : null}
     </section>
   );
 }
@@ -430,58 +445,80 @@ function OtherValue({
   busy,
   onSave,
   onCancel,
+  error,
 }: {
   m: Mismatch;
   busy: boolean;
   onSave(value: unknown, note: string): void;
   onCancel(): void;
+  /** Why saving failed: said in the dialog, as the page behind it is inert. */
+  error: string;
 }) {
   const { t } = useTranslation();
+  const formId = useId();
   const [value, setValue] = useState('');
   const [note, setNote] = useState('');
   const parsed = typedValue(value, m);
   // Shown once something is typed that the question cannot hold.
   const wrong = !!value.trim() && parsed === undefined;
+  const title = t('papi.mismatches.otherTitle', { variable: m.variable, id: m.externalId });
   return (
-    <form
-      className="flex flex-wrap items-end gap-2"
-      aria-label={t('papi.mismatches.otherTitle', { variable: m.variable, id: m.externalId })}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (parsed !== undefined) onSave(parsed, note.trim());
-      }}
+    <Dialog
+      title={title}
+      onClose={onCancel}
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onCancel}>
+            {t('papi.mismatches.cancel')}
+          </Button>
+          <Button type="submit" form={formId} disabled={busy || parsed === undefined}>
+            {t('papi.mismatches.save')}
+          </Button>
+        </div>
+      }
     >
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium">{t('papi.mismatches.otherValue')}</span>
-        <input
-          className={`${controlCls} w-28 font-mono`}
-          value={value}
-          autoFocus
-          aria-invalid={wrong ? true : undefined}
-          aria-describedby={wrong ? `other-${m.id}-error` : undefined}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        {wrong ? (
-          <span id={`other-${m.id}-error`} className="text-xs text-red-ink-800">
-            {t('papi.mismatches.notNumber')}
-          </span>
-        ) : null}
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium">{t('papi.mismatches.note')}</span>
-        <input
-          className={`${controlCls} w-56`}
-          value={note}
-          maxLength={500}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </label>
-      <Button type="submit" size="sm" disabled={busy || parsed === undefined}>
-        {t('papi.mismatches.save')}
-      </Button>
-      <Button type="button" size="sm" variant="secondary" onClick={onCancel}>
-        {t('papi.mismatches.cancel')}
-      </Button>
-    </form>
+      <form
+        id={formId}
+        className="flex flex-col gap-3 text-sm"
+        aria-label={title}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (parsed !== undefined) onSave(parsed, note.trim());
+        }}
+      >
+        <p className="text-slate-700">
+          {t('papi.mismatches.first')}: <span className="font-mono">{show(m.firstValue)}</span> ·{' '}
+          {t('papi.mismatches.second')}: <span className="font-mono">{show(m.secondValue)}</span>
+        </p>
+        <label className="flex flex-col gap-1">
+          <span className="font-medium">{t('papi.mismatches.otherValue')}</span>
+          <input
+            className={`${controlCls} w-40 max-w-full font-mono`}
+            value={value}
+            autoFocus
+            aria-invalid={wrong ? true : undefined}
+            aria-describedby={wrong ? `other-${m.id}-error` : undefined}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          {wrong ? (
+            <span id={`other-${m.id}-error`} className="text-xs text-red-ink-800">
+              {t('papi.mismatches.notNumber')}
+            </span>
+          ) : null}
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="font-medium">{t('papi.mismatches.note')}</span>
+          <input
+            className={`${controlCls} w-full`}
+            value={note}
+            maxLength={500}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </label>
+        <p role="status" aria-live="polite" className="text-red-ink-800 empty:hidden">
+          {error}
+        </p>
+      </form>
+    </Dialog>
   );
 }

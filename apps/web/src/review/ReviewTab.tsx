@@ -6,7 +6,14 @@ import { api } from '../api.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
 import { dispositionLabel, localiseError, modeLabel, useNote } from '../i18n-messages.js';
-import { Button, ErrorText, FilterBar, type ActiveFilter } from '../routes/ui.js';
+import {
+  Button,
+  DataTable,
+  ErrorText,
+  FilterBar,
+  type ActiveFilter,
+  type DataColumn,
+} from '../routes/ui.js';
 import { locale } from '../format.js';
 
 export const FLAG_KINDS = [
@@ -185,7 +192,7 @@ function Queue({ projectId }: { projectId: string }) {
   const [sampled, setSampled] = useState(false);
   const [byRisk, setByRisk] = useState(false);
   const [active, setActive] = useState(0);
-  const table = useRef<HTMLTableSectionElement>(null);
+  const table = useRef<HTMLDivElement>(null);
   // Up to 200 at once, shown 20 at a time.
   const params = new URLSearchParams({ status, limit: '200' });
   if (term) params.set('q', term);
@@ -223,6 +230,93 @@ function Queue({ projectId }: { projectId: string }) {
   useEffect(() => {
     table.current?.querySelector<HTMLElement>(`[data-row="${active}"] button`)?.focus();
   }, [active]);
+
+  const submittedAt = (r: QueueRow) =>
+    r.submittedAt
+      ? new Date(r.submittedAt).toLocaleString(locale(i18n.language), {
+          dateStyle: 'short',
+          timeStyle: 'short',
+        })
+      : '—';
+  // The queue (R2): the case stays in view; mode, length and date step aside on narrower screens
+  // (under the row's "More data"), and a phone gets one card per interview.
+  const queueColumns: DataColumn<QueueRow>[] = [
+    {
+      id: 'case',
+      header: t('review.queue.case'),
+      sticky: 'start',
+      title: (r) => r.externalId ?? r.id.slice(0, 8),
+      cell: (r) => (
+        <>
+          <button
+            type="button"
+            className="font-medium text-indigo-ink-700 underline"
+            onFocus={() => setActive(shown.indexOf(r))}
+            onClick={() => void open(r.id)}
+            aria-label={t('review.queue.open', { id: r.externalId ?? r.id.slice(0, 8) })}
+          >
+            {r.externalId ?? r.id.slice(0, 8)}
+          </button>
+          {r.sampled ? (
+            <span className="ml-1 rounded bg-sky-100 px-1 text-xs text-sky-ink-900">
+              {t('review.queue.sampleBadge')}
+            </span>
+          ) : null}
+          {r.submissions > 1 ? (
+            <span className="ml-1 text-xs text-slate-600">
+              {t('review.queue.round', { n: r.submissions })}
+            </span>
+          ) : null}
+          {r.secondClerk ? (
+            <span
+              className={`ml-1 rounded px-1 text-xs ${r.openDifferences ? 'bg-amber-100 text-amber-ink-900' : 'bg-slate-100 text-slate-700'}`}
+              data-testid="double-entry"
+            >
+              {r.openDifferences
+                ? t('review.queue.doubleOpen', { count: r.openDifferences, name: r.secondClerk })
+                : t('review.queue.doubleDone', { name: r.secondClerk })}
+            </span>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'interviewer',
+      header: t('review.queue.interviewer'),
+      maxWidth: '12rem',
+      cell: (r) => r.interviewer ?? '—',
+    },
+    { id: 'mode', header: t('review.queue.mode'), priority: 2, cell: (r) => modeLabel(t, r.mode) },
+    {
+      id: 'status',
+      header: t('review.queue.status'),
+      card: 'status',
+      cell: (r) =>
+        `${t(`interview.status.${r.status}`, { defaultValue: r.status })}${r.disposition ? ` · ${dispositionLabel(t, r.disposition)}` : ''}`,
+    },
+    {
+      id: 'submitted',
+      header: t('review.queue.submitted'),
+      priority: 3,
+      className: 'whitespace-nowrap',
+      cell: submittedAt,
+    },
+    {
+      id: 'length',
+      header: t('review.queue.length'),
+      priority: 2,
+      align: 'end',
+      className: 'tabular-nums',
+      cell: (r) => minutes(r.activeMs),
+    },
+    {
+      id: 'flags',
+      header: t('review.queue.flags'),
+      maxWidth: '18rem',
+      title: () => undefined,
+      cell: (r) => <FlagChips flags={r.flags} />,
+    },
+  ];
 
   const selectCls = `${controlCls} w-auto`;
   const chips: ActiveFilter[] = [
@@ -413,97 +507,54 @@ function Queue({ projectId }: { projectId: string }) {
         </FilterBar>
       </div>
       {rows.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full whitespace-nowrap" data-testid="review-queue">
-            <thead className="text-left text-slate-600 [&_th]:pr-4">
-              <tr>
-                <th scope="col">{t('review.queue.case')}</th>
-                <th scope="col">{t('review.queue.interviewer')}</th>
-                <th scope="col">{t('review.queue.mode')}</th>
-                <th scope="col">{t('review.queue.status')}</th>
-                <th scope="col">{t('review.queue.submitted')}</th>
-                <th scope="col">{t('review.queue.length')}</th>
-                <th scope="col">{t('review.queue.flags')}</th>
-              </tr>
-            </thead>
-            <tbody
-              ref={table}
-              className="divide-y divide-slate-100 [&_td]:pr-4"
-              onKeyDown={(e) => {
-                if ((e.target as HTMLElement).closest('input, select, textarea')) return;
-                if (e.key === 'j' || e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  setActive((a) => Math.min(shown.length - 1, a + 1));
-                } else if (e.key === 'k' || e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  setActive((a) => Math.max(0, a - 1));
-                }
-              }}
-            >
-              {shown.map((r, i) => (
-                <tr
-                  key={r.id}
-                  data-row={i}
-                  data-interview={r.id}
-                  data-case={r.externalId ?? ''}
-                  className={i === active ? 'bg-indigo-50' : ''}
-                >
-                  <td className="py-1.5">
-                    <button
-                      type="button"
-                      className="font-medium text-indigo-ink-700 underline"
-                      onFocus={() => setActive(i)}
-                      onClick={() => void open(r.id)}
-                      aria-label={t('review.queue.open', { id: r.externalId ?? r.id.slice(0, 8) })}
-                    >
-                      {r.externalId ?? r.id.slice(0, 8)}
-                    </button>
-                    {r.sampled ? (
-                      <span className="ml-1 rounded bg-sky-100 px-1 text-xs text-sky-ink-900">
-                        {t('review.queue.sampleBadge')}
-                      </span>
-                    ) : null}
-                    {r.submissions > 1 ? (
-                      <span className="ml-1 text-xs text-slate-600">
-                        {t('review.queue.round', { n: r.submissions })}
-                      </span>
-                    ) : null}
-                    {r.secondClerk ? (
-                      <span
-                        className={`ml-1 rounded px-1 text-xs ${r.openDifferences ? 'bg-amber-100 text-amber-ink-900' : 'bg-slate-100 text-slate-700'}`}
-                        data-testid="double-entry"
-                      >
-                        {r.openDifferences
-                          ? t('review.queue.doubleOpen', {
-                              count: r.openDifferences,
-                              name: r.secondClerk,
-                            })
-                          : t('review.queue.doubleDone', { name: r.secondClerk })}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td>{r.interviewer ?? '—'}</td>
-                  <td>{modeLabel(t, r.mode)}</td>
-                  <td>
-                    {t(`interview.status.${r.status}`, { defaultValue: r.status })}
-                    {r.disposition ? ` · ${dispositionLabel(t, r.disposition)}` : ''}
-                  </td>
-                  <td>
-                    {r.submittedAt
-                      ? new Date(r.submittedAt).toLocaleString(locale(i18n.language), {
-                          dateStyle: 'short',
-                          timeStyle: 'short',
-                        })
-                      : '—'}
-                  </td>
-                  <td className="tabular-nums">{minutes(r.activeMs)}</td>
-                  <td>
-                    <FlagChips flags={r.flags} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div
+          ref={table}
+          onKeyDown={(e) => {
+            // Only from a row of the queue (not from "Show more" under it).
+            const target = e.target as HTMLElement;
+            if (!target.closest('[data-row]') || target.closest('input, select, textarea')) return;
+            if (e.key === 'j' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              setActive((a) => Math.min(shown.length - 1, a + 1));
+            } else if (e.key === 'k' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              setActive((a) => Math.max(0, a - 1));
+            }
+          }}
+        >
+          <DataTable
+            data-testid="review-queue"
+            // Not the section's name alone (two landmarks with one name).
+            label={`${t('review.queue.title')} · ${t('review.queue.total', { count: q.data?.total ?? 0 })}`}
+            rows={shown}
+            rowKey={(r) => r.id}
+            rowLabel={(r) => r.externalId ?? r.id.slice(0, 8)}
+            rowProps={(r) => {
+              const i = shown.indexOf(r);
+              return {
+                'data-row': i,
+                'data-interview': r.id,
+                'data-case': r.externalId ?? '',
+                // The row the keyboard is on (j/k).
+                className: i === active ? 'bg-indigo-50!' : '',
+              };
+            }}
+            columns={queueColumns}
+            // On a phone: who, how and how long on one line, then the flags.
+            card={(r) => (
+              <div className="flex flex-col gap-1">
+                <p className="text-slate-700">
+                  {[
+                    r.interviewer ?? '—',
+                    modeLabel(t, r.mode),
+                    submittedAt(r),
+                    minutes(r.activeMs),
+                  ].join(' · ')}
+                </p>
+                <FlagChips flags={r.flags} />
+              </div>
+            )}
+          />
           {rows.length > shown.length ? (
             <div className="mt-3 flex justify-center">
               <button
@@ -523,7 +574,10 @@ function Queue({ projectId }: { projectId: string }) {
               {t('review.queue.capped', { n: rows.length })}
             </p>
           ) : null}
-          <p className="mt-2 text-xs text-slate-600">{t('review.queue.keys')}</p>
+          {/* Keyboard hints only where there is a keyboard (R8). */}
+          <p className="mt-2 text-xs text-slate-600 [@media(hover:none)]:hidden">
+            {t('review.queue.keys')}
+          </p>
         </div>
       ) : q.isSuccess ? (
         <p className="text-slate-600">
@@ -668,46 +722,43 @@ function Coding({ projectId }: { projectId: string }) {
                   </Button>
                 </div>
               </fieldset>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="text-left text-slate-600">
-                    <tr>
-                      <th scope="col">
-                        <span className="sr-only">{t('review.coding.select', { text: '' })}</span>
-                      </th>
-                      <th scope="col">{t('review.coding.texts')}</th>
-                      <th scope="col">{t('review.coding.count')}</th>
-                      <th scope="col">{t('review.coding.code')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {detail.data.texts.map((x) => (
-                      <tr key={x.key} data-text={x.key}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={t('review.coding.select', { text: x.text })}
-                            checked={picked.has(x.key)}
-                            onChange={(e) => {
-                              const next = new Set(picked);
-                              if (e.target.checked) next.add(x.key);
-                              else next.delete(x.key);
-                              setPicked(next);
-                            }}
-                          />
-                        </td>
-                        <td className="py-1">{x.text}</td>
-                        <td className="tabular-nums">{x.count}</td>
-                        <td>
-                          {x.code === null
-                            ? '—'
-                            : `${x.code} ${detail.data!.codes.find((c) => c.code === x.code)?.label ?? ''}`}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                label={t('review.coding.texts')}
+                rows={detail.data.texts}
+                rowKey={(x) => x.key}
+                rowLabel={(x) => x.text}
+                rowProps={(x) => ({ 'data-text': x.key })}
+                selection={{
+                  selected: picked,
+                  onChange: setPicked,
+                  label: (x) => t('review.coding.select', { text: x.text }),
+                }}
+                columns={[
+                  {
+                    id: 'text',
+                    header: t('review.coding.texts'),
+                    sticky: 'start',
+                    maxWidth: '28rem',
+                    cell: (x) => x.text,
+                  },
+                  {
+                    id: 'count',
+                    header: t('review.coding.count'),
+                    align: 'end',
+                    className: 'tabular-nums',
+                    cell: (x) => x.count,
+                  },
+                  {
+                    id: 'code',
+                    header: t('review.coding.code'),
+                    card: 'status',
+                    cell: (x) =>
+                      x.code === null
+                        ? '—'
+                        : `${x.code} ${detail.data!.codes.find((c) => c.code === x.code)?.label ?? ''}`,
+                  },
+                ]}
+              />
               <div className="flex flex-wrap items-end gap-2">
                 <label className="flex flex-col gap-1">
                   <span>{t('review.coding.assign')}</span>

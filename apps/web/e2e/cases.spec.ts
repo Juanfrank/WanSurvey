@@ -371,7 +371,7 @@ test('an assignment rule gives matching unassigned cases to a person', async ({ 
   await page.getByRole('button', { name: 'Assignment rules' }).click();
   rules = page.getByRole('dialog', { name: 'Assignment rules' });
   const clerkRow = rules.getByTestId('workload').locator(`tr[data-person="${CLERK}"]`);
-  await expect(clerkRow.locator('td[data-status="assigned"]')).toHaveText('10');
+  await expect(clerkRow.locator('td[data-col="assigned"]')).toHaveText('10');
   // Field figures per person: overdue (no deadline here), callbacks, today's completes, last contact.
   await expect(clerkRow.locator('td[data-col="overdue"]')).toHaveText('—');
   await expect(clerkRow.locator('td[data-col="completes-today"]')).toHaveText('0');
@@ -446,10 +446,10 @@ test('interviewers see their cases automatically; in pool mode the first to take
   await db.end();
   // On a phone, each case is a card.
   await interviewer.setViewportSize({ width: 390, height: 844 });
-  const card = interviewer.locator('[data-card="XHH0007"]');
+  const card = interviewer.locator('li[data-case="XHH0007"]');
   await expect(card).toBeVisible();
   await expect(card.getByRole('button', { name: 'Start case XHH0007' })).toBeVisible();
-  await expect(interviewer.getByTestId('cases-table')).toHaveCount(0);
+  await expect(interviewer.getByTestId('cases-table')).toHaveAttribute('data-view', 'cards');
   await shot(interviewer, 'v2-my-cases-phone');
   await interviewer.setViewportSize({ width: 1280, height: 720 });
   await expect(row).toBeVisible();

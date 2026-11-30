@@ -55,6 +55,15 @@ test('an interview autosaves, survives a reload and going offline, and submits',
   await row.getByRole('button', { name: `Start case ${caseId}` }).click();
   const start = page.getByRole('dialog', { name: `Start an interview on case ${caseId}` });
   await start.getByLabel('Mode').selectOption('CAPI');
+  // The dialog is the screen's, not the row's: turning to a phone, where the row becomes a card,
+  // keeps it open with the choice made, its button in the footer.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('cases-table')).toHaveAttribute('data-view', 'cards');
+  await expect(start).toBeVisible();
+  await expect(start.getByLabel('Mode')).toHaveValue('CAPI');
+  await expect(start.getByRole('button', { name: 'Start interview' })).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(start).toBeVisible();
   await shot(page, 'v2-my-cases-start-dialog', { fullPage: false });
   await start.getByRole('button', { name: 'Start interview' }).click();
   await expect(page.getByRole('heading', { name: new RegExp(`Case ${caseId}`) })).toBeVisible();
@@ -229,7 +238,7 @@ test('an interview autosaves, survives a reload and going offline, and submits',
   const d = sup.getByRole('dialog', { name: `Case ${caseId}` });
   const history = d.getByTestId('interviews');
   await expect(history).toContainText('Submitted · Refusal');
-  await history.getByText(/Changes/).click();
+  await history.locator('summary', { hasText: 'Changes' }).click();
   await expect(
     history.getByTestId('answer-history').locator('tr[data-reason="path_change"]').first(),
   ).toBeVisible();
