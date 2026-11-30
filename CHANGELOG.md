@@ -17,6 +17,17 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Responsive details, last pass.** The designer's item editor no longer cuts its type or code
+  in the middle of a word («Opción …», «Texto / i…»): in a narrow editor they take a line of
+  their own under the arrows and buttons. The phone's top bar is 56 px on a project's pages too
+  (it was 64 px), with the project's name still a 44 px target. On a phone, «Retoma donde se
+  quedó» is one line with an ⓘ, so a scanned form's second round shows the question and
+  Atrás / Siguiente on the first screen, and the preview leaves out the fake window's dots and
+  the interviewer's timers. An ⓘ's bubble keeps 8 px from the edge after a resize; a filter chip
+  without room shows its value («Sin verificar») instead of a cut word; the flow map's ▾ sits
+  inside its section's card, on its title's line; a revoked survey link has no empty white band
+  at the top; and the ✕ of a goal is a bordered 44 px button on a touch screen.
+
 - **Touch targets, third pass.** On a phone or a tablet the text actions that stand on their own
   are 44 px tall: «Quitar los filtros», «← Volver» of a paper form, «Fijar metas…» and «Abrir la
   cola de revisión» of the dashboard, the retention notice's link, «Abrir usuarios» and the

@@ -18,6 +18,8 @@ import { Dialog } from '../designer/Dialog.js';
 import { useCan } from '../designer/hooks.js';
 import { inputCls, smallBtn } from '../designer/fields.js';
 import { useNote } from '../i18n-messages.js';
+import { InfoTip } from '../cases/samplingControls.js';
+import { CloseIcon } from '../routes/icons.js';
 import { Button, MoreMenu, PageHeader } from '../routes/ui.js';
 import { useMedia } from '../routes/SideDrawer.js';
 import { api } from '../api.js';
@@ -861,19 +863,44 @@ function ResumeCard({
   onDismiss(): void;
 }) {
   const { t } = useTranslation();
+  const summary = (
+    <>
+      {where} {when ? t('interview.resumed.ago', { when }) : null}{' '}
+      {t('interview.resumed.answered', { count })}
+    </>
+  );
+  // On a phone the card is one line (its title, an ⓘ with where it stopped, and its buttons),
+  // so the question and Back / Next still fit on the first screen.
   return (
     <section
       aria-label={t('interview.resumed.title')}
-      className="mb-4 flex flex-col gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-ink-900"
+      className="mb-4 flex flex-col gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-ink-900 max-sm:mb-2 max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:px-3 max-sm:py-2"
       data-testid="resume-card"
     >
-      <h2 className="font-semibold">{t('interview.resumed.title')}</h2>
-      <p>
-        {where} {when ? t('interview.resumed.ago', { when }) : null}{' '}
-        {t('interview.resumed.answered', { count })}
-      </p>
+      <div className="flex items-center max-sm:mr-auto">
+        <h2 className="font-semibold">{t('interview.resumed.title')}</h2>
+        <span className="sm:hidden">
+          <InfoTip
+            id="resumed"
+            term={t('interview.resumed.title')}
+            align="start"
+            text={
+              <>
+                {summary}
+                {note ? (
+                  <span className="mt-1.5 block">
+                    <strong className="font-semibold">{t('interview.resumed.note')}</strong>{' '}
+                    <q className="whitespace-pre-wrap">{note}</q>
+                  </span>
+                ) : null}
+              </>
+            }
+          />
+        </span>
+      </div>
+      <p className="max-sm:hidden">{summary}</p>
       {note ? (
-        <p data-testid="resume-note">
+        <p data-testid="resume-note" className="max-sm:hidden">
           <span className="font-medium">{t('interview.resumed.note')}</span>{' '}
           <q className="whitespace-pre-wrap">{note}</q>
         </p>
@@ -884,8 +911,15 @@ function ResumeCard({
             {t('interview.resumed.lastAnswer')}
           </button>
         ) : null}
-        <button type="button" className={smallBtn} onClick={onDismiss}>
-          {t('interview.resumed.dismiss')}
+        {/* On a phone a 44 px ✕ (named "Continue here"), so the card keeps to one line. */}
+        <button
+          type="button"
+          className={`${smallBtn} max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:p-0`}
+          title={t('interview.resumed.dismiss')}
+          onClick={onDismiss}
+        >
+          <span className="max-sm:sr-only">{t('interview.resumed.dismiss')}</span>
+          <CloseIcon className="h-4 w-4 sm:hidden" />
         </button>
       </div>
     </section>

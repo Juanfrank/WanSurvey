@@ -191,9 +191,10 @@ export function PageHeader({
       }
     >
       {/* A title that is a link (the project's name, back to its start) is a 44 px target on a
-          touch screen, as the steps before it: a block, cut short with "…" itself. */}
+          touch screen, as the steps before it: a block, cut short with "…" itself, its 28 px
+          line and 8 px above and below (more would make the phone's bar taller than 56 px). */}
       {parents?.length ? (
-        <span className="min-w-0 truncate pointer-coarse:[&>a]:block pointer-coarse:[&>a]:truncate pointer-coarse:[&>a]:py-3">
+        <span className="min-w-0 truncate pointer-coarse:[&>a]:block pointer-coarse:[&>a]:min-h-11 pointer-coarse:[&>a]:truncate pointer-coarse:[&>a]:py-2">
           {title}
         </span>
       ) : (

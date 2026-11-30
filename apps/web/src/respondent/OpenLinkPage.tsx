@@ -52,7 +52,7 @@ export function OpenLinkPage({
   }, [slug, go]);
 
   return (
-    <Shell title="">
+    <Shell title="" bare={!!failed}>
       {failed ? <p role="alert">{t[failed]}</p> : <p aria-busy="true">{t.loading}</p>}
     </Shell>
   );

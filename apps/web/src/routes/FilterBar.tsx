@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CloseIcon } from './icons.js';
 import { useMedia } from './SideDrawer.js';
@@ -220,9 +220,7 @@ export function FilterBar({
               // A long chip is cut short (whole in its title), so the count keeps its line.
               className="inline-flex min-w-0 max-w-[18rem] items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 py-0.5 pl-2.5 pr-1 text-xs font-medium text-indigo-ink-800"
             >
-              <span className="min-w-0 truncate" title={`${f.label}: ${f.value}`}>
-                {f.label}: {f.value}
-              </span>
+              <ChipText key={`${f.label}|${f.value}`} label={f.label} value={f.value} />
               <button
                 type="button"
                 aria-label={t('ui.removeFilter', { label: f.label, value: f.value })}
@@ -389,5 +387,73 @@ function FunnelIcon() {
     >
       <path d="M3 4h14l-5.5 6.5V16l-3 1.5v-7L3 4z" />
     </svg>
+  );
+}
+
+/**
+ * A chip's words: "Label: value". Without room for them all, the chip shows just the value
+ * ("Sin verificar") rather than a word cut in the middle; the whole of it stays in its title
+ * (and, for screen readers, in the text). Only a value too long for the chip by itself is cut
+ * short with "…".
+ */
+function ChipText({ label, value }: { label: string; value: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [short, setShort] = useState(false);
+  // Bumped when the bar's room changes: measured again. The bar's width may follow the chips'
+  // own words (a bar sharing a line with a title), so the whole words are only tried again when
+  // there is more room than when they were given up (or new fonts): never back and forth.
+  const [room, setRoom] = useState(0);
+  const shortAt = useRef(0);
+  const box = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const bar = ref.current?.closest('ul')?.parentElement;
+    if (!bar) return;
+    box.current = bar;
+    let width = bar.clientWidth;
+    const again = () => {
+      setShort(false);
+      setRoom((n) => n + 1);
+    };
+    const ro =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            if (bar.clientWidth === width) return;
+            width = bar.clientWidth;
+            if (width > shortAt.current) again();
+          });
+    ro?.observe(bar);
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    fonts?.addEventListener('loadingdone', again);
+    return () => {
+      ro?.disconnect();
+      fonts?.removeEventListener('loadingdone', again);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (short || !el || el.clientWidth === 0 || el.scrollWidth <= el.clientWidth + 1) return;
+    setShort(true);
+  }, [short, room]);
+  // The bar's width with the value alone shown (it may narrow with it).
+  useLayoutEffect(() => {
+    if (short) shortAt.current = box.current?.clientWidth ?? 0;
+  }, [short]);
+  return (
+    <span
+      ref={ref}
+      className="min-w-0 truncate"
+      title={`${label}: ${value}`}
+      data-chip-short={short || undefined}
+    >
+      {short ? (
+        <>
+          <span className="sr-only">{label}: </span>
+          {value}
+        </>
+      ) : (
+        `${label}: ${value}`
+      )}
+    </span>
   );
 }

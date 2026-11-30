@@ -300,7 +300,8 @@ export function GoalsSection({
             ? (g) => (
                 <button
                   type="button"
-                  className="grid h-7 w-7 place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-red-ink-800 pointer-coarse:h-11 pointer-coarse:w-11"
+                  // On a touch screen a 44 px square with a border, as the rows' other buttons.
+                  className="grid h-7 w-7 place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-red-ink-800 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:rounded-md pointer-coarse:border pointer-coarse:border-slate-300"
                   title={t('analysis.goals.remove')}
                   onClick={() => askRemove(g)}
                 >

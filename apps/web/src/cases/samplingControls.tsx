@@ -118,10 +118,26 @@ export function InfoTip({
   useLayoutEffect(() => {
     if (!open) return;
     place();
+    // A resize is measured again once the page has settled into it (a drawer that turns full
+    // screen, a touch screen's larger buttons), and so is a change of the bubble's or the line's
+    // size (other words, another language) that comes with no resize at all.
+    let frame = 0;
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    };
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
+    for (const el of [bubble.current, wrap.current?.parentElement, document.body]) {
+      if (el) ro?.observe(el);
+    }
     window.addEventListener('resize', place);
+    window.addEventListener('resize', later);
     window.addEventListener('scroll', place, true);
     return () => {
+      cancelAnimationFrame(frame);
+      ro?.disconnect();
       window.removeEventListener('resize', place);
+      window.removeEventListener('resize', later);
       window.removeEventListener('scroll', place, true);
     };
   }, [open, place]);

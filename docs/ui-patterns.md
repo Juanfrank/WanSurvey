@@ -63,7 +63,9 @@ basis-0 truncate` and its text in `title`, and its button in a bar under the row
   ☰. The breadcrumb is "‹ parent" (the last of `parents`, named "Back to …") and the title;
   `current` is left out (the tabs say it). `actions` go behind a «⋯» in the bar, unless the page
   passes `phoneActions` (at most two named icons, or one short button), shown instead. The
-  avatar opens the account menu, with sign out at its foot. A person waiting for a role has no
+  avatar opens the account menu, with sign out at its foot. Everything in the bar is 44 px tall
+  at most (the project's name as a link: its 28 px line and 8 px above and below), so the bar
+  stays 56 px on every page. A person waiting for a role has no
   navigation: the logo keeps its band.
 - **Tablet (640–1024 px):** the account is only the avatar (sign out in its menu), and
   `actions` stay on the breadcrumb's line instead of wrapping to a row of their own (the
@@ -178,7 +180,9 @@ and their "More" are 44 px high.
   default, and removing the chip puts the default back.
 - **Filters**: the controls keep their state where it was (the screen's own `useState`, the
   address); the bar only shows and hides them. Each filter that is on gets a chip with a
-  "Remove filter: Status Assigned" button; "Filters · 2" says how many are on. The panel floats
+  "Remove filter: Status Assigned" button; "Filters · 2" says how many are on. A chip without
+  room for "Label: value" shows just the value («Sin verificar»), never a word cut in the middle;
+  the whole of it is in its title and read by screen readers. The panel floats
   over the list (it does not push it), takes the focus when it opens, closes with Escape (focus
   back to the button), with the button and with a click outside; under 640 px it is full width.
 - **Filters under 900 px (phone, tablet)**: the same panel opens as a **sheet from the bottom**
@@ -513,6 +517,13 @@ first under 1024 px (R9):
   **after** the question and the case details, under a heading «Del formulario en papel»; in a
   scanned form's second round the cut-out of the scan stays right above the question. A clerk
   on a phone sees the question to key without scrolling.
+- **"Picks up where it stopped"** (the card shown when an interview is taken up again) is one
+  line on a phone: its title, an ⓘ with where it stopped, how long ago and the last note, and
+  a 44 px ✕ named «Seguir aquí» (with an answer already given, «Ir a la última pregunta
+  respondida» goes under it). From 640 px it is the card with all of it in view.
+- **The preview's frames on a phone:** the fake window's three dots are left out, and the
+  interviewer's header (case, mode, saved) is one short line without the timers (always 00:00
+  there) when its frame is narrower than 28 rem.
 
 ## The questionnaire designer on a phone and a tablet
 
@@ -553,6 +564,13 @@ a button (`designer/OutlinePane.tsx`).
   out, the focus moves to the other, or to «⋯»). Before them, the save state is a small sign in
   its colour and shape (an amber dot not saved yet, a grey ring saving, a red "!" on an error or
   conflict), named by its words, and only while it is not "saved". From 640 px the language, the state, undo, redo and "Publish…" are on the breadcrumb's line.
+- **The editor's title row** (`EditorHeader`): the item's type and code are never cut in the
+  middle of a word. When the editor is narrower than 28 rem (a container query: a phone), the
+  arrows, comments and «⋯» take the first line and the type and code a line of their own under
+  it; the type wraps between words if it must, and only a very long code is cut with "…" (whole
+  in its title). Wider, it is one line as before.
+- **The flow map's ▾** (a section, block or roster) sits inside its card, on the title's line,
+  and is 44 px on a touch screen.
 - **The save conflict** asks for a choice and has nothing to go back to: `Dialog`'s `noClose`
   shows no ✕ at any width (Escape does nothing either); its two buttons are in `footer`.
 - The publish and library dialogs keep their buttons in `footer`, in view while a long body
@@ -579,7 +597,9 @@ the same way.
 A page's introduction, or the help of a card, goes behind an ⓘ beside its title instead of a
 paragraph above the content: `InfoTip` (`cases/samplingControls.tsx`) with `text`. Beside a
 page title, pass it as `PageHeader`'s `aside` with `align="start"`. Notices that matter (read
-only, a warning) stay in view, small.
+only, a warning) stay in view, small. The bubble keeps 8 px from the window's edges, measured
+again when the window, the bubble or its line change size (a drawer turning full screen, a
+touch screen's larger buttons, another language).
 
 ```tsx
 <PageHeader

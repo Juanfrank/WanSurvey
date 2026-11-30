@@ -1042,7 +1042,7 @@ function EditorHeader({
   const arrow =
     'flex size-8 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50 disabled:opacity-30 pointer-coarse:size-11';
   return (
-    <div className="-mx-1 mb-4 flex items-center gap-2 border-b border-slate-200 pb-3">
+    <div className="@container -mx-1 mb-4 flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-slate-200 pb-3">
       <button
         type="button"
         className={arrow}
@@ -1054,21 +1054,28 @@ function EditorHeader({
       >
         <span aria-hidden>‹</span>
       </button>
-      {/* The type and the code read whole: short of room, the code goes under the type
-          (and is only cut short when even its own line is too narrow). */}
-      <h2 className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-lg font-semibold">
+      {/* The type and the code read whole. In a narrow editor (a phone, under 28rem) they take
+          a line of their own under the arrows and buttons; short of room there too, the code
+          goes under the type. The type is never cut (it wraps between words); only a very long
+          code is cut short with "…", whole in its title. */}
+      <h2 className="order-last flex min-w-0 basis-full flex-wrap items-center gap-x-2 text-lg font-semibold @md:order-none @md:flex-1">
         <span className="flex min-w-0 max-w-full items-center gap-2">
           {node ? (
             <KindIcon k={iconKeyOf(node)} className="size-5 flex-none text-indigo-ink-700" />
           ) : null}
-          <span className="truncate">{kind}</span>
+          <span className="min-w-0 break-words">{kind}</span>
         </span>
         {node ? (
-          <span className="min-w-0 max-w-full truncate font-mono text-base font-normal text-slate-500">
+          <span
+            className="min-w-0 max-w-full truncate font-mono text-base font-normal text-slate-500"
+            title={nodeName(node)}
+          >
             {nodeName(node)}
           </span>
         ) : null}
       </h2>
+      {/* Narrow: "‹" on the left, the item's buttons and "›" on the right. */}
+      <span aria-hidden className="flex-1 @md:hidden" />
       {comments}
       {/* The item's less used actions behind "⋯", so its type and code read in full. */}
       {onSave && node ? (

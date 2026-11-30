@@ -365,13 +365,15 @@ function Card({
     <li
       data-card={n.id}
       data-testid="routing-card"
-      className="flex items-start gap-1"
+      className="relative flex items-start gap-1"
       style={{ marginLeft: `${n.depth * 1.25}rem` }}
     >
+      {/* A section's ▾ sits inside its card, on the line of its title (the card leaves it room
+          at its left); a 44 px target on a touch screen. */}
       {container ? (
         <button
           type="button"
-          className="mt-1.5 w-4 shrink-0 text-xs text-slate-600"
+          className="absolute left-0 top-0 z-[1] flex h-[2.125rem] w-7 items-center justify-center text-xs text-slate-600 pointer-coarse:h-11 pointer-coarse:w-11"
           aria-expanded={!collapsed}
           aria-label={t(collapsed ? 'designer.routing.expand' : 'designer.routing.collapse', {
             id: n.id,
@@ -384,7 +386,7 @@ function Card({
       <div className="min-w-0 flex-1">
         <button
           type="button"
-          className={`w-full rounded-md border px-3 py-1.5 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${style} ${ring}`}
+          className={`w-full rounded-md border py-1.5 pr-3 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${container ? 'pl-7 pointer-coarse:pl-11' : 'pl-3'} ${style} ${ring}`}
           onClick={onPreview}
           onDoubleClick={() => onOpen(n.id)}
           aria-expanded={expanded}

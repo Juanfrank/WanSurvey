@@ -331,7 +331,7 @@ export function RespondentPage({ token }: { token: string }) {
 
   if (error)
     return (
-      <Shell title="">
+      <Shell title="" bare>
         <p role="alert">{t[error]}</p>
       </Shell>
     );
@@ -411,10 +411,13 @@ export function Shell({
   children,
   embedded,
   branding,
+  bare,
 }: {
   title: string;
   status?: string;
   children: React.ReactNode;
+  /** A message alone (the link cannot open): without a title, no band above it. */
+  bare?: boolean;
   /** Inside the staff preview: no page landmarks, no full-screen height. */
   embedded?: boolean;
   branding?: Branding;
@@ -440,7 +443,13 @@ export function Shell({
       style={themeStyle(branding?.theme, dark)}
       data-testid="respondent-shell"
     >
-      <header className="border-b border-slate-200 bg-white">
+      {/* A message alone (`bare`: a link that no longer opens) has no empty white band above
+          it; the header stays only for its status's announcements. */}
+      <header
+        className={
+          bare && !title && !logo && !status ? 'sr-only' : 'border-b border-slate-200 bg-white'
+        }
+      >
         {logoAt === 'center' && logo ? (
           <div className="mx-auto flex max-w-3xl justify-center px-4 pt-3">{logo}</div>
         ) : null}
