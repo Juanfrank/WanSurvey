@@ -97,6 +97,51 @@ describe('FilterBar', () => {
     await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
+  it('under 900 px opens a sheet: a modal dialog with Clear and Done, keeping the focus', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width: 899'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      const user = userEvent.setup();
+      render(<Screen />);
+      const button = screen.getByRole('button', { name: /^Filters/ });
+      await user.click(button);
+      const sheet = screen.getByRole('dialog', { name: 'Filters' });
+      expect(sheet.getAttribute('aria-modal')).toBe('true');
+      expect(sheet.className).toContain('fixed');
+      expect(sheet.className).toContain('bottom-0');
+      expect(document.querySelector('[data-filters-scrim]')).not.toBeNull();
+      const status = within(sheet).getByRole('combobox', { name: 'Status' });
+      expect(document.activeElement).toBe(status);
+      // Nothing on yet: Clear does nothing.
+      const clear = within(sheet).getByRole('button', { name: 'Clear' });
+      expect((clear as HTMLButtonElement).disabled).toBe(true);
+      // Applied at once: the chip shows in the bar while the sheet is up.
+      await user.selectOptions(status, 'assigned');
+      expect(screen.getByRole('list', { name: 'Filters on' }).textContent).toContain('Status');
+      const done = within(sheet).getByRole('button', { name: 'Done · 3 cases' });
+      // Tab from the last control goes back to the first (the ✕), Shift+Tab the other way.
+      done.focus();
+      await user.tab();
+      expect(document.activeElement).toBe(
+        within(sheet).getByRole('button', { name: 'Close the filters' }),
+      );
+      await user.tab({ shift: true });
+      expect(document.activeElement).toBe(done);
+      await user.click(clear);
+      expect(screen.queryByRole('list', { name: 'Filters on' })).toBeNull();
+      await user.click(done);
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(button);
+      expect(document.querySelector('[data-filters-scrim]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('pressing the button again closes the panel', async () => {
     const user = userEvent.setup();
     render(<Screen />);
@@ -134,6 +179,46 @@ describe('BulkBar', () => {
 
     await userEvent.click(within(bar).getByRole('button', { name: 'Clear the selection' }));
     expect(onClear).toHaveBeenCalledOnce();
+  });
+});
+
+describe('BulkBar on a phone or a tablet', () => {
+  it('is one line: how many, ✕ and a button for the actions, which open above it', async () => {
+    const user = userEvent.setup();
+    render(
+      <BulkBar count={3} label="3 cases selected" onClear={() => {}}>
+        <select aria-label="How">
+          <option>To a person</option>
+        </select>
+        <button type="button">Assign</button>
+      </BulkBar>,
+    );
+    const bar = screen.getByRole('region', { name: '3 cases selected' });
+    const actions = within(bar).getByRole('button', { name: /^Actions/ });
+    // Only under 900 px (the class hides it on a wide screen).
+    expect(actions.className).toContain('min-[900px]:hidden');
+    const panel = document.getElementById(actions.getAttribute('aria-controls')!)!;
+    // In the line on a wide screen, a panel above the bar under 900 px, closed.
+    expect(panel.className).toContain('contents');
+    expect(panel.className).toContain('max-[900px]:hidden');
+    await user.click(actions);
+    expect(actions.getAttribute('aria-expanded')).toBe('true');
+    expect(panel.className).toContain('max-[900px]:flex');
+    expect(document.activeElement).toBe(within(panel).getByRole('combobox', { name: 'How' }));
+    await user.keyboard('{Escape}');
+    expect(actions.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(actions);
+  });
+
+  it('shows a main action in the line, the rest behind "⋯"', () => {
+    render(
+      <BulkBar count={2} label="2 cases selected" primary={<button type="button">Assign…</button>}>
+        <button type="button">Unassign</button>
+      </BulkBar>,
+    );
+    const bar = screen.getByRole('region', { name: '2 cases selected' });
+    expect(within(bar).getByRole('button', { name: 'Assign…' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'More actions' }).textContent).toBe('⋯');
   });
 });
 

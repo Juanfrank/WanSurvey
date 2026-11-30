@@ -542,3 +542,62 @@ test('duplicates across projects are flagged; the drawer says where the case com
   await expect(drawer.getByTestId('case-sampling')).toContainText('Probability of inclusion1');
   await drawer.getByRole('button', { name: 'Close' }).click();
 });
+
+test('on a phone the filters open in a sheet from the bottom and the ticked cases in one line', async ({
+  page,
+}) => {
+  await openProject(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel('Search id or sample data').fill('XHH');
+  const button = page.getByRole('button', { name: /^Filters( · \d+)?$/ });
+  await button.click();
+  const sheet = page.getByRole('dialog', { name: 'Filters' });
+  await expect(sheet).toBeVisible();
+  // At the bottom, the whole width, with the controls 44 px tall.
+  const box = (await sheet.boundingBox())!;
+  expect(box.width).toBe(390);
+  expect(Math.round(box.y + box.height)).toBe(844);
+  const status = sheet.getByRole('combobox', { name: 'Status' });
+  await expect(status).toBeFocused();
+  expect((await status.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await status.selectOption('assigned');
+  // Applied at once: the chip is already in the bar, and "Done" closes the sheet.
+  await expect(page.getByRole('list', { name: 'Filters on' })).toContainText('Status: Assigned');
+  const done = sheet.getByRole('button', { name: /^Done/ });
+  // The focus stays in the sheet: Tab from "Done" goes back to its ✕.
+  await done.focus();
+  await page.keyboard.press('Tab');
+  await expect(sheet.getByRole('button', { name: 'Close the filters' })).toBeFocused();
+  await shot(page, 'r7-filters-sheet', { fullPage: false });
+  await done.click();
+  await expect(sheet).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(button).toHaveText(/Filters · 1/);
+  await expect(page.getByRole('list', { name: 'Filters on' })).toContainText('Status: Assigned');
+  // Escape closes it too, and nothing is wider than the screen.
+  await button.click();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(button).toBeFocused();
+  expect(
+    await page.evaluate(() => document.scrollingElement!.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+
+  // The ticked cases: one line at the bottom, the actions behind "Actions".
+  await page.getByRole('button', { name: 'Remove filter: Status Assigned' }).click();
+  await page.getByLabel('Select case XHH0002').first().check();
+  const bar = page.getByRole('region', { name: '1 case selected' });
+  await expect(bar).toBeVisible();
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(64);
+  const actions = bar.getByRole('button', { name: /^Actions/ });
+  await actions.click();
+  await expect(bar.getByRole('button', { name: 'Assign', exact: true })).toBeVisible();
+  await shot(page, 'r10-bulk-bar-phone', { fullPage: false });
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(bar.getByRole('button', { name: 'Assign', exact: true })).toBeHidden();
+  await expect(actions).toBeFocused();
+  await bar.getByRole('button', { name: 'Clear the selection' }).click();
+  await expect(bar).toHaveCount(0);
+});

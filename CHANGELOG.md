@@ -38,6 +38,14 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   coding count stays in Coding's «Más» entry, and on touch screens second-level tabs are 44 px
   high. Desktop is unchanged.
 
+- **Filters and selection bar on phones and tablets.** Under 900 px, _Filtros_ opens a sheet
+  from the bottom of the screen instead of a panel over the list: the filters one under the
+  other at full width, with _Limpiar_ and _Hecho · N resultados_ fixed at its foot. Filters
+  still apply as soon as they change; the chips of what is on stay in the bar. On a phone the
+  search takes its own line and the filter button, the count and the tools go under it, so the
+  bar no longer overflows (the interviewer metrics header included). The bar of ticked rows
+  (cases) is a single line there: how many, _Acciones_ (the actions open above it) and ✕, and
+  the list keeps its height free so it never covers the last row. Wide screens are unchanged.
 - **Case deadlines with a starting point, business days and the end of the day.** Project
   settings › Operation › Assignment › _Deadline to work a case_ now chooses how cases expire:
   a period after they are **assigned** (as before: reassigning starts it again), after they are

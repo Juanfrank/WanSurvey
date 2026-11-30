@@ -20,6 +20,13 @@ export const uiEn = {
     moreData: 'More data',
     moreDataFor: 'More data for {{name}}',
   },
+  /** The filters sheet on a phone or tablet: its × and its footer. */
+  closeFilters: 'Close the filters',
+  clearFiltersShort: 'Clear',
+  done: 'Done',
+  /** The BulkBar on a phone or tablet: the button that shows the actions. */
+  bulkActions: 'Actions',
+  moreBulkActions: 'More actions',
 };
 
 export const uiEs: typeof uiEn = {
@@ -41,4 +48,9 @@ export const uiEs: typeof uiEn = {
     moreData: 'Más datos',
     moreDataFor: 'Más datos de {{name}}',
   },
+  closeFilters: 'Cerrar los filtros',
+  clearFiltersShort: 'Limpiar',
+  done: 'Hecho',
+  bulkActions: 'Acciones',
+  moreBulkActions: 'Más acciones',
 };

@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CloseIcon } from './icons.js';
+import { useMedia } from './SideDrawer.js';
+
+/** Under this width the filters open in a sheet from the bottom instead of a floating panel. */
+export const FILTER_SHEET_QUERY = '(max-width: 899.98px)';
+
+const FOCUSABLE =
+  'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 /** One filter that is on, shown as a chip under the search: "Status: Assigned ✕". */
 export interface ActiveFilter {
@@ -33,6 +40,17 @@ export interface ActiveFilter {
  * the panel's first control; Escape closes it and returns to the button; so does pressing the
  * button again; a click outside closes it (the focus goes where the click went). Under 640 px
  * the panel takes the whole width.
+ *
+ * Under 900 px (a phone or a tablet) the same panel opens as a sheet from the bottom of the
+ * screen instead (`role="dialog"`, over a dimmed page): a header "Filters" with ✕, the controls
+ * one under the other at the whole width and 44 px tall, and a fixed footer with "Clear" (turns
+ * every chip off) and "Done · 12 cases" (the `count`, or just "Done"). The filters still apply
+ * the moment they change, as on a wide screen, so the list behind is already filtered and the
+ * footer only closes: there is no "Apply" step to forget. The focus stays in the sheet (Tab
+ * cycles); Escape, ✕, "Done" or a tap on the dimmed page close it, and the focus returns to the
+ * "Filters" button. The chips stay in the bar. On a phone the search takes its own line, the
+ * button, the count and the tools go on the next, and the chips under them; a bar that shares
+ * a line with a title takes a line of its own.
  *
  *   <FilterBar
  *     search={{ value: q, onChange: setQ, label: t('team.search') }}
@@ -90,7 +108,10 @@ export function FilterBar({
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const on = activeCount ?? active.length;
+  // A phone or a tablet: the panel is a sheet from the bottom.
+  const sheet = useMedia(FILTER_SHEET_QUERY);
 
   const chips = useRef<HTMLUListElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -106,14 +127,23 @@ export function FilterBar({
     if (refocus) button.current?.focus();
   };
 
-  // On opening, the focus goes into the panel.
+  // On opening, the focus goes to the first control (not to the sheet's ✕).
   useEffect(() => {
     if (!open) return;
-    const first = panel.current?.querySelector<HTMLElement>(
-      'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-    );
+    const first = body.current?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? panel.current)?.focus();
   }, [open]);
+
+  // While the sheet is up, the page behind it does not scroll.
+  useEffect(() => {
+    if (!open || !sheet) return;
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => {
+      root.style.overflow = before;
+    };
+  }, [open, sheet]);
 
   // A click (or touch) outside the panel and its button closes it.
   useEffect(() => {
@@ -121,7 +151,14 @@ export function FilterBar({
     const down = (e: PointerEvent) => {
       const target = e.target as Node;
       if (panel.current?.contains(target) || button.current?.contains(target)) return;
+      // The sheet's dimmed page closes it on its click (below): closed here, the rest of the
+      // tap would reach what lies under it.
+      if (sheet && (target as Element).closest?.('[data-filters-scrim]')) return;
       setOpen(false);
+      if (sheet) {
+        button.current?.focus();
+        return;
+      }
       // If the click lands on nothing that takes the focus, it would be lost with the panel.
       setTimeout(() => {
         if (document.activeElement === document.body) button.current?.focus();
@@ -129,10 +166,14 @@ export function FilterBar({
     };
     document.addEventListener('pointerdown', down);
     return () => document.removeEventListener('pointerdown', down);
-  }, [open]);
+  }, [open, sheet]);
 
   return (
-    <div className={`relative flex flex-wrap items-center gap-2 ${className}`} data-filter-bar="">
+    <div
+      // On a phone the bar takes a line of its own when it shares one with a title.
+      className={`relative flex flex-wrap items-center gap-2 max-sm:min-w-full ${className}`}
+      data-filter-bar=""
+    >
       {search ? (
         <input
           ref={searchInput}
@@ -168,7 +209,8 @@ export function FilterBar({
       {active.length ? (
         <ul
           ref={chips}
-          className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5"
+          // On a phone, on a line of their own under the button, the count and the tools.
+          className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-sm:order-last max-sm:w-full"
           aria-label={t('ui.activeFilters')}
         >
           {active.map((f, i) => (
@@ -214,7 +256,11 @@ export function FilterBar({
       {count !== undefined || actions ? (
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {count !== undefined ? (
-            <span role="status" aria-live="polite" className="text-sm text-slate-700">
+            <span
+              role="status"
+              aria-live="polite"
+              className="whitespace-nowrap text-sm text-slate-700"
+            >
               {count}
             </span>
           ) : null}
@@ -222,24 +268,108 @@ export function FilterBar({
         </div>
       ) : null}
       {children ? (
-        <div
-          ref={panel}
-          id={panelId}
-          role="group"
-          aria-label={panelLabel ?? t('ui.filters')}
-          tabIndex={-1}
-          hidden={!open}
-          data-filters-panel=""
-          className="absolute left-0 right-0 top-[calc(100%+0.375rem)] z-40 flex flex-wrap items-end gap-3 rounded-xl border border-slate-300 bg-white p-4 shadow-lg focus:outline-none sm:right-auto sm:w-max sm:max-w-[min(48rem,100%)]"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.stopPropagation();
-              close(true);
+        <>
+          {open && sheet ? (
+            <div
+              aria-hidden="true"
+              data-filters-scrim=""
+              className="fixed inset-0 z-50 bg-slate-900/40"
+              // A tap on the dimmed page closes the sheet and returns to the button.
+              onClick={() => close(true)}
+            />
+          ) : null}
+          <div
+            ref={panel}
+            id={panelId}
+            role={sheet ? 'dialog' : 'group'}
+            aria-modal={sheet || undefined}
+            aria-label={sheet ? undefined : (panelLabel ?? t('ui.filters'))}
+            aria-labelledby={sheet ? `${id}-title` : undefined}
+            tabIndex={-1}
+            hidden={!open}
+            data-filters-panel=""
+            data-sheet={sheet ? '' : undefined}
+            className={
+              sheet
+                ? 'fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-2xl border-t border-slate-300 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_32px_rgb(15_23_42/0.25)] focus:outline-none'
+                : 'absolute left-0 right-0 top-[calc(100%+0.375rem)] z-40 rounded-xl border border-slate-300 bg-white shadow-lg focus:outline-none sm:right-auto sm:w-max sm:max-w-[min(48rem,100%)]'
             }
-          }}
-        >
-          {children}
-        </div>
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                close(true);
+                return;
+              }
+              // The sheet keeps the focus: Tab from the last control goes back to the first.
+              if (e.key !== 'Tab' || !sheet || !panel.current) return;
+              // Not those out of sight (in a closed <details>, or `hidden`).
+              const all = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+                (el) => !el.closest('[hidden], details:not([open]) > :not(summary)'),
+              );
+              const first = all[0];
+              const last = all[all.length - 1];
+              if (!first || !last) return;
+              const at = document.activeElement;
+              if (e.shiftKey && (at === first || at === panel.current)) {
+                e.preventDefault();
+                last.focus();
+              } else if (!e.shiftKey && at === last) {
+                e.preventDefault();
+                first.focus();
+              }
+            }}
+          >
+            {sheet ? (
+              <div className="flex flex-none items-center justify-between gap-2 border-b border-slate-200 py-1.5 pl-4 pr-2">
+                <h2 id={`${id}-title`} className="text-base font-semibold text-navy">
+                  {panelLabel ?? t('ui.filters')}
+                </h2>
+                <button
+                  type="button"
+                  aria-label={t('ui.closeFilters')}
+                  title={t('ui.closeFilters')}
+                  data-filters-close=""
+                  className="grid h-11 w-11 place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-navy"
+                  onClick={() => close(true)}
+                >
+                  <CloseIcon className="h-5 w-5" />
+                </button>
+              </div>
+            ) : null}
+            <div
+              ref={body}
+              className={
+                sheet
+                  ? // One control under the other, the whole width and 44 px tall.
+                    'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 text-sm [&_button]:min-h-11 [&_input:not([type=checkbox]):not([type=radio])]:min-h-11 [&_input:not([type=checkbox]):not([type=radio])]:w-full [&_input:not([type=checkbox]):not([type=radio])]:max-w-none [&_select]:min-h-11 [&_select]:w-full [&_select]:max-w-none'
+                  : 'flex flex-wrap items-end gap-3 p-4'
+              }
+            >
+              {children}
+            </div>
+            {sheet ? (
+              <div className="flex flex-none items-center gap-2 border-t border-slate-200 p-3">
+                <button
+                  type="button"
+                  disabled={!active.length}
+                  className="min-h-11 rounded-md border border-slate-300 bg-white px-4 text-sm font-semibold text-navy hover:border-indigo-600 hover:text-indigo-ink-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => active.forEach((f) => f.onRemove())}
+                >
+                  {t('ui.clearFiltersShort')}
+                </button>
+                <button
+                  type="button"
+                  data-filters-done=""
+                  className="min-h-11 min-w-0 flex-1 rounded-md border border-indigo-600 bg-indigo-600 px-4 text-sm font-semibold text-on-fill hover:border-indigo-500 hover:bg-indigo-500"
+                  onClick={() => close(true)}
+                >
+                  {t('ui.done')}
+                  {count !== undefined ? <> · {count}</> : null}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </>
       ) : null}
     </div>
   );
