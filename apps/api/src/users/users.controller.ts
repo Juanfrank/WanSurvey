@@ -71,11 +71,12 @@ export class UsersController {
     await this.users.reactivate(ctx, id);
   }
 
+  /** A new invitation, sent by e-mail; its link is also returned, to pass on by other means. */
   @Post(':id/resend-invitation')
-  @HttpCode(204)
+  @HttpCode(200)
   @RequirePermission('users.manage')
-  async resendInvitation(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
-    await this.users.resendInvitation(ctx, id);
+  resendInvitation(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.users.resendInvitation(ctx, id);
   }
 
   @Post(':id/force-logout')

@@ -179,8 +179,19 @@ export class UsersService {
       const member = await t.member(userId);
       return { member: member!, token, org: await t.slug() };
     });
-    await this.sendInvitation(result.member, result.token, !!existingId, result.org);
-    return { ...result.member, existingAccount: !!existingId, memberships: input.memberships };
+    const invitationLink = await this.sendInvitation(
+      result.member,
+      result.token,
+      !!existingId,
+      result.org,
+    );
+    // The link is also given to whoever invited, to pass on by other means (no e-mail yet).
+    return {
+      ...result.member,
+      existingAccount: !!existingId,
+      memberships: input.memberships,
+      invitationLink,
+    };
   }
 
   private async sendInvitation(
@@ -188,7 +199,7 @@ export class UsersService {
     token: string,
     existingAccount: boolean,
     org: string,
-  ) {
+  ): Promise<string> {
     // Without passwords the invitation is accepted by signing in with Microsoft to the
     // organisation that sent it; the link carries the organisation, not the token.
     if (!this.config.PASSWORD_LOGIN) {
@@ -201,7 +212,7 @@ export class UsersService {
         text: `Hello ${member.name},\n\nYou have been invited to WanSurvey. To accept, open this link and choose "Ingresar con Microsoft" (sign in with Microsoft) with your work account:\n${link}`,
         idempotencyKey: `invite:${sha256Hex(token)}`,
       });
-      return;
+      return link;
     }
     const link = `${this.config.PUBLIC_URL}/accept-invitation?token=${encodeURIComponent(token)}`;
     await this.mailer.send({
@@ -214,6 +225,7 @@ export class UsersService {
         : `Hello ${member.name},\n\nAccept your invitation within 7 days:\n${link}`,
       idempotencyKey: `invite:${sha256Hex(token)}`,
     });
+    return link;
   }
 
   /**
@@ -240,12 +252,13 @@ export class UsersService {
       );
       return { member: member!, token, org: await t.slug() };
     });
-    await this.sendInvitation(
+    const invitationLink = await this.sendInvitation(
       result.member,
       result.token,
       result.member.userStatus !== 'pending',
       result.org,
     );
+    return { invitationLink };
   }
 
   /** Gives a deactivated member their access back (still invited if they never accepted). */

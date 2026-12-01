@@ -146,7 +146,11 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
       const tokenOf = () =>
         decodeURIComponent(/token=([^\s]+)/.exec(t.mailer.last(email)!.text)![1]!);
       const first = tokenOf();
-      expect((await post(`/users/${inv.body.id}/resend-invitation`)).status).toBe(204);
+      {
+        const r = await post(`/users/${inv.body.id}/resend-invitation`);
+        expect(r.status).toBe(200);
+        expect(r.body.invitationLink).toMatch(/\/accept-invitation\?/);
+      }
       const second = tokenOf();
       expect(second).not.toBe(first);
       // The first link no longer works; the new one does.

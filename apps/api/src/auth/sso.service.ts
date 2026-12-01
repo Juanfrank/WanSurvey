@@ -7,7 +7,7 @@ import { SsoConfigs, type SsoConfig, type SsoStartConfig } from './sso-config.js
 import { CONFIG, SSO_CALLBACK_PATH, type AppConfig } from '../config.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { parseSessionCookie } from './auth.guard.js';
-import { AUTH_REPO, type AuthRepo } from './auth-repo.js';
+import { AUTH_REPO, type AuthRepo, type AuthTx } from './auth-repo.js';
 import { AuthService, type ClientInfo } from './auth.service.js';
 import { isUniqueViolation, isUuid } from '../db/common.js';
 import { Tenancy } from '../tenants/tenancy.js';
@@ -219,12 +219,20 @@ export class SsoService {
 
     // The usual case, every morning: an identity already linked, to an active account that is
     // an active member here.
+    // The person's name as the directory has it, for an account still named by its address.
+    const directoryName = claims.name?.trim() || null;
+    const named = async (t: AuthTx, userId: string) => {
+      if (directoryName && directoryName.toLowerCase() !== email)
+        await t.nameFromDirectory(userId, directoryName, claims.given_name?.trim() || null);
+    };
+
     const linked = await this.repo.inTenant(st.tenantId, (t) => t.linked(issuer, subject));
     if (linked && linked.userStatus === 'active' && linked.memberStatus === 'active') {
       const quick = await this.repo.inTenant(
         st.tenantId,
-        (t) =>
-          this.auth.openSessionIn(t, st.tenantId, linked.userId, {
+        async (t) => {
+          await named(t, linked.userId);
+          return this.auth.openSessionIn(t, st.tenantId, linked.userId, {
             totpEnabled: linked.totpEnabled,
             mfaVerifiedBy: mfa ? 'entra' : null,
             authMethod: 'sso',
@@ -233,7 +241,8 @@ export class SsoService {
             client,
             roles: linked.roles,
             lastTenantId: linked.lastTenantId,
-          }),
+          });
+        },
         linked.userId,
       );
       return { ...quick, returnTo: st.returnTo };
@@ -291,6 +300,7 @@ export class SsoService {
           if (!u || u.status === 'disabled') throw fail('account_disabled');
           // Microsoft has proven who they are, so an invited account without a password is usable.
           if (u.status === 'pending') await t.activateAccount(userId);
+          await named(t, userId);
         }
         if (!identity) {
           await t.linkIdentity(userId, issuer, subject);

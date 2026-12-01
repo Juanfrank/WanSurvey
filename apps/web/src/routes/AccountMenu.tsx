@@ -157,8 +157,9 @@ export function AccountMenu({
             ))}
           </select>
         </label>
-        {/* Voluntary for roles that do not require it: the same setup as at sign-in. */}
-        {me.user.totpEnabled ? null : (
+        {/* Voluntary for roles that do not require it: the same setup as at sign-in. Not offered
+            to a Microsoft session: the directory applies its own MFA. */}
+        {me.user.totpEnabled || me.authMethod === 'sso' ? null : (
           <Link
             to="/login/2fa/setup"
             className="touch-link text-sm font-medium text-indigo-ink-700 hover:underline"

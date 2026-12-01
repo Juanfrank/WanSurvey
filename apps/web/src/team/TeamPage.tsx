@@ -61,6 +61,8 @@ interface Notice {
   vars: Record<string, string>;
   /** Deactivated just now: the message offers to undo it. */
   undo?: Member;
+  /** The invitation's link, to pass on by other means than e-mail (none set up yet). */
+  link?: string;
 }
 
 interface ProjectRow {
@@ -147,15 +149,17 @@ export function TeamPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['team'] });
   const act = useMutation({
     mutationFn: async ({ m, action }: { m: Member; action: string }) => {
-      await api(`/users/${m.id}/${action}`, { method: 'POST' });
-      return { m, action };
+      const res = await api<{ invitationLink?: string } | undefined>(`/users/${m.id}/${action}`, {
+        method: 'POST',
+      });
+      return { m, action, link: res?.invitationLink };
     },
-    onSuccess: async ({ m, action }) => {
+    onSuccess: async ({ m, action, link }) => {
       setError(null);
       setLeaving(null);
       setNotice(
         action === 'resend-invitation'
-          ? { key: 'team.done.resent', vars: { email: m.email } }
+          ? { key: 'team.done.resent', vars: { email: m.email }, link }
           : action === 'force-logout'
             ? { key: 'team.done.logout', vars: { name: m.name } }
             : action === 'deactivate'
@@ -402,6 +406,7 @@ export function TeamPage() {
           className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-ink-800"
         >
           {t(notice.key, notice.vars)}
+          {notice.link ? <InvitationLink link={notice.link} /> : null}
           {notice.undo &&
           members.data?.find((x) => x.id === notice.undo!.id)?.status === 'deactivated' ? (
             <Button
@@ -423,10 +428,10 @@ export function TeamPage() {
           grantable={grantable}
           projects={projects.data ?? []}
           onCancel={() => setInviting(false)}
-          onInvited={async (email) => {
+          onInvited={async (email, link) => {
             setInviting(false);
             setError(null);
-            setNotice({ key: 'team.done.invited', vars: { email } });
+            setNotice({ key: 'team.done.invited', vars: { email }, link });
             await refresh();
           }}
           errorText={errorText}
@@ -860,7 +865,7 @@ function InviteForm({
   grantable: readonly Role[];
   projects: ProjectRow[];
   onCancel(): void;
-  onInvited(email: string): Promise<void>;
+  onInvited(email: string, link?: string): Promise<void>;
   errorText(e: unknown): string;
 }) {
   const { t } = useTranslation();
@@ -874,7 +879,7 @@ function InviteForm({
   const reasonOk = !opens.length || reason.trim().length >= 3;
   const invite = useMutation({
     mutationFn: () =>
-      api('/users/invite', {
+      api<{ invitationLink?: string }>('/users/invite', {
         method: 'POST',
         body: {
           email: email.trim(),
@@ -885,7 +890,7 @@ function InviteForm({
           ...(opens.length ? { reason: reason.trim() } : {}),
         },
       }),
-    onSuccess: () => onInvited(email.trim()),
+    onSuccess: (r) => onInvited(email.trim(), r?.invitationLink),
   });
   const ok =
     /^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/.test(email.trim()) &&
@@ -1033,5 +1038,32 @@ function RolesDialog({
         <ExternalReason opens={opens} reason={reason} onReason={setReason} />
       </div>
     </Dialog>
+  );
+}
+
+/** The invitation's link with a button to copy it: to send by chat or another channel. */
+function InvitationLink({ link }: { link: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-2">
+      <span className="w-full">{t('team.invite.linkHelp')}</span>
+      <input
+        readOnly
+        value={link}
+        aria-label={t('team.invite.link')}
+        onFocus={(e) => e.currentTarget.select()}
+        className={`${inputCls} min-w-0 flex-1 bg-white font-mono text-xs`}
+        data-testid="invitation-link"
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}
+      >
+        {copied ? t('team.invite.copied') : t('team.invite.copy')}
+      </Button>
+    </span>
   );
 }

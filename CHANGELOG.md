@@ -17,6 +17,8 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Invitation link to copy.** Inviting someone (or sending the invitation again) shows its link with «Copy link», to pass on by chat or another message while there is no e-mail server; the e-mail is still sent when there is one.
+- **Microsoft sign-in:** the account takes the person's name from the directory when it was still named by its address (an invitation, `INITIAL_ADMIN_USER`); a name chosen in the app is kept. A Microsoft session is no longer offered the app's own two-step verification in the account menu (the directory applies its MFA). `PUBLIC_URL` and `PUBLIC_SURVEY_URL` lose a final `/`, so addresses no longer end in `//`.
 - **First administrator without `DATABASE_ADMIN_URL`:** `INITIAL_ADMIN_USER` needs the owner's connection to create the first organisation; without it the API now warns at start, and `infra/sql/06-initial-admin.sql` lets the DBA create the organisation and its owner (before, Microsoft sign-in only answered `sso_not_configured`). The API also checks `AZURE_STORAGE_ACCOUNT_NAME` (the bare account name) and explains the `ENCRYPTION_KEY` format at start.
 - Installation wizard, «Check again»: it shows when it last looked (with seconds), so a check that finds nothing new still shows it ran; a failed check says why; and once the database is ready the page goes on to the sign-in wherever the web app is served from (it no longer relied on `/health` alone).
 - **No contained database any more: the SQL users are made from server logins.** Nothing in

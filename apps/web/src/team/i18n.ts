@@ -78,6 +78,10 @@ export const teamEn = {
   invite: {
     open: 'Invite a user',
     title: 'Invite a user',
+    link: 'Invitation link',
+    linkHelp: 'You can also send this link yourself (by chat or another message):',
+    copy: 'Copy link',
+    copied: 'Copied',
     email: 'E-mail',
     name: 'Full name',
     firstName: 'First name (optional)',
@@ -243,6 +247,10 @@ export const teamEs: typeof teamEn = {
   invite: {
     open: 'Invitar a un usuario',
     title: 'Invitar a un usuario',
+    link: 'Enlace de invitación',
+    linkHelp: 'También puede enviar este enlace usted mismo (por chat u otro mensaje):',
+    copy: 'Copiar enlace',
+    copied: 'Copiado',
     email: 'Correo electrónico',
     name: 'Nombre completo',
     firstName: 'Nombre de pila (opcional)',

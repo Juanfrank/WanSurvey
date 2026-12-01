@@ -189,6 +189,26 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
     expect(m!.status).toBe('active');
   });
 
+  it('names an account still named by its address as the directory does, and keeps a chosen name', async () => {
+    const org = await ssoTenant();
+    const email = `named-${uuidv7()}@agency.org`;
+    const user = await createUser(t.owner, org.id, [{ role: 'owner' }], {
+      email,
+      memberStatus: 'invited',
+    });
+    await admin`update users set name = email, first_name = null where id = ${user.id}`;
+    const claims = person(email);
+    const first = await signIn(org.slug, claims);
+    const me = await first.agent.get('/api/v1/auth/me');
+    expect(me.body.user.name).toBe('Ana Pérez');
+    expect(me.body.authMethod).toBe('sso');
+    // A name changed in the app afterwards stays, sign-in after sign-in.
+    await admin`update users set name = 'Ana P.' where id = ${user.id}`;
+    await signIn(org.slug, claims);
+    const [u] = await admin`select name, first_name from users where id = ${user.id}`;
+    expect(u).toMatchObject({ name: 'Ana P.', first_name: 'Ana' });
+  });
+
   it('never takes over an account of another organisation by its e-mail alone', async () => {
     // The victim works in another organisation; the attacker runs an organisation whose
     // directory can put any address in a token.

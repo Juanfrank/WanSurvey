@@ -89,6 +89,8 @@ export interface Me {
   /** How the organisation writes dates and numbers (BCP 47); null or absent: as the language. */
   formatLocale?: string | null;
   mfaState: 'ok' | 'pending' | 'enroll';
+  /** How this session signed in ('sso': Microsoft, whose directory applies its own MFA). */
+  authMethod?: 'password' | 'sso' | 'apikey';
   /** Each role with what it allows in this organisation (its permissions may be customised). */
   memberships: {
     role: string;

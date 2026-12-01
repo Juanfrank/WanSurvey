@@ -430,6 +430,8 @@ export class AuthService {
             }
           : { state: 'ok' as const, message: null },
       mfaState: ctx.mfaState,
+      // How this session signed in: a Microsoft one has its directory's MFA, not the app's code.
+      authMethod: ctx.authMethod,
       csrfToken: ctx.csrfToken,
       memberships: ctx.memberships,
       permissions: [...permissions].sort(byCode),

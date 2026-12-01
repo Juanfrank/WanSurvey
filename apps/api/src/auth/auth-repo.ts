@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { Injectable } from '@nestjs/common';
 import { roleMatrix, withoutClosedProjects, type Role } from '@wansurvey/schema';
 import type { AuditEntry } from '../audit/audit.service.js';
@@ -122,6 +123,11 @@ export interface AuthTx extends AccountTx {
   }): Promise<void>;
   /** Takes a pending account to active (Microsoft has proven who they are). */
   activateAccount(userId: string): Promise<void>;
+  /**
+   * The directory's name for an account still named by its address (made by an invitation or
+   * INITIAL_ADMIN_USER): a name somebody chose in the app is kept.
+   */
+  nameFromDirectory(userId: string, name: string, firstName: string | null): Promise<void>;
   linkIdentity(userId: string, issuer: string, subject: string): Promise<void>;
   /** Adds the account to the organisation, active and without roles. */
   addMember(userId: string): Promise<void>;
@@ -320,6 +326,16 @@ class MssqlAuthTx implements AuthTx {
 
   activateAccount(userId: string) {
     return this.stores.people.updateAccount(this.tx, userId, { status: 'active' });
+  }
+
+  async nameFromDirectory(userId: string, name: string, firstName: string | null) {
+    await this.tx
+      .updateTable('users')
+      .set((eb) => ({ name, first_name: eb.fn.coalesce('first_name', eb.val(firstName)) }))
+      .where('id', '=', userId)
+      // The two columns have different collations: compared in the database's own.
+      .where(sql<boolean>`name COLLATE DATABASE_DEFAULT = email COLLATE DATABASE_DEFAULT`)
+      .execute();
   }
 
   linkIdentity(userId: string, issuer: string, subject: string) {

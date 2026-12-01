@@ -90,6 +90,8 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Send invitation' }).click();
   await expect(page.getByText(`Invitation sent to ${INES}.`)).toBeVisible();
+  // The link is shown too, to pass on when there is no e-mail yet.
+  await expect(page.getByTestId('invitation-link')).toHaveValue(/\/accept-invitation\?token=/);
   const ines = team.locator(`[data-member="${INES}"]`);
   await expect(ines).toHaveAttribute('data-status', 'invited');
   await expect(ines).toContainText('Interviewer · in Household Survey 2026');

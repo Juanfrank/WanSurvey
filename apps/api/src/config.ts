@@ -149,7 +149,12 @@ const Env = z.object({
    * ({PUBLIC_URL}/api/auth/entra/callback). The API answers /api on this same address:
    * itself from the zip, through Vite's proxy in development.
    */
-  PUBLIC_URL: z.string().url().default('http://localhost:5173'),
+  // Without the final slash: addresses are made as PUBLIC_URL + '/path' (no "//" in them).
+  PUBLIC_URL: z
+    .string()
+    .url()
+    .default('http://localhost:5173')
+    .transform((v) => v.replace(/\/+$/, '')),
   /**
    * The organisation that runs this installation, for the About and Privacy pages: who answers
    * for the personal data (the controller) and where people write about it. Left out, the pages
@@ -322,7 +327,11 @@ const Env = z.object({
   /** Shared secret the SMS provider sends in `x-webhook-secret` with replies (STOP). */
   SMS_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Base of respondent links; the web app by default. */
-  PUBLIC_SURVEY_URL: z.string().url().optional(),
+  PUBLIC_SURVEY_URL: z
+    .string()
+    .url()
+    .transform((v) => v.replace(/\/+$/, ''))
+    .optional(),
   /**
    * Redis for background jobs and live updates (M1, M2). Without it, jobs run inside the API
    * process (development and tests); production sets it and runs `node dist/worker.js` too.
