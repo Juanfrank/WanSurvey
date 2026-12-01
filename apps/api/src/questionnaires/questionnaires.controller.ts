@@ -160,12 +160,14 @@ export class QuestionnairesController {
       const src = body.source;
       if (src.kind === 'sample') {
         const sample = SAMPLES.find((s) => s.id === src.id);
-        if (!sample) throw new NotFoundException('Sample not found');
+        if (!sample)
+          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Sample not found' });
         definition = structuredClone(sample.questionnaire) as Record<string, unknown>;
       } else if (src.kind === 'version') {
         // A copy of a version of any questionnaire in the same project.
         const found = await t.versionDefinition(projectId, src.questionnaireId, src.version);
-        if (!found) throw new NotFoundException('Version not found');
+        if (!found)
+          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Version not found' });
         definition = found;
       } else if (src.kind === 'json') {
         definition = src.definition;
@@ -214,7 +216,8 @@ export class QuestionnairesController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const row = await t.rename(projectId, qid, body.name, ctx.userId);
-      if (!row) throw new NotFoundException('Questionnaire not found');
+      if (!row)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'questionnaire.renamed',
@@ -326,7 +329,7 @@ export class QuestionnairesController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.questionnaire(t, projectId, qid);
       const v = await t.version(qid, version);
-      if (!v) throw new NotFoundException('Version not found');
+      if (!v) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Version not found' });
       return v;
     });
   }
@@ -590,7 +593,8 @@ export class QuestionnairesController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const q = await this.lockDraft(t, projectId, qid);
       const r = await t.approval(id);
-      if (!r || r.questionnaireId !== qid) throw new NotFoundException('Request not found');
+      if (!r || r.questionnaireId !== qid)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Request not found' });
       if (r.status !== 'pending')
         throw new ConflictException({ code: 'NOT_PENDING', message: `The request is ${r.status}` });
       if (r.requestedBy === ctx.userId)
@@ -637,7 +641,11 @@ export class QuestionnairesController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.questionnaire(t, projectId, qid);
       const row = await t.retire(qid, version);
-      if (!row) throw new NotFoundException('No published version with that number');
+      if (!row)
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: 'No published version with that number',
+        });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'questionnaire.version_retired',
@@ -751,7 +759,8 @@ export class QuestionnairesController {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.questionnaire(t, projectId, qid);
       const name = await t.deleteScenario(qid, sid);
-      if (name === null) throw new NotFoundException('Scenario not found');
+      if (name === null)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Scenario not found' });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'questionnaire.scenario_deleted',
@@ -767,19 +776,19 @@ export class QuestionnairesController {
 
   private async project(t: QuestionnairesTx, projectId: string) {
     const p = await t.project(projectId);
-    if (!p) throw new NotFoundException('Project not found');
+    if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
     return p;
   }
 
   private async questionnaire(t: QuestionnairesTx, projectId: string, qid: string) {
     const q = await t.get(projectId, qid);
-    if (!q) throw new NotFoundException('Questionnaire not found');
+    if (!q) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
     return q;
   }
 
   private async lockDraft(t: QuestionnairesTx, projectId: string, qid: string) {
     const q = await t.lock(projectId, qid);
-    if (!q) throw new NotFoundException('Questionnaire not found');
+    if (!q) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
     return q;
   }
 

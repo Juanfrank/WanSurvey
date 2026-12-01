@@ -169,8 +169,10 @@ export class TenantsController {
     @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
     @Body() form: { alt?: unknown },
   ) {
-    if (!file) throw new BadRequestException('Attach the image as "file"');
-    if (file.size > LOGO_MAX) throw new PayloadTooLargeException();
+    if (!file)
+      throw new BadRequestException({ code: 'NO_FILE', message: 'Attach the image as "file"' });
+    if (file.size > LOGO_MAX)
+      throw new PayloadTooLargeException({ code: 'TOO_LARGE', message: 'Too large' });
     const alt = LogoAlt.safeParse(form?.alt);
     if (!alt.success)
       throw new BadRequestException({
@@ -201,7 +203,7 @@ export class TenantsController {
   @Get('logo')
   async logo(@Auth() ctx: AuthContext, @Res() res: Response) {
     const logo = await this.repo.inTenant(ctx.tenantId, (t) => t.tenantLogo());
-    if (!logo) throw new NotFoundException('No logo');
+    if (!logo) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No logo' });
     sendLogo(res, logo, 'private');
   }
 

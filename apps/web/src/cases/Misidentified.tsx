@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 
 /** `smallBtn` in red, for actions that take a case out of fieldwork. */
 export const dangerBtn =
@@ -19,7 +19,7 @@ export function Misidentified({ projectId, caseId }: { projectId: string; caseId
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const send = useMutation({
     mutationFn: () =>
       api(`/projects/${projectId}/cases/${caseId}/misidentified`, {
@@ -32,7 +32,7 @@ export function Misidentified({ projectId, caseId }: { projectId: string; caseId
       await qc.invalidateQueries({ queryKey: ['case', caseId] });
       await qc.invalidateQueries({ queryKey: ['cases', projectId] });
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   if (!open)
     return (
@@ -46,7 +46,7 @@ export function Misidentified({ projectId, caseId }: { projectId: string; caseId
       data-testid="misidentified"
       onSubmit={(e) => {
         e.preventDefault();
-        setError('');
+        setError(null);
         send.mutate();
       }}
     >

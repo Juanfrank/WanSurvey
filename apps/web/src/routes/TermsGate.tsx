@@ -5,6 +5,7 @@ import { termsPage } from '../about/content.js';
 import { api } from '../api.js';
 import { InfoShell, useFacts } from './InfoPages.js';
 import { Button, ErrorText } from './ui.js';
+import { useNote } from '../i18n-messages.js';
 
 /**
  * What a person sees until they accept the current terms of use and confidentiality undertaking:
@@ -15,11 +16,11 @@ export function TermsGate({ version, onSignOut }: { version: number; onSignOut()
   const qc = useQueryClient();
   const facts = useFacts();
   const [ticked, setTicked] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const accept = useMutation({
     mutationFn: () => api('/auth/terms/accept', { method: 'POST', body: { version } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
-    onError: () => setError(t('info.termsFailed')),
+    onError: () => setError({ key: 'info.termsFailed' }),
   });
   if (!facts.data) return <main className="p-8 text-slate-500" aria-busy="true" />;
   return (

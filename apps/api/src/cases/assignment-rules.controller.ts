@@ -172,7 +172,7 @@ export class AssignmentRulesController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       if (body.userId) await this.svc.assertAssignee(t, projectId, body.userId);
       const row = await t.updateRule(projectId, ruleId, body);
-      if (!row) throw new NotFoundException('Rule not found');
+      if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Rule not found' });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'assignment.updated',
@@ -194,7 +194,8 @@ export class AssignmentRulesController {
     @Param('ruleId', ParseUUIDPipe) ruleId: string,
   ): Promise<void> {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
-      if (!(await t.deleteRule(projectId, ruleId))) throw new NotFoundException('Rule not found');
+      if (!(await t.deleteRule(projectId, ruleId)))
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Rule not found' });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'assignment.deleted',

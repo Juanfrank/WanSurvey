@@ -115,12 +115,13 @@ export class WebhooksService implements OnModuleInit {
     try {
       await resolveTarget(body.url, this.allowPrivate);
     } catch (e) {
-      if (e instanceof UnsafeUrlError) throw new BadRequestException(e.message);
+      if (e instanceof UnsafeUrlError)
+        throw new BadRequestException({ code: e.code, message: e.message });
       throw e;
     }
     for (const ev of body.events)
       if (!(WEBHOOK_EVENTS as readonly string[]).includes(ev))
-        throw new BadRequestException(`Unknown event ${ev}`);
+        throw new BadRequestException({ code: 'UNKNOWN_EVENT', message: `Unknown event ${ev}` });
   }
 
   /** Creates an endpoint; its secret is in the answer of this call only. */
@@ -135,7 +136,7 @@ export class WebhooksService implements OnModuleInit {
           .select('id')
           .where('id', '=', body.projectId)
           .executeTakeFirst();
-        if (!p) throw new NotFoundException('Project not found');
+        if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
       }
       await tx
         .insertInto('webhook_endpoints')
@@ -185,7 +186,8 @@ export class WebhooksService implements OnModuleInit {
         .set(set)
         .where('id', '=', id)
         .executeTakeFirst();
-      if (!Number(done.numUpdatedRows)) throw new NotFoundException('Webhook not found');
+      if (!Number(done.numUpdatedRows))
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Webhook not found' });
       await this.audit.recordIn(tx, ctx, {
         action: 'webhook.updated',
         targetType: 'webhook',
@@ -198,7 +200,8 @@ export class WebhooksService implements OnModuleInit {
   async remove(ctx: AuthContext, id: string) {
     await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
       const done = await tx.deleteFrom('webhook_endpoints').where('id', '=', id).executeTakeFirst();
-      if (!Number(done.numDeletedRows)) throw new NotFoundException('Webhook not found');
+      if (!Number(done.numDeletedRows))
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Webhook not found' });
       await this.audit.recordIn(tx, ctx, {
         action: 'webhook.deleted',
         targetType: 'webhook',
@@ -216,7 +219,7 @@ export class WebhooksService implements OnModuleInit {
         .select('secret_enc')
         .where('id', '=', id)
         .executeTakeFirst();
-      if (!e) throw new NotFoundException('Webhook not found');
+      if (!e) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Webhook not found' });
       await tx
         .updateTable('webhook_endpoints')
         .set({
@@ -283,7 +286,8 @@ export class WebhooksService implements OnModuleInit {
         })
         .where('id', '=', deliveryId)
         .executeTakeFirst();
-      if (!Number(done.numUpdatedRows)) throw new NotFoundException('Delivery not found');
+      if (!Number(done.numUpdatedRows))
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Delivery not found' });
     });
     void this.dispatchSoon();
   }
@@ -296,7 +300,7 @@ export class WebhooksService implements OnModuleInit {
         .select('id')
         .where('id', '=', id)
         .executeTakeFirst();
-      if (!e) throw new NotFoundException('Webhook not found');
+      if (!e) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Webhook not found' });
       const eventId = randomUUID();
       await tx
         .insertInto('webhook_deliveries')

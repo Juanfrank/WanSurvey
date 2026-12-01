@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError, ssoStartUrl, type AuthMethods, type LoginResponse } from '../api.js';
 import { AuthShell, Button, ErrorText, Field } from './ui.js';
+import { useNote } from '../i18n-messages.js';
 
 /**
  * What the sign-in page offers. Until it is known (or if it cannot be read) the password form
@@ -36,7 +37,9 @@ export function MicrosoftSignIn({
   const methods = useAuthMethods().data;
   const needsEmail = !org && (methods?.microsoftNeedsEmail ?? true);
   const [email, setEmail] = useState('');
-  const [error, setError] = useState<string | null>(initial);
+  // Its own message (the e-mail it needs) or the page's, both in the current language.
+  const [own, setError] = useNote();
+  const error = own || initial;
   return (
     <form
       className="flex flex-col gap-4"
@@ -44,7 +47,7 @@ export function MicrosoftSignIn({
       onSubmit={(e) => {
         e.preventDefault();
         if (email.includes('@')) return window.location.assign(ssoStartUrl(email));
-        if (needsEmail) return setError(t('login.microsoftNeedsEmail'));
+        if (needsEmail) return setError({ key: 'login.microsoftNeedsEmail' });
         window.location.assign(ssoStartUrl(org ? { org } : undefined));
       }}
     >
@@ -73,9 +76,13 @@ export function LoginPage() {
   const search = useSearch({ from: '/login' });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(
+  const [error, setError] = useNote(
     search.sso_error
-      ? t(`login.sso.${search.sso_error}`, { defaultValue: t('login.sso.generic') })
+      ? {
+          key: i18n.exists(`login.sso.${search.sso_error}`)
+            ? `login.sso.${search.sso_error}`
+            : 'login.sso.generic',
+        }
       : null,
   );
   const [ssoUrl, setSsoUrl] = useState<string | null>(null);
@@ -102,8 +109,8 @@ export function LoginPage() {
       const code = err instanceof ApiError ? err.code : undefined;
       setError(
         code && i18n.exists(`login.errors.${code}`)
-          ? t(`login.errors.${code}`)
-          : t('login.errors.generic'),
+          ? { key: `login.errors.${code}` }
+          : { key: 'login.errors.generic' },
       );
       if (err instanceof ApiError && typeof err.body.ssoStartUrl === 'string')
         setSsoUrl(ssoStartUrl(email));
@@ -114,7 +121,7 @@ export function LoginPage() {
 
   const microsoft = () => {
     if (email.includes('@')) return window.location.assign(ssoStartUrl(email));
-    if (needsEmail) return setError(t('login.microsoftNeedsEmail'));
+    if (needsEmail) return setError({ key: 'login.microsoftNeedsEmail' });
     window.location.assign(ssoStartUrl());
   };
 

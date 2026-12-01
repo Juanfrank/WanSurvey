@@ -11,7 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useQuestionnaireScope, useScoped } from './scope.js';
 import { api } from '../api.js';
-import { localiseError, useNote } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { ConditionBuilder } from '../designer/ConditionBuilder.js';
 import { controlCls, FoldedHelp, NumberField, smallBtn, TextField } from '../designer/fields.js';
 import type { Project } from '../designer/ProjectPages.js';
@@ -60,7 +60,7 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
   const [filter, setFilter] = useState<string | undefined>();
   const [quota, setQuota] = useState<number | undefined>();
   const [preview, setPreview] = useState<{ matching: number; unassigned: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const [message, setMessage] = useNote();
   const [moveFrom, setMoveFrom] = useState('');
   const [moveTo, setMoveTo] = useState('');
@@ -79,7 +79,7 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
     await qc.invalidateQueries({ queryKey: ['assignees', projectId] });
     await qc.invalidateQueries({ queryKey: ['cases', projectId] });
   };
-  const fail = (e: unknown) => setError(localiseError(t, e));
+  const fail = (e: unknown) => setError({ error: e });
 
   useEffect(() => {
     setPreview(null);

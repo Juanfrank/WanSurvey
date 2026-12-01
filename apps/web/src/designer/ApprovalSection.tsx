@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
 import { controlCls } from './fields.js';
 import { useCan } from './hooks.js';
@@ -50,7 +50,7 @@ export function ApprovalSection({
   const canApprove = useCan('questionnaires.approve', projectId);
   const url = `/projects/${projectId}/questionnaires/${qid}`;
   const [note, setNote] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const refresh = () => qc.invalidateQueries({ queryKey: ['approval', qid] });
   const ask = useMutation({
     mutationFn: () =>
@@ -60,10 +60,10 @@ export function ApprovalSection({
       }),
     onSuccess: async () => {
       setNote('');
-      setError('');
+      setError(null);
       await refresh();
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const decide = useMutation({
     mutationFn: (v: { id: string; approve: boolean }) =>
@@ -73,10 +73,10 @@ export function ApprovalSection({
       }),
     onSuccess: async () => {
       setNote('');
-      setError('');
+      setError(null);
       await refresh();
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   if (!state?.required) return null;
   const cur = state.current;

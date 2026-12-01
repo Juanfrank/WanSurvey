@@ -79,9 +79,17 @@ export class ApiKeysService {
   /** Creates a key; the secret is returned this once and never stored. */
   async create(ctx: AuthContext, body: ApiKeyBody) {
     const days = (body.expiresAt.getTime() - Date.now()) / 86_400_000;
-    if (days <= 0) throw new BadRequestException('The key must expire in the future');
+    if (days <= 0)
+      throw new BadRequestException({
+        code: 'KEY_EXPIRY_PAST',
+        message: 'The key must expire in the future',
+      });
     if (days > API_KEY_MAX_DAYS)
-      throw new BadRequestException(`A key may last at most ${API_KEY_MAX_DAYS} days`);
+      throw new BadRequestException({
+        code: 'KEY_TOO_LONG',
+        message: `A key may last at most ${API_KEY_MAX_DAYS} days`,
+        max: API_KEY_MAX_DAYS,
+      });
     for (const e of body.allowedIps) {
       const [net, bits] = e.split('/');
       const f = isIP(net ?? '');
@@ -89,7 +97,11 @@ export class ApiKeysService {
         !f ||
         (bits !== undefined && !(Number(bits) >= 0 && Number(bits) <= (f === 4 ? 32 : 128)))
       )
-        throw new BadRequestException(`Not an address or range: ${e}`);
+        throw new BadRequestException({
+          code: 'BAD_ADDRESS',
+          message: `Not an address or range: ${e}`,
+          entry: e,
+        });
     }
     const keyId = randomBytes(6).toString('hex');
     const secret = randomBytes(32).toString('base64url');
@@ -101,7 +113,7 @@ export class ApiKeysService {
           .select('id')
           .where('id', '=', body.projectId)
           .executeTakeFirst();
-        if (!p) throw new NotFoundException('Project not found');
+        if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
       }
       await tx
         .insertInto('api_keys')
@@ -160,7 +172,8 @@ export class ApiKeysService {
         .where('id', '=', id)
         .where('revoked_at', 'is', null)
         .executeTakeFirst();
-      if (!Number(done.numUpdatedRows)) throw new NotFoundException('Key not found');
+      if (!Number(done.numUpdatedRows))
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Key not found' });
       await this.audit.recordIn(tx, ctx, {
         action: 'apikey.revoked',
         targetType: 'api_key',

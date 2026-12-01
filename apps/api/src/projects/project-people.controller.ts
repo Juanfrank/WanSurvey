@@ -120,15 +120,23 @@ export class ProjectPeopleController {
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body(new ZodPipe(PeopleBody)) body: z.infer<typeof PeopleBody>,
   ) {
-    if (userId === ctx.userId) throw new ForbiddenException('You cannot change your own roles');
+    if (userId === ctx.userId)
+      throw new ForbiddenException({
+        code: 'OWN_ROLES',
+        message: 'You cannot change your own roles',
+      });
     const grantable = this.grantable(ctx, projectId);
     const { role } = body;
     if (role && !grantable.includes(role))
-      throw new ForbiddenException(`You cannot grant the ${role} role`);
+      throw new ForbiddenException({
+        code: 'CANNOT_GRANT_ROLE',
+        message: `You cannot grant the ${role} role`,
+      });
     const admin = can(ctx.memberships, 'users.manage');
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.project(projectId, ctx);
-      if (!(await t.isMember(userId))) throw new NotFoundException('User not found');
+      if (!(await t.isMember(userId)))
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found' });
       const all = await t.grants(userId);
       const held = all.map((g) => ({ role: g.role as Role, projectId: g.projectId }));
       // Nobody acts on someone who outranks them; a project manager only on people at most
@@ -138,11 +146,17 @@ export class ProjectPeopleController {
         tenantRank(held) > ceiling ||
         (held.some((g) => g.role === 'owner') && tenantRank(ctx.memberships) < ROLE_RANK.owner)
       )
-        throw new ForbiddenException('You cannot manage this user');
+        throw new ForbiddenException({
+          code: 'CANNOT_MANAGE_USER',
+          message: 'You cannot manage this user',
+        });
       const before = held.find((g) => g.projectId === projectId)?.role ?? null;
       // Nor take away a role in the project they could not have given.
       if (before && !grantable.includes(before))
-        throw new ForbiddenException('You cannot manage this user');
+        throw new ForbiddenException({
+          code: 'CANNOT_MANAGE_USER',
+          message: 'You cannot manage this user',
+        });
       // Someone of the client organisation (nothing above client in the organisation) who is
       // given access to interviews, recordings or personal data: knowingly, and with a reason.
       const external = isExternalClient(held);
@@ -177,6 +191,6 @@ export class ProjectPeopleController {
 
   private async project(projectId: string, ctx: AuthContext) {
     const p = await this.org.inTenant(ctx.tenantId, (o) => o.project(projectId));
-    if (!p) throw new NotFoundException('Project not found');
+    if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
   }
 }

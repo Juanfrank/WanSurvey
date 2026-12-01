@@ -333,7 +333,7 @@ export class ReviewService implements OnModuleInit {
 
   private async load(t: ReviewTx, id: string, lock = false) {
     const row = await t.interview(id, lock);
-    if (!row) throw new NotFoundException('Interview not found');
+    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
     return row;
   }
 
@@ -352,7 +352,7 @@ export class ReviewService implements OnModuleInit {
     const reviewer = this.reviewer(ctx, row.projectId);
     const manager = !!opts.manager && can(ctx.memberships, MANAGE_PROJECT, row.projectId);
     if (!reviewer && !manager && row.interviewerId !== ctx.userId)
-      throw new NotFoundException('Interview not found');
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
     return { row, reviewer, manager };
   }
 
@@ -483,7 +483,7 @@ export class ReviewService implements OnModuleInit {
 
   async resolveComment(t: ReviewTx, ctx: AuthContext, commentId: string) {
     const c = await t.comment(commentId);
-    if (!c) throw new NotFoundException('Comment not found');
+    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Comment not found' });
     await this.access(t, ctx, c.interviewId);
     await t.setResolved(commentId, c.resolvedAt ? null : new Date());
     return this.comments(t, c.interviewId);
@@ -586,7 +586,7 @@ export class ReviewService implements OnModuleInit {
     note: string,
   ) {
     const c = await t.caseState(projectId, caseId);
-    if (!c) throw new NotFoundException('Case not found');
+    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
     if (c.disposition === 'MISIDENTIFIED') return { disposition: c.disposition, rejected: [] };
     const interviews = await t.openInterviewsOfCase(caseId);
     if (interviews.length && !can(ctx.memberships, 'interviews.approve', projectId))

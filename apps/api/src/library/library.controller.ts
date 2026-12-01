@@ -97,7 +97,8 @@ export class LibraryController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const row = await t.libraryUpdate(id, body);
-      if (!row) throw new NotFoundException('Library item not found');
+      if (!row)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Library item not found' });
       return row;
     });
   }
@@ -108,7 +109,8 @@ export class LibraryController {
   async remove(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       const row = await t.libraryDelete(id);
-      if (!row) throw new NotFoundException('Library item not found');
+      if (!row)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Library item not found' });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'library_item.deleted',

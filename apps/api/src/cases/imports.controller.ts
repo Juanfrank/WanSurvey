@@ -86,8 +86,13 @@ export class ImportsController {
     @Body()
     body: { sheet?: string; target?: string; sourceLabel?: string; questionnaireId?: string },
   ) {
-    if (!file) throw new BadRequestException('Attach the sample file as "file"');
-    if (file.size > this.config.IMPORT_MAX_MB * 1024 * 1024) throw new PayloadTooLargeException();
+    if (!file)
+      throw new BadRequestException({
+        code: 'NO_FILE',
+        message: 'Attach the sample file as "file"',
+      });
+    if (file.size > this.config.IMPORT_MAX_MB * 1024 * 1024)
+      throw new PayloadTooLargeException({ code: 'TOO_LARGE', message: 'Too large' });
     let parsed;
     try {
       parsed = await parseSampleFile(file.buffer, file.originalname, {
@@ -104,7 +109,8 @@ export class ImportsController {
       await this.casesService.project(t, projectId);
       // The cases (or frame) of one questionnaire; without one, the project's first.
       const wanted = typeof body?.questionnaireId === 'string' ? body.questionnaireId : '';
-      if (wanted && !UUID.test(wanted)) throw new BadRequestException('Invalid questionnaireId');
+      if (wanted && !UUID.test(wanted))
+        throw new BadRequestException({ code: 'NOT_FOUND', message: 'Invalid questionnaireId' });
       const questionnaireId = await this.casesService.questionnaireFor(
         t,
         projectId,
@@ -188,7 +194,10 @@ export class ImportsController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const imp = await this.load(t, projectId, importId);
       if (imp.status === 'committed')
-        throw new ConflictException('This import is already committed');
+        throw new ConflictException({
+          code: 'IMPORT_COMMITTED',
+          message: 'This import is already committed',
+        });
       const headers = imp.headers as string[];
       this.checkMapping(mapping, headers.length);
       const { report } = await this.validate(
@@ -214,9 +223,12 @@ export class ImportsController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const imp = await t.importRow(projectId, importId, true);
-      if (!imp) throw new NotFoundException('Import not found');
+      if (!imp) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Import not found' });
       if (imp.status === 'committed')
-        throw new ConflictException('This import is already committed');
+        throw new ConflictException({
+          code: 'IMPORT_COMMITTED',
+          message: 'This import is already committed',
+        });
       if (imp.status !== 'validated' || !imp.mapping)
         throw new ConflictException({
           code: 'NOT_VALIDATED',
@@ -341,7 +353,11 @@ export class ImportsController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const imp = await this.load(t, projectId, importId);
-      if (!imp.mapping) throw new ConflictException('Map and validate the file first');
+      if (!imp.mapping)
+        throw new ConflictException({
+          code: 'NOT_VALIDATED',
+          message: 'Map and validate the file first',
+        });
       const mapping = ImportMapping.parse(imp.mapping);
       const { report } = await this.validate(
         t,
@@ -364,13 +380,16 @@ export class ImportsController {
 
   private async load(t: SampleTx, projectId: string, importId: string) {
     const imp = await t.importRow(projectId, importId);
-    if (!imp) throw new NotFoundException('Import not found');
+    if (!imp) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Import not found' });
     return imp;
   }
 
   private checkMapping(mapping: ImportMapping, width: number) {
     if (mapping.columns.length !== width)
-      throw new BadRequestException(`The mapping needs one entry per column (${width})`);
+      throw new BadRequestException({
+        code: 'BAD_MAPPING',
+        message: `The mapping needs one entry per column (${width})`,
+      });
     if (mapping.columns.filter((c) => c.kind === 'externalId').length !== 1)
       throw new BadRequestException({
         code: 'NO_ID_COLUMN',
@@ -378,7 +397,12 @@ export class ImportsController {
       });
     const fields = mapping.columns.flatMap((c) => (c.kind === 'sample' ? [c.field] : []));
     const dup = fields.find((f, i) => fields.indexOf(f) !== i);
-    if (dup) throw new BadRequestException(`Field ${dup} is mapped twice`);
+    if (dup)
+      throw new BadRequestException({
+        code: 'FIELD_MAPPED_TWICE',
+        message: `Field ${dup} is mapped twice`,
+        field: dup,
+      });
   }
 
   private async validate(

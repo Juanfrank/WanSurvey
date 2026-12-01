@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { smallBtn } from '../designer/fields.js';
-import { localiseError, modeLabel } from '../i18n-messages.js';
+import { modeLabel, useNote } from '../i18n-messages.js';
 import { deviceId, keepOnDevice, type InterviewPayload } from '../interview/useInterview.js';
 import { FLAG_KINDS, minutes } from './ReviewTab.js';
 
@@ -40,7 +39,7 @@ export function ReturnedToMe({ projectId }: { projectId: string }) {
 function Returned({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const list = useQuery({
     queryKey: ['returned', projectId],
     queryFn: () => api<Returned[]>(`/projects/${projectId}/review/returned`),
@@ -59,7 +58,7 @@ function Returned({ projectId }: { projectId: string }) {
         params: { projectId, interviewId: id },
       });
     } catch (e) {
-      setError(localiseError(t, e));
+      setError({ error: e });
     }
   };
   return (

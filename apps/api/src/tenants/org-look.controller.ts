@@ -54,7 +54,7 @@ export class OrgLookController {
     if (!this.tenancy.single) throw notHere();
     const tenantId = await this.tenancy.tenantId();
     const logo = tenantId ? await this.repo.inTenant(tenantId, (t) => t.tenantLogo()) : null;
-    if (!logo) throw new NotFoundException('No logo');
+    if (!logo) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No logo' });
     sendLogo(res, logo, 'public');
   }
 }

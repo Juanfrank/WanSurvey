@@ -11,6 +11,7 @@ import { useFacts } from '../routes/InfoPages.js';
 import { Link } from '@tanstack/react-router';
 import { locale, setFormatLocale } from '../format.js';
 import { OrgAppearance } from './OrgAppearance.js';
+import { localiseError } from '../i18n-messages.js';
 
 interface Tenant {
   id: string;
@@ -514,7 +515,9 @@ function SsoEditor({ sso }: { sso: Sso }) {
             />
           </div>
         )}
-        {save.isError ? <ErrorText>{save.error.message || t('admin.org.error')}</ErrorText> : null}
+        {save.isError ? (
+          <ErrorText>{localiseError(t, save.error) || t('admin.org.error')}</ErrorText>
+        ) : null}
         <div className="flex items-center gap-3">
           <Button
             type="submit"

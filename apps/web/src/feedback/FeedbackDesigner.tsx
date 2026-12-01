@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { controlCls, inputCls, smallBtn } from '../designer/fields.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { Face } from './Faces.js';
 import type { FeedbackPoint } from './FeedbackParts.js';
@@ -73,8 +73,8 @@ export function FeedbackDesigner({
   const [question, setQuestion] = useState(point.question[lang] ?? '');
   const [faces, setFaces] = useState<3 | 5>(point.faces);
   const [items, setItems] = useState<FeedbackItem[]>(point.items ?? []);
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useNote();
+  const [error, setError] = useNote();
   const save = useMutation({
     mutationFn: () =>
       api<FeedbackPoint>(`/projects/${projectId}/feedback/${point.id}`, {
@@ -89,12 +89,12 @@ export function FeedbackDesigner({
         },
       }),
     onSuccess: async (p) => {
-      setStatus(t('feedback.design.saved', { version: p.version }));
+      setStatus({ key: 'feedback.design.saved', vars: { version: p.version } });
       setError(null);
       await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
       onSaved(p);
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const patch = (i: number, v: Partial<FeedbackItem>) =>
     setItems(items.map((it, j) => (j === i ? { ...it, ...v } : it)));

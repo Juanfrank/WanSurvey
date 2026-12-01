@@ -102,6 +102,7 @@ export const deviceEn = {
     STALE_STATE: 'This interview was changed elsewhere; open it again to see the latest.',
     PROJECT_CLOSED:
       'The project was closed after this interview started: it stays on this device until the project is reopened.',
+    NOT_FOUND: 'The server no longer has this case or interview; ask your supervisor.',
   },
   closed: {
     title: 'Project closed',
@@ -236,6 +237,7 @@ export const deviceEs: DeviceCatalogue = {
       'Esta entrevista se cambió en otro lugar; ábrala de nuevo para ver la última versión.',
     PROJECT_CLOSED:
       'El proyecto se cerró después de iniciar esta entrevista: se queda en este dispositivo hasta que se reabra el proyecto.',
+    NOT_FOUND: 'El servidor ya no tiene este caso o esta entrevista; consulte a su supervisor.',
   },
   closed: {
     title: 'Proyecto cerrado',

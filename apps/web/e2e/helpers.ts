@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, type CDPSession, type Locator, type Page } from '@playwright/test';
 
@@ -391,6 +391,22 @@ export async function expectWholeTabs(page: Page) {
 }
 
 /**
+ * Beside a screenshot, `<name>.txt`: the words of the page as shown (its text, and its
+ * `aria-label`, `title`, `placeholder` and `alt`), to look for English left in the Spanish
+ * interface without reading every picture (docs/i18n.md).
+ */
+async function writeShownText(page: Page, name: string) {
+  const text = await page.evaluate(() => {
+    const attrs = ['aria-label', 'title', 'placeholder', 'alt'];
+    const labels = [...document.querySelectorAll(attrs.map((a) => `[${a}]`).join(','))].flatMap(
+      (e) => attrs.map((a) => e.getAttribute(a)).filter((v): v is string => !!v),
+    );
+    return [document.body.innerText, '--- attributes ---', ...labels].join('\n');
+  });
+  writeFileSync(`${process.env.SCREENSHOTS}/${name}.txt`, text);
+}
+
+/**
  * A full-page screenshot when SCREENSHOTS is set. Pictures are always of the Spanish
  * interface: the language is switched for the picture only, then put back.
  */
@@ -412,6 +428,7 @@ export async function shot(page: Page, name: string, opts: { fullPage?: boolean 
     // "100 % complete" over a bar 70 % full.
     animations: 'disabled',
   });
+  await writeShownText(page, name);
   await atOtherWidths(page, name, opts.fullPage ?? true);
   if (before !== 'es') {
     await setLang(before);

@@ -184,7 +184,7 @@ export class LiveService {
   risks(tenantId: string, projectId: string) {
     return this.repo.inTenant(tenantId, async (t) => {
       const p = await t.project(projectId);
-      if (!p) throw new NotFoundException('Project not found');
+      if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
       const rule = caseExpiryOf(projectSettings(p?.settings).fieldwork);
       if (rule) await t.refreshDue(projectId, 'rule');
       const interviewers = (await t.flaggedByInterviewer(projectId)).filter(

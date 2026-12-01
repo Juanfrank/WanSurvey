@@ -13,6 +13,7 @@ import { InfoTip } from '../cases/samplingControls.js';
 import type { Draft } from './tree.js';
 import { DataTable } from '../routes/DataTable.js';
 import { FileInput } from '../routes/ui.js';
+import { useNote } from '../i18n-messages.js';
 
 const PREVIEW_ROWS = 50;
 
@@ -41,14 +42,14 @@ function saveText(name: string, text: string, type: string) {
 export function TranslationsPanel({ draft, change }: { draft: Draft; change(next: Draft): void }) {
   const { t } = useTranslation();
   const [result, setResult] = useState<(ApplyResult & { file: string }) | null>(null);
-  const [error, setError] = useState('');
-  const [done, setDone] = useState('');
+  const [error, setError] = useNote();
+  const [done, setDone] = useNote();
   const source = draft.defaultLanguage;
   const targets = draft.languages.filter((l) => l !== source);
 
   const read = async (file: File) => {
-    setError('');
-    setDone('');
+    setError(null);
+    setDone(null);
     setResult(null);
     try {
       const text = await readText(file);
@@ -57,7 +58,10 @@ export function TranslationsPanel({ draft, change }: { draft: Draft; change(next
         : textsFromCsv(text);
       setResult({ ...applyTexts(draft, rows), file: file.name });
     } catch (e) {
-      setError(t('designer.translations.unreadable', { message: (e as Error).message }));
+      setError({
+        key: 'designer.translations.unreadable',
+        vars: { message: (e as Error).message },
+      });
     }
   };
 
@@ -185,7 +189,10 @@ export function TranslationsPanel({ draft, change }: { draft: Draft; change(next
               disabled={!result.changes.length}
               onClick={() => {
                 change(result.questionnaire);
-                setDone(t('designer.translations.applied', { count: result.changes.length }));
+                setDone({
+                  key: 'designer.translations.applied',
+                  vars: { count: result.changes.length },
+                });
                 setResult(null);
               }}
             >

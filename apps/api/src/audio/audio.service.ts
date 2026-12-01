@@ -111,7 +111,7 @@ export class AudioService implements OnModuleInit {
         .executeTakeFirst();
       // Another person's interview, or one that does not exist: the same answer.
       if (!iv || iv.interviewer_id?.toLowerCase() !== ctx.userId.toLowerCase())
-        throw new NotFoundException('Interview not found');
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
       const project = await tx
         .selectFrom('projects')
         .select('settings')
@@ -226,7 +226,7 @@ export class AudioService implements OnModuleInit {
         .executeTakeFirst();
       return r;
     });
-    if (!row) throw new NotFoundException('Recording not found');
+    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Recording not found' });
     const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range) : null;
     let start = 0;
     let end = row.bytes - 1;

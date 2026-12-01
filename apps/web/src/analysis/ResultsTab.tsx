@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
-import { localiseError } from '../i18n-messages.js';
+import { localiseError, useNote } from '../i18n-messages.js';
 import {
   Button,
   Card,
@@ -489,7 +489,7 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
     );
   };
   const [xlsxBusy, setXlsxBusy] = useState(false);
-  const [xlsxError, setXlsxError] = useState<string | null>(null);
+  const [xlsxError, setXlsxError] = useNote();
   /**
    * The same table in Excel, figures as numbers (text cells are never run as formulas there);
    * the writer is loaded only when asked.
@@ -514,7 +514,7 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
         'xlsx',
       );
     } catch (e) {
-      setXlsxError(localiseError(t, e));
+      setXlsxError({ error: e });
     } finally {
       setXlsxBusy(false);
     }
@@ -647,7 +647,7 @@ function ShareLinks({ projectId }: { projectId: string }) {
   // A client gets reviewed figures unless the manager chooses otherwise.
   const [approvedOnly, setApprovedOnly] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const links = useQuery({
     queryKey: ['share-links', projectId],
     queryFn: () => api<ShareLink[]>(`/projects/${projectId}/share-links`),
@@ -660,7 +660,7 @@ function ShareLinks({ projectId }: { projectId: string }) {
         body: { days: Math.min(90, Math.max(1, Number(days) || 30)), approvedOnly },
       }),
     onSuccess: refresh,
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const revoke = useMutation({
     mutationFn: (id: string) =>
@@ -704,7 +704,7 @@ function ShareLinks({ projectId }: { projectId: string }) {
                 <>
                   <input
                     readOnly
-                    aria-label={t('analysis.share.url')}
+                    aria-label={t('analysis.results.share.url')}
                     className={`${controlCls} min-w-0 flex-1 font-mono text-xs`}
                     value={l.url}
                   />

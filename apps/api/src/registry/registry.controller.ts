@@ -166,7 +166,7 @@ export class RegistryController {
   async lift(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     await this.run(ctx, async (tx) => {
       if (!(await this.registry.store.lift(tx, ctx.tenantId, id, ctx.userId)))
-        throw new NotFoundException('Entry not found');
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Entry not found' });
       await this.audit.recordIn(tx, ctx, {
         action: 'registry.no_contact_lifted',
         targetType: 'no_contact',

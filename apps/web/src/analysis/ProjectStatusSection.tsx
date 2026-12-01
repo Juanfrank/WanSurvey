@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import type { Project } from '../designer/ProjectPages.js';
 import { FoldedHelp } from '../designer/fields.js';
-import { localiseError, useNote } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText, QueryState } from '../routes/ui.js';
 import { wordsLocale } from '../format.js';
 
@@ -49,7 +48,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [message, setMessage] = useNote();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const status = (project.status in MOVES ? project.status : 'draft') as Status;
   const closeout = useQuery({
     queryKey: ['closeout', project.id],
@@ -71,7 +70,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
     },
     onError: (e) => {
       setMessage(null);
-      setError(localiseError(t, e));
+      setError({ error: e });
     },
   });
   const date = (iso: string) =>

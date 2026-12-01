@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuestionnaireScope, useScoped } from './scope.js';
 import { api, upload } from '../api.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
 import { Button, Card, ErrorText, FileInput } from '../routes/ui.js';
 import { dateTime } from '../format.js';
@@ -123,7 +123,7 @@ export function ImportTab({
   const [mapping, setMapping] = useState<Mapping | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [summary, setSummary] = useState<Record<string, number> | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const busy = !!uploaded && !summary;
   useEffect(() => onBusy?.(busy), [busy, onBusy]);
   const questionnaire = useQuestionnaireScope();
@@ -135,7 +135,7 @@ export function ImportTab({
         scoped(`/projects/${projectId}/imports`),
       ),
   });
-  const fail = (e: unknown) => setError(localiseError(t, e));
+  const fail = (e: unknown) => setError({ error: e });
 
   const send = useMutation({
     mutationFn: (file: File) => {

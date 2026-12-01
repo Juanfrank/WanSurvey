@@ -176,7 +176,7 @@ export class CatiController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const c = await t.caseBrief(projectId, caseId);
       if (!c || (!can(ctx.memberships, 'cases.read_all', projectId) && c.assignedTo !== ctx.userId))
-        throw new NotFoundException('Case not found');
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
       return this.cati.history(t, caseId);
     });
   }

@@ -220,7 +220,8 @@ export class PublicShareController {
     @Query(new ZodPipe(AnalysisQuery.pick({ mode: true, lang: true })))
     q: z.infer<typeof AnalysisQuery>,
   ) {
-    if (!Token.safeParse(token).success) throw new NotFoundException('Link not found');
+    if (!Token.safeParse(token).success)
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
     const link = await this.engine.shareLinkByHash(sha256Hex(token));
     if (!link)
       throw new NotFoundException({ code: 'LINK_EXPIRED', message: 'This link is not valid' });

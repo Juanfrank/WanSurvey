@@ -707,7 +707,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
   const { t } = useTranslation();
   const [extra, setExtra] = useState('');
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
-  const [problem, setProblem] = useState('');
+  const [problem, setProblem] = useNote();
   const [limit, setLimit] = useState(LINKS_STEP);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [dating, setDating] = useState<WaveLink | null>(null);
@@ -717,7 +717,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
   const qc = useQueryClient();
   // Each change is logged by the server; the list is read again afterwards (and that listing too).
   const changed = (key: string, values: Record<string, string>) => {
-    setProblem('');
+    setProblem(null);
     setNote({ key, values });
     void qc.invalidateQueries({ queryKey: ['wave-links', wave.id] });
   };
@@ -725,7 +725,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
     mutationFn: (l: WaveLink) =>
       api(`/projects/${projectId}/waves/${wave.id}/links/${l.id}/revoke`, { method: 'POST' }),
     onSuccess: (_, l) => changed('cawi.links.revoked', { id: l.externalId }),
-    onError: (e) => setProblem(localiseError(t, e)),
+    onError: (e) => setProblem({ error: e }),
   });
   const expiry = useMutation({
     mutationFn: ({ l, day }: { l: WaveLink; day: string }) =>
@@ -753,13 +753,13 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
   const params = [built, extra.trim().replace(/^[?&]+/, '')].filter(Boolean).join('&');
   const withParams = (url: string) => (params ? `${url}?${params}` : url);
   const csv = async () => {
-    setProblem('');
+    setProblem(null);
     // Fetched again for the file, so the log says it was downloaded.
     let all: WaveLink[];
     try {
       all = await api<WaveLink[]>(`/projects/${projectId}/waves/${wave.id}/links?for=download`);
     } catch (e) {
-      setProblem(localiseError(t, e));
+      setProblem({ error: e });
       return;
     }
     const rows = [
@@ -777,7 +777,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   const copy = async (l: WaveLink) => {
-    setProblem('');
+    setProblem(null);
     try {
       // Missing on pages not served over HTTPS: say so rather than pretend.
       if (!navigator.clipboard) throw new Error('no clipboard');
@@ -785,7 +785,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
       setNote({ key: 'cawi.links.copiedOne', values: { id: l.externalId } });
     } catch {
       setNote(null);
-      setProblem(t('cawi.links.copyFailed'));
+      setProblem({ key: 'cawi.links.copyFailed' });
     }
   };
   const closed = (l: WaveLink) => !!l.revokedAt || l.status === 'completed';

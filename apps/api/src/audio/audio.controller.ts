@@ -34,7 +34,9 @@ function readBody(req: Request, limit: number): Promise<Buffer> {
       } else if (!over) chunks.push(c);
     });
     req.on('end', () =>
-      over ? reject(new PayloadTooLargeException('Too large')) : resolve(Buffer.concat(chunks)),
+      over
+        ? reject(new PayloadTooLargeException({ code: 'TOO_LARGE', message: 'Too large' }))
+        : resolve(Buffer.concat(chunks)),
     );
     req.on('error', reject);
   });

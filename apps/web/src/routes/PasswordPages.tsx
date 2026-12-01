@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
 import { MicrosoftSignIn, useAuthMethods } from './LoginPage.js';
 import { AuthShell, Button, ErrorText, Field } from './ui.js';
+import { useNote } from '../i18n-messages.js';
 
 /** As the server requires (`MIN_PASSWORD_LENGTH`). */
 const MIN = 10;
@@ -36,7 +37,7 @@ function TokenPasswordPage({ kind }: { kind: 'accept' | 'reset' }) {
   const { t } = useTranslation();
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   // Someone who already has an account confirms with it: one field, no rules shown.
@@ -46,8 +47,8 @@ function TokenPasswordPage({ kind }: { kind: 'accept' | 'reset' }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (password.length < MIN) return setError(t('password.tooShort', { min: MIN }));
-    if (!existing && password !== repeat) return setError(t('password.mismatch'));
+    if (password.length < MIN) return setError({ key: 'password.tooShort', vars: { min: MIN } });
+    if (!existing && password !== repeat) return setError({ key: 'password.mismatch' });
     setBusy(true);
     try {
       await api(kind === 'accept' ? '/auth/invitations/accept' : '/auth/password/reset', {
@@ -58,12 +59,12 @@ function TokenPasswordPage({ kind }: { kind: 'accept' | 'reset' }) {
     } catch (err) {
       if (err instanceof ApiError && err.code === 'INVALID_CREDENTIALS') {
         setExisting(true);
-        setError(t('password.wrongPassword'));
+        setError({ key: 'password.wrongPassword' });
       } else
         setError(
           err instanceof ApiError && err.status === 400
-            ? t('password.badLink')
-            : t('password.generic'),
+            ? { key: 'password.badLink' }
+            : { key: 'password.generic' },
         );
     } finally {
       setBusy(false);
@@ -132,7 +133,7 @@ export function ForgotPasswordPage() {
   const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const [busy, setBusy] = useState(false);
   const passwords = useAuthMethods().data?.password ?? true;
   const submit = async (e: FormEvent) => {
@@ -143,7 +144,7 @@ export function ForgotPasswordPage() {
       await api('/auth/password/forgot', { method: 'POST', body: { email: email.trim() } });
       setSent(true);
     } catch {
-      setError(t('password.generic'));
+      setError({ key: 'password.generic' });
     } finally {
       setBusy(false);
     }

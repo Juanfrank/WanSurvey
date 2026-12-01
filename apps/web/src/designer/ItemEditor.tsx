@@ -48,6 +48,7 @@ import {
 import { SimilarQuestions } from './SimilarQuestions.js';
 import { VariantsEditor } from './VariantsEditor.js';
 import type { VarOption } from './vars.js';
+import { useNote } from '../i18n-messages.js';
 
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const CHOICE: QuestionType[] = ['single', 'multi', 'ranking', 'grid'];
@@ -123,8 +124,8 @@ function NameField({
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const inputId = useId();
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => setError(null), [id]);
+  const [error, setError] = useNote();
+  useEffect(() => setError(null), [id, setError]);
   // Focus only when F2 is pressed after this editor opened, not when it mounts.
   const signalAtMount = useRef(focusNameSignal);
   useEffect(() => {
@@ -142,14 +143,14 @@ function NameField({
     const name = `${root}${typed.trim()}`;
     if (name === current) return setError(null);
     if (!NAME_RE.test(name)) {
-      setError(t('designer.badName'));
+      setError({ key: 'designer.badName' });
       return;
     }
     const used = usedNames(draft);
     used.delete(current);
     used.delete(node.id);
     if (used.has(name)) {
-      setError(t('designer.nameTaken', { name }));
+      setError({ key: 'designer.nameTaken', vars: { name } });
       return;
     }
     setError(null);

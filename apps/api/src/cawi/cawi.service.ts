@@ -197,7 +197,8 @@ export class CawiService implements OnModuleInit {
 
   private async languages(t: CawiTx, projectId: string) {
     const languages = await t.projectLanguages(projectId);
-    if (!languages) throw new NotFoundException('Project not found');
+    if (!languages)
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
     return [...new Set(['es', ...languages])];
   }
 
@@ -335,7 +336,7 @@ export class CawiService implements OnModuleInit {
         message: 'Declare the lawful basis for e-mailing this sample first',
       });
     const w = await t.lockWave(projectId, waveId);
-    if (!w) throw new NotFoundException('Wave not found');
+    if (!w) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Wave not found' });
     if (w.status !== 'draft')
       throw new ConflictException({ code: 'WAVE_SENT', message: 'This wave has been sent' });
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
@@ -413,7 +414,7 @@ export class CawiService implements OnModuleInit {
   /** What sending an SMS wave would do and cost, before it is sent. */
   async previewSmsWave(t: CawiTx, projectId: string, waveId: string) {
     const w = await t.lockWave(projectId, waveId);
-    if (!w) throw new NotFoundException('Wave not found');
+    if (!w) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Wave not found' });
     if ((await t.waveChannel(projectId, waveId)) !== 'sms')
       throw new BadRequestException({ code: 'NOT_SMS', message: 'This wave is not an SMS wave' });
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
@@ -452,7 +453,7 @@ export class CawiService implements OnModuleInit {
         message: 'Declare the lawful basis for contacting this sample first',
       });
     const w = await t.lockWave(projectId, waveId);
-    if (!w) throw new NotFoundException('Wave not found');
+    if (!w) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Wave not found' });
     if (w.status !== 'draft')
       throw new ConflictException({ code: 'WAVE_SENT', message: 'This wave has been sent' });
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
@@ -519,7 +520,7 @@ export class CawiService implements OnModuleInit {
    */
   private async makeLinks(t: CawiTx, ctx: AuthContext, projectId: string, waveId: string) {
     const w = await t.lockWave(projectId, waveId);
-    if (!w) throw new NotFoundException('Wave not found');
+    if (!w) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Wave not found' });
     if (w.status !== 'draft')
       throw new ConflictException({ code: 'WAVE_SENT', message: 'This wave has been sent' });
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
@@ -578,16 +579,18 @@ export class CawiService implements OnModuleInit {
     linkId: string,
     expiresAt: string | null,
   ) {
-    if (!(await t.lockWave(projectId, waveId))) throw new NotFoundException('Outreach not found');
+    if (!(await t.lockWave(projectId, waveId)))
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Outreach not found' });
     if (!(await t.setLinkExpiry(waveId, linkId, expiresAt ? new Date(expiresAt) : null)))
-      throw new NotFoundException('Link not found');
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
   }
 
   /** Withdraws a personal link, handed to the wrong person or forwarded (the controller logs it). */
   async revokeLink(t: CawiTx, ctx: AuthContext, projectId: string, waveId: string, linkId: string) {
-    if (!(await t.lockWave(projectId, waveId))) throw new NotFoundException('Outreach not found');
+    if (!(await t.lockWave(projectId, waveId)))
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Outreach not found' });
     if (!(await t.revokeLink(waveId, linkId, ctx.userId)))
-      throw new NotFoundException('Link not found');
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
   }
 
   suppressionList(t: CawiTx) {
@@ -615,7 +618,10 @@ export class CawiService implements OnModuleInit {
       });
     } else {
       if (!body.questionnaireId)
-        throw new BadRequestException({ code: 'NOT_FOUND', message: 'Choose a questionnaire' });
+        throw new BadRequestException({
+          code: 'CHOOSE_QUESTIONNAIRE',
+          message: 'Choose a questionnaire',
+        });
       await t.insertOpenLink({
         projectId,
         questionnaireId: body.questionnaireId,
@@ -634,7 +640,10 @@ export class CawiService implements OnModuleInit {
   async prefilledLink(t: CawiTx, projectId: string, body: z.infer<typeof PrefilledLinkBody>) {
     const open = await t.openLinkOf(projectId);
     if (!open || !open.active)
-      throw new ConflictException({ code: 'NOT_FOUND', message: 'There is no active open link' });
+      throw new ConflictException({
+        code: 'NO_OPEN_LINK',
+        message: 'There is no active open link',
+      });
     const target = await this.startTarget(t, projectId, open.questionnaireId);
     const compiled = target.version.compiled;
     const known = new Set<string>();
@@ -850,9 +859,10 @@ export class CawiService implements OnModuleInit {
 
   /** One transaction per respondent request: the token's organisation, then its invitation, locked. */
   private async byToken<T>(token: string, fn: (t: CawiTx, inv: InvitationRow) => Promise<T>) {
-    if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) throw new NotFoundException('Link not found');
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(token))
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
     return this.repo.ofToken(sha256Hex(token), async (t, found) => {
-      if (!found) throw new NotFoundException('Link not found');
+      if (!found) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
       // The project comes with the link: the request reads it once (settings, logo, hooks).
       return fn(t, await t.lockLink(found.id));
     });
@@ -867,11 +877,13 @@ export class CawiService implements OnModuleInit {
     deviceId: string,
     fn: (t: CawiTx, inv: InvitationRow, row: InterviewRow, lastSeq: number | null) => Promise<T>,
   ) {
-    if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) throw new NotFoundException('Link not found');
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(token))
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
     return this.repo.ofToken(sha256Hex(token), async (t, found) => {
-      if (!found) throw new NotFoundException('Link not found');
+      if (!found) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
       const r = await t.lockSurvey(found.id, deviceId);
-      if (!r) throw new NotFoundException('Survey not started');
+      if (!r)
+        throw new NotFoundException({ code: 'SURVEY_NOT_STARTED', message: 'Survey not started' });
       if (r.interview.status === 'in_progress') assertLinkOpens(r.inv);
       return fn(t, r.inv, r.interview, r.lastSeq);
     });
@@ -1117,7 +1129,7 @@ export class CawiService implements OnModuleInit {
   respondentLogo(token: string) {
     return this.byToken(token, async (tx, inv) => {
       const logo = await tx.logo(inv.projectId);
-      if (!logo) throw new NotFoundException('No logo');
+      if (!logo) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No logo' });
       return logo;
     });
   }
@@ -1244,9 +1256,10 @@ export class CawiService implements OnModuleInit {
 
   /** Starts an anonymous interview from an open link; the browser keeps the token (W6). */
   async openLinkStart(slug: string) {
-    if (!/^[A-Za-z0-9_-]{6,32}$/.test(slug)) throw new NotFoundException('Link not found');
+    if (!/^[A-Za-z0-9_-]{6,32}$/.test(slug))
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
     return this.repo.ofOpenLink(slug, async (tx, found) => {
-      if (!found) throw new NotFoundException('Link not found');
+      if (!found) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
       // The link, its questionnaire's state and latest version, in one query.
       const l = (await tx.openLinkTarget(found.id))!;
       if (l.projectClosed)

@@ -4,7 +4,7 @@ import type { MappingAction, VersionMapping } from '@wansurvey/schema';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
 import { toLiteral } from './ConditionBuilder.js';
 import { ApprovalSection, approvedToPublish, useApproval } from './ApprovalSection.js';
@@ -41,7 +41,7 @@ export function PublishDialog({
   /** The mapping `check` was made with: while it is not the one on screen, a check is pending. */
   const [checkedMapping, setCheckedMapping] = useState<VersionMapping | null>(null);
   const [mapping, setMapping] = useState<VersionMapping>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
   const approval = useApproval(projectId, qid, revision !== null);
@@ -51,7 +51,7 @@ export function PublishDialog({
   useEffect(() => {
     void (async () => {
       const rev = await flush();
-      if (rev === null) setError(t('designer.publish.saveFirst'));
+      if (rev === null) setError({ key: 'designer.publish.saveFirst' });
       else setRevision(rev);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- saves the draft once, on opening
@@ -71,7 +71,7 @@ export function PublishDialog({
           setCheckedMapping(mapping);
         }
       } catch (e) {
-        setError(localiseError(t, e));
+        setError({ error: e });
         // Publishing does not wait for a check that failed: the server checks again on publish.
         if (mine === seq.current) setCheckedMapping(mapping);
       }
@@ -98,7 +98,7 @@ export function PublishDialog({
       if (e instanceof ApiError && e.code === 'PUBLISH_BLOCKED') {
         setCheck({ ...(e.body.check as PublishCheckResult), draftRevision: revision });
         setCheckedMapping(mapping);
-      } else setError(localiseError(t, e));
+      } else setError({ error: e });
     } finally {
       setBusy(false);
     }

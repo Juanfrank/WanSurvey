@@ -49,7 +49,7 @@ import { iconKeyOf, KindIcon } from './kinds.js';
 import { useDraft, type DraftApi } from './useDraft.js';
 import { useRouting } from './useRouting.js';
 import { caseVariables, nodeName, variablesOf, type SampleField } from './vars.js';
-import { localiseDiagnostic } from '../i18n-messages.js';
+import { localiseDiagnostic, useNote } from '../i18n-messages.js';
 import { dateTime, timeOnly } from '../format.js';
 
 const TOPS = ['design', 'settings'] as const;
@@ -114,8 +114,8 @@ export function DesignerPage() {
   const [publishing, setPublishing] = useState(false);
   // Where the open tab's topics go: in the row of Design / Settings.
   const [subSlot, setSubSlot] = useState<HTMLElement | null>(null);
-  const [message, setMessage] = useState('');
-  const [notice, setNotice] = useState('');
+  const [message, setMessage] = useNote();
+  const [notice, setNotice] = useNote();
   const [libraryAt, setLibraryAt] = useState<{ after: string | null; inside: boolean } | null>(
     null,
   );
@@ -852,7 +852,7 @@ export function DesignerPage() {
                     onClose={() => setPublishing(false)}
                     onPublished={(v) => {
                       setPublishing(false);
-                      setMessage(t('designer.publish.done', { version: v }));
+                      setMessage({ key: 'designer.publish.done', vars: { version: v } });
                       setTab('versions');
                     }}
                   />

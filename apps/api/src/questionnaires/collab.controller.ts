@@ -135,7 +135,7 @@ export class CollabController {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.questionnaire(t, projectId, qid);
       const c = await t.comment(qid, commentId);
-      if (!c) throw new NotFoundException('Comment not found');
+      if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Comment not found' });
       if (c.authorId !== ctx.userId)
         throw new ForbiddenException({
           code: 'FORBIDDEN',
@@ -222,7 +222,7 @@ export class CollabController {
   /** The first comment of a thread (replies cannot be replied to, resolved or reopened). */
   private async thread(t: QuestionnairesTx, qid: string, id: string) {
     const c = await t.comment(qid, id);
-    if (!c) throw new NotFoundException('Comment not found');
+    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Comment not found' });
     if (c.parentId)
       throw new BadRequestException({
         code: 'NOT_A_THREAD',
@@ -233,7 +233,7 @@ export class CollabController {
 
   private async questionnaire(t: QuestionnairesTx, projectId: string, qid: string) {
     const q = await t.get(projectId, qid);
-    if (!q) throw new NotFoundException('Questionnaire not found');
+    if (!q) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
     return q;
   }
 }

@@ -35,7 +35,7 @@ import {
 } from './tree.js';
 import { assignLanes, type Routing } from './useRouting.js';
 import { nodeLabel, nodeName } from './vars.js';
-import { dispositionLabel } from '../i18n-messages.js';
+import { dispositionLabel, type Note } from '../i18n-messages.js';
 
 export const SETTINGS_ID = '__settings';
 
@@ -76,7 +76,7 @@ export function Outline({
   readOnly: boolean;
   onRename(): void;
   onEnter(): void;
-  announce(message: string): void;
+  announce(note: Note): void;
   /** Other editors per item id, for presence markers. */
   others?: ReadonlyMap<string, string[]>;
   /** Open comment threads per item id. */
@@ -237,7 +237,7 @@ export function Outline({
     const { after, inside } = target();
     const r = insert(draft, after, what, { inside });
     structural(r.draft, r.newId);
-    announce(t('designer.outline.added', { name: r.newId }));
+    announce({ key: 'designer.outline.added', vars: { name: r.newId } });
   };
 
   const selectedRow = rows.find((r) => r.node.id === selected);
@@ -246,7 +246,7 @@ export function Outline({
     const next = remove(draft, node.id);
     if (next !== draft && JSON.stringify(next) !== JSON.stringify(draft)) {
       structural(next, ids[ids.indexOf(node.id) - 1]!);
-      announce(t('designer.outline.deleted', { name: nodeName(node) }));
+      announce({ key: 'designer.outline.deleted', vars: { name: nodeName(node) } });
     }
   };
   const dup = (node: TreeNode) => {
@@ -444,7 +444,7 @@ export function Outline({
                 onClick={() => {
                   const r = addNotice(draft);
                   structural(r.draft, r.newId);
-                  announce(t('designer.outline.noticeAdded'));
+                  announce({ key: 'designer.outline.noticeAdded' });
                 }}
               >
                 <span aria-hidden>+</span> {t('designer.outline.addNotice')}
@@ -458,7 +458,7 @@ export function Outline({
                 onClick={() => {
                   const r = addAgeScreen(draft, minAge);
                   structural(r.draft, r.newId);
-                  announce(t('designer.outline.ageScreenAdded', { age: minAge }));
+                  announce({ key: 'designer.outline.ageScreenAdded', vars: { age: minAge } });
                 }}
               >
                 <span aria-hidden>+</span> {t('designer.outline.addAgeScreen')}
@@ -619,7 +619,8 @@ export function Outline({
                   if (!moving || !place) return;
                   const moved = locate(draft, moving)?.node;
                   structural(moveTo(draft, moving, place.parentId, place.index), moving);
-                  if (moved) announce(t('designer.outline.moved', { name: nodeName(moved) }));
+                  if (moved)
+                    announce({ key: 'designer.outline.moved', vars: { name: nodeName(moved) } });
                 }}
                 onDragEnd={endDrag}
               >

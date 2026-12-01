@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { smallBtn } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 
 interface Point {
   caseId: string;
@@ -53,7 +53,7 @@ export function CaseMap({
   const canStatus = useCan('cases.read_all', projectId) || canGeocode;
   // Coordinates locate people: the API gives them only with `pii.view`.
   const canSee = useCan('pii.view', projectId);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useNote();
   const points = useQuery({
     queryKey: ['cases-map', projectId],
     queryFn: () => api<Point[]>(`/projects/${projectId}/cases-map`),
@@ -75,10 +75,10 @@ export function CaseMap({
   const start = useMutation({
     mutationFn: () => api(`/projects/${projectId}/geocode`, { method: 'POST', body: {} }),
     onSuccess: async () => {
-      setMessage('');
+      setMessage(null);
       await qc.invalidateQueries({ queryKey: ['geocode-status', projectId] });
     },
-    onError: (e) => setMessage(localiseError(t, e)),
+    onError: (e) => setMessage({ error: e }),
   });
 
   // Leaflet is loaded only when the map is shown.

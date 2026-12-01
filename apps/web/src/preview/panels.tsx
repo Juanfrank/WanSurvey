@@ -329,7 +329,13 @@ export function ScenariosPanel({
         result = {
           name: s.name,
           passed: false,
-          checks: [{ label: 'run', passed: false, detail: (e as Error).message }],
+          checks: [
+            {
+              label: 'run',
+              passed: false,
+              msg: { id: 'run', params: { error: (e as Error).message } },
+            },
+          ],
         } as unknown as ScenarioResult;
       }
       return { ...r, [s.name]: result };

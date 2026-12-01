@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { useAssignees } from '../cases/hooks.js';
 import { controlCls, inputCls } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { Button, Drawer, ErrorText } from '../routes/ui.js';
 import { CloseIcon } from '../routes/icons.js';
 import { InfoTip } from '../cases/samplingControls.js';
@@ -85,7 +85,7 @@ export function GoalsSection({
     target: 10,
   };
   const [form, setForm] = useState(blank);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   // The form of a new goal opens in a side panel from "+ Add goal" beside the title.
   const [adding, setAdding] = useState(false);
   const formId = useId();
@@ -112,7 +112,7 @@ export function GoalsSection({
       setForm(blank);
       await refresh();
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const remove = useMutation({
     mutationFn: (id: string) => api(`/projects/${projectId}/goals/${id}`, { method: 'DELETE' }),

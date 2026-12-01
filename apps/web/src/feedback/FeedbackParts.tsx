@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { Field } from '../routes/ui.js';
 import { EMOJI, Face } from './Faces.js';
+import { useNote } from '../i18n-messages.js';
 
 export interface FeedbackPoint {
   id: string;
@@ -256,7 +257,7 @@ export function FeedbackLinks({ point }: { point: FeedbackPoint }) {
 export function FeedbackResults({ projectId, point }: { projectId: string; point: FeedbackPoint }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useNote();
   const results = useQuery({
     queryKey: ['feedback-results', point.id],
     queryFn: () => api<Results>(`/projects/${projectId}/feedback/${point.id}/results`),
@@ -266,7 +267,7 @@ export function FeedbackResults({ projectId, point }: { projectId: string; point
     mutationFn: (score: number) =>
       api(`/projects/${projectId}/feedback/${point.id}/paper`, { method: 'POST', body: { score } }),
     onSuccess: async (_r, score) => {
-      setStatus(t('feedback.keyed', { label: labels[score - 1] }));
+      setStatus({ key: 'feedback.keyed', vars: { label: labels[score - 1] } });
       await qc.invalidateQueries({ queryKey: ['feedback-results', point.id] });
       await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
     },

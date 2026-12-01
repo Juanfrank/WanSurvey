@@ -156,7 +156,7 @@ export class InterviewsService {
         message: `Declare the lawful basis for ${channel === 'phone' ? 'calling' : 'visiting'} this sample first (Settings → Privacy)`,
       });
     const c = await t.lockCase(projectId, body.caseId);
-    if (!c) throw new NotFoundException('Case not found');
+    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
     if (c.status === 'finalised' || c.status === 'withdrawn')
       throw new ConflictException({
         code: 'CASE_CLOSED',
@@ -174,7 +174,8 @@ export class InterviewsService {
     }
     const pass = opts.entryPass ?? 1;
     // A second data-entry pass is keyed by another clerk, who does not hold the case.
-    if (pass === 1 && c.assignedTo !== ctx.userId) throw new NotFoundException('Case not found');
+    if (pass === 1 && c.assignedTo !== ctx.userId)
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
 
     const open = await t.openInterview(c.id);
     let row: InterviewRow;

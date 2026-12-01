@@ -315,7 +315,8 @@ export class SamplingService {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const q = await this.casesService.questionnaireFor(t, projectId, questionnaireId);
       const plan = await this.plan(t, projectId, q, true);
-      if (!plan) throw new NotFoundException('Save the plan first');
+      if (!plan)
+        throw new NotFoundException({ code: 'PLAN_NOT_SAVED', message: 'Save the plan first' });
       if (plan.status === 'selected')
         throw new ConflictException({ code: 'SAMPLE_SELECTED', message: 'Already selected' });
       const input = this.input(plan);
@@ -724,7 +725,7 @@ export class SamplingService {
   substitute(ctx: AuthContext, projectId: string, caseId: string, reason: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const original = await t.lockCase(projectId, caseId);
-      if (!original) throw new NotFoundException('Case not found');
+      if (!original) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
       // The substitute comes from the plan of the case's own questionnaire.
       const q = original.questionnaireId;
       const plan = await this.plan(t, projectId, q);

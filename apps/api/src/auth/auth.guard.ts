@@ -100,7 +100,8 @@ export class AuthGuard implements CanActivate {
     if (requirement) {
       const param = requirement.projectParam ? req.params[requirement.projectParam] : undefined;
       const projectId = typeof param === 'string' ? param : undefined;
-      if (requirement.projectParam && !isUuid(projectId)) throw new ForbiddenException('Forbidden');
+      if (requirement.projectParam && !isUuid(projectId))
+        throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Forbidden' });
       const wanted: readonly Permission[] = Array.isArray(requirement.permission)
         ? requirement.permission
         : [requirement.permission as Permission];
