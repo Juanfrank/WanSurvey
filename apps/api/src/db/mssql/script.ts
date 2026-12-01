@@ -9,6 +9,7 @@ import {
   qualifyTables,
   sqlName,
   tablesOf,
+  userStatement,
   withNames,
 } from './migrate.js';
 
@@ -192,7 +193,18 @@ export function buildScript(options: ScriptOptions = {}): string {
 
   Schema ............ ${schema}
   Read/write user ... ${appUser}${reader ? `\n  Read-only user .... ${reader}` : ''}
-  Users ............. ${byDba ? 'made by the DBA before this (checked here)' : 'made here, with the passwords you pass'}
+  Users ............. ${byDba ? 'made by the DBA before this (checked here)' : 'made here, with the passwords you pass'}${
+    withUsers && !byDba
+      ? `
+
+  On SQL Server and Azure SQL Managed Instance each user is made from a server LOGIN of the same name
+  (CREATE LOGIN, or ALTER LOGIN to set its password, then CREATE USER ... FOR LOGIN): the login that
+  runs this needs the server permission ALTER ANY LOGIN (or securityadmin). Without it, let the DBA
+  make the logins and users and generate this file with --users-by-dba. On Azure SQL Database they
+  are contained users with a password. Nothing here changes a server setting or the containment of
+  the database; a contained user made by an older installation is kept as it is.`
+      : ''
+  }
 
   Run it ONCE as the OWNER of the database (it is \`dbo\` in it), in the database:
 
@@ -215,10 +227,9 @@ SET QUOTED_IDENTIFIER ON;${
         ? `
 
 -- The passwords: write them here, once. They are used only to make the users, never stored.
-DECLARE @AppPassword nvarchar(128) = N'<<password of ${appUser}>>';${
-            reader ? `\nDECLARE @ReaderPassword nvarchar(128) = N'<<password of ${reader}>>';` : ''
-          }
-DECLARE @sql nvarchar(max);`
+DECLARE @AppPassword nvarchar(4000) = N'<<password of ${appUser}>>';${
+            reader ? `\nDECLARE @ReaderPassword nvarchar(4000) = N'<<password of ${reader}>>';` : ''
+          }`
         : ''
     }
 
@@ -230,11 +241,6 @@ BEGIN TRY`,
     raw(
       `IF @AppPassword LIKE N'<<%'${reader ? " OR @ReaderPassword LIKE N'<<%'" : ''}
   THROW 50001, 'Write the passwords in the DECLARE lines at the top of the file.', 1;`,
-    );
-    batch(
-      `IF (SELECT containment FROM sys.databases WHERE name = DB_NAME()) = 0
-  AND CAST(SERVERPROPERTY('EngineEdition') AS int) <> 5
-  THROW 50001, 'The users made here are contained users: the database must be partially contained (01-existing-database.sql).', 1;`,
     );
   }
   raw('BEGIN TRANSACTION;');
@@ -259,12 +265,16 @@ IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'${u}' AND de
       );
   } else if (withUsers) {
     // The schema may be named before it exists (the default schema of a user is only a name).
-    const make = (u: string, pw: string) =>
-      `SET @sql = CASE WHEN DATABASE_PRINCIPAL_ID(N'${u}') IS NULL THEN N'CREATE USER [${u}] ' ELSE N'ALTER USER [${u}] ' END
-  + N'WITH PASSWORD = ' + QUOTENAME(@${pw}, '''') + N', DEFAULT_SCHEMA = [${schema}]';
-EXEC(@sql);`;
-    raw(make(appUser, 'AppPassword'));
-    if (reader) raw(make(reader, 'ReaderPassword'));
+    // SQL Server and Managed Instance: a server login and the user for it (the owner needs ALTER ANY
+    // LOGIN); Azure SQL Database: a contained user; a contained user already there stays one.
+    out.push(
+      `-- ─── The users: on SQL Server and Managed Instance a server login of the same name and the user for it
+-- (the login running this needs the server permission ALTER ANY LOGIN); on Azure SQL Database a
+-- contained user with a password. A contained user made by an older installation stays as it is. ───`,
+      '',
+    );
+    raw(userStatement(appUser, schema, '@AppPassword'));
+    if (reader) raw(userStatement(reader, schema, '@ReaderPassword'));
   }
   // A heading when the kind of object changes, and a comment for each object, before its statement.
   const section = (text: string, current: string): string => {

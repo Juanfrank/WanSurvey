@@ -48,10 +48,12 @@ describe('the names of the schema and the users in a migration', () => {
 
 /** A database of its own, with the schema `survey` and users of other names than the defaults. */
 describe.skipIf(!configured)('SQL Server: another schema and other user names', () => {
-  const name = `ws_names_${Date.now().toString(36)}`;
+  const stamp = Date.now().toString(36);
+  const name = `ws_names_${stamp}`;
   const SCHEMA = 'survey';
-  const APP = 'svc_survey_rw';
-  const RO = 'svc_survey_ro';
+  // Made from server logins, which every database of the server shares: names of this run only.
+  const APP = `svc_survey_rw_${stamp}`;
+  const RO = `svc_survey_ro_${stamp}`;
   const APP_PW = 'Rw-Pass-4q9!Lm';
   const RO_PW = 'Ro-Pass-6t2!Xn';
   const PASSWORD = 'correct horse battery';
@@ -94,6 +96,8 @@ describe.skipIf(!configured)('SQL Server: another schema and other user names', 
       .raw(`ALTER DATABASE [${name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE`)
       .execute(master);
     await sql.raw(`DROP DATABASE [${name}]`).execute(master);
+    for (const u of [APP, RO])
+      await sql.raw(`IF SUSER_ID(N'${u}') IS NOT NULL DROP LOGIN [${u}]`).execute(master);
     await master.destroy();
     for (const [k, v] of Object.entries(saved))
       if (v === undefined) delete process.env[k];

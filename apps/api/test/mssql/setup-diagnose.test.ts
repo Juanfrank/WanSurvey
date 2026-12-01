@@ -23,11 +23,16 @@ describe.skipIf(!configured)(
     beforeAll(async () => {
       // The database as an installation leaves it (the migrations are repeatable).
       await runMssqlMigrations(ADMIN_URL!, APP_URL!);
-      // A user that can sign in and has no permission on anything.
-      await sql.raw(`CREATE USER [${bare}] WITH PASSWORD = '${PW}'`).execute(owner);
+      // A user that can sign in and has no permission on anything (a login of this run only: logins
+      // are the server's, not the database's).
+      await sql
+        .raw(`CREATE LOGIN [${bare}] WITH PASSWORD = '${PW}', CHECK_POLICY = ON`)
+        .execute(owner);
+      await sql.raw(`CREATE USER [${bare}] FOR LOGIN [${bare}]`).execute(owner);
     });
     afterAll(async () => {
       await sql.raw(`DROP USER [${bare}]`).execute(owner);
+      await sql.raw(`DROP LOGIN [${bare}]`).execute(owner);
       await owner.destroy();
     });
 

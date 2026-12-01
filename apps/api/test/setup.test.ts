@@ -25,8 +25,12 @@ describe('the installation wizard', () => {
     const plan = setupPlan(SetupRequest.parse(body));
     expect(plan.tables).toContain('CREATE SCHEMA [survey]');
     expect(plan.tables).not.toContain('CREATE USER');
-    expect(plan.users).toContain('DECLARE @AppPassword nvarchar(128)');
-    expect(plan.users).toContain("N'CREATE USER [survey_rw] '");
+    expect(plan.users).toContain('DECLARE @AppPassword nvarchar(4000)');
+    // A server login and its user on SQL Server, a contained user on Azure SQL Database.
+    expect(plan.users).toContain("@u = N'survey_rw', @pw = @AppPassword, @schema = N'survey'");
+    expect(plan.users).toContain("N''CREATE LOGIN ''");
+    expect(plan.users).toContain('ALTER ANY LOGIN');
+    expect(plan.users).not.toMatch(/CONTAINMENT|sp_configure/);
     expect(plan.users).not.toMatch(/^GO\s*$/m);
     expect(plan.users).toContain("N'' TO [survey_ro]");
     expect(plan.users).toContain('DENY INSERT, UPDATE, DELETE, EXECUTE, ALTER ON SCHEMA::');

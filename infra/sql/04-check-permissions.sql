@@ -6,8 +6,11 @@
   Plain T-SQL, for any client: connect to the database as the owner, write the names in the
   DECLARE lines below and run the whole file.
 
-  An empty @ro skips the reader. Prints, for each user, its default schema, roles and
-  permissions, then CHECK lines: OK or FAIL (a FAIL ends with an error).
+  An empty @ro skips the reader. Prints, for each user, its kind, the server login it is for (users
+  made from logins, on SQL Server and Managed Instance; none for a contained user), its default
+  schema, roles and permissions, then CHECK lines: OK or FAIL (a FAIL ends with an error). The login
+  must be in no server role. (The owner sees the logins of others only with the server permission
+  ALTER ANY LOGIN or VIEW ANY DEFINITION: without it the login shows as not visible.)
 */
 SET NOCOUNT ON;
 
@@ -20,7 +23,8 @@ IF USER_NAME() <> N'dbo' THROW 50001, 'Run it as the owner of the database (dbo)
 
 PRINT N'== Users ==';
 SELECT p.name AS [user], p.type_desc AS [type], p.default_schema_name AS default_schema,
-       CASE WHEN p.authentication_type = 2 THEN 'contained (database password)' ELSE p.authentication_type_desc COLLATE DATABASE_DEFAULT END AS authentication,
+       CASE WHEN p.authentication_type = 2 THEN 'contained (database password)' WHEN p.authentication_type = 1 THEN 'server login' ELSE p.authentication_type_desc COLLATE DATABASE_DEFAULT END AS authentication,
+       CASE WHEN p.authentication_type = 1 THEN ISNULL(SUSER_SNAME(p.sid), N'(not visible to you, or orphaned: no login has its SID)' COLLATE DATABASE_DEFAULT) ELSE N'(none)' COLLATE DATABASE_DEFAULT END AS [login],
        ISNULL((SELECT STRING_AGG(r.name COLLATE DATABASE_DEFAULT, ', ') FROM sys.database_role_members m
                JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
                WHERE m.member_principal_id = p.principal_id), N'(no role)' COLLATE DATABASE_DEFAULT) AS roles
@@ -47,6 +51,15 @@ DECLARE @bad int = 0;
 DECLARE @t TABLE (item nvarchar(200), ok bit);
 -- Read/write: no role, no schema- or database-level power, no write on the audit log.
 INSERT @t SELECT N'rw exists, default schema ' + @schema, CASE WHEN EXISTS (SELECT 1 FROM sys.database_principals WHERE name = @rw AND default_schema_name = @schema) THEN 1 ELSE 0 END;
+-- The login of the user (a contained user has none): not in a server role that you can see. (A login
+-- the owner cannot see, without VIEW ANY DEFINITION or ALTER ANY LOGIN, is not checked here.)
+DECLARE @kind nvarchar(max) = N'
+  DECLARE @l sysname = (SELECT SUSER_SNAME(p.sid) FROM sys.database_principals p WHERE p.name = @n AND p.authentication_type = 1);
+  SELECT @ok = CASE WHEN @l IS NOT NULL AND (ISNULL(IS_SRVROLEMEMBER(N''sysadmin'', @l), 0) = 1
+      OR EXISTS (SELECT 1 FROM sys.server_role_members m WHERE m.member_principal_id = SUSER_ID(@l))) THEN 0 ELSE 1 END;';
+DECLARE @ok bit;
+EXEC sp_executesql @kind, N'@n sysname, @ok bit OUTPUT', @n = @rw, @ok = @ok OUTPUT;
+INSERT @t SELECT N'rw: its server login, if any, is in no server role', @ok;
 INSERT @t SELECT N'rw is in no role', CASE WHEN NOT EXISTS (SELECT 1 FROM sys.database_role_members m WHERE m.member_principal_id = DATABASE_PRINCIPAL_ID(@rw)) THEN 1 ELSE 0 END;
 INSERT @t SELECT N'rw has nothing on schemas or the database (only table by table)', CASE WHEN NOT EXISTS (SELECT 1 FROM sys.database_permissions dp WHERE dp.grantee_principal_id = DATABASE_PRINCIPAL_ID(@rw) AND dp.class IN (0, 3) AND dp.state IN ('G', 'W') AND dp.permission_name <> 'CONNECT') THEN 1 ELSE 0 END;
 DECLARE @audit nvarchar(300) = QUOTENAME(@schema) + N'.audit_log';
@@ -59,6 +72,8 @@ END;
 IF @ro <> N''
 BEGIN
   INSERT @t SELECT N'ro exists, default schema ' + @schema, CASE WHEN EXISTS (SELECT 1 FROM sys.database_principals WHERE name = @ro AND default_schema_name = @schema) THEN 1 ELSE 0 END;
+  EXEC sp_executesql @kind, N'@n sysname, @ok bit OUTPUT', @n = @ro, @ok = @ok OUTPUT;
+  INSERT @t SELECT N'ro: its server login, if any, is in no server role', @ok;
   INSERT @t SELECT N'ro is in no role', CASE WHEN NOT EXISTS (SELECT 1 FROM sys.database_role_members m WHERE m.member_principal_id = DATABASE_PRINCIPAL_ID(@ro)) THEN 1 ELSE 0 END;
   -- As the reader: how many bi_ objects it can read, how many others, and whether it can write or run anything.
   DECLARE @r nvarchar(max) = N'EXECUTE AS USER = ' + QUOTENAME(@ro, '''') + N';

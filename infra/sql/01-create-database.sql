@@ -3,7 +3,7 @@
   01-existing-database.sql instead: it creates nothing.)
   Run it ONCE, before the first start, as a login that may create databases and logins (sysadmin).
 
-  Plain T-SQL, for any client (SSMS, Azure Data Studio...): connect to `master`, write the three
+  Plain T-SQL, for any client (SSMS, Azure Data Studio...): connect to `master`, write the four
   values in the DECLARE lines below and run the whole file.
 
   Names are yours: the database, the owner, the schema and the two users (the application's and a
@@ -12,25 +12,38 @@
 
   Least privilege, in three roles:
     OWNER   @OwnerLogin     owns the database (it is `dbo` in it) and applies the migrations. Used only
-                             to deploy; it has no server role, only ALTER SETTINGS, which the migrations
-                             need once to turn on contained users. Disable it when not deploying.
-    APP     (DATABASE_URL)   the application. A contained user (no server login) without any role: it
-                             gets table by table what the migrations GRANT it, always under row-level
-                             security, and the application's schema as its default.
+                             to deploy; it has no server role. Disable it when not deploying.
+    APP     (DATABASE_URL)   the application. A server login and its user in the database, without any
+                             role: it gets table by table what the migrations GRANT it, always under
+                             row-level security, and the application's schema as its default.
     READER  (optional)       reads only the analysis model (the bi_ tables and views), never the application's tables.
-  The APP and READER users are made by the migrations from the URLs you give them, with the
-  password in each: you do not have to make them by hand. 03-users.sql makes or updates them by
-  hand, 04-check-permissions.sql checks them and 05-drop-users.sql removes the reader.
+
+  The database is NOT contained and no server setting changes: nothing here or in the migrations
+  needs `contained database authentication` or CONTAINMENT = PARTIAL.
+
+  The APP and READER logins and users are made either
+    - by the migrations, from the URLs you give them with the password in each
+      (DATABASE_MANAGE_USERS=true, the default), or by 03-users.sql: then the OWNER needs the server
+      permission ALTER ANY LOGIN, to create the logins and set their passwords (at every migration
+      run: each sets the passwords of the URLs). Set @OwnerCanMakeLogins below to 1 to grant it here.
+      It is broad: it can also change the password of any login that is not sysadmin; or
+    - by the DBA, beforehand (03-users.sql run by the DBA, or by hand): set DATABASE_MANAGE_USERS=false
+      (db:script --users-by-dba) and leave @OwnerCanMakeLogins at 0: the owner then needs no server
+      permission at all.
+  04-check-permissions.sql checks them and 05-drop-users.sql removes the reader.
 
   Passwords: SQL Server's policy asks for 8+ characters from three of four classes, and not the name.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
--- Write these three values:
+-- Write these four values:
 DECLARE @DbName sysname = N'survey_prod';
 DECLARE @OwnerLogin sysname = N'survey_owner';
 DECLARE @OwnerPassword nvarchar(128) = N'<<password of the owner>>';
+-- 1: the owner makes the logins of the users (migrations or 03-users.sql): GRANT ALTER ANY LOGIN.
+-- 0: the DBA makes them (DATABASE_MANAGE_USERS=false); the owner gets no server permission.
+DECLARE @OwnerCanMakeLogins bit = 1;
 
 DECLARE @sql nvarchar(max);
 IF DB_NAME() <> N'master' THROW 50001, 'Connect to the master database to run this file.', 1;
@@ -45,9 +58,12 @@ BEGIN
     + N', CHECK_POLICY = ON, DEFAULT_DATABASE = [master]';
   EXEC (@sql);
 END;
--- The migrations turn on contained database authentication (sp_configure + RECONFIGURE).
-SET @sql = N'GRANT ALTER SETTINGS TO ' + QUOTENAME(@OwnerLogin);
-EXEC (@sql);
+-- The logins of the application's users (CREATE LOGIN / ALTER LOGIN ... WITH PASSWORD).
+IF @OwnerCanMakeLogins = 1
+BEGIN
+  SET @sql = N'GRANT ALTER ANY LOGIN TO ' + QUOTENAME(@OwnerLogin);
+  EXEC (@sql);
+END;
 
 IF DB_ID(@DbName) IS NULL
 BEGIN
@@ -59,9 +75,4 @@ END;
 SET @sql = N'ALTER AUTHORIZATION ON DATABASE::' + QUOTENAME(@DbName) + N' TO ' + QUOTENAME(@OwnerLogin);
 EXEC (@sql);
 
--- Contained users (the application and the reader have no server login).
-EXEC sp_configure 'show advanced options', 1; RECONFIGURE;
-EXEC sp_configure 'contained database authentication', 1; RECONFIGURE;
-SET @sql = N'ALTER DATABASE ' + QUOTENAME(@DbName) + N' SET CONTAINMENT = PARTIAL';
-EXEC (@sql);
 PRINT N'Step 1 done. Now apply the migrations (see 02-migrate.md).';

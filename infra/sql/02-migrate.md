@@ -23,6 +23,61 @@ node dist/db/migrate.js        # in the API image; from the repository: pnpm --f
 
 (The application also runs the migrations when it starts, if `DATABASE_ADMIN_URL` is set.)
 
+## The SQL users: server logins, no containment
+
+Nothing in these scripts or in the migrations needs or turns on `contained database authentication`
+or `CONTAINMENT = PARTIAL`: the database is an ordinary one.
+
+- **SQL Server and Azure SQL Managed Instance**: each user (the application's and the reader) is
+  made from a **server login of the same name**:
+  `CREATE LOGIN [x] WITH PASSWORD = …, CHECK_POLICY = ON, DEFAULT_DATABASE = [<database>]` (or, if
+  the login exists, `ALTER LOGIN [x] WITH PASSWORD = …` to set the password of the URL), then `CREATE USER [x] FOR LOGIN [x] WITH DEFAULT_SCHEMA = [<schema>]` (or
+  `ALTER USER … WITH DEFAULT_SCHEMA`). The user name in `DATABASE_URL` / `DATABASE_READONLY_URL` is the
+  login. Making or changing a login needs the **server permission `ALTER ANY LOGIN`** (or the role
+  `securityadmin`): `01-create-database.sql` and `01-existing-database.sql` grant it to the owner
+  (`@OwnerCanMakeLogins = 1`). Without it the migration stops before doing anything, with a message
+  that names the permission and the way out: the DBA makes the logins and users
+  ([`DATABASE_MANAGE_USERS=false`](#when-the-dba-makes-the-users-database_manage_usersfalse)).
+  - A user of that name that already exists **for another login, or orphaned** (its login gone, as
+    after a restore on another server), is tied to the login of its name with
+    `ALTER USER [x] WITH LOGIN = [x]`: it keeps its grants. A user **without login**
+    (`WITHOUT LOGIN`) cannot be tied to one: the migration says so (drop it and run again).
+  - A login of that name that has a **server role or a server permission**, or is not a SQL login, is
+    never changed (its password is not reset): choose another name. Nor is a login that is already
+    another user of the database (for example its owner).
+  - A **disabled** login is refused (the application could not sign in); a login locked out by the
+    password policy is unlocked when its password is set.
+  - Logins belong to the **server**: two installations on one server need different user names (or
+    the same password in both URLs, since each migration sets the login's password).
+  - `ALTER ANY LOGIN` is a broad permission: its holder can make logins and change the password of
+    any login that is not `sysadmin` (or `CONTROL SERVER`). The migrations need it at **every** run
+    with `DATABASE_MANAGE_USERS=true`, because each run sets the passwords of the URLs (SQL Server does
+    not let it read a password to compare). If your DBA will not grant it, or wants it revoked after
+    the installation, use `DATABASE_MANAGE_USERS=false`: the owner then needs no server permission,
+    and a password is changed by the DBA (`03-users.sql`).
+- **Azure SQL Database**: logins can only be made in `master`, not from the application's database,
+  so there the users are **contained users** (`CREATE USER [x] WITH PASSWORD = …`), which Azure SQL
+  Database supports with no setting at all. Nothing about containment is touched there either.
+- **Installations made by an earlier release**, whose users are contained users: a user that already
+  exists as a contained user (`authentication_type = DATABASE`) **stays one**; the migrations and
+  `03-users.sql` only set its password and default schema, as before, and need no login and no server
+  permission. The database stays partially contained as it was (nothing turns it off). To move to
+  logins, see [From contained users to logins](#from-contained-users-to-logins-optional).
+
+What each step needs now:
+
+| Step                                                                   | Who runs it               | Server permission                       |
+| ---------------------------------------------------------------------- | ------------------------- | --------------------------------------- |
+| `01-create-database.sql`, `01-existing-database.sql`                   | sysadmin (the DBA)        | create databases and logins, grant      |
+| Migrations / `db:script --part tables` and `migrations`                | the owner of the database | none                                    |
+| Users by the migrations (`DATABASE_MANAGE_USERS=true`), `--part users` | the owner                 | `ALTER ANY LOGIN` (SQL Server, MI)      |
+| Users by the DBA (`DATABASE_MANAGE_USERS=false`, `--users-by-dba`)     | the owner, after the DBA  | none (the DBA: `ALTER ANY LOGIN`)       |
+| `03-users.sql`                                                         | the owner or the DBA      | `ALTER ANY LOGIN` (SQL Server, MI)      |
+| `04-check-permissions.sql`                                             | the owner                 | none                                    |
+| `05-drop-users.sql`                                                    | the owner or the DBA      | `ALTER ANY LOGIN` to drop the login too |
+
+On Azure SQL Database no step needs a server permission (contained users).
+
 Names are letters, digits and underscores. **Choose the schema and the user name before the first
 migration and keep them**: the migrations are recorded as applied, and a later change of schema or
 user would find the objects where they were. The passwords can change at any time: the next
@@ -40,25 +95,31 @@ What the users may do, checked on SQL Server 2022:
 
 ## When the DBA makes the users (`DATABASE_MANAGE_USERS=false`)
 
-If the users are the DBA's to make, set `DATABASE_MANAGE_USERS=false`. The migrations then make
-**only the schema and the tables, and grant the permissions** to the users that already exist; they
-create no user, change no password and touch neither the containment of the database nor any server
-setting (so the owner needs no server permission at all). The passwords stay out of the application's
-settings for the migration (the URLs still carry the user names).
+If the users are the DBA's to make (for example because the owner may not have `ALTER ANY LOGIN`),
+set `DATABASE_MANAGE_USERS=false`. The migrations then make **only the schema and the tables, and
+grant the permissions** to the users that already exist; they create no login or user, change no
+password and touch no server setting (so the owner needs no server permission at all). The
+passwords stay out of the application's settings for the migration (the URLs still carry the user
+names).
 
-1. The DBA makes the two users, of any kind (contained with a password, or mapped from a login), with
-   the schema as default schema: `03-users.sql` does it for contained users; for logins:
+1. The DBA makes the two logins and users, with the schema as default schema: `03-users.sql` run by
+   the DBA does it (logins and users for them; contained users on Azure SQL Database), or by hand:
 
    ```sql
+   -- in master
+   CREATE LOGIN [survey_rw] WITH PASSWORD = '<RwPassword>', CHECK_POLICY = ON, DEFAULT_DATABASE = [survey_prod];
+   CREATE LOGIN [survey_ro] WITH PASSWORD = '<RoPassword>', CHECK_POLICY = ON, DEFAULT_DATABASE = [survey_prod];
+   -- in the database
    CREATE USER [survey_rw] FOR LOGIN [survey_rw] WITH DEFAULT_SCHEMA = [survey];
    CREATE USER [survey_ro] FOR LOGIN [survey_ro] WITH DEFAULT_SCHEMA = [survey];
    ```
 
-   The schema need not exist yet; the migrations make it.
+   Any kind of user works (a user from a Windows or Entra login too, if the application can sign in
+   as it). The schema need not exist yet; the migrations make it.
 
 2. The login in `DATABASE_ADMIN_URL` must be the **owner of the database** (it is `dbo` in it: see
-   `01-existing-database.sql`, with `@owner = N'keep'` to use the current owner). With users made from
-   logins you need nothing else from step 1: it only turns on contained users, which they do not use.
+   `01-existing-database.sql`, with `@owner = N'keep'` to use the current owner, or nothing at all if
+   it is already). It needs no server permission: leave `@OwnerCanMakeLogins` at 0 in step 1.
 3. Migrate with `DATABASE_ADMIN_URL` (the owner), `DATABASE_URL` and `DATABASE_READONLY_URL` (the
    user names), `DATABASE_SCHEMA` and `DATABASE_MANAGE_USERS=false`. It stops with a clear message if a
    user does not exist or its default schema is not the schema.
@@ -141,13 +202,63 @@ Optional, for a DBA who wants to make the users and verify them (run them as the
 database; the usage is at the top of each file). They do what the migrations do for the users, and
 are safe to repeat:
 
-- `03-users.sql`: makes or updates the schema, the read/write user and the read-only user (password,
-  default schema, the reader's `GRANT`/`DENY`). The tables' grants of the read/write user come from the
-  migrations, never from here.
-- `04-check-permissions.sql`: changes nothing; lists the users, roles and permissions and checks the
+- `03-users.sql`: makes or updates the schema, the logins (`CREATE LOGIN`, or `ALTER LOGIN` to change a
+  password) and the read/write and read-only users for them (default schema, the reader's
+  `GRANT`/`DENY`); contained users on Azure SQL Database, and a contained user already there stays one.
+  Run by the owner with `ALTER ANY LOGIN`, or by the DBA. The tables' grants of the read/write user
+  come from the migrations, never from here.
+- `04-check-permissions.sql`: changes nothing; lists the users (with the server login each is for),
+  roles and permissions and checks the
   least-privilege rules (no role, nothing on schemas, no write on the audit log; the reader sees only
   the `bi_` objects). It fails with a `FAIL` line if a permission was changed outside the migrations.
-- `05-drop-users.sql`: removes a user (to retire the reader); refuses the read/write user.
+- `05-drop-users.sql`: removes a user (to retire the reader) and its server login of the same name;
+  refuses the read/write user. **A login belongs to the server**: it is kept if it is also a user of
+  another database, has a server role or permission, or when you say so (`@dropLogin = 0`).
 
 The seed of demonstration data (`pnpm db:seed`, `pnpm db:seed-demo`) and the load-test setup work in
 the schema in `DATABASE_SCHEMA`: export it, with `DATABASE_ADMIN_URL`, when you run them.
+
+## From contained users to logins (optional)
+
+An installation made by an earlier release has contained users, and keeps working as it is: nothing
+needs to change. To move it to logins (for example to turn containment off afterwards), a sysadmin
+runs this in the database, once per user, with the application stopped. A contained user cannot be
+tied to a login (`ALTER USER … WITH LOGIN` refuses it), so it makes the login, renames the contained
+user, makes the user for the login with the same default schema and the same grants and denials,
+and drops the old one; all or nothing.
+
+```sql
+SET XACT_ABORT ON;
+DECLARE @u sysname = N'survey_rw';                         -- the user (and login) name
+DECLARE @pw nvarchar(128) = N'<password of DATABASE_URL>';  -- the password the application uses
+
+DECLARE @db sysname = DB_NAME(), @old sysname = @u + N'_contained', @schema sysname, @sql nvarchar(max);
+SELECT @schema = default_schema_name FROM sys.database_principals WHERE name = @u AND authentication_type = 2;
+IF @schema IS NULL THROW 50001, 'Not a contained user of this database.', 1;
+IF SUSER_ID(@u) IS NOT NULL THROW 50001, 'A login of that name exists already.', 1;
+SET @sql = N'CREATE LOGIN ' + QUOTENAME(@u) + N' WITH PASSWORD = ' + QUOTENAME(@pw, '''')
+  + N', CHECK_POLICY = ON, DEFAULT_DATABASE = ' + QUOTENAME(@db) + N';'
+  + N' ALTER USER ' + QUOTENAME(@u) + N' WITH NAME = ' + QUOTENAME(@old) + N';'
+  + N' CREATE USER ' + QUOTENAME(@u) + N' FOR LOGIN ' + QUOTENAME(@u) + N' WITH DEFAULT_SCHEMA = ' + QUOTENAME(@schema) + N';';
+-- The same grants and denials, on the database, the schemas, the objects and their columns.
+SELECT @sql += NCHAR(10) + CASE p.state WHEN 'D' THEN N'DENY ' ELSE N'GRANT ' END + p.permission_name COLLATE DATABASE_DEFAULT
+  + CASE p.class WHEN 0 THEN N'' ELSE N' ON ' END
+  + CASE p.class WHEN 0 THEN N'' WHEN 3 THEN N'SCHEMA::' + QUOTENAME(SCHEMA_NAME(p.major_id))
+      ELSE N'OBJECT::' + QUOTENAME(OBJECT_SCHEMA_NAME(p.major_id)) + N'.' + QUOTENAME(OBJECT_NAME(p.major_id))
+        + CASE WHEN p.minor_id > 0 THEN N' (' + QUOTENAME(COL_NAME(p.major_id, p.minor_id)) + N')' ELSE N'' END END
+  + N' TO ' + QUOTENAME(@u) + CASE p.state WHEN 'W' THEN N' WITH GRANT OPTION' ELSE N'' END + N';'
+FROM sys.database_permissions p
+WHERE p.grantee_principal_id = DATABASE_PRINCIPAL_ID(@u) AND p.class IN (0, 1, 3)
+  AND NOT (p.class = 0 AND p.permission_name = 'CONNECT');
+SET @sql += NCHAR(10) + N'DROP USER ' + QUOTENAME(@old) + N';';
+BEGIN TRANSACTION;
+EXEC (@sql);
+COMMIT;
+PRINT N'Done: ' + @u + N' is now the user of the login ' + @u + N'.';
+```
+
+The URL of the application does not change (same name, same password). When no contained user is
+left (`SELECT name FROM sys.database_principals WHERE authentication_type = 2` is empty) the database
+can be made ordinary again with `ALTER DATABASE [survey_prod] SET CONTAINMENT = NONE`, and
+`contained database authentication` turned off if no other database needs it. Then check with
+`04-check-permissions.sql`.

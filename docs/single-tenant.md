@@ -126,5 +126,5 @@ Also kept, on purpose:
   keeps the isolation if the mode is ever turned off.
 - **Accounts are global** (one account, memberships per organisation): with one organisation the
   difference does not show.
-- `CONTAINMENT = PARTIAL` (`DATABASE_MANAGE_USERS`) is about SQL Server's contained database users,
-  not about organisations: unchanged.
+- `DATABASE_MANAGE_USERS` and the SQL users (server logins, or contained users on Azure SQL Database)
+  are about the database, not about organisations: unchanged.

@@ -117,6 +117,100 @@ SET @grants += N'DENY INSERT, UPDATE, DELETE, EXECUTE, ALTER ON SCHEMA::' + QUOT
 EXEC (@grants);`;
 }
 
+/**
+ * The T-SQL that makes one SQL user of the application, or sets its password and default schema
+ * again (run with `sp_executesql`: parameters `@u`, `@pw`, `@schema`). Nothing about the
+ * containment of the database or the server settings is read or changed.
+ *
+ * - SQL Server and Azure SQL Managed Instance: a server **login** of the same name (made, or its
+ *   password set) and a user **for that login** in the database, with the schema as default. It
+ *   needs the server permission ALTER ANY LOGIN; without it, it stops and says so.
+ * - Azure SQL Database (EngineEdition 5), where a login is made only in master: a **contained** user
+ *   with a password, which needs no containment setting there.
+ * - A user that is already a contained user (an installation made before this): left as it is, its
+ *   password and default schema set as before, with no login and no server permission.
+ *
+ * A user of the same name tied to another login (or orphaned) is tied to the login of its name
+ * (ALTER USER … WITH LOGIN), keeping its grants. A login that has a server role or permission, or is
+ * not a SQL login, is never changed here; nor a login that is already another user of the database.
+ */
+const USER_SQL = `DECLARE @sql nvarchar(max), @msg nvarchar(2048), @pid int = DATABASE_PRINCIPAL_ID(@u), @auth int,
+  @usid varbinary(85), @lsid varbinary(85), @lid int, @ltype char(1);
+IF @pw IS NULL OR DATALENGTH(@pw) = 0 OR DATALENGTH(@pw) > 256 THROW 50004, N'A password of a SQL user must have 1 to 128 characters.', 1;
+SELECT @auth = authentication_type, @usid = sid FROM sys.database_principals WHERE principal_id = @pid;
+IF (@pid IS NOT NULL AND @auth = 2) OR CAST(SERVERPROPERTY('EngineEdition') AS int) = 5
+BEGIN
+  -- A contained user: the only kind on Azure SQL Database, and the kind of older installations.
+  IF @pid IS NOT NULL AND @auth <> 2
+  BEGIN
+    SET @msg = N'The SQL user ' + @u + N' exists in this Azure SQL database but is not a contained user with a password, so its password cannot be set here: let the DBA manage the users (DATABASE_MANAGE_USERS=false, db:script --users-by-dba).';
+    THROW 50004, @msg, 1;
+  END;
+  SET @sql = CASE WHEN @pid IS NULL THEN N'CREATE USER ' ELSE N'ALTER USER ' END + QUOTENAME(@u)
+    + N' WITH PASSWORD = ' + QUOTENAME(@pw, '''') + N', DEFAULT_SCHEMA = ' + QUOTENAME(@schema);
+  EXEC (@sql);
+  RETURN;
+END;
+-- SQL Server and Managed Instance: a server login, and the user for it.
+IF HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY LOGIN') <> 1
+BEGIN
+  SET @msg = N'The SQL user ' + @u + N' is made from a server login of the same name, and the login running this (' + SUSER_SNAME()
+    + N') lacks the server permission ALTER ANY LOGIN to create that login or set its password. Either grant it (in master: GRANT ALTER ANY LOGIN TO '
+    + QUOTENAME(SUSER_SNAME()) + N'), or let the DBA make the logins and users (infra/sql/03-users.sql) and set DATABASE_MANAGE_USERS=false (db:script --users-by-dba).';
+  THROW 50004, @msg, 1;
+END;
+IF @pid IS NOT NULL AND @auth <> 1
+BEGIN
+  SET @msg = N'The SQL user ' + @u + N' exists in the database without a login and cannot be tied to one: drop it (infra/sql/05-drop-users.sql), or let the DBA manage the users (DATABASE_MANAGE_USERS=false).';
+  THROW 50004, @msg, 1;
+END;
+SELECT @lid = principal_id, @lsid = sid, @ltype = type FROM sys.server_principals WHERE name = @u;
+IF @lid IS NOT NULL AND (@ltype <> 'S'
+  OR EXISTS (SELECT 1 FROM sys.server_role_members WHERE member_principal_id = @lid)
+  OR EXISTS (SELECT 1 FROM sys.server_permissions WHERE grantee_principal_id = @lid AND state IN ('G', 'W') AND type <> 'COSQ'))
+BEGIN
+  SET @msg = N'The server login ' + @u + N' exists and is not a plain SQL login (it has a server role or permission, or is not a SQL login): it is not changed here. Choose another user name, or let the DBA make the users (DATABASE_MANAGE_USERS=false).';
+  THROW 50004, @msg, 1;
+END;
+IF @lid IS NOT NULL AND EXISTS (SELECT 1 FROM sys.database_principals WHERE sid = @lsid AND name <> @u)
+BEGIN
+  SET @msg = N'The server login ' + @u + N' is already another user of this database ('
+    + (SELECT TOP 1 name FROM sys.database_principals WHERE sid = @lsid AND name <> @u) + N'): choose another user name.';
+  THROW 50004, @msg, 1;
+END;
+IF @lid IS NOT NULL AND EXISTS (SELECT 1 FROM sys.server_principals WHERE principal_id = @lid AND is_disabled = 1)
+BEGIN
+  SET @msg = N'The server login ' + @u + N' is disabled: the application could not sign in with it. Enable it (ALTER LOGIN ' + QUOTENAME(@u) + N' ENABLE) if it is this application''s, or choose another name.';
+  THROW 50004, @msg, 1;
+END;
+IF @lid IS NULL
+  SET @sql = N'CREATE LOGIN ' + QUOTENAME(@u) + N' WITH PASSWORD = ' + QUOTENAME(@pw, '''')
+    + N', CHECK_POLICY = ON, DEFAULT_DATABASE = ' + QUOTENAME(DB_NAME());
+ELSE
+  SET @sql = N'ALTER LOGIN ' + QUOTENAME(@u) + N' WITH PASSWORD = ' + QUOTENAME(@pw, '''')
+    + CASE WHEN CAST(LOGINPROPERTY(@u, 'IsLocked') AS int) = 1 THEN N' UNLOCK' ELSE N'' END;
+EXEC (@sql);
+SELECT @lsid = sid FROM sys.server_principals WHERE name = @u;
+SET @sql = CASE
+  WHEN @pid IS NULL THEN N'CREATE USER ' + QUOTENAME(@u) + N' FOR LOGIN ' + QUOTENAME(@u) + N' WITH '
+  WHEN @usid = @lsid THEN N'ALTER USER ' + QUOTENAME(@u) + N' WITH '
+  ELSE N'ALTER USER ' + QUOTENAME(@u) + N' WITH LOGIN = ' + QUOTENAME(@u) + N', ' END
+  + N'DEFAULT_SCHEMA = ' + QUOTENAME(@schema);
+EXEC (@sql);`;
+
+/**
+ * One statement that makes the SQL user `user` with the default schema `schema` (see `USER_SQL`);
+ * `password` is a T-SQL expression: a variable (`@AppPassword`) or a literal (`N'…'`).
+ */
+export function userStatement(user: string, schema: string, password: string): string {
+  const lit = (v: string) => v.replace(/'/g, "''");
+  return `EXEC sp_executesql N'${lit(USER_SQL)}',
+  N'@u sysname, @pw nvarchar(4000), @schema sysname', @u = N'${lit(user)}', @pw = ${password}, @schema = N'${lit(schema)}';`;
+}
+
+/** A T-SQL string literal. */
+export const nLiteral = (v: string) => `N'${v.replace(/'/g, "''")}'`;
+
 export interface MigrationOptions {
   /** The schema the application's tables, procedures and views live in (default `dbo`). */
   schema?: string;
@@ -200,9 +294,10 @@ async function requireUsers(
 
 /**
  * Ensures the restricted application user exists (password taken from the app's URL), then
- * applies the T-SQL migrations as the owner. The user is a contained database user, so the same
- * works on Azure SQL Database and on SQL Server; it owns nothing and is always under the
- * security policy.
+ * applies the T-SQL migrations as the owner. On SQL Server and Managed Instance the user is made
+ * from a server login of the same name (which needs ALTER ANY LOGIN), on Azure SQL Database it is a
+ * contained user, and a contained user made by an older installation stays one (see `USER_SQL`);
+ * nothing turns containment on. It owns nothing and is always under the security policy.
  */
 export async function runMssqlMigrations(
   adminUrl: string,
@@ -234,24 +329,6 @@ export async function runMssqlMigrations(
 
   const db = createMssqlDb<Record<string, never>>(adminUrl, { max: 1, requestTimeoutMs: 0 });
   try {
-    // Contained users need containment on a SQL Server instance (Azure SQL Database has it).
-    // These statements cannot run inside a transaction; they change nothing the second time.
-    const edition = await sql<{
-      e: number;
-    }>`SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS e`.execute(db);
-    if (manageUsers && edition.rows[0]?.e !== 5) {
-      // Only when it is off: an instance whose DBA turned it on needs no server permission here.
-      await sql
-        .raw(
-          `IF (SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE name = 'contained database authentication') = 0 BEGIN EXEC sp_configure 'contained database authentication', 1; RECONFIGURE; END;`,
-        )
-        .execute(db);
-      await sql
-        .raw(
-          `DECLARE @d sysname = DB_NAME(); DECLARE @s nvarchar(400) = N'ALTER DATABASE ' + QUOTENAME(@d) + N' SET CONTAINMENT = PARTIAL'; IF (SELECT containment FROM sys.databases WHERE name = @d) = 0 EXEC (@s);`,
-        )
-        .execute(db);
-    }
     // One at a time: a second process starting together waits, and finds nothing left to do.
     // The lock belongs to this transaction.
     await db.transaction().execute(async (tx) => {
@@ -259,7 +336,6 @@ export async function runMssqlMigrations(
         EXEC @r = sp_getapplock @Resource = N'wansurvey.migrations', @LockMode = N'Exclusive',
           @LockOwner = N'Transaction', @LockTimeout = 600000;
         IF @r < 0 THROW 50002, 'Could not take the migrations lock', 1;`.execute(tx);
-      const lit = (v: string) => v.replace(/'/g, "''");
       // The schema first (owned by dbo, the database owner), then the users: the application user
       // finds the tables by its default schema, so the application names no schema at all.
       if (schema !== DEFAULT_SCHEMA)
@@ -268,10 +344,14 @@ export async function runMssqlMigrations(
             `IF SCHEMA_ID('${schema}') IS NULL EXEC('CREATE SCHEMA [${schema}] AUTHORIZATION dbo');`,
           )
           .execute(tx);
-      const user = (name: string, pw: string) =>
-        `IF DATABASE_PRINCIPAL_ID('${name}') IS NULL CREATE USER [${name}] WITH PASSWORD = '${lit(pw)}', DEFAULT_SCHEMA = [${schema}]; ELSE ALTER USER [${name}] WITH PASSWORD = '${lit(pw)}', DEFAULT_SCHEMA = [${schema}];`;
-      if (manageUsers) await sql.raw(user(appUser, password)).execute(tx);
-      else await requireUsers(tx, schema, [appUser, ...(reader ? [reader.userName] : [])]);
+      // Both users first, so that a missing server permission stops before any migration runs.
+      if (manageUsers) {
+        await sql.raw(userStatement(appUser, schema, nLiteral(password))).execute(tx);
+        if (reader)
+          await sql
+            .raw(userStatement(reader.userName, schema, nLiteral(reader.password)))
+            .execute(tx);
+      } else await requireUsers(tx, schema, [appUser, ...(reader ? [reader.userName] : [])]);
       await sql
         .raw(
           `IF OBJECT_ID('${schema}.__migrations') IS NULL
@@ -323,10 +403,7 @@ export async function runMssqlMigrations(
       }
       // The read-only user of the analysis model (the `bi_` tables and views of the schema): it reads
       // those and nothing of the application's own tables.
-      if (reader) {
-        if (manageUsers) await sql.raw(user(reader.userName, reader.password)).execute(tx);
-        await sql.raw(readerStatements(schema, reader.userName)).execute(tx);
-      }
+      if (reader) await sql.raw(readerStatements(schema, reader.userName)).execute(tx);
     });
   } finally {
     await db.destroy();

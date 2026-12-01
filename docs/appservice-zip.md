@@ -37,8 +37,11 @@ Mac.
 
 1. **Azure SQL Database** (a small tier for testing, larger for fieldwork): database `wansurvey`;
    connections only through the app's network (VNet integration and private endpoint) or its
-   outbound addresses. The owner login goes in `DATABASE_ADMIN_URL`; the app's own contained user
-   (`wansurvey_app`, made by the migrations) in `DATABASE_URL`.
+   outbound addresses. The owner login goes in `DATABASE_ADMIN_URL`; the app's own user
+   (`wansurvey_app`, made by the migrations) in `DATABASE_URL`. On Azure SQL Database it is a
+   contained user (no setting needed there); on SQL Server or Managed Instance it is a server login
+   and its user, which the owner can make only with `ALTER ANY LOGIN`, otherwise the DBA makes them
+   and `DATABASE_MANAGE_USERS=false` (`infra/sql/02-migrate.md`). Nothing turns containment on.
 2. **User-assigned managed identity** (`wansurvey-id`).
 3. **Storage account** (StorageV2, LRS, minimum TLS 1.2, no public blob access, account key
    access off): container `exports`; on the account, role **Storage Blob Data Contributor** for

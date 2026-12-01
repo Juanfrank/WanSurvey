@@ -201,8 +201,7 @@ describe.skipIf(!configured)(
     let fromBaseline: Record<string, string[]>;
 
     beforeAll(async () => {
-      for (const n of names)
-        await sql.raw(`CREATE DATABASE [${n}] CONTAINMENT = PARTIAL`).execute(master);
+      for (const n of names) await sql.raw(`CREATE DATABASE [${n}]`).execute(master);
       await runMssqlMigrations(at(names[0]!), appAt(names[0]!), { baseline: false });
       await runMssqlMigrations(at(names[1]!), appAt(names[1]!));
       const a = createMssqlDb<Record<string, never>>(at(names[0]!), { max: 1 });

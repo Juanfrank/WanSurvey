@@ -1,24 +1,30 @@
 /*
   WanSurvey, step 1 for a database that ALREADY EXISTS: it creates no database and touches none of
   its contents. Use it instead of 01-create-database.sql. Run it ONCE as a login that may change the
-  server settings and the database (sysadmin, or your DBA).
+  owner of the database and grant server permissions (sysadmin, or your DBA).
 
-  Plain T-SQL, for any client: connect to `master`, write the three values in the DECLARE lines
+  Plain T-SQL, for any client: connect to `master`, write the four values in the DECLARE lines
   below and run the whole file.
 
+  It changes no server setting and does not make the database contained: the application's users
+  are made from server logins (on Azure SQL Database, contained users, which need no setting).
+
   What it does:
-    1. Turns on contained database authentication in the server, and makes the database "partially
-       contained", if they are not already: the application's users are contained users (a password
-       in the database, no server login). Nothing else in the database changes.
-    2. The OWNER of the migrations. The migrations and the application's owner procedures run as `dbo`,
+    1. The OWNER of the migrations. The migrations and the application's owner procedures run as `dbo`,
        the owner of the database, which the row-level security lets through, so the login that migrates
        must be the owner of the database. Two ways:
-         OwnerLogin="survey_owner"  makes that login (if it does not exist) and makes it the owner of
-                                    the database. This CHANGES the owner of the database: do not use it
-                                    if other applications depend on the current one.
-         OwnerLogin="keep"          leaves the owner as it is; use that owner's login as
-                                    DATABASE_ADMIN_URL. OwnerPassword is not used ("keep" as well).
-       The owner needs no server role or permission after this; disable it when not deploying.
+         @owner = N'survey_owner'  makes that login (if it does not exist) and makes it the owner of
+                                   the database. This CHANGES the owner of the database: do not use it
+                                   if other applications depend on the current one.
+         @owner = N'keep'          leaves the owner as it is; use that owner's login as
+                                   DATABASE_ADMIN_URL. @ownerPassword is not used.
+    2. Only if @ownerCanMakeLogins = 1: grants that owner the server permission ALTER ANY LOGIN, which
+       it needs to make the logins of the application's users and set their passwords (the migrations
+       with DATABASE_MANAGE_USERS=true, at every run, or 03-users.sql run by the owner). It is broad:
+       it can also change the password of any login that is not sysadmin. With 0 the DBA makes the
+       logins and users (03-users.sql, or by hand) and you set DATABASE_MANAGE_USERS=false.
+  With @owner = N'keep' and @ownerCanMakeLogins = 0 this file does nothing useful: you need not run
+  it, only migrate as the current owner of the database.
 
   The tables go in their own schema (DATABASE_SCHEMA, for example "survey"), created by the
   migrations or by 03-users.sql; nothing existing is altered. The application's user and the
@@ -27,10 +33,12 @@
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
--- Write these three values (OwnerLogin = N'keep' leaves the owner as it is):
+-- Write these four values (@owner = N'keep' leaves the owner as it is):
 DECLARE @db sysname = N'my_database';
 DECLARE @owner sysname = N'survey_owner';
 DECLARE @ownerPassword nvarchar(128) = N'<<password of the owner>>';
+-- 1: the owner makes the logins of the users (GRANT ALTER ANY LOGIN); 0: the DBA makes them.
+DECLARE @ownerCanMakeLogins bit = 1;
 
 DECLARE @sql nvarchar(max);
 IF DB_NAME() <> N'master' THROW 50001, 'Connect to the master database to run this file.', 1;
@@ -41,18 +49,8 @@ IF @owner = N'keep'
 BEGIN
   DECLARE @cur sysname = SUSER_SNAME((SELECT owner_sid FROM sys.databases WHERE name = @db));
   PRINT N'The owner of the database stays: ' + ISNULL(@cur, N'(no login)') + N'. Migrate as that login.';
-END;
-
--- Contained users.
-IF (SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE name = 'contained database authentication') = 0
-BEGIN
-  EXEC sp_configure 'show advanced options', 1; RECONFIGURE;
-  EXEC sp_configure 'contained database authentication', 1; RECONFIGURE;
-END;
-IF (SELECT containment FROM sys.databases WHERE name = @db) = 0
-BEGIN
-  SET @sql = N'ALTER DATABASE ' + QUOTENAME(@db) + N' SET CONTAINMENT = PARTIAL';
-  EXEC (@sql);
+  IF @ownerCanMakeLogins = 1 AND (@cur IS NULL OR IS_SRVROLEMEMBER(N'sysadmin', @cur) = 1)
+    PRINT N'It is no login (nothing to grant to), or a sysadmin (which may already make logins): nothing granted.';
 END;
 
 -- The owner.
@@ -66,5 +64,17 @@ BEGIN
   END;
   SET @sql = N'ALTER AUTHORIZATION ON DATABASE::' + QUOTENAME(@db) + N' TO ' + QUOTENAME(@owner);
   EXEC (@sql);
+END;
+
+-- The logins of the application's users (CREATE LOGIN / ALTER LOGIN ... WITH PASSWORD).
+IF @ownerCanMakeLogins = 1
+BEGIN
+  DECLARE @to sysname = CASE WHEN @owner = N'keep' THEN SUSER_SNAME((SELECT owner_sid FROM sys.databases WHERE name = @db)) ELSE @owner END;
+  IF @to IS NOT NULL AND IS_SRVROLEMEMBER(N'sysadmin', @to) = 0
+  BEGIN
+    SET @sql = N'GRANT ALTER ANY LOGIN TO ' + QUOTENAME(@to);
+    EXEC (@sql);
+    PRINT N'Granted ALTER ANY LOGIN to ' + @to + N'.';
+  END;
 END;
 PRINT N'Step 1 done. Now apply the migrations (see 02-migrate.md).';

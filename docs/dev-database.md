@@ -33,7 +33,7 @@ Any edition works for development; the free ones are enough.
 Notes:
 
 - **LocalDB does not work.** The driver connects by TCP with SQL logins (`user:password`), not by named pipe or Windows login.
-- The migrations create a _contained_ database user, which needs a login with **sysadmin** rights (`sa` is the simplest) while they run. The application then connects as the restricted user `wansurvey_app`, under the security policies, as in production.
+- The migrations create the server login `wansurvey_app` and its user in the database (no contained database authentication, no `CONTAINMENT`), which needs a login with the server permission `ALTER ANY LOGIN` while they run (`sa` is the simplest). The application then connects as the restricted user `wansurvey_app`, under the security policies, as in production. The login belongs to the server: development databases on the same server share it (and its password).
 - On a shared SQL Server use your own login and database name (below); the command never touches a database other than `DEV_DB_NAME`.
 
 ## 2. The database
