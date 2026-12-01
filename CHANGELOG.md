@@ -17,6 +17,32 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **No contained database any more: the SQL users are made from server logins.** Nothing in
+  `infra/sql/`, the migrations or the installation scripts (`/setup`, `db:script`) turns on
+  `contained database authentication` or `CONTAINMENT = PARTIAL`, and nothing asks for them: a DBA
+  who may not use them can install WanSurvey. On SQL Server and Azure SQL Managed Instance the
+  application's user and the reader are each a server login (`CREATE LOGIN … CHECK_POLICY = ON`, or
+  `ALTER LOGIN … WITH PASSWORD` to set the password of the URL) and a user `FOR LOGIN` with the schema
+  as default; the user name in `DATABASE_URL` is the login. Making them needs the server permission
+  **`ALTER ANY LOGIN`** (the migrations with `DATABASE_MANAGE_USERS=true`, `2-users.sql`,
+  `03-users.sql`); without it they stop at once with a message that says so and points to
+  `DATABASE_MANAGE_USERS=false` / `--users-by-dba`, where the DBA makes logins and users and the owner
+  needs no server permission. On **Azure SQL Database**, where logins are made only in `master`, the
+  users stay contained users with a password, which need no setting there. `01-create-database.sql`
+  and `01-existing-database.sql` no longer change the server or the database's containment: they make
+  the owner and, with `@OwnerCanMakeLogins = 1`, grant it `ALTER ANY LOGIN` (no more `ALTER SETTINGS`).
+  `05-drop-users.sql` also drops the login of the user (it is the server's: kept when another database
+  uses it), and now really drops the reader (it took it for the read/write user);
+  `04-check-permissions.sql` shows the login of each user and checks it. A login with a server role or
+  permission is never taken over by the migrations. See `infra/sql/02-migrate.md`.
+
+  **Upgrade**: nothing to do. Users that are already contained users stay so: the migrations and
+  `03-users.sql` only set their password and default schema, as before, with no login and no server
+  permission, and the database stays as contained as it is. A reader added later is made from a
+  login, which needs `ALTER ANY LOGIN`. To move to logins (and then turn containment off), use the
+  block in `infra/sql/02-migrate.md`, "From contained users to logins". The owner no longer needs
+  `ALTER SETTINGS` (`REVOKE ALTER SETTINGS FROM [<owner>]` in master, if step 1 granted it).
+
 - **Responsive details, last pass.** The designer's item editor no longer cuts its type or code
   in the middle of a word («Opción …», «Texto / i…»): in a narrow editor they take a line of
   their own under the arrows and buttons. The phone's top bar is 56 px on a project's pages too

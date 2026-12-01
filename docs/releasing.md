@@ -123,7 +123,7 @@ Scopes are the modules: `cati`, `capi`, `cawi`, `papi`, `review`, `designer`, `a
 1. CI is green on the branch, and `[Unreleased]` says what changed. Check it against
    `git log <last tag>..HEAD`: nothing noticeable missing, nothing internal listed.
 2. **Regenerate the baseline** (the structure a new installation takes instead of the migrations):
-   on an empty contained database, `DATABASE_ADMIN_URL='mssql://sa:…@localhost:1433/<empty>?…'
+   on an empty database (`CREATE DATABASE x`, as a login with `ALTER ANY LOGIN`), `DATABASE_ADMIN_URL='mssql://sa:…@localhost:1433/<empty>?…'
 pnpm --filter @wansurvey/api db:baseline`, and commit `apps/api/mssql/baseline.sql`. Then a new
    installation needs no migration script; a test (`baseline.test.ts`) checks that a database made
    from it equals one made by replaying the migrations. Between releases a migration newer than the

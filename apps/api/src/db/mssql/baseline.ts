@@ -341,7 +341,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const admin = process.env.DATABASE_ADMIN_URL;
   if (!admin) {
     console.error(
-      'DATABASE_ADMIN_URL: the owner of an empty database made contained (CREATE DATABASE x CONTAINMENT = PARTIAL)',
+      'DATABASE_ADMIN_URL: the owner of an empty database (CREATE DATABASE x), with the server permission ALTER ANY LOGIN (sa is simplest)',
     );
     process.exit(1);
   }

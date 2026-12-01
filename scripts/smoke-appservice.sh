@@ -8,6 +8,9 @@ set -euo pipefail
 ZIP=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 SERVER=${DATABASE_ADMIN_URL:?the admin URL (database master) of a SQL Server}
 DB=wansurvey_smoke_$$
+# The application's user is made from a server login (on SQL Server), which belongs to the server and
+# not to the database: one of this run only, dropped at the end.
+APP_USER=wansurvey_smoke_app_$$
 DIR=$(mktemp -d)
 PORT=${PORT:-38080}
 if curl -s "http://localhost:$PORT/health" >/dev/null; then
@@ -32,6 +35,13 @@ cleanup() {
   # The whole group: npm and the node it started.
   [[ -n "${PID:-}" ]] && kill -- -"$PID" 2>/dev/null || true
   [[ -d "$DIR/wwwroot" ]] && mssql "$SERVER" "ALTER DATABASE [$DB] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE IF EXISTS [$DB]" >/dev/null 2>&1 || true
+  # (A login cannot be dropped while the stopped app's connections are still closing: a few tries.)
+  if [[ -d "$DIR/wwwroot" ]]; then
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      mssql "$SERVER" "IF SUSER_ID(N'$APP_USER') IS NOT NULL DROP LOGIN [$APP_USER]" >/dev/null 2>&1 && break
+      sleep 1
+    done
+  fi
   rm -rf "$DIR"
 }
 trap cleanup EXIT
@@ -40,7 +50,7 @@ mkdir "$DIR/wwwroot" && (cd "$DIR/wwwroot" && unzip -q "$ZIP")
 mssql "$SERVER" "CREATE DATABASE [$DB]"
 # The same server and credentials, the new database (the URL's path is the database).
 ADMIN_URL=$(node -e "const u=new URL(process.argv[1]); u.pathname='/'+process.argv[2]; console.log(u.toString())" "$SERVER" "$DB")
-APP_URL=$(node -e "const u=new URL(process.argv[1]); u.username='wansurvey_app'; u.password='Smoke-Passw0rd!'; u.pathname='/'+process.argv[2]; console.log(u.toString())" "$SERVER" "$DB")
+APP_URL=$(node -e "const u=new URL(process.argv[1]); u.username=process.argv[3]; u.password='Smoke-Passw0rd!'; u.pathname='/'+process.argv[2]; console.log(u.toString())" "$SERVER" "$DB" "$APP_USER")
 
 cd "$DIR/wwwroot"
 # The native modules load from the package (built for this platform): passwords, scanned PDFs.
@@ -67,6 +77,9 @@ for _ in $(seq 1 60); do
 done
 fail() { echo "FAIL: $1" >&2; tail -30 "$LOG" >&2; exit 1; }
 curl -sf "http://localhost:$PORT/health" >/dev/null || fail "/health"
+# The user of the application is the user of a server login, in a database that is not contained.
+kind=$(mssql "$ADMIN_URL" "SELECT CONCAT(p.authentication_type, ':', d.containment) FROM sys.database_principals p, sys.databases d WHERE p.name = N'$APP_USER' AND d.name = DB_NAME()")
+[[ "$kind" == "1:0" ]] || fail "the application's user is not a login's user in a database that is not contained ($kind)"
 n=$(mssql "$ADMIN_URL" "SELECT COUNT(*) FROM dbo.__migrations")
 [[ "$n" -ge 16 ]] || fail "migrations at start ($n applied)"
 curl -sf "http://localhost:$PORT/" | grep -q '<div id="root"' || fail "the app shell at /"

@@ -56,7 +56,7 @@ export const setupEn = {
   step2Help:
     'Run it after script 1, as the owner of the database. It can be run again (to change a password).',
   step2Vars:
-    'Before running it, write the passwords you choose in the DECLARE lines at the top of the script: {{vars}}.',
+    'Before running it, write the passwords you choose in the DECLARE lines at the top of the script: {{vars}}. On SQL Server it makes a server login for each user, so whoever runs it needs the server permission ALTER ANY LOGIN; without it, your database administrator makes the users (tick the box above). On Azure SQL Database they are contained users. It turns on no containment and changes no server setting.',
   step2Dba:
     'The users must already exist with the default schema {{schema}}: the script checks it and says what is missing.',
   runWith: 'Run it with',
@@ -131,7 +131,7 @@ export const setupEs = {
   step2Help:
     'Ejecútelo después del script 1, como propietario de la base. Se puede ejecutar de nuevo (para cambiar una contraseña).',
   step2Vars:
-    'Antes de ejecutarlo, escriba las contraseñas que elija en las líneas DECLARE del inicio del script: {{vars}}.',
+    'Antes de ejecutarlo, escriba las contraseñas que elija en las líneas DECLARE del inicio del script: {{vars}}. En SQL Server crea un login de servidor por usuario, así que quien lo ejecute necesita el permiso de servidor ALTER ANY LOGIN; si no lo tiene, su administrador de base de datos crea los usuarios (marque la casilla de arriba). En Azure SQL Database son usuarios contenidos. No activa ninguna contención ni cambia ningún ajuste del servidor.',
   step2Dba:
     'Los usuarios deben existir ya con el esquema predeterminado {{schema}}: el script lo verifica y dice qué falta.',
   runWith: 'Ejecútelo con',

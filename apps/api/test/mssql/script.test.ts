@@ -13,9 +13,10 @@ describe('the one-file SQL script', () => {
   it('names the schema and the users, writes no password, and leaves nothing in dbo', () => {
     const text = buildScript({ schema: 'survey', appUser: 'survey_rw', readonlyUser: 'survey_ro' });
     expect(text).toContain('CREATE SCHEMA [survey]');
-    expect(text).toContain('DECLARE @AppPassword nvarchar(128)');
-    expect(text).toContain('DECLARE @ReaderPassword nvarchar(128)');
-    expect(text).toContain('QUOTENAME(@AppPassword');
+    expect(text).toContain('DECLARE @AppPassword nvarchar(4000)');
+    expect(text).toContain('DECLARE @ReaderPassword nvarchar(4000)');
+    expect(text).toContain("@u = N'survey_rw', @pw = @AppPassword, @schema = N'survey'");
+    expect(text).toContain("@u = N'survey_ro', @pw = @ReaderPassword, @schema = N'survey'");
     // Plain T-SQL: no sqlcmd directives, no GO, no sqlcmd variables.
     expect(text).not.toMatch(/^(GO|:on error)/m);
     expect(text).not.toContain('$(');
@@ -31,9 +32,28 @@ describe('the one-file SQL script', () => {
     expect(text.indexOf('BEGIN TRANSACTION')).toBeLessThan(text.indexOf('COMMIT TRANSACTION'));
   });
 
+  it('makes logins and users for them, or contained users on Azure SQL Database, and never turns on containment', () => {
+    const text = buildScript({ schema: 'survey', appUser: 'survey_rw', readonlyUser: 'survey_ro' });
+    // Chosen in T-SQL, where it runs: the file does not know the server.
+    expect(text).toContain("CAST(SERVERPROPERTY(''EngineEdition'') AS int) = 5");
+    expect(text).toContain("N''CREATE LOGIN ''");
+    expect(text).toContain("N''ALTER LOGIN ''");
+    expect(text).toContain("N'' FOR LOGIN ''");
+    expect(text).toContain("HAS_PERMS_BY_NAME(NULL, NULL, ''ALTER ANY LOGIN'')");
+    expect(text).toContain('needs the server permission ALTER ANY LOGIN');
+    for (const t of [buildScript(), text, buildScript({ part: 'users' })]) {
+      expect(t).not.toMatch(/CONTAINMENT/);
+      expect(t).not.toMatch(/contained database authentication/i);
+      expect(t).not.toMatch(/sp_configure/i);
+    }
+    // The tables need no login.
+    expect(buildScript({ part: 'tables' })).not.toContain('LOGIN');
+  });
+
   it('checks the users instead of making them when the DBA makes them', () => {
     const text = buildScript({ schema: 'survey', appUser: 'survey_rw', usersByDba: true });
     expect(text).not.toContain('CREATE USER');
+    expect(text).not.toContain('CREATE LOGIN');
     expect(text).not.toContain('@AppPassword');
     expect(text).toContain('must have the default schema survey');
   });
@@ -128,7 +148,12 @@ describe('the one-file SQL script', () => {
 
 /** Runs the file as a T-SQL client would: one batch, the passwords written in the DECLARE lines. */
 describe.skipIf(!configured)('SQL Server: running the generated file', () => {
-  const name = `ws_script_${Date.now().toString(36)}`;
+  const stamp = Date.now().toString(36);
+  const name = `ws_script_${stamp}`;
+  // The users are made from server logins, which every database of the server shares: names of
+  // this run only, dropped at the end.
+  const RW = `svs_rw_${stamp}`;
+  const RO = `svs_ro_${stamp}`;
   const at = (database: string) => {
     const u = new URL(ADMIN_URL!);
     u.pathname = `/${database}`;
@@ -151,12 +176,12 @@ describe.skipIf(!configured)('SQL Server: running the generated file', () => {
   };
   const withPasswords = (text: string) =>
     text
-      .replace(/N'<<password of svs_rw>>'/, "N'Rw-Pass-4q9!Lm'")
-      .replace(/N'<<password of svs_ro>>'/, "N'Ro-Pass-6t2!Xn'");
-  const script = buildScript({ schema: 'survey', appUser: 'svs_rw', readonlyUser: 'svs_ro' });
+      .replace(`N'<<password of ${RW}>>'`, "N'Rw-Pass-4q9!Lm'")
+      .replace(`N'<<password of ${RO}>>'`, "N'Ro-Pass-6t2!Xn'");
+  const script = buildScript({ schema: 'survey', appUser: RW, readonlyUser: RO });
 
   beforeAll(async () => {
-    await sql.raw(`CREATE DATABASE [${name}] CONTAINMENT = PARTIAL`).execute(master);
+    await sql.raw(`CREATE DATABASE [${name}]`).execute(master);
     db = createMssqlDb<Record<string, never>>(at(name), { max: 1 });
   }, 60_000);
   afterAll(async () => {
@@ -165,6 +190,8 @@ describe.skipIf(!configured)('SQL Server: running the generated file', () => {
       .raw(`ALTER DATABASE [${name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE`)
       .execute(master);
     await sql.raw(`DROP DATABASE [${name}]`).execute(master);
+    for (const u of [RW, RO])
+      await sql.raw(`IF SUSER_ID(N'${u}') IS NOT NULL DROP LOGIN [${u}]`).execute(master);
     await master.destroy();
   });
 
@@ -173,12 +200,22 @@ describe.skipIf(!configured)('SQL Server: running the generated file', () => {
     const n = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.tables
       WHERE SCHEMA_NAME(schema_id) = 'survey'`.execute(db);
     expect(Number(n.rows[0]!.n)).toBeGreaterThan(40);
-    const u = await sql<{ name: string; s: string }>`SELECT name, default_schema_name AS s
-      FROM sys.database_principals WHERE name IN ('svs_rw', 'svs_ro') ORDER BY name`.execute(db);
+    // Users for server logins of the same name, in a database that is not contained.
+    const u = await sql<{
+      name: string;
+      s: string;
+      login: string | null;
+    }>`SELECT d.name, d.default_schema_name AS s, l.name AS login
+      FROM sys.database_principals d LEFT JOIN sys.server_principals l ON l.sid = d.sid
+      WHERE d.name IN (${RW}, ${RO}) ORDER BY d.name`.execute(db);
     expect(u.rows).toEqual([
-      { name: 'svs_ro', s: 'survey' },
-      { name: 'svs_rw', s: 'survey' },
+      { name: RO, s: 'survey', login: RO },
+      { name: RW, s: 'survey', login: RW },
     ]);
+    const c = await sql<{
+      c: number;
+    }>`SELECT containment AS c FROM sys.databases WHERE name = DB_NAME()`.execute(db);
+    expect(c.rows[0]!.c).toBe(0);
     const m = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM survey.__migrations`.execute(db);
     expect(Number(m.rows[0]!.n)).toBe(migrationFiles().length);
     await expect(run(withPasswords(script))).rejects.toThrow(/already applied/);
@@ -186,8 +223,8 @@ describe.skipIf(!configured)('SQL Server: running the generated file', () => {
 
   it('runs in two parts: the tables first, then the users and permissions, which can repeat', async () => {
     const two = `${name}_b`;
-    await sql.raw(`CREATE DATABASE [${two}] CONTAINMENT = PARTIAL`).execute(master);
-    const opts = { schema: 'survey', appUser: 'svs_rw', readonlyUser: 'svs_ro' } as const;
+    await sql.raw(`CREATE DATABASE [${two}]`).execute(master);
+    const opts = { schema: 'survey', appUser: RW, readonlyUser: RO } as const;
     const put = async (text: string) => {
       const conn = new Connection(parseMssqlUrl(at(two)));
       await new Promise<void>((ok, fail) => conn.connect((e) => (e ? fail(e) : ok())));
@@ -209,7 +246,7 @@ describe.skipIf(!configured)('SQL Server: running the generated file', () => {
             (
               await sql<{
                 n: number;
-              }>`SELECT COUNT(*) AS n FROM sys.database_principals WHERE name IN ('svs_rw', 'svs_ro')`.execute(
+              }>`SELECT COUNT(*) AS n FROM sys.database_principals WHERE name IN (${RW}, ${RO})`.execute(
                 other,
               )
             ).rows[0]!.n,
@@ -219,7 +256,7 @@ describe.skipIf(!configured)('SQL Server: running the generated file', () => {
         await put(buildScript({ ...opts, part: 'users' }));
         expect(await count()).toBe(2);
         const grants = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM sys.database_permissions
-          WHERE USER_NAME(grantee_principal_id) = 'svs_rw' AND class = 1`.execute(other);
+          WHERE USER_NAME(grantee_principal_id) = ${RW} AND class = 1`.execute(other);
         expect(Number(grants.rows[0]!.n)).toBeGreaterThan(100);
       } finally {
         await other.destroy();

@@ -6,7 +6,7 @@ WanSurvey runs on **one** Azure App Service: a Linux plan **Premium v3 P0v3** wi
 
 ## Verdict
 
-**Compatible.** The database is SQL Server (Azure SQL Database or a SQL Server): the application connects as `wansurvey_app`, a contained database user that owns nothing and is always under the security policy, so isolation by organisation is the same on Azure SQL as in the tests (job `sqlserver`). The owner (migrations, seed, nightly jobs) runs through the `DATABASE_ADMIN_URL` connection.
+**Compatible.** The database is SQL Server (Azure SQL Database or a SQL Server): the application connects as `wansurvey_app`, a database user (contained on Azure SQL Database, from a server login on SQL Server) that owns nothing and is always under the security policy, so isolation by organisation is the same on Azure SQL as in the tests (job `sqlserver`). The owner (migrations, seed, nightly jobs) runs through the `DATABASE_ADMIN_URL` connection.
 
 Also: the web container takes the API's address from `API_UPSTREAM`, `TRUST_PROXY_HOPS` sets how many proxies sit in front of the API, and the worker answers `GET /health` on `WORKER_HEALTH_PORT` (App Service restarts a container that does not answer HTTP).
 
@@ -39,11 +39,11 @@ The three separate apps of the earlier setup (web, API and worker each on its ow
 
 Managed services:
 
-| Service                                 | Size                                                                  | Notes                                                                                                                                                                                                                          |
-| --------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Azure SQL Database (or SQL Server 2022) | A small vCore or DTU tier for testing; size for fieldwork by the load | Encryption on (the default); leave `trustServerCertificate` out of both URLs. Contained users need no server login. Check the tier's concurrent worker and session limits against the pool sizes below                         |
-| Azure Cache for Redis                   | Standard C1                                                           | TLS port 6380: `REDIS_URL=rediss://:<key>@<name>.redis.cache.windows.net:6380`. Set **maxmemory-policy = noeviction** (BullMQ needs it)                                                                                        |
-| Azure Storage (StorageV2, Standard LRS) | Pay per use                                                           | Export files, container `exports`. Made by `main.bicep`: no account keys, no public blobs, reached with the app's identity (Storage Blob Data Contributor); files deleted after 7 days by the app, after 8 by a lifecycle rule |
+| Service                                 | Size                                                                  | Notes                                                                                                                                                                                                                                                            |
+| --------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Azure SQL Database (or SQL Server 2022) | A small vCore or DTU tier for testing; size for fieldwork by the load | Encryption on (the default); leave `trustServerCertificate` out of both URLs. On Azure SQL Database the users are contained users, which need no server login and no setting. Check the tier's concurrent worker and session limits against the pool sizes below |
+| Azure Cache for Redis                   | Standard C1                                                           | TLS port 6380: `REDIS_URL=rediss://:<key>@<name>.redis.cache.windows.net:6380`. Set **maxmemory-policy = noeviction** (BullMQ needs it)                                                                                                                          |
+| Azure Storage (StorageV2, Standard LRS) | Pay per use                                                           | Export files, container `exports`. Made by `main.bicep`: no account keys, no public blobs, reached with the app's identity (Storage Blob Data Contributor); files deleted after 7 days by the app, after 8 by a lifecycle rule                                   |
 
 Reach the database, Redis and the storage account through VNet integration and **private endpoints**: they carry no SNAT limit (App Service gives each instance 128 SNAT ports to the internet, and asks for under 100 outbound connections per remote address and port), and the pools below keep the connections few and long-lived anyway.
 
@@ -104,7 +104,7 @@ Microsoft sign-in takes all of `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIE
 2. Build and push the two images (`wansurvey-web`, `wansurvey-api`) with the same tag.
 3. Run the migrations once, from CI or your machine, with the API image:
    `docker run --rm -e DATABASE_ADMIN_URL=… -e DATABASE_URL=… <api-image> node dist/db/mssql/migrate.js`
-   It creates the contained user `wansurvey_app` (password from `DATABASE_URL`) and applies the T-SQL migrations.
+   It creates the user `wansurvey_app` (password from `DATABASE_URL`; a contained user on Azure SQL Database, a server login and its user on SQL Server or Managed Instance) and applies the T-SQL migrations.
 4. Optional demo data: `node dist/db/seed.js`, then `node dist/db/seed-demo.js` (needs `SEED_PASSWORD`, and `ENCRYPTION_KEY` so the personal fields are sealed straight away).
 5. Deploy `infra/azure/main.bicep` with `entra*` values and `initialAdminUser=<UPN of the first administrator>`: on a new installation the API creates the first organisation and its owner when it starts (`docs/sso-entra.md`, "The first administrator"). Check `https://<app>/health`, sign in with Microsoft, and remove `initialAdminUser`.
 

@@ -102,11 +102,13 @@ const Env = z.object({
    */
   DATABASE_READONLY_URL: z.string().url().optional(),
   /**
-   * 'false': the DBA makes the SQL users (any kind: contained, or mapped from a login) and the
+   * 'false': the DBA makes the SQL users (any kind: from a server login, or contained) and the
    * migrations only make the schema and the tables and grant the permissions to them. The users
    * must exist, with the application's schema as default schema; their passwords are not needed
-   * here (the URL of the application still has the name). Nothing about users or database
-   * containment is created or changed. Default 'true': the migrations make them (02-migrate.md).
+   * here (the URL of the application still has the name), and the owner needs no server
+   * permission. No login, user or server setting is created or changed. Default 'true': the
+   * migrations make them: a server login and its user on SQL Server and Managed Instance (the owner
+   * needs ALTER ANY LOGIN), a contained user on Azure SQL Database (02-migrate.md).
    */
   DATABASE_MANAGE_USERS: z
     .enum(['true', 'false'])
