@@ -135,9 +135,15 @@ const Env = z.object({
    */
   HTTP_KEEPALIVE_MS: z.coerce.number().int().min(1000).default(65_000),
   /** 32-byte key (base64) for field-level encryption of secrets such as TOTP seeds. */
-  ENCRYPTION_KEY: z
-    .string()
-    .refine((v) => Buffer.from(v, 'base64').length === 32, 'Must be 32 bytes, base64'),
+  ENCRYPTION_KEY: z.string().superRefine((v, ctx) => {
+    const bytes = Buffer.from(v.trim(), 'base64').length;
+    if (bytes !== 32)
+      ctx.addIssue({
+        code: 'custom',
+        // Not 32 characters: 32 random bytes written in base64 (44 characters, ending in "=").
+        message: `Must be 32 random bytes written in base64: 44 characters ending in "=" (this one is ${v.length} characters, ${bytes} bytes). Generate one with: openssl rand -base64 32  (or: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"). Keep it: data encrypted with it cannot be read with another.`,
+      });
+  }),
   /**
    * The app's public address: links in e-mails and the Microsoft redirect URI
    * ({PUBLIC_URL}/api/auth/entra/callback). The API answers /api on this same address:
