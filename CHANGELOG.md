@@ -17,6 +17,8 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- Installation wizard, «Check again»: it shows when it last looked (with seconds), so a check that finds nothing new still shows it ran; a failed check says why; and once the database is ready the page goes on to the sign-in wherever the web app is served from (it no longer relied on `/health` alone).
+
 - **Responsive details, last pass.** The designer's item editor no longer cuts its type or code
   in the middle of a word («Opción …», «Texto / i…»): in a narrow editor they take a line of
   their own under the arrows and buttons. The phone's top bar is 56 px on a project's pages too

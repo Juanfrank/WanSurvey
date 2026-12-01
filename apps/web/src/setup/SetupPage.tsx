@@ -1,8 +1,10 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { timeSeconds } from '../format.js';
+import { localiseError } from '../i18n-messages.js';
 import { CheckField, Hint } from '../designer/fields.js';
 import { LogoMark, LogoName } from '../routes/Logo.js';
 import { Button, Card, ErrorText, Field } from '../routes/ui.js';
@@ -96,9 +98,16 @@ export function SetupPage() {
     // With a database set, the wizard checks it by itself: here we only look at what it found.
     refetchInterval: (q) => (q.state.data?.mode === 'not-ready' ? 8_000 : false),
   });
+  const qc = useQueryClient();
   const recheck = useMutation({
     mutationFn: () => api<{ diagnosis: Diagnosis | null }>('/setup/check', { method: 'POST' }),
-    onSuccess: () => void status.refetch(),
+    // What this check found shows at once (and its time), before the status is read again.
+    onSuccess: (r) => {
+      qc.setQueryData<Status>(['setup-status'], (old) =>
+        old ? { ...old, diagnosis: r.diagnosis } : old,
+      );
+      void status.refetch();
+    },
   });
   const diagnosis = status.data?.diagnosis ?? null;
   // Ready: the API closes the wizard and starts the application. Once it answers as the
@@ -110,8 +119,12 @@ export function SetupPage() {
       for (let i = 0; i < 90 && !stop; i++) {
         await new Promise((r) => setTimeout(r, 1_000));
         try {
-          const res = await fetch('/health');
-          const body = (await res.json()) as { status?: string };
+          // The wizard's own routes are gone once the application answers (404), wherever the
+          // web app is served from; /health says so too where the API serves it.
+          const res = await fetch('/api/v1/setup/status');
+          if (res.status === 404) return void location.assign('/login');
+          const health = await fetch('/health');
+          const body = (await health.json().catch(() => ({}))) as { status?: string };
           if (body.status === 'ok') return void location.assign('/login');
         } catch {
           // The server is changing over: try again.
@@ -190,7 +203,7 @@ export function SetupPage() {
                     ))}
                   </ol>
                 )}
-                <div className="mt-4">
+                <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Button
                     type="button"
                     variant="secondary"
@@ -199,7 +212,18 @@ export function SetupPage() {
                   >
                     {recheck.isPending ? t('setup.checking') : t('setup.checkAgain')}
                   </Button>
+                  {/* When it last looked: a check that finds the same shows it did run. */}
+                  {status.dataUpdatedAt && !recheck.isPending ? (
+                    <span
+                      role="status"
+                      className="text-sm text-slate-600"
+                      data-testid="setup-checked"
+                    >
+                      {t('setup.checkedAt', { time: timeSeconds(status.dataUpdatedAt) })}
+                    </span>
+                  ) : null}
                 </div>
+                {recheck.isError ? <ErrorText>{localiseError(t, recheck.error)}</ErrorText> : null}
               </Card>
             ) : null}
             <Card>

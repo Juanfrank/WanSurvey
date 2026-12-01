@@ -9,6 +9,7 @@ export const setupEn = {
   progress: 'Where the installation stands',
   checkAgain: 'Check again',
   checking: 'Checking…',
+  checkedAt: 'Last checked at {{time}}',
   ready: 'Everything is ready: the application is starting.',
   steps: {
     server: 'The SQL Server answers',
@@ -83,6 +84,7 @@ export const setupEs = {
   progress: 'En qué punto está la instalación',
   checkAgain: 'Comprobar de nuevo',
   checking: 'Comprobando…',
+  checkedAt: 'Última comprobación: {{time}}',
   ready: 'Todo está listo: la aplicación está arrancando.',
   steps: {
     server: 'El servidor SQL responde',

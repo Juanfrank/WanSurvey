@@ -63,6 +63,10 @@ export const dateTimeFull = (d: string | number | Date, timeZone?: string) =>
 export const timeOnly = (d: string | number | Date) =>
   new Date(d).toLocaleTimeString(locale(), { timeStyle: 'short' });
 
+/** The time with its seconds (14:05:09): for what can happen twice in a minute. */
+export const timeSeconds = (d: string | number | Date) =>
+  new Date(d).toLocaleTimeString(locale(), { timeStyle: 'medium' });
+
 export const number = (n: number, digits = 0) =>
   n.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
