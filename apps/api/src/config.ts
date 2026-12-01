@@ -372,7 +372,17 @@ const Env = z.object({
    * app's managed identity (AZURE_CLIENT_ID for a user-assigned one). Both account and
    * container, or neither.
    */
-  AZURE_STORAGE_ACCOUNT_NAME: optionalText(24),
+  AZURE_STORAGE_ACCOUNT_NAME: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z
+      .string()
+      .trim()
+      .regex(
+        /^[a-z0-9]{3,24}$/,
+        'Only the account name: 3 to 24 lowercase letters and digits, no spaces, dots or "https://" (for https://acme.blob.core.windows.net it is acme)',
+      )
+      .optional(),
+  ),
   /** The container; with a connection string (Azurite) alone, 'exports' if not given. */
   AZURE_STORAGE_CONTAINER: optionalText(63),
   /** Container of the interview recordings in the same account (private, never signed links). */

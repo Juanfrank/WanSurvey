@@ -49,6 +49,16 @@ describe('startup checks', () => {
     expect(loadConfig(prod).AZURE_STORAGE_ACCOUNT_NAME).toBe('acct');
   });
 
+  it('the storage account is a bare name, not a URL', () => {
+    expect(
+      loadConfig({ ...prod, AZURE_STORAGE_ACCOUNT_NAME: ' acct ' }).AZURE_STORAGE_ACCOUNT_NAME,
+    ).toBe('acct');
+    for (const bad of ['my acct', 'acct.blob.core.windows.net', 'Acct_1', 'ab'])
+      expect(() => loadConfig({ ...prod, AZURE_STORAGE_ACCOUNT_NAME: bad })).toThrow(
+        /AZURE_STORAGE_ACCOUNT_NAME: Only the account name/,
+      );
+  });
+
   it('the redirect URI ends in the same path as every app', () => {
     const entra = {
       ...base,
