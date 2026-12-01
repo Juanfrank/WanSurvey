@@ -6,8 +6,10 @@ import { respondentLang } from '../respondent/text.js';
 import type { FeedbackItem } from '@wansurvey/schema/feedback';
 import { Face } from './Faces.js';
 
-/** The page's words, in the respondent's language (Spanish first), like the survey pages. */
-const TEXT = {
+/** The page's words, in the respondent's language (Spanish first), like the survey pages. Its
+ * own catalogue: the feedback page loads without the staff interface's words (test/i18n.test.ts
+ * checks that both languages have the same keys). */
+export const FEEDBACK_TEXT = {
   es: {
     loading: 'Cargando…',
     notFound: 'Este enlace no es válido o ya no está disponible.',
@@ -90,7 +92,7 @@ export function FeedbackPage({ slug, search }: { slug: string; search: FeedbackS
   // The question's language: the browser's when the question has it, else its first.
   const lang = (!point || point.question[browser] ? browser : Object.keys(point.question)[0]) as
     'es' | 'en';
-  const t = TEXT[lang] ?? TEXT.es;
+  const t = FEEDBACK_TEXT[lang] ?? FEEDBACK_TEXT.es;
   const ref = (search.ref ?? '').slice(0, 120);
 
   useEffect(() => {
@@ -269,7 +271,7 @@ export function FeedbackPage({ slug, search }: { slug: string; search: FeedbackS
   );
 }
 
-type Texts = (typeof TEXT)['es'];
+type Texts = (typeof FEEDBACK_TEXT)['es'];
 
 /** One follow-up question on the respondent's page. */
 function FollowUp({

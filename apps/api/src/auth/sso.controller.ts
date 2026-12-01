@@ -188,9 +188,10 @@ export class SsoSettingsController {
     const entraTenantId = directory?.entraTenantId ?? body.entraTenantId;
     const clientId = directory?.clientId ?? body.clientId;
     if (!entraTenantId || !clientId)
-      throw new BadRequestException(
-        'Add the directory (tenant) ID and the application (client) ID',
-      );
+      throw new BadRequestException({
+        code: 'SSO_IDS_REQUIRED',
+        message: 'Add the directory (tenant) ID and the application (client) ID',
+      });
     // A domain belongs to one organisation: two would make e-mail sign-in ambiguous, and one
     // could claim another's addresses.
     const domains = [...new Set(body.allowedDomains.map((d) => d.toLowerCase()))];
@@ -222,7 +223,10 @@ export class SsoSettingsController {
           ? encryptField(body.clientSecret, this.config.ENCRYPTION_KEY)
           : (current?.clientSecretEnc ?? null);
       if (body.enabled && !directory && !secretEnc) {
-        throw new BadRequestException('Add the client secret from the Entra app registration');
+        throw new BadRequestException({
+          code: 'SSO_SECRET_REQUIRED',
+          message: 'Add the client secret from the Entra app registration',
+        });
       }
       const row = await t.saveSso({
         entraTenantId: entraTenantId.toLowerCase(),

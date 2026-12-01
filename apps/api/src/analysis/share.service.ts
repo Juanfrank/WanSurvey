@@ -68,7 +68,8 @@ export class ShareService {
   }
 
   async revoke(t: AnalysisTx, ctx: AuthContext, projectId: string, id: string) {
-    if (!(await t.revokeShareLink(projectId, id))) throw new NotFoundException('Link not found');
+    if (!(await t.revokeShareLink(projectId, id)))
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
     await t.audit(
       this.audit.fromContext(ctx, {
         action: 'share_link.revoked',
@@ -82,7 +83,7 @@ export class ShareService {
   /** The project a live link opens (inside the link's organisation), and what it shows. */
   async linkOf(t: AnalysisTx, id: string) {
     const link = await t.shareLinkInfo(id);
-    if (!link) throw new NotFoundException('Link not found');
+    if (!link) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
     return link;
   }
 }

@@ -611,7 +611,9 @@ setMessage({ parts: [{ key: 'cases.list.assigned', vars: { count } }, { key: 'ca
 A callback that reports to its parent (`onDone`) passes a `Note`, not a string. Do not keep
 `t(…)` in state (`useState(t('…'))`, `setMessage(t('…'))`): it freezes the language of the moment.
 The end-to-end tests run in English and switch to Spanish only for each screenshot, so a frozen
-message shows up in English in the pictures.
+message shows up in English in the pictures. `test/hardcoded-text.test.ts` fails on a `useState`
+setter called with `t()` or `localiseError()`; the other rules on interface text are in
+[`i18n.md`](i18n.md).
 
 ## Responsive base
 

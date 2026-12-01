@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '../designer/Dialog.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { clearDevice, deviceSummary } from '../interview/device.js';
 import { Button } from '../routes/ui.js';
 
@@ -48,19 +48,19 @@ async function ask(): Promise<boolean> {
 function LeaveDialog({ held, onDone }: { held: Held; onDone(go: boolean): void }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const online = navigator.onLine;
   const waiting = held.unsent > 0 || held.recordings > 0;
   const canClear = !waiting && online;
 
   const clear = async () => {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       await clearDevice();
       onDone(true);
     } catch (e) {
-      setError(localiseError(t, e));
+      setError({ error: e });
       setBusy(false);
     }
   };

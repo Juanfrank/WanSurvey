@@ -548,7 +548,7 @@ export function CommentDialog({
 }) {
   const { t } = useTranslation();
   const [body, setBody] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const formId = useId();
   return (
     <Dialog
@@ -575,7 +575,7 @@ export function CommentDialog({
           api(`/review/interviews/${interviewId}/comments`, {
             method: 'POST',
             body: { variable, body: body.trim() },
-          }).then(onDone, (err: unknown) => setError(localiseError(t, err)));
+          }).then(onDone, (err: unknown) => setError({ error: err }));
         }}
       >
         <label className="flex flex-col gap-1">
@@ -627,7 +627,7 @@ function CorrectDialog({
         : String(current),
   );
   const [reason, setReason] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const formId = useId();
   const parse = (): unknown => {
     if (!q) return value;
@@ -683,7 +683,7 @@ function CorrectDialog({
                   },
                 },
               }),
-            (err: unknown) => setError(localiseError(t, err)),
+            (err: unknown) => setError({ error: err }),
           );
         }}
       >

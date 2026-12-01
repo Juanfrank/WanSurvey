@@ -119,7 +119,8 @@ export class PushService implements OnModuleInit {
     try {
       await resolveTarget(body.endpoint, this.allowPrivate);
     } catch (e) {
-      if (e instanceof UnsafeUrlError) throw new BadRequestException(e.message);
+      if (e instanceof UnsafeUrlError)
+        throw new BadRequestException({ code: e.code, message: e.message });
       throw e;
     }
     const categories = [...new Set(body.categories)].filter((c) => PUSH_CATEGORIES.includes(c));

@@ -82,7 +82,8 @@ export class ExtController {
   /** A key restricted to a project sees only that project. */
   private assertProject(ctx: AuthContext, projectId: string) {
     const only = ctx.apiKey!.projectId;
-    if (only && only !== projectId) throw new NotFoundException('Project not found');
+    if (only && only !== projectId)
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
   }
 
   private async project(tx: MssqlTx, ctx: AuthContext, projectId: string) {
@@ -92,7 +93,7 @@ export class ExtController {
       .select('id')
       .where('id', '=', projectId)
       .executeTakeFirst();
-    if (!p) throw new NotFoundException('Project not found');
+    if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
   }
 
   @Get('projects')

@@ -98,7 +98,7 @@ export class TeamsController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const team = await t.current(id);
-      if (!team) throw new NotFoundException('Team not found');
+      if (!team) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Team not found' });
       if (body.name) await this.unique(t, body.name, id);
       const leaderId = body.leaderId !== undefined ? body.leaderId : team.leaderId;
       let memberIds: string[] | undefined;
@@ -125,7 +125,8 @@ export class TeamsController {
   remove(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const name = await t.remove(id);
-      if (name === null) throw new NotFoundException('Team not found');
+      if (name === null)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Team not found' });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'team.deleted',

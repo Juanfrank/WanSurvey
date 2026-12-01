@@ -5,7 +5,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
-import { dispositionLabel, localiseError, modeLabel } from '../i18n-messages.js';
+import { dispositionLabel, modeLabel, useNote } from '../i18n-messages.js';
 import { CallList, type CallRow } from '../cati/CallsTab.js';
 import { startInterview } from '../interview/useInterview.js';
 import { Dialog } from '../designer/Dialog.js';
@@ -75,18 +75,18 @@ function StartForm({
   const [qid, setQid] = useState('');
   const [picked, setMode] = useState<Mode>('CAPI');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const chosen = qid || usable[0]?.id || '';
   const offered = modesOf(usable.find((q) => q.id === chosen));
   const mode = offered.includes(picked) ? picked : (offered[0] ?? 'CAPI');
 
   const go = async () => {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       await open(target.caseId, chosen, mode);
     } catch (e) {
-      setError(localiseError(t, e));
+      setError({ error: e });
       setBusy(false);
     }
   };

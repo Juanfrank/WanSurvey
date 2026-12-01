@@ -364,7 +364,7 @@ export const cawiEs: CawiCatalogue = {
       'En el diseñador, abre una pregunta → Lógica → Parámetro del enlace y ponle un nombre.',
     question: 'Pregunta {{n}}',
     value: 'Valor de ?{{param}}',
-    pickValue: 'Elige un valor',
+    pickValue: 'Elija un valor',
     textNote:
       'Texto libre, hasta {{max}} caracteres. Viaja en la dirección (historial del navegador, mensajes reenviados): no pongas datos personales sensibles; para datos de cada persona usa enlaces personales con la muestra.',
     add: 'Agregar una pregunta',
@@ -390,7 +390,7 @@ export const cawiEs: CawiCatalogue = {
       outOfRange: 'Fuera de la escala de la pregunta: la encuesta lo ignoraría y preguntaría.',
       notANumber: 'Tiene que ser un número.',
       tooLong: 'Más largo de lo que admite la pregunta.',
-      notADate: 'Escribe la fecha como AAAA-MM-DD.',
+      notADate: 'Escriba la fecha como AAAA-MM-DD.',
       badFormat:
         'No tiene el formato que pide la pregunta: la encuesta lo ignoraría y preguntaría.',
     },

@@ -173,7 +173,7 @@ test('team metrics, topline, crosstab, summary and a client link', async ({ page
   await page.getByRole('button', { name: 'Create a link' }).click();
   await expect(page.getByTestId('share-links')).toBeVisible();
   await shot(page, 'p2-results-share-drawer', { fullPage: false });
-  const url = await page.getByTestId('share-links').getByLabel('URL').first().inputValue();
+  const url = await page.getByTestId('share-links').getByLabel('Link address').first().inputValue();
   const client = await (
     await browser.newContext({ storageState: './e2e/english-ui.json' })
   ).newPage();

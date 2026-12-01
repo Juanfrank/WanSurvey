@@ -79,7 +79,8 @@ export class ScansController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @UploadedFiles() files: { originalname: string; buffer: Buffer }[] | undefined,
   ) {
-    if (!files?.length) throw new BadRequestException('Attach the PDFs as "files"');
+    if (!files?.length)
+      throw new BadRequestException({ code: 'NO_FILE', message: 'Attach the PDFs as "files"' });
     for (const f of files)
       if (f.buffer.subarray(0, 5).toString('latin1') !== '%PDF-')
         throw new UnprocessableEntityException({
@@ -142,7 +143,7 @@ export class ScansController {
           can(ctx.memberships, 'cases.read_all', row.projectId)
         )
       )
-        throw new NotFoundException('Interview not found');
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
       return { projectId: row.projectId, ...(await this.scans.forInterview(t, id)) };
     });
   }

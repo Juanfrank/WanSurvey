@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuestionnaireScope, useScoped } from './scope.js';
 import { api } from '../api.js';
 import { controlCls, FoldedHelp, inputCls, smallBtn } from '../designer/fields.js';
-import { dispositionLabel, localiseError, useNote } from '../i18n-messages.js';
+import { dispositionLabel, useNote } from '../i18n-messages.js';
 import { dateTime, locale } from '../format.js';
 import { Button, Drawer, ErrorText } from '../routes/ui.js';
 import { ImportTab } from './ImportTab.js';
@@ -93,7 +93,7 @@ export function SamplingTab({ projectId }: { projectId: string }) {
   });
   const [plan, setPlan] = useState<Plan | null>(null);
   const [message, setMessage] = useNote();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [importing, setImporting] = useState(false);
   // Where the import puts its buttons: the drawer's footer, in view at every step (R5).
@@ -122,7 +122,7 @@ export function SamplingTab({ projectId }: { projectId: string }) {
       setError(null);
       await refresh();
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const runPreview = useMutation({
     mutationFn: async (p: Plan) => {
@@ -134,7 +134,7 @@ export function SamplingTab({ projectId }: { projectId: string }) {
       setError(null);
       await refresh();
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const select = useMutation({
     mutationFn: async (p: Plan) => {
@@ -148,12 +148,12 @@ export function SamplingTab({ projectId }: { projectId: string }) {
       setError(null);
       await refresh();
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const clear = useMutation({
     mutationFn: () => api(scoped(`/projects/${projectId}/sampling/frame`), { method: 'DELETE' }),
     onSuccess: refresh,
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
 
   const d = data.data;

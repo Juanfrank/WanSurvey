@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useScoped } from './scope.js';
 import { api } from '../api.js';
 import { controlCls, inputCls } from '../designer/fields.js';
-import { localiseError, useNote } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { Num } from './samplingControls.js';
 import type { Sampling } from './SamplingTab.js';
@@ -30,7 +30,7 @@ export function BatchForm({
   const [margin, setMargin] = useState<number>(data.plan.size.margin);
   const [reason, setReason] = useState('');
   const [status, setStatus] = useNote();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const suggested = Math.max(
     1,
     planSizes(
@@ -57,7 +57,7 @@ export function BatchForm({
       setError(null);
       await onDone();
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   return (
     <form
@@ -158,7 +158,7 @@ export function ReleaseForm({
   const [stratum, setStratum] = useState('');
   const [reason, setReason] = useState('');
   const [status, setStatus] = useNote();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const release = useMutation({
     mutationFn: () =>
       api<{ released: number }>(scoped(`/projects/${projectId}/sampling/release`), {
@@ -171,7 +171,7 @@ export function ReleaseForm({
       setError(null);
       await onDone();
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   return (
     <form
@@ -236,7 +236,7 @@ export function FieldForm({ projectId, onDone }: { projectId: string; onDone(): 
   const [prefix, setPrefix] = useState('F');
   const [cell, setCell] = useState('');
   const [status, setStatus] = useNote();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const make = useMutation({
     mutationFn: () =>
       api<{ created: number }>(scoped(`/projects/${projectId}/sampling/field-cases`), {
@@ -248,7 +248,7 @@ export function FieldForm({ projectId, onDone }: { projectId: string; onDone(): 
       setError(null);
       await onDone();
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   return (
     <form

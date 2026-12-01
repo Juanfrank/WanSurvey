@@ -80,7 +80,7 @@ export class InterviewsController {
           ? can(ctx.memberships, 'dataentry.key', projectId) ||
             can(ctx.memberships, CONDUCT, projectId)
           : can(ctx.memberships, CONDUCT, projectId);
-      if (!allowed) throw new NotFoundException('Case not found');
+      if (!allowed) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
       // Paper forms: the entry in progress continues, otherwise the next one (P3).
       let entryPass: number | undefined;
       if (body.mode === 'PAPI') {
@@ -216,7 +216,7 @@ export class InterviewsController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const c = await t.caseBrief(projectId, caseId);
       if (!c || (this.cases.restrictedToOwn(ctx, projectId) && c.assignedTo !== ctx.userId))
-        throw new NotFoundException('Case not found');
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
       const rows = await t.caseInterviews(caseId);
       const events = await t.answerEventsOf(rows.map((r) => r.id));
       const canSee = this.cases.canSeePii(ctx, projectId);
@@ -244,14 +244,14 @@ export class InterviewsController {
 
   private async own(t: InterviewsTx, ctx: AuthContext, id: string, lock = false) {
     const row = await t.interview(id, lock);
-    if (!row) throw new NotFoundException('Interview not found');
+    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
     if (!this.mayWrite(ctx, row)) {
       if (isClosed(ctx, row.projectId) && row.interviewerId === ctx.userId)
         throw new ConflictException({
           code: 'PROJECT_CLOSED',
           message: 'This project is closed: fieldwork is over',
         });
-      throw new NotFoundException('Interview not found');
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
     }
     return row;
   }

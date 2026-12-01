@@ -971,7 +971,7 @@ export const adminEs: typeof adminEn = {
       },
       primary: 'Color principal propio',
       picker: 'Elegir: {{name}}',
-      invalidHex: 'Escribe el color como #rrggbb, p. ej. #0050dd.',
+      invalidHex: 'Escriba el color como #rrggbb, p. ej. #0050dd.',
       adjusted:
         'El texto blanco no se leería bien sobre {{chosen}}: los botones y enlaces usan {{used}}, el mismo color más oscuro.',
       accentColor: 'Color de acento',
@@ -1015,7 +1015,7 @@ export const adminEs: typeof adminEn = {
       logoAlt: 'Descripción del logo',
       logoAltHelp:
         'Lo que dice o muestra el logo, para quien no puede verlo (normalmente el nombre de la organización). Hace falta antes de subirlo.',
-      logoAltRequired: 'Escribe primero la descripción del logo.',
+      logoAltRequired: 'Escriba primero la descripción del logo.',
       chooseLogo: 'Elegir la imagen del logo',
       upload: 'Subir logo',
       replace: 'Reemplazar logo',
@@ -1023,7 +1023,7 @@ export const adminEs: typeof adminEn = {
       confirmRemove: '¿Quitar el logo de la organización?',
       logoSaved: 'Logo guardado.',
       logoRemoved: 'Logo quitado.',
-      logoType: 'Usa una imagen PNG, JPEG o WebP (no se acepta SVG).',
+      logoType: 'Use una imagen PNG, JPEG o WebP (no se acepta SVG).',
       logoTooLarge: 'La imagen pesa más de 512 KB.',
       logoFailed: 'No se pudo guardar el logo.',
       logoRemoveFailed: 'No se pudo quitar el logo.',
@@ -1099,7 +1099,7 @@ export const adminEs: typeof adminEn = {
     },
     save: 'Guardar',
     saved: 'Organización guardada.',
-    error: 'No se pudo guardar. Revisa los valores e inténtalo de nuevo.',
+    error: 'No se pudo guardar. Revise los valores e inténtelo de nuevo.',
     sso: 'Inicio de sesión con Microsoft',
     ssoIntro:
       'Las personas pueden entrar con su cuenta de trabajo de Microsoft (Entra ID). Registra la aplicación en Entra y copia aquí sus valores.',

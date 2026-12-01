@@ -150,7 +150,10 @@ export class ProjectsController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       if (await t.codeTaken(body.code))
-        throw new ConflictException('A project with this code already exists');
+        throw new ConflictException({
+          code: 'PROJECT_CODE_TAKEN',
+          message: 'A project with this code already exists',
+        });
       const org = await t.tenant();
       const defaults = (org?.settings ?? {}) as {
         defaultLanguage?: string;
@@ -187,7 +190,8 @@ export class ProjectsController {
   get(@Auth() ctx: AuthContext, @Param('id') id: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const project = await t.project(id);
-      if (!project) throw new NotFoundException('Project not found');
+      if (!project)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
       return withSettings(project);
     });
   }
@@ -206,7 +210,8 @@ export class ProjectsController {
       // Each wording of the recording consent has its own version, kept with every answer.
       if (body.settings?.audio) {
         const current = await t.project(id);
-        if (!current) throw new NotFoundException('Project not found');
+        if (!current)
+          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
         const before = projectSettings(current.settings).audio;
         const next = body.settings.audio;
         if (next.consentText !== before.consentText && next.consentVersion <= before.consentVersion)
@@ -235,7 +240,8 @@ export class ProjectsController {
       // not clear the planned dates.
       if (body.settings?.fieldwork && sent?.fieldwork) {
         const current = await t.project(id);
-        if (!current) throw new NotFoundException('Project not found');
+        if (!current)
+          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
         const given = body.settings.fieldwork;
         body.settings.fieldwork = {
           ...projectSettings(current.settings).fieldwork,
@@ -264,7 +270,8 @@ export class ProjectsController {
           message: 'Fieldwork ends before it starts',
         });
       const project = await t.updateProject(id, body);
-      if (!project) throw new NotFoundException('Project not found');
+      if (!project)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
       // The deadline rule or the time zone may have changed: open cases are computed again.
       if (body.settings?.fieldwork || body.timezone) await t.refreshDue(id);
       await t.audit(
@@ -288,7 +295,8 @@ export class ProjectsController {
   closeout(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const project = await t.project(id);
-      if (!project) throw new NotFoundException('Project not found');
+      if (!project)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
       const { grants, ...open } = await t.closeout(id);
       // Who loses access when the project closes: people all of whose roles here are field
       // roles (`staysWhenClosed`). Their roles stay; reopening gives the access back.
@@ -314,8 +322,10 @@ export class ProjectsController {
     @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
   ) {
-    if (!file) throw new BadRequestException('Attach the image as "file"');
-    if (file.size > LOGO_MAX) throw new PayloadTooLargeException();
+    if (!file)
+      throw new BadRequestException({ code: 'NO_FILE', message: 'Attach the image as "file"' });
+    if (file.size > LOGO_MAX)
+      throw new PayloadTooLargeException({ code: 'TOO_LARGE', message: 'Too large' });
     const contentType = imageType(file.buffer);
     if (!contentType)
       throw new UnprocessableEntityException({
@@ -324,7 +334,8 @@ export class ProjectsController {
       });
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const project = await t.setLogo(id, { contentType, image: file.buffer });
-      if (!project) throw new NotFoundException('Project not found');
+      if (!project)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'project.updated',
@@ -345,7 +356,7 @@ export class ProjectsController {
     @Res() res: Response,
   ) {
     const logo = await this.repo.inTenant(ctx.tenantId, (t) => t.logo(id));
-    if (!logo) throw new NotFoundException('No logo');
+    if (!logo) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No logo' });
     res.setHeader('Content-Type', logo.contentType);
     res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -357,7 +368,8 @@ export class ProjectsController {
   removeLogo(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const project = await t.removeLogo(id);
-      if (!project) throw new NotFoundException('Project not found');
+      if (!project)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'project.updated',

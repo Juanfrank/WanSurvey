@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { RENDERER_NS } from './i18n.js';
+import { useRendererNote, type RendererNote } from './note.js';
 import { isTypingTarget, matchTypedCode, TYPED_CODE_TIMEOUT_MS } from './keyboard.js';
 import { QuestionView } from './QuestionView.js';
 import { pick } from './text.js';
@@ -134,8 +135,8 @@ function Runner(p: InterviewRunnerProps) {
   const { session } = p;
   const [, setRev] = useState(0);
   const [showErrors, setShowErrors] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [alert, setAlert] = useState<string | null>(null);
+  const [notice, setNotice] = useRendererNote();
+  const [alert, setAlert] = useRendererNote();
   const typed = useRef<{ buffer: string; timer: ReturnType<typeof setTimeout> | null }>({
     buffer: '',
     timer: null,
@@ -158,27 +159,23 @@ function Runner(p: InterviewRunnerProps) {
   const announce = useCallback(
     (r: ChangeResult) => {
       if (!r.ok) {
-        setAlert(t('question.shapeError', { error: r.error }));
+        setAlert({ key: 'question.shapeError', vars: { error: r.error } });
         return;
       }
-      const parts: string[] = [];
+      const parts: RendererNote[] = [];
       if (r.cleared.length)
-        parts.push(
-          t('notice.cleared', {
-            count: r.cleared.length,
-            keys: r.cleared.map((c) => c.key).join(', '),
-          }),
-        );
+        parts.push({
+          key: 'notice.cleared',
+          vars: { count: r.cleared.length, keys: r.cleared.map((c) => c.key).join(', ') },
+        });
       if (r.restored.length)
-        parts.push(
-          t('notice.restored', {
-            count: r.restored.length,
-            keys: r.restored.map((c) => c.key).join(', '),
-          }),
-        );
-      setNotice(parts.length ? parts.join(' ') : null);
+        parts.push({
+          key: 'notice.restored',
+          vars: { count: r.restored.length, keys: r.restored.map((c) => c.key).join(', ') },
+        });
+      setNotice(parts.length ? { parts } : null);
     },
-    [t],
+    [setAlert, setNotice],
   );
 
   const answer = useCallback(
@@ -243,7 +240,7 @@ function Runner(p: InterviewRunnerProps) {
       const res = session.next();
       if (!res.ok) {
         setShowErrors(true);
-        setAlert(t('notice.errors'));
+        setAlert({ key: 'notice.errors' });
         refresh();
         return;
       }

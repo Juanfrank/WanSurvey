@@ -89,7 +89,8 @@ export class PapiService implements OnModuleInit {
     // Only questionnaires fielded on paper (Q1).
     const list = await this.runtime.questionnairesFor(tx, projectId, 'PAPI');
     const chosen = q.questionnaireId ? list.find((x) => x.id === q.questionnaireId) : list[0];
-    if (!chosen) throw new NotFoundException('Questionnaire not found');
+    if (!chosen)
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
     const version = await this.runtime.latestVersion(tx, projectId, chosen.id, 'PAPI');
     const all = can(ctx.memberships, 'cases.read_all', projectId);
     const settings = await this.cases.settings(tx, projectId);
@@ -239,7 +240,7 @@ export class PapiService implements OnModuleInit {
     typed?: { value?: unknown; note?: string },
   ) {
     const m = await tx.lockMismatch(projectId, id);
-    if (!m) throw new NotFoundException('Difference not found');
+    if (!m) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Difference not found' });
     if (m.status !== 'open')
       throw new ConflictException({ code: 'RESOLVED', message: 'Already resolved' });
     const value =
@@ -249,7 +250,7 @@ export class PapiService implements OnModuleInit {
     if (choice === 'other') {
       // A typed value goes through the engine like a reviewer's correction: type, range, codes.
       const row = await tx.interview(m.firstInterviewId);
-      if (!row) throw new NotFoundException('Entry not found');
+      if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Entry not found' });
       current = ((row.answers ?? {}) as Record<string, unknown>)[m.variable] ?? null;
       const compiled = await this.runtime.compiledOf(tx, row.questionnaireVersionId);
       const s = createInterview(compiled, {

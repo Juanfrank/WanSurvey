@@ -17,6 +17,22 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Every message follows the language, and no more English in the Spanish interface.** About
+  eighty status and error messages (closing a questionnaire's fieldwork, renaming or deleting it,
+  saving the look, an import's or a sampling plan's errors, the designer's announcements, sign-in
+  and password errors, the respondent form's alerts) were kept as finished text, so «Fieldwork
+  for Pilot … was closed» stayed in English after switching to Spanish; they are now written out
+  in the current language each time they show. Errors from the server that had no code («Project
+  not found», «Validation failed», «This person is already a member», an unsafe webhook address…)
+  now have one and are shown in Spanish or English, with about a hundred new messages. The
+  contrast ratios of the organisation's look and a device's closed-project dates follow the
+  regional format, an unreadable test-data JSON in the preview says so in the interface language,
+  the link address of a client link has its label, and a few Spanish messages that used «tú»
+  («Escribe», «Revisa») use «usted» like the rest. **For developers:** a test fails on text
+  written in a component instead of the catalogue, a status message kept as text, a fixed
+  locale, a key missing from the catalogue or an API error code without its words (the catalogue
+  check compared two empty catalogues until now); the rule and its short allowlist are in
+  [`docs/i18n.md`](docs/i18n.md).
 - **Touch targets, third pass.** On a phone or a tablet the text actions that stand on their own
   are 44 px tall: «Quitar los filtros», «← Volver» of a paper form, «Fijar metas…» and «Abrir la
   cola de revisión» of the dashboard, the retention notice's link, «Abrir usuarios» and the

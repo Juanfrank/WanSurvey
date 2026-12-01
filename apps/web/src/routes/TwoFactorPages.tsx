@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { AuthShell, Button, ErrorText, Field } from './ui.js';
+import { useNote } from '../i18n-messages.js';
 
 function CodeForm({
   submitLabel,
@@ -14,14 +15,14 @@ function CodeForm({
 }) {
   const { t } = useTranslation();
   const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     try {
       await onSubmit(code.trim());
     } catch {
-      setError(t('twofa.invalid'));
+      setError({ key: 'twofa.invalid' });
     }
   };
   return (

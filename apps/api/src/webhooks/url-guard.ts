@@ -44,7 +44,16 @@ export function isPublicAddress(address: string): boolean {
   return !blocked.check(addr, family === 4 ? 'ipv4' : 'ipv6');
 }
 
-export class UnsafeUrlError extends Error {}
+/** An address a webhook or a push subscription may not use; `code` says why, for the screen. */
+export class UnsafeUrlError extends Error {
+  constructor(
+    readonly code:
+      'URL_INVALID' | 'URL_NOT_HTTPS' | 'URL_CREDENTIALS' | 'URL_UNRESOLVED' | 'URL_PRIVATE',
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 export interface ResolvedTarget {
   url: URL;
@@ -63,20 +72,21 @@ export async function resolveTarget(raw: string, allowPrivate = false): Promise<
   try {
     url = new URL(raw);
   } catch {
-    throw new UnsafeUrlError('Not a valid address');
+    throw new UnsafeUrlError('URL_INVALID', 'Not a valid address');
   }
   if (url.protocol !== 'https:' && !(allowPrivate && url.protocol === 'http:'))
-    throw new UnsafeUrlError('Only https addresses are accepted');
-  if (url.username || url.password) throw new UnsafeUrlError('No credentials in the address');
+    throw new UnsafeUrlError('URL_NOT_HTTPS', 'Only https addresses are accepted');
+  if (url.username || url.password)
+    throw new UnsafeUrlError('URL_CREDENTIALS', 'No credentials in the address');
   const host = url.hostname.replace(/^\[|\]$/g, '');
   const found = isIP(host)
     ? [{ address: host, family: isIP(host) }]
     : await lookup(host, { all: true }).catch(() => {
-        throw new UnsafeUrlError('The name does not resolve');
+        throw new UnsafeUrlError('URL_UNRESOLVED', 'The name does not resolve');
       });
-  if (!found.length) throw new UnsafeUrlError('The name does not resolve');
+  if (!found.length) throw new UnsafeUrlError('URL_UNRESOLVED', 'The name does not resolve');
   if (!allowPrivate && !found.every((f) => isPublicAddress(f.address)))
-    throw new UnsafeUrlError('The address points to a private or reserved network');
+    throw new UnsafeUrlError('URL_PRIVATE', 'The address points to a private or reserved network');
   const first = found[0]!;
   return { url, address: first.address, family: first.family as 4 | 6 };
 }

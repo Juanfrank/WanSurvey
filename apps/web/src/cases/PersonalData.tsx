@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
-import { localiseError, useNote } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { ErrorText } from '../routes/ui.js';
 import { locale } from '../format.js';
 
@@ -32,7 +32,7 @@ export function PersonalData({
   const canErase = pii && edit;
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   const [done, setDone] = useNote();
   const download = useMutation({
     mutationFn: () => api(`/projects/${projectId}/cases/${caseId}/subject-data`),
@@ -46,7 +46,7 @@ export function PersonalData({
       a.click();
       URL.revokeObjectURL(url);
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const erase = useMutation({
     mutationFn: () =>
@@ -56,7 +56,7 @@ export function PersonalData({
       setDone({ key: 'cases.privacy.erased' });
       await qc.invalidateQueries({ queryKey: ['case', caseId] });
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   if (!canSee && !canErase) return null;
   return (

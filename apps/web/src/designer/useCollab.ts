@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import type { DraftApi } from './useDraft.js';
+import type { Note } from '../i18n-messages.js';
 
 export interface Editor {
   userId: string;
@@ -27,7 +28,7 @@ export function useCollab(
   qid: string,
   d: DraftApi,
   itemId: string | null,
-  announce: (message: string) => void,
+  announce: (note: Note) => void,
 ) {
   const { t } = useTranslation();
   const [editors, setEditors] = useState<Editor[]>([]);
@@ -49,9 +50,9 @@ export function useCollab(
           const outcome = await draft.sync();
           const who = s.head.updatedBy ?? '…';
           if (outcome === 'merged')
-            ref.current.announce(ref.current.t('designer.collab.merged', { who }));
+            ref.current.announce({ key: 'designer.collab.merged', vars: { who } });
           if (outcome === 'loaded')
-            ref.current.announce(ref.current.t('designer.collab.loaded', { who }));
+            ref.current.announce({ key: 'designer.collab.loaded', vars: { who } });
         }
       } catch {
         // Offline or signed out: try again on the next beat.

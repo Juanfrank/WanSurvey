@@ -464,7 +464,10 @@ export class AuthService {
       async (t) => {
         const user = await t.credentials(ctx.userId);
         if (user!.totpEnabled)
-          throw new ConflictException('Two-factor authentication is already enabled');
+          throw new ConflictException({
+            code: 'TWOFA_ENABLED',
+            message: 'Two-factor authentication is already enabled',
+          });
         const secret = generateTotpSecret();
         await t.setTotpSecret(ctx.userId, encryptField(secret, this.config.ENCRYPTION_KEY));
         return { secret, otpauthUrl: otpauthUrl(secret, user!.email) };
@@ -479,8 +482,15 @@ export class AuthService {
       async (t) => {
         const user = await t.credentials(ctx.userId);
         if (user!.totpEnabled)
-          throw new ConflictException('Two-factor authentication is already enabled');
-        if (!user!.totpSecretEnc) throw new BadRequestException('Start the setup first');
+          throw new ConflictException({
+            code: 'TWOFA_ENABLED',
+            message: 'Two-factor authentication is already enabled',
+          });
+        if (!user!.totpSecretEnc)
+          throw new BadRequestException({
+            code: 'SETUP_NOT_STARTED',
+            message: 'Start the setup first',
+          });
         const secret = decryptField(user!.totpSecretEnc, this.config.ENCRYPTION_KEY);
         const step = totpStep(secret, code);
         if (step === null)
@@ -501,7 +511,10 @@ export class AuthService {
 
   async verifyTotp(ctx: AuthContext, code: string) {
     if (ctx.mfaState !== 'pending')
-      throw new BadRequestException('No code is expected for this session');
+      throw new BadRequestException({
+        code: 'NO_CODE_EXPECTED',
+        message: 'No code is expected for this session',
+      });
     const lockedUntil = await this.repo.lockedUntil(ctx.userId);
     if (lockedUntil) throw accountLocked(lockedUntil);
     const ok = await this.repo.inTenant(
@@ -558,7 +571,8 @@ export class AuthService {
   /** Looks a token up without using it, to learn whose and which organisation's it is. */
   private async peekToken(raw: string, purpose: TokenPurpose) {
     const row = await this.repo.peekToken(raw, purpose);
-    if (!row || !isUuid(row.userId)) throw new BadRequestException('Invalid or expired link');
+    if (!row || !isUuid(row.userId))
+      throw new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
     return row;
   }
 
@@ -568,17 +582,24 @@ export class AuthService {
    */
   async acceptInvitation(input: { token: string; password: string }, client: ClientInfo) {
     const token = await this.peekToken(input.token, 'invitation');
-    if (!token.tenantId) throw new BadRequestException('Invalid or expired link');
+    if (!token.tenantId)
+      throw new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
     const tenantId = token.tenantId;
     const newHash = await hashPassword(input.password);
     await this.repo.inTenant(
       tenantId,
       async (t) => {
         if (!(await t.useToken(input.token)))
-          throw new BadRequestException('Invalid or expired link');
+          throw new BadRequestException({
+            code: 'LINK_INVALID',
+            message: 'Invalid or expired link',
+          });
         const user = await t.credentials(token.userId);
         if (!user || user.status === 'disabled')
-          throw new BadRequestException('Invalid or expired link');
+          throw new BadRequestException({
+            code: 'LINK_INVALID',
+            message: 'Invalid or expired link',
+          });
         if (user.status === 'pending') {
           await t.setPassword(token.userId, newHash, true);
         } else if (!(await verifyPassword(user.passwordHash, input.password))) {
@@ -588,7 +609,10 @@ export class AuthService {
           });
         }
         if (!(await t.activateMember(token.userId)))
-          throw new BadRequestException('Invalid or expired link');
+          throw new BadRequestException({
+            code: 'LINK_INVALID',
+            message: 'Invalid or expired link',
+          });
         await t.audit({
           action: 'user.invitation_accepted',
           actorUserId: token.userId,
@@ -632,13 +656,17 @@ export class AuthService {
   async resetPassword(input: { token: string; password: string }, client: ClientInfo) {
     const token = await this.peekToken(input.token, 'password_reset');
     if (!(await this.reachable(token.userId)))
-      throw new BadRequestException('Invalid or expired link');
+      throw new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
     const passwordHash = await hashPassword(input.password);
     await this.repo.inUser(token.userId, async (t) => {
       if (!(await t.useToken(input.token)))
-        throw new BadRequestException('Invalid or expired link');
+        throw new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
       const user = await t.credentials(token.userId);
-      if (!user || user.status !== 'active') throw new ForbiddenException('Account is not active');
+      if (!user || user.status !== 'active')
+        throw new ForbiddenException({
+          code: 'ACCOUNT_INACTIVE',
+          message: 'Account is not active',
+        });
       await t.setPassword(token.userId, passwordHash);
     });
     await this.repo.revokeEverywhere(token.userId);

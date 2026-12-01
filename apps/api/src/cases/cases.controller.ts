@@ -419,9 +419,10 @@ export class CasesController {
         before.status !== 'assigned' &&
         before.status !== 'withdrawn'
       ) {
-        throw new BadRequestException(
-          'Cases with interviews in progress or finished cannot change status here',
-        );
+        throw new BadRequestException({
+          code: 'STATUS_LOCKED',
+          message: 'Cases with interviews in progress or finished cannot change status here',
+        });
       }
       const status = reopen
         ? 'fresh'
@@ -914,7 +915,7 @@ export class CasesController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const row = await t.updateField(projectId, name, body);
-      if (!row) throw new NotFoundException('Field not found');
+      if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Field not found' });
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'sample_field.updated',
@@ -945,7 +946,7 @@ export class CasesController {
           : {}),
       }),
     );
-    if (!c) throw new NotFoundException('Case not found');
+    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
     return c;
   }
 }

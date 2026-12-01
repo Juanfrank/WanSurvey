@@ -89,9 +89,13 @@ export class AuditController {
     @Query(new ZodPipe(AuditExportQuery)) q: z.infer<typeof AuditExportQuery>,
     @Res() res: Response,
   ) {
-    if (q.to < q.from) throw new BadRequestException('"to" is before "from"');
+    if (q.to < q.from)
+      throw new BadRequestException({ code: 'BAD_PERIOD', message: '"to" is before "from"' });
     if (q.to.getTime() - q.from.getTime() > 366 * DAY)
-      throw new BadRequestException('The range is longer than 366 days');
+      throw new BadRequestException({
+        code: 'RANGE_TOO_LONG',
+        message: 'The range is longer than 366 days',
+      });
     const filter = {
       from: q.from,
       to: q.to,

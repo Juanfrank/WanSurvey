@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { inputCls, smallBtn } from './fields.js';
 import { dateTime } from '../format.js';
 
@@ -68,16 +68,16 @@ export function CommentsPanel({
     if (replyTo) replyBox.current?.focus();
   }, [replyTo]);
   const [showResolved, setShowResolved] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const base = `/projects/${projectId}/questionnaires/${qid}/comments`;
   const act = useMutation({
     mutationFn: (req: { path?: string; method: 'POST' | 'DELETE'; body?: object }) =>
       api(`${base}${req.path ?? ''}`, { method: req.method, body: req.body }),
     onSuccess: async () => {
-      setError('');
+      setError(null);
       await qc.invalidateQueries({ queryKey: ['comments', qid] });
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
 
   const comments = all.data ?? [];

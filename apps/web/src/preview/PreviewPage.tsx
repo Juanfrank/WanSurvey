@@ -308,7 +308,11 @@ export function PreviewWorkbench({
               }
             }}
           />
-          {contextError ? <p className="text-xs text-red-ink-800">{contextError}</p> : null}
+          {contextError ? (
+            <p className="text-xs text-red-ink-800">
+              {t('preview.invalidJson', { error: contextError })}
+            </p>
+          ) : null}
         </details>
         <button
           type="button"

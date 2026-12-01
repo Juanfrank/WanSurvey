@@ -163,10 +163,13 @@ export class GoalsController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const before = await t.goal(projectId, goalId);
-      if (!before) throw new NotFoundException('Goal not found');
+      if (!before) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Goal not found' });
       const next = { ...before, ...body };
       if (next.endsOn < next.startsOn)
-        throw new BadRequestException('The period ends before it starts');
+        throw new BadRequestException({
+          code: 'BAD_PERIOD',
+          message: 'The period ends before it starts',
+        });
       return t.updateGoal(goalId, body);
     });
   }
@@ -179,7 +182,8 @@ export class GoalsController {
     @Param('goalId', ParseUUIDPipe) goalId: string,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      if (!(await t.deleteGoal(projectId, goalId))) throw new NotFoundException('Goal not found');
+      if (!(await t.deleteGoal(projectId, goalId)))
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Goal not found' });
       return { ok: true };
     });
   }

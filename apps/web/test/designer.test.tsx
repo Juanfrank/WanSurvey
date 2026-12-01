@@ -3,6 +3,8 @@ import { userEvent } from '@testing-library/user-event';
 import { household } from '@wansurvey/fixtures';
 import { Questionnaire } from '@wansurvey/schema';
 import axe from 'axe-core';
+import i18next from 'i18next';
+import { noteText } from '../src/i18n-messages.js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -320,7 +322,7 @@ describe('outline drag and drop', () => {
           readOnly={false}
           onRename={() => {}}
           onEnter={() => {}}
-          announce={(m) => messages.push(m)}
+          announce={(m) => messages.push(noteText(i18next.t, m))}
         />
       );
     }

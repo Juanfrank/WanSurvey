@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { Dialog } from '../designer/Dialog.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
-import { localiseError, type Note } from '../i18n-messages.js';
+import { type Note, useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
 
 /**
@@ -26,7 +26,7 @@ export function BulkWithdraw({
   const can = useCan('cases.edit', projectId);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const formId = useId();
   const send = useMutation({
     mutationFn: () =>
@@ -37,11 +37,11 @@ export function BulkWithdraw({
     onSuccess: async (r) => {
       setOpen(false);
       setReason('');
-      setError('');
+      setError(null);
       onDone({ key: 'cases.withdraw.done', vars: { count: r.withdrawn, skipped: r.skipped } });
       await qc.invalidateQueries({ queryKey: ['cases', projectId] });
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   if (!can) return null;
   return (
@@ -78,7 +78,7 @@ export function BulkWithdraw({
             className="flex flex-col gap-3 text-sm"
             onSubmit={(e) => {
               e.preventDefault();
-              setError('');
+              setError(null);
               send.mutate();
             }}
           >

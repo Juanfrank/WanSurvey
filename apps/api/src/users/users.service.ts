@@ -104,9 +104,15 @@ export class UsersService {
     const rank = tenantRank(ctx.memberships);
     for (const g of grants) {
       if (g.role === 'owner' && rank < ROLE_RANK.owner)
-        throw new ForbiddenException('Only owners can grant the owner role');
+        throw new ForbiddenException({
+          code: 'OWNER_ONLY',
+          message: 'Only owners can grant the owner role',
+        });
       if (ROLE_RANK[g.role] > rank)
-        throw new ForbiddenException(`You cannot grant the ${g.role} role`);
+        throw new ForbiddenException({
+          code: 'CANNOT_GRANT_ROLE',
+          message: `You cannot grant the ${g.role} role`,
+        });
     }
   }
 
@@ -114,7 +120,7 @@ export class UsersService {
     const ids = [...new Set(grants.map((g) => g.projectId).filter((p): p is string => p !== null))];
     if (!ids.length) return;
     if ((await t.existingProjects(ids)).length !== ids.length)
-      throw new BadRequestException('Unknown project');
+      throw new BadRequestException({ code: 'NOT_FOUND', message: 'Unknown project' });
   }
 
   async invite(
@@ -142,7 +148,10 @@ export class UsersService {
     const result = await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.assertProjectsExist(t, input.memberships);
       if (existingId && (await t.isMember(existingId)))
-        throw new ConflictException('This person is already a member');
+        throw new ConflictException({
+          code: 'ALREADY_MEMBER',
+          message: 'This person is already a member',
+        });
       await t.invite({
         userId,
         email: input.email,
@@ -263,7 +272,11 @@ export class UsersService {
     grants: MembershipGrant[],
     reason?: string,
   ) {
-    if (userId === ctx.userId) throw new ForbiddenException('You cannot change your own roles');
+    if (userId === ctx.userId)
+      throw new ForbiddenException({
+        code: 'OWN_ROLES',
+        message: 'You cannot change your own roles',
+      });
     this.assertCanGrant(ctx, grants);
     const matrix = await this.matrix(ctx);
     return this.repo.inTenant(ctx.tenantId, async (t) => {
@@ -284,7 +297,11 @@ export class UsersService {
   }
 
   async deactivate(ctx: AuthContext, userId: string) {
-    if (userId === ctx.userId) throw new ForbiddenException('You cannot deactivate yourself');
+    if (userId === ctx.userId)
+      throw new ForbiddenException({
+        code: 'DEACTIVATE_SELF',
+        message: 'You cannot deactivate yourself',
+      });
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.loadTarget(t, ctx, userId);
       // Only this organisation's membership ends; the account and its history are kept, so
@@ -322,7 +339,8 @@ export class UsersService {
     ctx: AuthContext,
     userId: string,
   ): Promise<MembershipGrant[]> {
-    if (!(await t.isMember(userId))) throw new NotFoundException('User not found');
+    if (!(await t.isMember(userId)))
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found' });
     const grants = (await t.grants(userId)).map((g) => ({
       role: g.role as Role,
       projectId: g.projectId,
@@ -331,7 +349,10 @@ export class UsersService {
       tenantRank(grants) > tenantRank(ctx.memberships) ||
       (grants.some((g) => g.role === 'owner') && tenantRank(ctx.memberships) < ROLE_RANK.owner)
     ) {
-      throw new ForbiddenException('You cannot manage this user');
+      throw new ForbiddenException({
+        code: 'CANNOT_MANAGE_USER',
+        message: 'You cannot manage this user',
+      });
     }
     return grants;
   }

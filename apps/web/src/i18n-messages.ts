@@ -29,11 +29,22 @@ export const localiseCheck = (t: TFunction, c: WithMsg) => localiseWith(t, 'scen
 /** Text of a breaking-change mapping problem. */
 export const localiseMapping = (t: TFunction, p: WithMsg) => localiseWith(t, 'mappingMsg', p);
 
-/** Message for an API error: its code when known, else the server's English message. */
+/**
+ * Message for an API error: its code when known, else the server's English message. The
+ * body's other plain values (`field`, `entry`, `max`) fill the message's placeholders.
+ */
 export function localiseError(t: TFunction, e: unknown): string {
   if (e instanceof ApiError) {
     const fallback = e.body.message ?? e.message;
-    return e.code ? t(`apiError.${e.code}`, { defaultValue: fallback }) : fallback;
+    if (!e.code) return fallback;
+    const values = Object.fromEntries(
+      Object.entries(e.body).filter(
+        ([k, v]) =>
+          !['code', 'message', 'count'].includes(k) &&
+          (typeof v === 'string' || typeof v === 'number'),
+      ),
+    );
+    return t(`apiError.${e.code}`, { ...values, defaultValue: fallback });
   }
   const code = (e as { code?: unknown } | null)?.code;
   if (e instanceof Error && typeof code === 'string')

@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { controlCls } from '../designer/fields.js';
-import { localiseError, useNote } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { Button, Drawer, ErrorText, type MenuEntry } from '../routes/ui.js';
 import { DataTable, type DataColumn } from '../routes/DataTable.js';
 import { DataFilterFields, type DataFilters } from './ResultsTab.js';
@@ -69,7 +69,7 @@ export function ExportsTab({ projectId }: { projectId: string }) {
   const [personalData, setPersonalData] = useState<'include' | 'exclude'>('exclude');
   const [filters, setFilters] = useState<DataFilters>({});
   const [message, setMessage] = useNote();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   // The form opens in a side panel; the list keeps the page.
   const [creating, setCreating] = useState(false);
   const formId = useId();
@@ -96,7 +96,7 @@ export function ExportsTab({ projectId }: { projectId: string }) {
       setMessage({ key: 'analysis.exports.requested' });
       await qc.invalidateQueries({ queryKey: ['exports', projectId] });
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const dateOnly = (iso: string) => new Date(iso).toLocaleDateString(locale(i18n.language));
   const when = (iso: string) =>

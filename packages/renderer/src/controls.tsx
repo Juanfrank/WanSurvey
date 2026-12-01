@@ -3,6 +3,7 @@ import type { AnswerValue, Question } from '@wansurvey/schema';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RENDERER_NS } from './i18n.js';
+import { useRendererNote, type RendererNote } from './note.js';
 import { scaleColor } from './scaleColors.js';
 import { pick } from './text.js';
 
@@ -364,8 +365,7 @@ export function MultiChoice(p: ControlProps) {
   );
 }
 
-export function NumericInput(p: ControlProps & { onInvalid(msg: string | null): void }) {
-  const { t } = useTranslation(RENDERER_NS);
+export function NumericInput(p: ControlProps & { onInvalid(note: RendererNote): void }) {
   const id = useId();
   const external = typeof p.value === 'number' ? String(p.value) : '';
   const [text, setText] = useState(external);
@@ -396,7 +396,7 @@ export function NumericInput(p: ControlProps & { onInvalid(msg: string | null): 
               p.onInvalid(null);
               p.onChange(Number(normalised));
             } else {
-              p.onInvalid(t('validation.not_number'));
+              p.onInvalid({ key: 'validation.not_number' });
             }
           }}
         />
@@ -756,7 +756,7 @@ export function Ranking(p: ControlProps) {
   // The button pressed last: after the move it is focused again on the row's new place (or its
   // other arrow, at an end), so the keyboard user keeps their spot; the new rank is announced.
   const pressed = useRef<{ code: string; dir: 'up' | 'down' } | null>(null);
-  const [announce, setAnnounce] = useState('');
+  const [announce, setAnnounce] = useRendererNote();
   const answered = Array.isArray(p.value) ? (p.value as (string | number)[]) : null;
   const order = answered
     ? answered
@@ -770,7 +770,7 @@ export function Ranking(p: ControlProps) {
     [next[i], next[j]] = [next[j]!, next[i]!];
     const o = order[i]!;
     pressed.current = { code: String(o.code), dir: d < 0 ? 'up' : 'down' };
-    setAnnounce(t('question.moved', { label: o.label, n: j + 1, total: next.length }));
+    setAnnounce({ key: 'question.moved', vars: { label: o.label, n: j + 1, total: next.length } });
     p.onChange(next);
   };
   // FLIP: each row slides from where it was to its new place, so a change of rank is seen.

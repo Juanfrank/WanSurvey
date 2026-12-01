@@ -7,7 +7,6 @@ import {
   type ValidationMessage,
 } from '@wansurvey/logic';
 import type { AnswerValue, Mode, Question, SpecialKind, StaticText } from '@wansurvey/schema';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   DateTimeInput,
@@ -22,6 +21,7 @@ import {
   type RouteHint,
 } from './controls.js';
 import { messageText, RENDERER_NS } from './i18n.js';
+import { useRendererNote } from './note.js';
 import { keyId } from './text.js';
 
 export interface QuestionViewProps {
@@ -48,7 +48,7 @@ const INTERVIEWER_MODES: Mode[] = ['CATI', 'CAPI', 'PAPI'];
 /** One question or static text, rendered for a mode from a live interview session. */
 export function QuestionView(p: QuestionViewProps) {
   const { t } = useTranslation(RENDERER_NS);
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [localError, setLocalError] = useRendererNote();
   const { session, entry } = p;
   const compiled = session.compiled;
   const node = compiled.nodes[own(compiled.byId, entry.id)!]!;

@@ -27,7 +27,9 @@ import { controlCls, FoldedHelp, inputCls, smallBtn } from '../designer/fields.j
 import { InfoTip } from '../cases/samplingControls.js';
 import { LogoMark, LogoName, OrgLogoImage, WithWanSurvey } from '../routes/Logo.js';
 import { tokenVar } from '../theme.js';
+import { number } from '../format.js';
 import { Button, Card, ErrorText } from '../routes/ui.js';
+import { useNote } from '../i18n-messages.js';
 
 export interface TenantLook {
   name: string;
@@ -159,7 +161,7 @@ function ColourField({
 
 /** What a contrast failure means for the person choosing, in words. */
 function problemText(t: TFunction, f: ContrastFailure) {
-  const ratio = f.ratio.toFixed(2);
+  const ratio = number(f.ratio, 2);
   const mode = t(`app.themes.${f.mode}`).toLowerCase();
   if (f.pair.includes('side panel'))
     return t('admin.org.appearance.problems.sidebar', { ratio, mode });
@@ -195,7 +197,7 @@ export function OrgAppearance({
   const [appLogo, setAppLogo] = useState<AppLogoPlace | ''>(current.appLogo ?? '');
   const [alt, setAlt] = useState(tenant.logo?.alt ?? '');
   const [saved, setSaved] = useState<string | null>(null);
-  const [logoError, setLogoError] = useState<string | null>(null);
+  const [logoError, setLogoError] = useNote();
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => setAlt(tenant.logo?.alt ?? ''), [tenant.logo?.alt]);
 
@@ -251,10 +253,10 @@ export function OrgAppearance({
     onError: (e) =>
       setLogoError(
         e instanceof ApiError && e.status === 413
-          ? t('admin.org.appearance.logoTooLarge')
+          ? { key: 'admin.org.appearance.logoTooLarge' }
           : e instanceof ApiError && e.status === 422
-            ? t('admin.org.appearance.logoType')
-            : t('admin.org.appearance.logoFailed'),
+            ? { key: 'admin.org.appearance.logoType' }
+            : { key: 'admin.org.appearance.logoFailed' },
       ),
   });
   const removeLogo = useMutation({
@@ -264,12 +266,12 @@ export function OrgAppearance({
       setSaved('admin.org.appearance.logoRemoved');
       await refresh();
     },
-    onError: () => setLogoError(t('admin.org.appearance.logoRemoveFailed')),
+    onError: () => setLogoError({ key: 'admin.org.appearance.logoRemoveFailed' }),
   });
   const pick = (f: File) => {
-    if (!alt.trim()) return setLogoError(t('admin.org.appearance.logoAltRequired'));
-    if (!LOGO_TYPES.includes(f.type)) return setLogoError(t('admin.org.appearance.logoType'));
-    if (f.size > LOGO_MAX) return setLogoError(t('admin.org.appearance.logoTooLarge'));
+    if (!alt.trim()) return setLogoError({ key: 'admin.org.appearance.logoAltRequired' });
+    if (!LOGO_TYPES.includes(f.type)) return setLogoError({ key: 'admin.org.appearance.logoType' });
+    if (f.size > LOGO_MAX) return setLogoError({ key: 'admin.org.appearance.logoTooLarge' });
     sendLogo.mutate(f);
   };
 
@@ -352,7 +354,7 @@ export function OrgAppearance({
               size="sm"
               disabled={sendLogo.isPending}
               onClick={() => {
-                if (!alt.trim()) setLogoError(t('admin.org.appearance.logoAltRequired'));
+                if (!alt.trim()) setLogoError({ key: 'admin.org.appearance.logoAltRequired' });
                 else file.current?.click();
               }}
             >
@@ -520,7 +522,7 @@ export function OrgAppearance({
               {HEX.test(sbBg) && HEX.test(sbText) ? (
                 <p className="pb-2 text-sm text-slate-700" data-testid="sidebar-contrast">
                   {t('admin.org.appearance.contrast', {
-                    ratio: (Math.floor(panelTextContrast(sbText, sbBg) * 10) / 10).toFixed(1),
+                    ratio: number(Math.floor(panelTextContrast(sbText, sbBg) * 10) / 10, 1),
                   })}
                 </p>
               ) : null}

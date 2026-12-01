@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
 import { number } from '../format.js';
-import { localiseError } from '../i18n-messages.js';
+import { localiseError, useNote } from '../i18n-messages.js';
 import { startInterview } from '../interview/useInterview.js';
 import { Dialog } from '../designer/Dialog.js';
 import { Button, DataTable, type DataColumn } from '../routes/ui.js';
@@ -97,7 +97,7 @@ function KeyForm({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [id, setId] = useState('');
-  const [message, setMessage] = useState(notice === 'entry_done' ? t('papi.key.done') : '');
+  const [message, setMessage] = useNote(notice === 'entry_done' ? { key: 'papi.key.done' } : null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const qs = useQuery({
@@ -114,7 +114,7 @@ function KeyForm({
   const go = async () => {
     if (!id.trim() || !qid) return;
     setBusy(true);
-    setMessage('');
+    setMessage(null);
     try {
       const found = await api<{ caseId: string; pass: number; resume: string | null }>(
         `/projects/${projectId}/papi/lookup?externalId=${encodeURIComponent(id.trim())}`,
@@ -133,7 +133,7 @@ function KeyForm({
         params: { projectId, interviewId },
       });
     } catch (e) {
-      setMessage(localiseError(t, e));
+      setMessage({ error: e });
       setBusy(false);
       input.current?.select();
     }

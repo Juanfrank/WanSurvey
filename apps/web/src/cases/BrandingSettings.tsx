@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api, upload } from '../api.js';
 import type { Project } from '../designer/ProjectPages.js';
 import { controlCls, FoldedHelp, inputCls, smallBtn } from '../designer/fields.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote, type Note } from '../i18n-messages.js';
 import { Shell } from '../respondent/RespondentPage.js';
 import { themeProblems } from '../respondent/theme.js';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
@@ -24,18 +24,18 @@ export function BrandingSettings({ project }: { project: Project }) {
   const qc = useQueryClient();
   const file = useRef<HTMLInputElement>(null);
   const [theme, setTheme] = useState<CawiTheme>(project.settings.cawi.theme);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useNote();
+  const [error, setError] = useNote();
   useEffect(() => setTheme(project.settings.cawi.theme), [project.settings.cawi.theme]);
-  const done = (p: Project, note: string) => {
+  const done = (p: Project, note: Note) => {
     qc.setQueryData(['project', project.id], p);
     void qc.invalidateQueries({ queryKey: ['projects'] });
     setError(null);
     setMessage(note);
   };
   const fail = (e: unknown) => {
-    setMessage('');
-    setError(localiseError(t, e));
+    setMessage(null);
+    setError({ error: e });
   };
   const sendLogo = useMutation({
     mutationFn: (f: File) => {
@@ -43,12 +43,12 @@ export function BrandingSettings({ project }: { project: Project }) {
       form.append('file', f);
       return upload<Project>(`/projects/${project.id}/logo`, form, 'PUT');
     },
-    onSuccess: (p) => done(p, t('cases.look.logoSaved')),
+    onSuccess: (p) => done(p, { key: 'cases.look.logoSaved' }),
     onError: fail,
   });
   const removeLogo = useMutation({
     mutationFn: () => api<Project>(`/projects/${project.id}/logo`, { method: 'DELETE' }),
-    onSuccess: (p) => done(p, t('cases.look.logoRemoved')),
+    onSuccess: (p) => done(p, { key: 'cases.look.logoRemoved' }),
     onError: fail,
   });
   const save = useMutation({
@@ -57,7 +57,7 @@ export function BrandingSettings({ project }: { project: Project }) {
         method: 'PATCH',
         body: { settings: { cawi: { ...project.settings.cawi, theme } } },
       }),
-    onSuccess: (p) => done(p, t('cases.look.saved')),
+    onSuccess: (p) => done(p, { key: 'cases.look.saved' }),
     onError: fail,
   });
   const set = (patch: Partial<CawiTheme>) => {
@@ -225,8 +225,8 @@ export function BrandingSettings({ project }: { project: Project }) {
             disabled={save.isPending}
             onClick={() => {
               if (!problems.length) return save.mutate();
-              setMessage('');
-              setError(t('cases.look.cannotSave'));
+              setMessage(null);
+              setError({ key: 'cases.look.cannotSave' });
             }}
           >
             {t('cases.look.save')}

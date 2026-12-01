@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
+import { wordsLocale } from '../format.js';
 
 type Choice = 'none' | CaseExpiryFrom;
 const CHOICES: Choice[] = ['none', 'assigned', 'added', 'date', 'deadline'];
@@ -63,7 +64,7 @@ export function CaseExpiryEditor({
     });
   };
 
-  const fmt = new Intl.DateTimeFormat(i18n.language, {
+  const fmt = new Intl.DateTimeFormat(wordsLocale(i18n.language), {
     timeZone: timezone,
     weekday: 'short',
     day: 'numeric',

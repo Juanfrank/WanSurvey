@@ -168,7 +168,8 @@ export class FeedbackService {
       const asked =
         body.question !== undefined || body.faces !== undefined || body.items !== undefined;
       const p = await t.updatePoint(projectId, id, body, asked);
-      if (!p) throw new NotFoundException('Feedback point not found');
+      if (!p)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Feedback point not found' });
       return this.shape(p);
     });
   }
@@ -177,7 +178,7 @@ export class FeedbackService {
   remove(tenantId: string, projectId: string, id: string) {
     return this.repo.inTenant(tenantId, async (t) => {
       if (!(await t.point(projectId, id, true)))
-        throw new NotFoundException('Feedback point not found');
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Feedback point not found' });
       if (await t.hasResponses(id))
         throw new ConflictException({
           code: 'IN_USE',
@@ -191,7 +192,8 @@ export class FeedbackService {
   results(tenantId: string, projectId: string, id: string) {
     return this.repo.inTenant(tenantId, async (t) => {
       const p = await t.point(projectId, id);
-      if (!p) throw new NotFoundException('Feedback point not found');
+      if (!p)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Feedback point not found' });
       const counts = (await this.counts(t, [id])).get(id) ?? {};
       const byChannel = await t.channels(id);
       const comments = await t.comments(id, 50);
@@ -231,8 +233,10 @@ export class FeedbackService {
   paper(tenantId: string, projectId: string, id: string, score: number) {
     return this.repo.inTenant(tenantId, async (t) => {
       const p = await t.point(projectId, id);
-      if (!p) throw new NotFoundException('Feedback point not found');
-      if (score > p.faces) throw new NotFoundException('No such face');
+      if (!p)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Feedback point not found' });
+      if (score > p.faces)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'No such face' });
       await t.insertResponse({ pointId: id, score, channel: 'paper' });
       return { ok: true };
     });
@@ -243,9 +247,9 @@ export class FeedbackService {
     slug: string,
     fn: (t: FeedbackTx, found: { id: string; tenantId: string }) => Promise<T>,
   ): Promise<T> {
-    if (!SLUG.test(slug)) throw new NotFoundException('Not found');
+    if (!SLUG.test(slug)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
     return this.repo.ofSlug(slug, (t, found) => {
-      if (!found) throw new NotFoundException('Not found');
+      if (!found) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       return fn(t, found);
     });
   }
@@ -268,7 +272,8 @@ export class FeedbackService {
   async answer(slug: string, body: z.infer<typeof AnswerBody>) {
     return this.inPoint(slug, async (t, found) => {
       const p = await t.pointById(found.id);
-      if (body.score > p!.faces) throw new NotFoundException('No such face');
+      if (body.score > p!.faces)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'No such face' });
       const items = p!.items as FeedbackItem[];
       // Questions a link parameter answers are recorded now and never shown.
       const preset: Record<string, unknown> = {};
@@ -298,7 +303,7 @@ export class FeedbackService {
       const p = await t.pointById(found.id);
       const r = await t.lockResponse(found.id, body.id);
       if (!r?.editHash || !safeEqual(r.editHash, sha256Hex(body.key)))
-        throw new NotFoundException('Not found');
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       const before = (r.answers ?? {}) as Record<string, unknown>;
       const answers: Record<string, unknown> = { ...before };
       const problems: Record<string, string> = {};
@@ -331,7 +336,7 @@ export class FeedbackService {
     return this.inPoint(slug, async (t, found) => {
       const r = await t.lockResponse(found.id, body.id);
       if (!r?.editHash || !safeEqual(r.editHash, sha256Hex(body.key)))
-        throw new NotFoundException('Not found');
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       // One comment per answer: the key is spent.
       await t.updateResponse(r.id, { comment: body.comment, editHash: null });
       return { ok: true };

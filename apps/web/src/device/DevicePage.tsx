@@ -81,6 +81,9 @@ export function DevicePage() {
   const { projectId } = useParams({ strict: false }) as { projectId: string };
   const search = useSearch({ strict: false }) as { notice?: string };
   const { t, i18n } = useTranslation();
+  // Why a case could not be sent: the device's own words, else the server's error's.
+  const problemText = (code: string) =>
+    t(`device.problems.${code}`, { defaultValue: t(`apiError.${code}`, { defaultValue: code }) });
   const navigate = useNavigate();
   const online = useOnline();
   const [state, setState] = useState<Awaited<ReturnType<typeof deviceState>> | null>(null);
@@ -281,7 +284,7 @@ export function DevicePage() {
         [
           t(`device.status.${c.status}`),
           c.disposition && c.status !== 'started' ? dispositionLabel(t, c.disposition) : '',
-          c.problem ? t(`device.problems.${c.problem}`, { defaultValue: c.problem }) : '',
+          c.problem ? problemText(c.problem) : '',
         ]
           .filter(Boolean)
           .join(' · '),
@@ -292,9 +295,7 @@ export function DevicePage() {
             ? ` · ${dispositionLabel(t, c.disposition)}`
             : ''}
           {c.problem ? (
-            <span className="block text-red-ink-800">
-              {t(`device.problems.${c.problem}`, { defaultValue: c.problem })}
-            </span>
+            <span className="block text-red-ink-800">{problemText(c.problem)}</span>
           ) : null}
         </>
       ),
@@ -426,7 +427,7 @@ export function DevicePage() {
             {(() => {
               const vars = {
                 name: n.name ?? t('device.closed.unnamed'),
-                date: new Date(n.at).toLocaleString(i18n.language),
+                date: dateTime(n.at),
               };
               if (n.kept) return t('device.closed.kept', { ...vars, count: n.kept });
               return n.removed

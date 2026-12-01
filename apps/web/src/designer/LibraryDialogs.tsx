@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { localiseDiagnostic, localiseError } from '../i18n-messages.js';
+import { localiseDiagnostic, useNote, type Note } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
 import { Dialog } from './Dialog.js';
 import { controlCls, inputCls, smallBtn } from './fields.js';
@@ -55,7 +55,7 @@ export function SaveToLibraryDialog({
   /** The draft's problems; errors and unlabelled options in the item block saving. */
   diagnostics: Diagnostic[];
   onClose(): void;
-  onSaved(message: string): void;
+  onSaved(note: Note): void;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -73,7 +73,7 @@ export function SaveToLibraryDialog({
     content ? nodeLabel(content.node, draft.defaultLanguage) : '',
   );
   const [tags, setTags] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useNote();
   const save = useMutation({
     mutationFn: () =>
       api('/library', {
@@ -91,9 +91,9 @@ export function SaveToLibraryDialog({
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['library'] });
-      onSaved(t('designer.library.saved'));
+      onSaved({ key: 'designer.library.saved' });
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   if (!content) return null;
   return (
@@ -176,20 +176,20 @@ export function InsertFromLibraryDialog({
   afterId: string | null;
   inside: boolean;
   onClose(): void;
-  onInsert(next: Draft, newId: string, message: string): void;
+  onInsert(next: Draft, newId: string, note: Note): void;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useNote();
   const removeItem = useMutation({
     mutationFn: (item: LibraryItem) => api(`/library/${item.id}`, { method: 'DELETE' }),
     onSuccess: async (_r, item) => {
       setChosen(null);
-      setStatus(t('designer.library.removed', { name: item.name }));
+      setStatus({ key: 'designer.library.removed', vars: { name: item.name } });
       await qc.invalidateQueries({ queryKey: ['library'] });
     },
-    onError: (e) => setStatus(localiseError(t, e)),
+    onError: (e) => setStatus({ error: e }),
   });
   const [term, setTerm] = useState('');
   const [tag, setTag] = useState('');
@@ -219,14 +219,14 @@ export function InsertFromLibraryDialog({
   const insert = (item: LibraryItem) => {
     const r = insertFromLibrary(draft, afterId, item.content, { inside });
     const renamed = Object.entries(r.renamed).map(([a, b]) => `${a} → ${b}`);
-    onInsert(
-      r.draft,
-      r.newId,
-      [
-        t('designer.library.inserted', { name: item.name }),
-        ...(renamed.length ? [t('designer.library.renamed', { list: renamed.join(', ') })] : []),
-      ].join(' '),
-    );
+    onInsert(r.draft, r.newId, {
+      parts: [
+        { key: 'designer.library.inserted', vars: { name: item.name } },
+        ...(renamed.length
+          ? [{ key: 'designer.library.renamed', vars: { list: renamed.join(', ') } }]
+          : []),
+      ],
+    });
   };
 
   return (

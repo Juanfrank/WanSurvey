@@ -145,7 +145,11 @@ export class CatiService implements OnModuleInit {
     const pool = settings.assignmentMode === 'pool';
     if (caseId) {
       const c = await t.callable(projectId, caseId, true);
-      if (!c) throw new NotFoundException('Case not found or not callable by phone');
+      if (!c)
+        throw new NotFoundException({
+          code: 'CANNOT_CALL',
+          message: 'Case not found or not callable by phone',
+        });
       const reason = ineligible(this.earlyAllowed(this.queueCase(c), now), {
         me: ctx.userId,
         now,
@@ -436,7 +440,8 @@ export class CatiService implements OnModuleInit {
 
   private async ownAttempt(t: CatiTx, ctx: AuthContext, id: string) {
     const a = await t.attemptForUpdate(id);
-    if (!a || a.interviewerId !== ctx.userId) throw new NotFoundException('Call not found');
+    if (!a || a.interviewerId !== ctx.userId)
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Call not found' });
     if (a.disposition || (a.endedAt && a.outcome !== 'answered'))
       throw new ConflictException({
         code: 'CALL_CLOSED',
@@ -460,7 +465,7 @@ export class CatiService implements OnModuleInit {
         message: 'This project is closed: fieldwork is over',
       });
     const c = await t.lockCaseById(a.caseId);
-    if (!c) throw new NotFoundException('Case not found');
+    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
     const now = new Date();
     if (
       c.callLockUserId &&
@@ -681,7 +686,11 @@ export class CatiService implements OnModuleInit {
    */
   async pin(t: CatiTx, ctx: AuthContext, projectId: string, caseId: string, on: boolean) {
     const c = await t.callable(projectId, caseId, false);
-    if (!c) throw new NotFoundException('Case not found or not callable by phone');
+    if (!c)
+      throw new NotFoundException({
+        code: 'CANNOT_CALL',
+        message: 'Case not found or not callable by phone',
+      });
     if (on) {
       const settings = await this.cases.settings(t, projectId);
       const reason = ineligible(this.earlyAllowed(this.queueCase(c), new Date()), {

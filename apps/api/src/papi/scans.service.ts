@@ -433,7 +433,7 @@ export class ScansService implements OnModuleInit {
    */
   async forInterview(tx: PapiTx, interviewId: string) {
     const form = await tx.formOfInterview(interviewId);
-    if (!form) throw new NotFoundException('Not read from a scan');
+    if (!form) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not read from a scan' });
     const v = await tx.versionRow(form.questionnaireVersionId);
     const layout = await this.layout(v!.id, v!.compiled as CompiledQuestionnaire, form.lang);
     const pages = await tx.formPages(form.id);
@@ -490,7 +490,7 @@ export class ScansService implements OnModuleInit {
   /** A scanned page's image. */
   async pageImage(tx: PapiTx, projectId: string, pageId: string) {
     const image = await tx.pageImage(projectId, pageId);
-    if (!image) throw new NotFoundException('Page not found');
+    if (!image) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Page not found' });
     return image;
   }
 
@@ -500,9 +500,14 @@ export class ScansService implements OnModuleInit {
    */
   async claim(tx: PapiTx, ctx: AuthContext, projectId: string, formId: string) {
     const form = await tx.formOf(projectId, formId);
-    if (!form?.interviewId) throw new NotFoundException('Form not found');
+    if (!form?.interviewId)
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Form not found' });
     const id = await tx.claimInterview(form.interviewId, ctx.userId);
-    if (!id) throw new NotFoundException('This form is already finished');
+    if (!id)
+      throw new NotFoundException({
+        code: 'FORM_FINISHED',
+        message: 'This form is already finished',
+      });
     await tx.assignCase(form.caseId, ctx.userId);
     return { interviewId: id };
   }

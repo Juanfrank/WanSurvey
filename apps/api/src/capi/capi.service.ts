@@ -67,7 +67,8 @@ export class CapiService implements OnModuleInit {
         message: 'Declare the lawful basis for visiting this sample first (Settings → Privacy)',
       });
     const projectName = await t.projectName(projectId);
-    if (projectName === null) throw new NotFoundException('Project not found');
+    if (projectName === null)
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
     // Only questionnaires fielded face to face (Q1).
     const usable = await this.runtime.questionnairesFor(t, projectId, 'CAPI');
     const qid = usable.find((q) => q.id === body.questionnaireId)?.id ?? usable[0]?.id;
@@ -235,7 +236,7 @@ export class CapiService implements OnModuleInit {
   /** A supervisor frees a case from a lost or broken device (D5). Audited. */
   async forceRelease(t: InterviewsTx, ctx: AuthContext, projectId: string, caseId: string) {
     const c = await t.lockCase(projectId, caseId);
-    if (!c) throw new NotFoundException('Case not found');
+    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
     const device = c.checkedOutDevice;
     if (!device) return { released: false };
     await t.setCheckout(caseId, null);

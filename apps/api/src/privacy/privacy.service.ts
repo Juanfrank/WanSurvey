@@ -189,7 +189,7 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     note?: string,
   ): Promise<{ interviews: number; contacts: number }> {
     const c = await t.caseRow(projectId, caseId);
-    if (!c) throw new NotFoundException('Case not found');
+    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
     const pii = await this.cases.piiFields(t, projectId);
     const withoutPii = (sample: unknown) =>
       Object.fromEntries(
@@ -289,7 +289,7 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     if (!can(ctx.memberships, 'pii.view', projectId))
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You may not see personal data' });
     const c = await t.caseRow(projectId, caseId);
-    if (!c) throw new NotFoundException('Case not found');
+    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
     const [cs, ivs, calls, invs, events] = await Promise.all([
       t.subjectContacts(caseId),
       t.subjectInterviews(caseId),

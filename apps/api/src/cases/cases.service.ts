@@ -65,7 +65,7 @@ export class CasesService {
 
   async project(tx: CasesTx, projectId: string): Promise<ProjectView> {
     const p = await tx.project(projectId);
-    if (!p) throw new NotFoundException('Project not found');
+    if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
     return p;
   }
 
@@ -382,7 +382,8 @@ export class CasesService {
     const t = tx;
     const row = await t.claim(projectId, caseId, ctx.userId);
     if (!row) {
-      if (!(await t.caseHolder(projectId, caseId))) throw new NotFoundException('Case not found');
+      if (!(await t.caseHolder(projectId, caseId)))
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
       throw new ConflictException({
         code: 'ALREADY_TAKEN',
         message: 'Someone else has taken this case',
@@ -398,7 +399,7 @@ export class CasesService {
     const c = await t.caseHolder(projectId, caseId);
     const manager = can(ctx.memberships, 'cases.assign', projectId);
     if (!c || (!manager && c.assignedTo !== ctx.userId))
-      throw new NotFoundException('Case not found');
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
     if (!c.assignedTo) return { released: false };
     if (c.status !== 'assigned')
       throw new BadRequestException({

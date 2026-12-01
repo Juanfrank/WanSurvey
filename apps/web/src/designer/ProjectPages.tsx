@@ -9,7 +9,7 @@ import { ProjectLogo } from '../routes/ProjectLogo.js';
 import { OverflowTabList } from '../routes/tabs.js';
 import { PageHeader } from '../routes/PageHeader.js';
 import { api, ApiError } from '../api.js';
-import { localiseError } from '../i18n-messages.js';
+import { useNote } from '../i18n-messages.js';
 import { useMe } from '../routes/AppLayout.js';
 import { Button, Card, Drawer, ErrorText, Field, FileInput, QueryState } from '../routes/ui.js';
 import { ProjectCases, type CasesSub } from '../cases/ProjectCases.js';
@@ -301,7 +301,7 @@ function QuestionnairesSection({
   const canEdit = useCan('questionnaires.edit', projectId);
   const canPublish = useCan('questionnaires.publish', projectId);
   const [completing, setCompleting] = useState<QuestionnaireRow | null>(null);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useNote();
   // A questionnaire's web survey and paper forms are fieldwork: the project's Distribution tab.
   const openDistribution = onDistribution;
   const rename = useMutation({
@@ -311,10 +311,10 @@ function QuestionnairesSection({
         body: { name },
       }),
     onSuccess: async (r) => {
-      setStatus(t('designer.qActions.renamed', { name: r.name }));
+      setStatus({ key: 'designer.qActions.renamed', vars: { name: r.name } });
       await qc.invalidateQueries({ queryKey: ['questionnaires', projectId] });
     },
-    onError: (e) => setStatus(localiseError(t, e)),
+    onError: (e) => setStatus({ error: e }),
   });
   const changeState = useMutation({
     mutationFn: (v: {
@@ -330,30 +330,30 @@ function QuestionnairesSection({
       setCompleting(null);
       setStatus(
         v.state === 'disabled'
-          ? t('designer.qActions.disabled', { name: v.q.name })
+          ? { key: 'designer.qActions.disabled', vars: { name: v.q.name } }
           : v.state === 'completed'
-            ? t('designer.qActions.completed', { name: v.q.name, count: r.casesClosed })
+            ? { key: 'designer.qActions.completed', vars: { name: v.q.name, count: r.casesClosed } }
             : v.q.state === 'completed'
-              ? t('designer.qActions.reopened', { name: v.q.name })
-              : t('designer.qActions.enabled', { name: v.q.name }),
+              ? { key: 'designer.qActions.reopened', vars: { name: v.q.name } }
+              : { key: 'designer.qActions.enabled', vars: { name: v.q.name } },
       );
       await qc.invalidateQueries({ queryKey: ['questionnaires', projectId] });
       await qc.invalidateQueries({ queryKey: ['cases', projectId] });
     },
-    onError: (e) => setStatus(localiseError(t, e)),
+    onError: (e) => setStatus({ error: e }),
   });
   const remove = useMutation({
     mutationFn: (q: QuestionnaireRow) =>
       api(`/projects/${projectId}/questionnaires/${q.id}`, { method: 'DELETE' }),
     onSuccess: async (_r, q) => {
-      setStatus(t('designer.qActions.deleted', { name: q.name }));
+      setStatus({ key: 'designer.qActions.deleted', vars: { name: q.name } });
       await qc.invalidateQueries({ queryKey: ['questionnaires', projectId] });
     },
     onError: (e) =>
       setStatus(
         e instanceof ApiError && e.code === 'IN_USE'
-          ? t('designer.qActions.inUse')
-          : localiseError(t, e),
+          ? { key: 'designer.qActions.inUse' }
+          : { error: e },
       ),
   });
   const feedback = useFeedbackPoints(projectId, canWeb);
@@ -363,25 +363,25 @@ function QuestionnairesSection({
     onSuccess: async (r, { body }) => {
       setStatus(
         body.name
-          ? t('designer.qActions.renamed', { name: r.name })
+          ? { key: 'designer.qActions.renamed', vars: { name: r.name } }
           : r.active
-            ? t('feedback.switchedOn', { name: r.name })
-            : t('feedback.switchedOff', { name: r.name }),
+            ? { key: 'feedback.switchedOn', vars: { name: r.name } }
+            : { key: 'feedback.switchedOff', vars: { name: r.name } },
       );
       await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
     },
-    onError: (e) => setStatus(localiseError(t, e)),
+    onError: (e) => setStatus({ error: e }),
   });
   const fbRemove = useMutation({
     mutationFn: (p: FeedbackPoint) =>
       api(`/projects/${projectId}/feedback/${p.id}`, { method: 'DELETE' }),
     onSuccess: async (_r, p) => {
-      setStatus(t('designer.qActions.deleted', { name: p.name }));
+      setStatus({ key: 'designer.qActions.deleted', vars: { name: p.name } });
       await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
     },
     onError: (e) =>
       setStatus(
-        e instanceof ApiError && e.code === 'IN_USE' ? t('feedback.inUse') : localiseError(t, e),
+        e instanceof ApiError && e.code === 'IN_USE' ? { key: 'feedback.inUse' } : { error: e },
       ),
   });
   const feedbackActions = (p: FeedbackPoint): MenuEntry[] => [
@@ -558,7 +558,7 @@ function QuestionnairesSection({
   const [kind, setKind] = useState<SourceKind>('blank');
   const [sample, setSample] = useState(SAMPLES[0]!.id);
   const [json, setJson] = useState<{ name: string; definition: unknown } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useNote();
   // The modes the questionnaire is fielded in, chosen now (Q1) among the project's. A mixed
   // design is a decision: nothing is ticked unless the project has a single mode.
   const project = useQuery({
@@ -598,7 +598,7 @@ function QuestionnairesSection({
       await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
       onPanel({ kind: 'feedbackDesign', name: p.name, point: p });
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
   const create = useMutation({
     mutationFn: () =>
@@ -622,7 +622,7 @@ function QuestionnairesSection({
         params: { projectId, qid: q.id },
       });
     },
-    onError: (e) => setError(localiseError(t, e)),
+    onError: (e) => setError({ error: e }),
   });
 
   if (panel)
@@ -906,10 +906,11 @@ function QuestionnairesSection({
             onSubmit={(e) => {
               e.preventDefault();
               setError(null);
-              if (!name.trim()) return setError(t('designer.create.nameRequired'));
+              if (!name.trim()) return setError({ key: 'designer.create.nameRequired' });
               if (format === 'feedback') return createFeedback.mutate();
-              if (kind === 'json' && !json) return setError(t('designer.create.fileRequired'));
-              if (!chosen.length) return setError(t('designer.create.modesRequired'));
+              if (kind === 'json' && !json)
+                return setError({ key: 'designer.create.fileRequired' });
+              if (!chosen.length) return setError({ key: 'designer.create.modesRequired' });
               create.mutate();
             }}
           >
@@ -1034,7 +1035,10 @@ function QuestionnairesSection({
                         setError(null);
                       } catch (err) {
                         setJson(null);
-                        setError(t('preview.invalidJson', { error: (err as Error).message }));
+                        setError({
+                          key: 'preview.invalidJson',
+                          vars: { error: (err as Error).message },
+                        });
                       }
                     }}
                   />
