@@ -9,7 +9,8 @@ import { UsersService } from './users.service.js';
 const Grant = z.object({ role: Role, projectId: z.string().uuid().nullable().default(null) });
 const InviteBody = z.object({
   email: z.string().email().max(254),
-  name: z.string().min(1).max(200),
+  // Optional: left out, the account is named by its address until Microsoft gives the name.
+  name: z.string().trim().min(1).max(200).optional(),
   firstName: z.string().max(100).optional(),
   idCode: z.string().max(50).optional(),
   languages: z.array(z.string().max(16)).max(20).optional(),

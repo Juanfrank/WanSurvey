@@ -42,6 +42,9 @@ export const teamEn = {
   },
   totpOn: 'On',
   totpOff: 'Off',
+  totpMicrosoft: 'Microsoft',
+  totpMicrosoftHint:
+    'Signs in with Microsoft only: the directory’s MFA applies, not the app’s code.',
   you: 'you',
   noRoles: 'No role',
   wholeOrg: 'Whole organisation',
@@ -79,6 +82,8 @@ export const teamEn = {
     open: 'Invite a user',
     title: 'Invite a user',
     link: 'Invitation link',
+    nameFromDirectory:
+      'The name is taken from the organisation’s directory (Microsoft) when the person first signs in.',
     linkHelp: 'You can also send this link yourself (by chat or another message):',
     copy: 'Copy link',
     copied: 'Copied',
@@ -129,6 +134,8 @@ export const teamEn = {
   },
   errors: {
     CONFLICT: 'This user is already a member.',
+    domain: 'Only addresses of the organisation can be invited: {{domains}}.',
+    noDomain: 'The organisation has no domain for Microsoft sign-in yet (Organisation page).',
     FORBIDDEN: 'You cannot give that role or manage this user.',
     generic: 'It could not be saved. Try again.',
   },
@@ -211,6 +218,9 @@ export const teamEs: typeof teamEn = {
   assignRoleFor: 'Asignar un rol a {{name}}',
   totpOn: 'Activa',
   totpOff: 'No',
+  totpMicrosoft: 'Microsoft',
+  totpMicrosoftHint:
+    'Ingresa solo con Microsoft: aplica la MFA del directorio, no el código de la app.',
   you: 'usted',
   noRoles: 'Sin rol',
   wholeOrg: 'Toda la organización',
@@ -248,6 +258,8 @@ export const teamEs: typeof teamEn = {
     open: 'Invitar a un usuario',
     title: 'Invitar a un usuario',
     link: 'Enlace de invitación',
+    nameFromDirectory:
+      'El nombre se toma del directorio de la organización (Microsoft) cuando la persona ingresa por primera vez.',
     linkHelp: 'También puede enviar este enlace usted mismo (por chat u otro mensaje):',
     copy: 'Copiar enlace',
     copied: 'Copiado',
@@ -299,6 +311,9 @@ export const teamEs: typeof teamEn = {
   },
   errors: {
     CONFLICT: 'Este usuario ya es miembro.',
+    domain: 'Solo se pueden invitar direcciones de la organización: {{domains}}.',
+    noDomain:
+      'La organización aún no tiene un dominio para el ingreso con Microsoft (página Organización).',
     FORBIDDEN: 'No puede asignar ese rol ni administrar a este usuario.',
     generic: 'No se pudo guardar. Inténtelo de nuevo.',
   },

@@ -152,20 +152,30 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     });
     const { agent } = await button({ oid: randomUUID(), email: admin.email, amr: ['mfa'] });
     const csrf = (await agent.get('/api/v1/auth/me').expect(200)).body.csrfToken as string;
-    const email = `nuevo.${Date.now()}@court.gov`;
-    await agent
+    // Only the organisation's addresses: another could never sign in.
+    const outside = await agent
       .post('/api/v1/users/invite')
       .set('x-csrf-token', csrf)
-      .send({ email, name: 'Nuevo', memberships: [{ role: 'interviewer' }] })
+      .send({ email: `x.${Date.now()}@elsewhere.org`, memberships: [{ role: 'interviewer' }] })
+      .expect(400);
+    expect(outside.body).toMatchObject({ code: 'DOMAIN_NOT_ALLOWED', domains: ['court.gov'] });
+    // No name: the directory gives it at the first sign-in.
+    const email = `nuevo.${Date.now()}@court.gov`;
+    const invited = await agent
+      .post('/api/v1/users/invite')
+      .set('x-csrf-token', csrf)
+      .send({ email, memberships: [{ role: 'interviewer' }] })
       .expect(201);
+    expect(invited.body.invitationLink).toBe(`${WEB}/accept-invitation?org=${slug}`);
     const mail = t.mailer.last(email)!;
     expect(mail.text).toContain('Ingresar con Microsoft');
     expect(mail.text).toContain(`${WEB}/accept-invitation?org=${slug}`);
     expect(mail.text).not.toMatch(/token=|password/i);
-    const back = await button({ oid: randomUUID(), email, amr: ['mfa'] });
+    const back = await button({ oid: randomUUID(), email, name: 'Nuevo Pérez', amr: ['mfa'] });
     expect(back.callback.headers.location).toBe(`${WEB}/`);
     const me = await back.agent.get('/api/v1/auth/me').expect(200);
     expect(me.body.memberships).toMatchObject([{ role: 'interviewer' }]);
+    expect(me.body.user.name).toBe('Nuevo Pérez');
     const [m] = await q`
       SELECT m.status FROM tenant_members m JOIN users u ON u.id = m.user_id
       WHERE u.email = ${email} AND m.tenant_id = ${org.id}`;

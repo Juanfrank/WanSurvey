@@ -3,7 +3,7 @@ import { externalAccessOpened, ROLE_RANK, ROLES, type Role } from '@wansurvey/sc
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, ApiError } from '../api.js';
+import { api, ApiError, type AuthMethods } from '../api.js';
 import { type RolesView } from '../admin/permissions.js';
 import { Dialog } from '../designer/Dialog.js';
 import { FoldedHelp, inputCls } from '../designer/fields.js';
@@ -45,6 +45,8 @@ interface Member {
   awaitingRole: boolean;
   /** May sign in with a password, so must set up two-step verification (from the API). */
   twoStepRequired?: boolean;
+  /** Has a password; without one the person signs in with Microsoft only (its MFA applies). */
+  hasPassword?: boolean;
   /** Open cases per project; `onDevice` of them are checked out to a device. */
   workload: {
     projectId: string;
@@ -139,13 +141,17 @@ export function TeamPage() {
 
   const grantable = ROLES.filter((r) => ROLE_RANK[r] <= myRank);
   const errorText = (e: unknown) =>
-    e instanceof ApiError && e.status === 409
-      ? t('team.errors.CONFLICT')
-      : e instanceof ApiError && e.status === 403
-        ? t('team.errors.FORBIDDEN')
-        : e instanceof ApiError && e.code === 'REASON_REQUIRED'
-          ? t('team.projectPeople.reasonRequired')
-          : t('team.errors.generic');
+    e instanceof ApiError && e.code === 'DOMAIN_NOT_ALLOWED'
+      ? Array.isArray(e.body.domains) && e.body.domains.length
+        ? t('team.errors.domain', { domains: e.body.domains.join(', ') })
+        : t('team.errors.noDomain')
+      : e instanceof ApiError && e.status === 409
+        ? t('team.errors.CONFLICT')
+        : e instanceof ApiError && e.status === 403
+          ? t('team.errors.FORBIDDEN')
+          : e instanceof ApiError && e.code === 'REASON_REQUIRED'
+            ? t('team.projectPeople.reasonRequired')
+            : t('team.errors.generic');
   const refresh = () => qc.invalidateQueries({ queryKey: ['team'] });
   const act = useMutation({
     mutationFn: async ({ m, action }: { m: Member; action: string }) => {
@@ -299,7 +305,15 @@ export function TeamPage() {
 
   // On a phone a card each: the name and e-mail, the status and the roles; the open cases and
   // the two-step sign-in under "More data".
-  const columns: DataColumn<Member>[] = [
+  // Without password sign-in (Microsoft only) the app's two-step verification never applies:
+  // Microsoft's MFA does, so the column and its filter are not shown.
+  const methods = useQuery({
+    queryKey: ['auth-methods'],
+    queryFn: () => api<AuthMethods>('/auth/methods'),
+    staleTime: Infinity,
+  });
+  const passwords = methods.data?.password !== false;
+  const allColumns: DataColumn<Member>[] = [
     {
       id: 'person',
       header: t('team.columns.person'),
@@ -383,9 +397,17 @@ export function TeamPage() {
           <span className="sr-only">{t('team.columns.security')}</span>
         </span>
       ),
-      cell: (m) => (m.totpEnabled ? t('team.totpOn') : t('team.totpOff')),
+      cell: (m) =>
+        m.totpEnabled ? (
+          t('team.totpOn')
+        ) : m.hasPassword === false ? (
+          <span title={t('team.totpMicrosoftHint')}>{t('team.totpMicrosoft')}</span>
+        ) : (
+          t('team.totpOff')
+        ),
     },
   ];
+  const columns = allColumns.filter((c) => passwords || c.id !== 'security');
 
   return (
     <div className="flex flex-col gap-4">
@@ -425,6 +447,7 @@ export function TeamPage() {
       {error ? <ErrorText>{error}</ErrorText> : null}
       {inviting ? (
         <InviteForm
+          passwords={passwords}
           grantable={grantable}
           projects={projects.data ?? []}
           onCancel={() => setInviting(false)}
@@ -459,22 +482,24 @@ export function TeamPage() {
               ))}
             </select>
           </label>
-          <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">{t('team.twoStepFilter')}</span>
-            <select
-              className={inputCls}
-              value={twoStep}
-              onChange={(e) => setFilter('twoStep', e.target.value)}
-            >
-              <option value="">{t('team.twoStep.any')}</option>
-              {TWO_STEP.map((f) => (
-                <option key={f} value={f}>
-                  {t(`team.twoStep.${f}`)} (
-                  {(members.data ?? []).filter((m) => twoStepOf(m, f)).length})
-                </option>
-              ))}
-            </select>
-          </label>
+          {passwords ? (
+            <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm">
+              <span className="font-medium text-slate-700">{t('team.twoStepFilter')}</span>
+              <select
+                className={inputCls}
+                value={twoStep}
+                onChange={(e) => setFilter('twoStep', e.target.value)}
+              >
+                <option value="">{t('team.twoStep.any')}</option>
+                {TWO_STEP.map((f) => (
+                  <option key={f} value={f}>
+                    {t(`team.twoStep.${f}`)} (
+                    {(members.data ?? []).filter((m) => twoStepOf(m, f)).length})
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm">
             <span className="font-medium text-slate-700">{t('team.roleFilter')}</span>
             <select
@@ -856,12 +881,18 @@ function useExternalOpens(before: readonly Grant[], after: readonly Grant[]): st
 }
 
 function InviteForm({
+  passwords,
   grantable,
   projects,
   onCancel,
   onInvited,
   errorText,
 }: {
+  /**
+   * Password sign-in exists. Without it (Microsoft only) the name is not asked: the directory
+   * gives it at the first sign-in.
+   */
+  passwords: boolean;
   grantable: readonly Role[];
   projects: ProjectRow[];
   onCancel(): void;
@@ -883,8 +914,8 @@ function InviteForm({
         method: 'POST',
         body: {
           email: email.trim(),
-          name: name.trim(),
-          ...(firstName.trim() ? { firstName: firstName.trim() } : {}),
+          ...(passwords && name.trim() ? { name: name.trim() } : {}),
+          ...(passwords && firstName.trim() ? { firstName: firstName.trim() } : {}),
           ...(idCode.trim() ? { idCode: idCode.trim() } : {}),
           memberships: grants,
           ...(opens.length ? { reason: reason.trim() } : {}),
@@ -894,7 +925,7 @@ function InviteForm({
   });
   const ok =
     /^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/.test(email.trim()) &&
-    name.trim() &&
+    (!passwords || name.trim()) &&
     grants.length &&
     reasonOk;
   const formId = useId();
@@ -933,19 +964,27 @@ function InviteForm({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <Field
-            id="invite-name"
-            label={t('team.invite.name')}
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <Field
-            id="invite-first"
-            label={t('team.invite.firstName')}
-            value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
-          />
+          {passwords ? (
+            <>
+              <Field
+                id="invite-name"
+                label={t('team.invite.name')}
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <Field
+                id="invite-first"
+                label={t('team.invite.firstName')}
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+              />
+            </>
+          ) : (
+            <p className="text-xs text-slate-600" data-testid="invite-name-from-directory">
+              {t('team.invite.nameFromDirectory')}
+            </p>
+          )}
           <div>
             <Field
               id="invite-code"

@@ -127,7 +127,7 @@ export class UsersService {
     ctx: AuthContext,
     input: {
       email: string;
-      name: string;
+      name?: string;
       firstName?: string;
       idCode?: string;
       languages?: string[];
@@ -136,6 +136,7 @@ export class UsersService {
     },
   ) {
     this.assertCanGrant(ctx, input.memberships);
+    await this.assertOrganisationDomain(ctx.tenantId, input.email);
     const external = this.externalAccess(
       await this.matrix(ctx),
       [],
@@ -155,7 +156,8 @@ export class UsersService {
       await t.invite({
         userId,
         email: input.email,
-        name: input.name,
+        // Named by the address until the first Microsoft sign-in brings the directory's name.
+        name: input.name ?? input.email.trim().toLowerCase(),
         firstName: input.firstName,
         idCode: input.idCode,
         languages: input.languages,
@@ -192,6 +194,32 @@ export class UsersService {
       memberships: input.memberships,
       invitationLink,
     };
+  }
+
+  /**
+   * Without passwords only Microsoft sign-in lets anyone in, and only with an address of the
+   * organisation's domains (within the deployment's): an invitation to another address could
+   * never be accepted, so it is refused, naming the domains.
+   */
+  private async assertOrganisationDomain(tenantId: string, email: string) {
+    if (this.config.PASSWORD_LOGIN) return;
+    const sso = await this.authRepo.inTenant(tenantId, (t) => t.ssoSettings());
+    const deployment = this.config.ENTRA_ALLOWED_DOMAINS;
+    const domains = (sso?.enabled ? sso.allowedDomains : []).filter(
+      (d) => !deployment.length || deployment.includes(d),
+    );
+    const domain = email
+      .slice(email.lastIndexOf('@') + 1)
+      .trim()
+      .toLowerCase();
+    if (!domains.includes(domain))
+      throw new BadRequestException({
+        code: 'DOMAIN_NOT_ALLOWED',
+        message: domains.length
+          ? `Only addresses of the organisation's domains can be invited: ${domains.join(', ')}`
+          : 'The organisation has no domain for Microsoft sign-in yet (Organisation page)',
+        domains,
+      });
   }
 
   private async sendInvitation(
