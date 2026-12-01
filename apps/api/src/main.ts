@@ -123,7 +123,10 @@ async function prepare(): Promise<void> {
       console.warn(
         'INITIAL_ADMIN_USER is ignored: the installation already has organisations (remove the setting)',
       );
-  }
+  } else if (config.INITIAL_ADMIN_USER)
+    console.warn(
+      'INITIAL_ADMIN_USER is ignored without DATABASE_ADMIN_URL: on a new installation, have the DBA run infra/sql/06-initial-admin.sql (until then Microsoft sign-in answers sso_not_configured)',
+    );
   prepared = true;
 }
 

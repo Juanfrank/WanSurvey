@@ -75,6 +75,7 @@ What each step needs now:
 | `03-users.sql`                                                         | the owner or the DBA      | `ALTER ANY LOGIN` (SQL Server, MI)      |
 | `04-check-permissions.sql`                                             | the owner                 | none                                    |
 | `05-drop-users.sql`                                                    | the owner or the DBA      | `ALTER ANY LOGIN` to drop the login too |
+| `06-initial-admin.sql`                                                 | the owner or the DBA      | none                                    |
 
 On Azure SQL Database no step needs a server permission (contained users).
 
@@ -124,6 +125,8 @@ names).
    user names), `DATABASE_SCHEMA` and `DATABASE_MANAGE_USERS=false`. It stops with a clear message if a
    user does not exist or its default schema is not the schema.
 4. `04-check-permissions.sql` to check what was granted.
+5. Without `DATABASE_ADMIN_URL` in the application, on a new installation: `06-initial-admin.sql` (the
+   first organisation and its administrator, as `INITIAL_ADMIN_USER` would make them).
 
 ## The installation wizard (no `DATABASE_URL` yet)
 

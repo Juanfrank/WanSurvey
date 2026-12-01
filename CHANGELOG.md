@@ -17,6 +17,7 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **First administrator without `DATABASE_ADMIN_URL`:** `INITIAL_ADMIN_USER` needs the owner's connection to create the first organisation; without it the API now warns at start, and `infra/sql/06-initial-admin.sql` lets the DBA create the organisation and its owner (before, Microsoft sign-in only answered `sso_not_configured`). The API also checks `AZURE_STORAGE_ACCOUNT_NAME` (the bare account name) and explains the `ENCRYPTION_KEY` format at start.
 - Installation wizard, «Check again»: it shows when it last looked (with seconds), so a check that finds nothing new still shows it ran; a failed check says why; and once the database is ready the page goes on to the sign-in wherever the web app is served from (it no longer relied on `/health` alone).
 - **No contained database any more: the SQL users are made from server logins.** Nothing in
   `infra/sql/`, the migrations or the installation scripts (`/setup`, `db:script`) turns on
