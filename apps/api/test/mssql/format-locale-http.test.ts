@@ -222,7 +222,8 @@ describe.skipIf(!configured)('SQL Server: regional format of the organisation', 
     await patch(owner, { formatLocale: 'es-ES' }).expect(200);
     cell = await csvOf({ labels: 'labels' });
     expect(cell.sep).toBe(';');
-    expect(cell('started_at')).toMatch(/^\d{2}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}$/);
+    // es-ES writes the day and the hour without a leading zero (1/12/26 0:02:03).
+    expect(cell('started_at')).toMatch(/^\d{1,2}\/\d{1,2}\/\d{2} \d{1,2}:\d{2}:\d{2}$/);
     expect(cell('AGE')).toBe('30');
     // Codes are data: the file with codes keeps ISO moments whatever the format.
     cell = await csvOf({ labels: 'codes' });
