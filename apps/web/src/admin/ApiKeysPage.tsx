@@ -39,10 +39,10 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
  * activity log without managing the keys sees them read only.
  */
 /**
- * The scopes are named `area:read` (as the API has them): without this, i18next takes what comes
- * before ':' for a namespace and shows only "read".
+ * A scope's key among the words: the API names them `area:read`, and i18next would take the
+ * part before ':' for a namespace (every scope showed «read»), so the words say `area_read`.
  */
-const NO_NS = { nsSeparator: false } as const;
+export const scopeKey = (scope: string) => scope.replace(':', '_');
 
 export function ApiKeysPage() {
   const { t, i18n } = useTranslation();
@@ -104,7 +104,8 @@ export function ApiKeysPage() {
     {
       id: 'scopes',
       header: t('admin.apiKeysPage.scopes'),
-      title: (k) => k.scopes.map((s) => t(`admin.apiKeysPage.scopeNames.${s}`, NO_NS)).join(', '),
+      title: (k) =>
+        k.scopes.map((s) => t(`admin.apiKeysPage.scopeNames.${scopeKey(s)}`)).join(', '),
       cell: (k) => (
         <ul className="flex flex-wrap gap-1">
           {k.scopes.map((s) => (
@@ -112,8 +113,8 @@ export function ApiKeysPage() {
               key={s}
               className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-slate-700"
             >
-              <span aria-hidden="true">{t(`admin.apiKeysPage.scopeShort.${s}`, NO_NS)}</span>
-              <span className="sr-only">{t(`admin.apiKeysPage.scopeNames.${s}`, NO_NS)}</span>
+              <span aria-hidden="true">{t(`admin.apiKeysPage.scopeShort.${scopeKey(s)}`)}</span>
+              <span className="sr-only">{t(`admin.apiKeysPage.scopeNames.${scopeKey(s)}`)}</span>
             </li>
           ))}
         </ul>
@@ -357,7 +358,7 @@ function NewKeyDialog({
           {API_KEY_SCOPES.map((s) => (
             <label key={s} className="flex items-center gap-2">
               <input type="checkbox" checked={scopes.includes(s)} onChange={() => toggle(s)} />
-              {t(`admin.apiKeysPage.scopeNames.${s}`, NO_NS)}
+              {t(`admin.apiKeysPage.scopeNames.${scopeKey(s)}`)}
             </label>
           ))}
         </fieldset>

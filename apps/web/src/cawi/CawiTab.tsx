@@ -90,6 +90,9 @@ function preview(text: string, sample: Record<string, unknown>) {
  * Web surveys for project staff: the lawful basis and completion page, e-mail wording with a
  * preview, waves with their funnel, the open link and the do-not-e-mail list.
  */
+/** How a web wave reaches people (its words: `cawi.links.channels`). */
+export const WAVE_CHANNELS = ['email', 'sms', 'links'] as const;
+
 export function CawiTab({
   projectId,
   questionnaireId,
@@ -640,7 +643,7 @@ function WavesSection({
             </div>
             <fieldset className="flex flex-col gap-1.5">
               <legend className="mb-1 font-medium">{t('cawi.links.channel')}</legend>
-              {(['email', 'sms', 'links'] as const).map((c) => (
+              {WAVE_CHANNELS.map((c) => (
                 <label key={c} className="flex items-start gap-2">
                   <input
                     type="radio"

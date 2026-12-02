@@ -19,7 +19,7 @@ import {
 } from '../routes/ui.js';
 import { locale } from '../format.js';
 
-const EVENTS = [
+export const WEBHOOK_EVENTS = [
   'interview.submitted',
   'interview.status_changed',
   'case.status_changed',
@@ -342,7 +342,7 @@ function NewDialog({
           <legend className="text-sm font-medium text-slate-700">
             {t('admin.webhooksPage.eventsLabel')}
           </legend>
-          {EVENTS.map((v) => (
+          {WEBHOOK_EVENTS.map((v) => (
             <label key={v} className="flex items-center gap-2">
               <input type="checkbox" checked={events.includes(v)} onChange={() => toggle(v)} />
               {t(`admin.webhooksPage.events.${v}`)}
