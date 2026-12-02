@@ -14,14 +14,21 @@ user**, with the owner login. Everything you name is in settings:
 | `DATABASE_READONLY_URL` | optional: a user that reads only the analysis model (`bi_` tables and views), name and password in this URL                  | none     |
 
 ```
-DATABASE_ADMIN_URL="mssql://survey_owner:<OwnerPassword>@<server>:1433/survey_prod?trustServerCertificate=true"
-DATABASE_URL="mssql://survey_rw:<RwPassword>@<server>:1433/survey_prod?trustServerCertificate=true"
-DATABASE_READONLY_URL="mssql://survey_ro:<RoPassword>@<server>:1433/survey_prod?trustServerCertificate=true"
+DATABASE_ADMIN_URL="mssql://survey_owner:<OwnerPassword>@<server>:1433/survey_prod"
+DATABASE_URL="mssql://survey_rw:<RwPassword>@<server>:1433/survey_prod"
+DATABASE_READONLY_URL="mssql://survey_ro:<RoPassword>@<server>:1433/survey_prod"
 DATABASE_SCHEMA=survey
-node dist/db/migrate.js        # in the API image; from the repository: pnpm --filter @wansurvey/api db:migrate
+node dist/db/mssql/migrate.js  # in the API image; from the repository: pnpm --filter @wansurvey/api db:migrate
 ```
 
-(The application also runs the migrations when it starts, if `DATABASE_ADMIN_URL` is set.)
+The connection is encrypted and the server's certificate checked (the default). Never add
+`trustServerCertificate=true` in production: anyone between the app and the server could then read
+the passwords and the data; it is only for a local SQL Server with a self-made certificate
+(development and tests), and the API warns at start if a production URL has it.
+
+(The application also runs the migrations when it starts, if `DATABASE_ADMIN_URL` is set, and then
+forgets that connection: the running app keeps only `DATABASE_URL`. Running them as a separate step
+and leaving `DATABASE_ADMIN_URL` out of the app's settings is safer still.)
 
 ## The SQL users: server logins, no containment
 

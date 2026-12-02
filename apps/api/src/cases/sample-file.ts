@@ -52,6 +52,15 @@ const isBlank = (r: string[]) => r.every((c) => c === '');
  * Reads a CSV or XLSX sample file into a header row and string cells. CSV encoding and
  * delimiter are detected; XLSX dates become ISO dates. Fails clearly on unreadable files.
  */
+/** Rows above the data a sheet may have (titles, notes, the header) on top of `maxRows`. */
+const HEADER_ROWS = 20;
+/** Columns of a sample: far more than any real one, far fewer than a hostile 16,384. */
+export const MAX_XLSX_COLUMNS = 500;
+/** Cells of the sheet's box (rows × columns): about 16 MB of slots at most. */
+export const MAX_XLSX_CELLS = 2_000_000;
+/** Bytes a single part of the workbook may inflate to (the sheet's XML). */
+export const MAX_XLSX_BYTES = 100 * 1024 * 1024;
+
 export async function parseSampleFile(
   buf: Buffer,
   fileName: string,
@@ -62,14 +71,33 @@ export async function parseSampleFile(
   let extra: Partial<ParsedFile>;
   if (lower.endsWith('.xlsx')) {
     let wb;
+    // Every sheet's name (for the choice of sheet), but only the one asked for is read.
+    const sheets: string[] = [];
     try {
-      wb = await readXlsx(new Uint8Array(buf));
-    } catch {
+      wb = await readXlsx(new Uint8Array(buf), {
+        sheets: (info, index) => {
+          sheets.push(info.name);
+          return opts.sheet ? info.name === opts.sheet : index === 0;
+        },
+        // A hostile workbook stays small: a few hundred bytes can describe a sheet whose box is
+        // billions of cells, and a small entry can inflate to gigabytes (a zip bomb).
+        maxRows: opts.maxRows + HEADER_ROWS + 1,
+        maxTotalCells: MAX_XLSX_CELLS,
+        maxDecompressedBytes: MAX_XLSX_BYTES,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '';
+      if (/cells|decompress|bounding|too large|exceed/i.test(msg))
+        throw new SampleFileError(
+          `The workbook is too large to read (at most ${MAX_XLSX_COLUMNS} columns and ${MAX_XLSX_CELLS.toLocaleString('en')} cells)`,
+        );
       throw new SampleFileError('This is not a readable .xlsx file');
     }
-    const sheets = wb.sheets.map((w) => w.name);
-    const ws = opts.sheet ? wb.sheets.find((w) => w.name === opts.sheet) : wb.sheets[0];
+    const ws = wb.sheets[0];
     if (!ws) throw new SampleFileError(`No worksheet ${opts.sheet ?? ''}`.trim());
+    const width = ws.rows.reduce((m, r) => Math.max(m, r.length), 0);
+    if (width > MAX_XLSX_COLUMNS)
+      throw new SampleFileError(`The sheet has ${width} columns; the limit is ${MAX_XLSX_COLUMNS}`);
     // Formula results and rich text arrive as their text; a cell holding an error stays empty.
     table = ws.rows.map((row, r) =>
       row.map((v, c) => (ws.cells?.get(`${r},${c}`)?.type === 'error' ? '' : cellText(v))),

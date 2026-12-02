@@ -215,6 +215,28 @@ describe.skipIf(!configured)('SQL Server: integration API keys', () => {
     );
   });
 
+  it('stops when its maker is deactivated or no longer manages keys', async () => {
+    const maker = await createUser(t.owner, tenant.id, [{ role: 'owner' }]);
+    const session = await login(t, maker, tenant.slug);
+    const { body } = await makeKey({}, session);
+    const call = () => http().get('/api/v1/ext/v1/projects').set(bearer(body.key));
+    expect((await call()).status).toBe(200);
+    // Demoted to administrator (who does not manage keys): the key stops.
+    await sql`UPDATE memberships SET role = 'admin' WHERE user_id = ${maker.id} AND tenant_id = ${tenant.id}`.execute(
+      t.owner,
+    );
+    expect((await call()).status).toBe(401);
+    await sql`UPDATE memberships SET role = 'owner' WHERE user_id = ${maker.id} AND tenant_id = ${tenant.id}`.execute(
+      t.owner,
+    );
+    expect((await call()).status).toBe(200);
+    // Deactivated in the organisation: the key stops too.
+    await sql`UPDATE tenant_members SET status = 'deactivated' WHERE user_id = ${maker.id} AND tenant_id = ${tenant.id}`.execute(
+      t.owner,
+    );
+    expect((await call()).status).toBe(401);
+  });
+
   it('honours the list of allowed addresses', async () => {
     const here = await makeKey({ allowedIps: ['127.0.0.1', '::1'] });
     expect((await http().get('/api/v1/ext/v1/projects').set(bearer(here.body.key))).status).toBe(

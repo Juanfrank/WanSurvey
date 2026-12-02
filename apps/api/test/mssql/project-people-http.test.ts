@@ -152,4 +152,26 @@ describe.skipIf(!configured)('SQL Server: project people', () => {
     expect((await invite()).body.code).toBe('REASON_REQUIRED');
     expect((await invite('Audits the fieldwork')).status).toBe(201);
   });
+
+  it('a manager cannot hand out a role the organisation widened beyond what they hold', async () => {
+    const roles = (overrides: object) =>
+      admin.agent.put('/api/v1/tenant/roles').set('x-csrf-token', admin.csrf).send({ overrides });
+    const view = await admin.agent.get('/api/v1/tenant/roles').expect(200);
+    const supervisor = view.body.roles.find((r: { role: string }) => r.role === 'supervisor');
+    // Owner-only powers are never given to a role, not even by an administrator.
+    for (const reserved of ['apikeys.manage', 'audit.export'])
+      expect((await roles({ supervisor: [...supervisor.permissions, reserved] })).status).toBe(400);
+    // The supervisor role now manages users, which the project's manager may not do.
+    await roles({ supervisor: [...supervisor.permissions, 'users.manage'] }).expect(200);
+    const target = await createUser(t.owner, tenant.id, [{ role: 'interviewer' }]);
+    try {
+      const refused = await put(manager, a, target.id, 'supervisor');
+      expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+      expect(refused.body.code).toBe('CANNOT_GRANT_ROLE');
+      // The administrator holds it, so may.
+      expect((await put(admin, a, target.id, 'supervisor')).status).toBe(200);
+    } finally {
+      await roles({}).expect(200);
+    }
+  });
 });

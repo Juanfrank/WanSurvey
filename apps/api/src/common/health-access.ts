@@ -11,6 +11,20 @@ export function clientAddress(raw: string | undefined): string {
 }
 
 /**
+ * Makes `req.ip` the client's bare address for everything after it. Behind App Service the
+ * forwarded address is `ip:port`, a new port per connection: every rate limit keyed on it gave
+ * each connection a fresh allowance, and the API keys' address lists never matched. Rate limits,
+ * API keys, sessions and the activity log all read `req.ip`, so it is put right once, here.
+ */
+export function bareClientIp() {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    const ip = clientAddress(req.ip);
+    Object.defineProperty(req, 'ip', { value: ip, configurable: true, enumerable: true });
+    next();
+  };
+}
+
+/**
  * /health answers only the addresses in HEALTH_ALLOWED_IPS (single IPs and CIDR ranges); anyone
  * else gets the 404 of a route that does not exist. An empty list lets everyone in.
  */

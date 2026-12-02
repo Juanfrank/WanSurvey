@@ -32,6 +32,7 @@ import {
 import { ZodPipe } from '../common/zod.js';
 import { USERS_REPO, type UsersRepo } from '../users/users-repo.js';
 import { ORG_REPO, type OrgRepo } from './org-repo.js';
+import { permissionsBeyondActor } from '../users/users.service.js';
 
 /**
  * A person has at most one role per project; null takes them out of it. `reason` is asked when
@@ -160,12 +161,17 @@ export class ProjectPeopleController {
       // Someone of the client organisation (nothing above client in the organisation) who is
       // given access to interviews, recordings or personal data: knowingly, and with a reason.
       const external = isExternalClient(held);
-      const opens = role
-        ? sensitiveOf(
-            role,
-            (await this.org.inTenant(ctx.tenantId, (o) => o.tenant()))?.rolePermissions,
-          )
+      const overrides = (await this.org.inTenant(ctx.tenantId, (o) => o.tenant()))?.rolePermissions;
+      // A customised role may not carry a permission the actor does not hold in the project.
+      const beyond = role
+        ? permissionsBeyondActor(ctx, roleMatrix(overrides), role, projectId)
         : [];
+      if (beyond.length)
+        throw new ForbiddenException({
+          code: 'CANNOT_GRANT_ROLE',
+          message: `You cannot grant the ${role} role: it was given permissions you do not have (${beyond.join(', ')})`,
+        });
+      const opens = role ? sensitiveOf(role, overrides) : [];
       if (external && opens.length && !body.reason)
         throw new BadRequestException({
           code: 'REASON_REQUIRED',

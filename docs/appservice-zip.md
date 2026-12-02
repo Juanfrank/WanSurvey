@@ -117,6 +117,13 @@ removed), so a client cannot pass as another by sending that header. A refused c
   `SCM_DO_BUILD_DURING_DEPLOYMENT=false`: how the zip runs (the web app's folder, App Service's
   front end as the one proxy, the zip mounted read-only, no rebuild by Oryx).
 
+### Basic-auth publishing off
+
+In the portal, **Configuration → General settings**: turn **SCM Basic Auth Publishing
+Credentials** and **FTP Basic Auth Publishing Credentials** off. A leaked publish profile (a fixed
+user and password) could otherwise push code to the app without Entra or MFA; deploying the zip
+through the portal or `az webapp deploy` uses your Entra sign-in. (The Bicep template does it.)
+
 ## 3. Deploy a version
 
 1. Web App → **Advanced Tools (Kudu)** → Go → **Tools → Zip Push Deploy**; drop the zip on the

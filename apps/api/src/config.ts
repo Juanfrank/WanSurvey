@@ -582,4 +582,14 @@ export function resetConfigCache(): void {
   cached = null;
 }
 
+/**
+ * Forgets the owner's connection once the migrations ran: the process that serves the internet
+ * keeps only the application user's, so a leak of its environment does not give the database
+ * owner (who is above row-level security). Run again at the next start.
+ */
+export function forgetOwnerConnection(): void {
+  delete process.env.DATABASE_ADMIN_URL;
+  if (cached) cached = { ...cached, DATABASE_ADMIN_URL: undefined };
+}
+
 export const CONFIG = Symbol('CONFIG');

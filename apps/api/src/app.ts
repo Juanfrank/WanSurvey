@@ -7,7 +7,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule, type AppModuleOptions } from './app.module.js';
-import { healthAccess } from './common/health-access.js';
+import { bareClientIp, healthAccess } from './common/health-access.js';
 import { loadShedding } from './common/load-shed.js';
 import { compress, isApiPath, serveWeb } from './common/web.js';
 import { plainBodiesOnly } from './common/plain-body.js';
@@ -30,6 +30,8 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   app.useLogger(appLogger(app));
   const config = loadConfig();
   app.set('trust proxy', config.TRUST_PROXY_HOPS);
+  // Before anything reads the address (rate limits, API keys, sessions, the activity log).
+  app.use(bareClientIp());
   app.use(healthAccess(config.HEALTH_ALLOWED_IPS));
   // Failures on the server's side go to the error reporting (Application Insights), when it is on.
   app.useGlobalFilters(new ReportingFilter(app.get(HttpAdapterHost).httpAdapter));

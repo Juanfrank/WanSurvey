@@ -13,8 +13,10 @@ import { ThrottlerStorage } from '@nestjs/throttler';
 import {
   API_KEY_MAX_DAYS,
   API_KEY_SCOPES,
+  ROLE_PERMISSIONS,
   type ApiKeyBody,
   type ApiKeyScope,
+  type Role,
 } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { uuidv7 } from 'uuidv7';
@@ -214,6 +216,28 @@ export class ApiKeysService {
 
     const tenantId = row.tenant_id.toLowerCase();
     const id = row.id.toLowerCase();
+    const createdBy = row.created_by.toLowerCase();
+    // A key works only while the person who made it still could: an active account and
+    // membership, with a role of the whole organisation that manages keys (deactivating someone
+    // or taking the role away stops their keys, as it stops their sessions).
+    const creator = await this.engine.sql.withTenant(tenantId, async (tx) => {
+      const who = await sql<{ us: string; ms: string }>`
+        SELECT u.status AS us, m.status AS ms FROM users u
+        JOIN tenant_members m ON m.user_id = u.id AND m.tenant_id = ${tenantId}
+        WHERE u.id = ${createdBy}`.execute(tx);
+      const roles = await sql<{ role: string }>`
+        SELECT role FROM memberships
+        WHERE tenant_id = ${tenantId} AND user_id = ${createdBy} AND project_id IS NULL`.execute(
+        tx,
+      );
+      return { who: who.rows[0], roles: roles.rows.map((r) => r.role) };
+    });
+    if (
+      creator.who?.us !== 'active' ||
+      creator.who.ms !== 'active' ||
+      !creator.roles.some((r) => (ROLE_PERMISSIONS[r as Role] ?? []).includes('apikeys.manage'))
+    )
+      throw refuse();
     // last_used_at moves at most once a minute; a failure to record it never stops the request.
     void this.engine.sql
       .withTenant(tenantId, (tx) =>
@@ -232,7 +256,7 @@ export class ApiKeysService {
       tenantId,
       scopes,
       projectId: row.project_id ? row.project_id.toLowerCase() : null,
-      createdBy: row.created_by.toLowerCase(),
+      createdBy,
     };
   }
 }

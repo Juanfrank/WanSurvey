@@ -11,8 +11,12 @@ COPY apps/api/package.json apps/api/
 RUN pnpm install --frozen-lockfile --filter @wansurvey/api...
 COPY packages packages
 COPY apps/api apps/api
+COPY scripts/check-package-lock.mjs scripts/
+# From the lockfile, and checked against it: what ships is what was pinned and audited.
 RUN pnpm --filter @wansurvey/api... build \
-  && pnpm deploy --filter @wansurvey/api --prod --legacy /out
+  && pnpm deploy --filter @wansurvey/api --prod --config.inject-workspace-packages=true /out \
+  && rm -f /out/pnpm-lock.yaml \
+  && node scripts/check-package-lock.mjs /out
 
 FROM node:24.22.2-slim
 ENV NODE_ENV=production

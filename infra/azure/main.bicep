@@ -286,6 +286,20 @@ resource site 'Microsoft.Web/sites@2024-11-01' = {
   dependsOn: [acrPull]
 }
 
+// No basic-auth publishing: a leaked publish profile (a fixed user and password) could otherwise
+// push code to the app without Entra or MFA. Deploys go through Entra (az, the portal, Kudu).
+resource scmBasicAuth 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2024-11-01' = {
+  parent: site
+  name: 'scm'
+  properties: { allow: false }
+}
+
+resource ftpBasicAuth 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2024-11-01' = {
+  parent: site
+  name: 'ftp'
+  properties: { allow: false }
+}
+
 var images = registry.properties.loginServer
 
 resource web 'Microsoft.Web/sites/sitecontainers@2024-11-01' = {

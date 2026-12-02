@@ -65,21 +65,33 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 let loaded: Promise<{
   createApp: typeof import('./app.js').createApp;
   loadConfig: typeof import('./config.js').loadConfig;
+  forgetOwnerConnection: typeof import('./config.js').forgetOwnerConnection;
   ensureInitialAdmin: typeof import('./db/initial-admin.js').ensureInitialAdmin;
   runMssqlMigrations: typeof import('./db/mssql/migrate.js').runMssqlMigrations;
   VERSION: string;
 }> | null = null;
 function modules() {
   loaded ??= (async () => {
-    const [{ createApp }, { loadConfig }, { ensureInitialAdmin }, { runMssqlMigrations }] =
-      await Promise.all([
-        import('./app.js'),
-        import('./config.js'),
-        import('./db/initial-admin.js'),
-        import('./db/mssql/migrate.js'),
-      ]);
+    const [
+      { createApp },
+      { loadConfig, forgetOwnerConnection },
+      { ensureInitialAdmin },
+      { runMssqlMigrations },
+    ] = await Promise.all([
+      import('./app.js'),
+      import('./config.js'),
+      import('./db/initial-admin.js'),
+      import('./db/mssql/migrate.js'),
+    ]);
     const { VERSION } = await import('./version.js');
-    return { createApp, loadConfig, ensureInitialAdmin, runMssqlMigrations, VERSION };
+    return {
+      createApp,
+      loadConfig,
+      forgetOwnerConnection,
+      ensureInitialAdmin,
+      runMssqlMigrations,
+      VERSION,
+    };
   })();
   return loaded;
 }
@@ -136,6 +148,12 @@ async function prepare(): Promise<void> {
       'INITIAL_ADMIN_USER is ignored without DATABASE_ADMIN_URL: on a new installation, have the DBA run infra/sql/06-initial-admin.sql (until then Microsoft sign-in answers sso_not_configured)',
     );
   prepared = true;
+  // The owner's connection is needed no more in this process (migrations and the first
+  // administrator are done): it is forgotten before the application serves anyone.
+  if (config.DATABASE_ADMIN_URL) {
+    m.forgetOwnerConnection();
+    log().info({ context: 'Start' }, 'Owner connection used for the migrations, then forgotten');
+  }
 }
 
 async function listen(): Promise<void> {
@@ -159,6 +177,18 @@ async function listen(): Promise<void> {
     throw e;
   }
   log().info({ context: 'Start' }, `WanSurvey ${m.VERSION} listening on port ${config.PORT}`);
+  // The SQL Server certificate unchecked: whoever is between the app and the server could read
+  // the passwords and the data (docs: infra/sql/02-migrate.md).
+  if (
+    config.NODE_ENV === 'production' &&
+    [config.DATABASE_URL, config.DATABASE_READONLY_URL].some((u) =>
+      /[?&]trustServerCertificate=true/i.test(u ?? ''),
+    )
+  )
+    log().warn(
+      { context: 'Start' },
+      'A database URL has trustServerCertificate=true in production: the server certificate is not checked. Remove it (the connection stays encrypted and checked by default).',
+    );
   if (config.NODE_ENV === 'production' && config.LOG_LEVEL === 'debug')
     log().warn(
       { context: 'Start' },

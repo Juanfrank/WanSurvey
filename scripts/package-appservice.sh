@@ -30,7 +30,12 @@ pnpm --filter @wansurvey/api build
 pnpm --filter @wansurvey/web build
 
 rm -rf "$STAGE" "$OUT/$NAME.zip"
-pnpm --filter @wansurvey/api deploy --prod --legacy --config.node-linker=hoisted "$STAGE"
+# From the lockfile (inject-workspace-packages lets deploy reuse it instead of resolving again
+# from the registry): what ships is what was pinned, audited and hashed.
+pnpm --filter @wansurvey/api deploy --prod --config.inject-workspace-packages=true \
+  --config.node-linker=hoisted "$STAGE"
+rm -f "$STAGE/pnpm-lock.yaml"
+node scripts/check-package-lock.mjs "$STAGE"
 # Command links (the only symlinks); App Service starts the app with `npm start`.
 find "$STAGE/node_modules" -type d -name .bin -prune -exec rm -rf {} +
 # App Service's Node images are Debian (glibc): the musl build of the canvas is not used.

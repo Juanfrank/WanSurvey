@@ -167,3 +167,28 @@ describe('startup checks', () => {
     expect(loadConfig({ ...entra, INITIAL_ADMIN_USER: '' }).INITIAL_ADMIN_USER).toBeUndefined();
   });
 });
+
+describe('the owner connection', () => {
+  it('is forgotten by the process once the migrations ran', async () => {
+    const { forgetOwnerConnection, resetConfigCache } = await import('../src/config.js');
+    const saved = { ...process.env };
+    try {
+      Object.assign(process.env, {
+        NODE_ENV: 'development',
+        LOCAL_LOGIN_ENABLED: 'true',
+        DATABASE_URL: 'mssql://u:p@localhost:1433/db',
+        DATABASE_ADMIN_URL: 'mssql://owner:secret@localhost:1433/db',
+        ENCRYPTION_KEY: KEY,
+      });
+      resetConfigCache();
+      expect(loadConfig().DATABASE_ADMIN_URL).toContain('owner');
+      forgetOwnerConnection();
+      expect(process.env.DATABASE_ADMIN_URL).toBeUndefined();
+      expect(loadConfig().DATABASE_ADMIN_URL).toBeUndefined();
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+      Object.assign(process.env, saved);
+      resetConfigCache();
+    }
+  });
+});

@@ -247,11 +247,17 @@ export const CUSTOM_ROLES = [
 ] as const satisfies readonly Role[];
 export type CustomRole = (typeof CUSTOM_ROLES)[number];
 
-/** Never given to a customised role: running the organisation stays with its administrators. */
+/**
+ * Never given to a customised role: running the organisation stays with its administrators, and
+ * what is the owners' alone (API keys, exporting the audit log) stays theirs: an administrator,
+ * who may change the roles, could otherwise give it to a role and that role to an account.
+ */
 export const RESERVED_PERMISSIONS: readonly Permission[] = [
   'tenant.manage',
   'tenant.billing',
   'tenant.delete',
+  'apikeys.manage',
+  'audit.export',
 ];
 
 /** An organisation's changes to the default matrix: the full list of each changed role. */
@@ -270,9 +276,16 @@ export function roleMatrix(overrides?: unknown): RoleMatrix {
   >;
   const matrix = { ...ROLE_PERMISSIONS };
   for (const role of CUSTOM_ROLES) {
-    const list = RolePermissionList.safeParse(changes[role]);
+    // A stored list made before a permission was reserved keeps the rest, without it.
+    const list = z.array(Permission).max(PERMISSIONS.length).safeParse(changes[role]);
     // Every role keeps seeing the organisation it belongs to.
-    if (list.success) matrix[role] = [...new Set<Permission>(['tenant.read', ...list.data])];
+    if (list.success)
+      matrix[role] = [
+        ...new Set<Permission>([
+          'tenant.read',
+          ...list.data.filter((p) => !RESERVED_PERMISSIONS.includes(p)),
+        ]),
+      ];
   }
   return matrix;
 }

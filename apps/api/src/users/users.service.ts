@@ -8,8 +8,10 @@ import {
 } from '@nestjs/common';
 import {
   externalAccessOpened,
+  ROLE_PERMISSIONS,
   ROLE_RANK,
   roleMatrix,
+  type Permission,
   twoStepRequired,
   type Role,
   type RoleMatrix,
@@ -17,7 +19,7 @@ import {
 import { uuidv7 } from 'uuidv7';
 import { AuditService } from '../audit/audit.service.js';
 import { AUTH_REPO, type AuthRepo } from '../auth/auth-repo.js';
-import { tenantRank, type AuthContext, type MembershipGrant } from '../common/auth-context.js';
+import { can, tenantRank, type AuthContext, type MembershipGrant } from '../common/auth-context.js';
 import { sha256Hex } from '../common/crypto.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { USERS_REPO, type UsersRepo, type UsersTx } from './users-repo.js';
@@ -25,6 +27,20 @@ import { MAILER, type Mailer } from '../mail/mailer.js';
 import { ORG_REPO, type OrgRepo } from '../projects/org-repo.js';
 
 const INVITATION_TTL_HOURS = 7 * 24;
+
+/**
+ * The permissions a customised role carries beyond its defaults that the actor does not hold
+ * where the role is granted (the defaults are the product's own: granting them is the rank's).
+ */
+export function permissionsBeyondActor(
+  ctx: AuthContext,
+  matrix: RoleMatrix,
+  role: Role,
+  projectId: string | null,
+): Permission[] {
+  const defaults = new Set(ROLE_PERMISSIONS[role]);
+  return matrix[role].filter((p) => !defaults.has(p) && !can(ctx.memberships, p, projectId));
+}
 
 @Injectable()
 export class UsersService {
@@ -99,10 +115,20 @@ export class UsersService {
     });
   }
 
-  /** Role changes may not grant above the actor's own rank; only owners manage owners. */
-  private assertCanGrant(ctx: AuthContext, grants: MembershipGrant[]) {
+  /**
+   * Role changes may not grant above the actor's own rank; only owners manage owners; and a role
+   * the organisation customised may not carry, where it is granted, a permission the actor does
+   * not hold there (an administrator could otherwise widen a lower role and hand it out).
+   */
+  private assertCanGrant(ctx: AuthContext, grants: MembershipGrant[], matrix: RoleMatrix) {
     const rank = tenantRank(ctx.memberships);
     for (const g of grants) {
+      const beyond = permissionsBeyondActor(ctx, matrix, g.role, g.projectId);
+      if (beyond.length)
+        throw new ForbiddenException({
+          code: 'CANNOT_GRANT_ROLE',
+          message: `You cannot grant the ${g.role} role: it was given permissions you do not have (${beyond.join(', ')})`,
+        });
       if (g.role === 'owner' && rank < ROLE_RANK.owner)
         throw new ForbiddenException({
           code: 'OWNER_ONLY',
@@ -135,14 +161,10 @@ export class UsersService {
       reason?: string;
     },
   ) {
-    this.assertCanGrant(ctx, input.memberships);
+    const roles = await this.matrix(ctx);
+    this.assertCanGrant(ctx, input.memberships, roles);
     await this.assertOrganisationDomain(ctx.tenantId, input.email);
-    const external = this.externalAccess(
-      await this.matrix(ctx),
-      [],
-      input.memberships,
-      input.reason,
-    );
+    const external = this.externalAccess(roles, [], input.memberships, input.reason);
     // Accounts are global: an e-mail that already has one is linked, not duplicated.
     const existingId = (await this.authRepo.userByEmail(input.email))?.id ?? null;
     const userId = existingId ?? uuidv7();
@@ -318,8 +340,8 @@ export class UsersService {
         code: 'OWN_ROLES',
         message: 'You cannot change your own roles',
       });
-    this.assertCanGrant(ctx, grants);
     const matrix = await this.matrix(ctx);
+    this.assertCanGrant(ctx, grants, matrix);
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const before = await this.loadTarget(t, ctx, userId);
       await this.assertProjectsExist(t, grants);

@@ -17,6 +17,14 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Security, phase 1 of the audit** (`out/auditoria-seguridad.md`):
+  - **The package ships the lockfile's versions.** `package-appservice.sh` and the API Dockerfile deploy from `pnpm-lock.yaml` (no `--legacy` re-resolution from the registry), and `scripts/check-package-lock.mjs` fails the build if any shipped package is not a locked version (the last zip had 33). Overrides fix `minimatch`, `cross-spawn` and `fast-xml-parser` advisories, so the CI dependency audit passes again; production has none.
+  - **Rate limits count per client again.** App Service forwards `ip:port` (a new port per connection), so every limit gave each connection a fresh allowance and API-key address lists never matched; `req.ip` is now the bare address for everything.
+  - **Owner-only powers stay with owners.** `apikeys.manage` and `audit.export` can no longer be given to a customised role, and nobody can grant a customised role that carries permissions they do not hold themselves (users page and project people).
+  - **API keys stop with their maker**: a key works only while whoever made it is an active member who still manages keys.
+  - **Hostile .xlsx samples are refused** quickly: only the chosen sheet is read, with limits on rows, cells (2 M), columns (500) and inflated size (100 MB); a 1.4 KB file that took ~650 MB is refused in milliseconds.
+  - **The owner's database connection is forgotten** once the migrations at start ran: the serving process keeps only `DATABASE_URL`.
+  - The API warns at start if a production database URL has `trustServerCertificate=true`; the guide no longer shows it. The Bicep template turns off basic-auth publishing (SCM and FTP).
 - **A test finds every word the screens cannot reach** (`apps/web/test/i18n-lookup.test.ts`): every key of the staff and questionnaire catalogues, in both languages, is looked up as the app does (a `:` or `.` inside a key made i18next show a piece of it, as the API keys page did), and every value the app names (scopes, webhook events, audit actions, roles, modes, question types, call outcomes, sampling methods…) has its words. The API keys' words are now `area_read`.
 - **API keys: what each key may read is named again** («Proyectos», «Casos»…; it showed «read» for every one, in the new-key form and in the list), and a key's name keeps its line with the start of the key under it.
 - **«Bitácora» is now «Auditoría»** (in English, «Audit log»): the menu, the page, its permissions and every mention. Its address and data do not change.
