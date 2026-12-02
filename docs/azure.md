@@ -29,11 +29,11 @@ az deployment group create -g <group> -f infra/azure/main.bicep \
   -p name=wansurvey acrName=<registry> imageTag=<tag> publicUrl=https://encuestas.example.org \
      databaseUrl='@Microsoft.KeyVault(SecretUri=…)' redisUrl='@Microsoft.KeyVault(SecretUri=…)' \
      encryptionKey='@Microsoft.KeyVault(SecretUri=…)' smtpUrl=… mailFrom='WanSurvey <encuestas@example.org>' \
-     passwordLogin=false entraTenantId=<directory id> entraClientId=<client id> \
+     entraTenantId=<directory id> entraClientId=<client id> \
      entraClientSecret='@Microsoft.KeyVault(SecretUri=…)' entraAllowedDomains=agency.org
 ```
 
-`passwordLogin=false` makes sign-in the Microsoft button alone (`docs/sso-entra.md`, section 4). It defaults to `true`, so redeploying an environment that uses passwords keeps them. With `false`, the API refuses to start unless the four `entra*` values are all set (an empty one counts as missing). Each organisation turns Microsoft on and lists its e-mail domains on its Organisation page, and chooses there whether to require it (owners keep a password).
+Sign-in is the Microsoft button alone: production has no local accounts (e-mail and password exist only with `LOCAL_LOGIN_ENABLED=true` and `NODE_ENV=development`, and the API refuses `LOCAL_LOGIN_ENABLED=true` in production). The API refuses to start unless the four `entra*` values are all set (an empty one counts as missing). Each organisation turns Microsoft on and lists its e-mail domains on its Organisation page.
 
 The three separate apps of the earlier setup (web, API and worker each on its own Web App) still work: set `API_UPSTREAM` to the API app's address and `TRUST_PROXY_HOPS=3`. Docker Compose on App Service retires on 31 March 2027; sidecars are its replacement, so the single app is the layout to keep.
 
@@ -64,7 +64,7 @@ EXPORT_STORAGE=blob                # export files in Blob Storage
 AZURE_STORAGE_ACCOUNT_NAME=<account>
 AZURE_STORAGE_CONTAINER=exports
 AZURE_CLIENT_ID=<the user-assigned identity's client id>
-# PASSWORD_LOGIN left out: the Microsoft button only (true turns passwords on)
+# No LOCAL_LOGIN_ENABLED: production signs in with Microsoft only
 ENTRA_TENANT_ID=<directory id>     # with ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET (a Key Vault reference or the secret)
 ENTRA_ALLOWED_DOMAINS=agency.org   # (secret from Key Vault)
 API_UPSTREAM=http://localhost:3000

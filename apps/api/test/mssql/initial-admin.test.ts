@@ -47,7 +47,7 @@ describe.skipIf(!configured)('SQL Server: INITIAL_ADMIN_USER', () => {
     DATABASE_ADMIN_URL: adminUrl,
     ENTRA_AUTHORITY_HOST: '',
     PUBLIC_URL: WEB,
-    PASSWORD_LOGIN: 'false',
+    LOCAL_LOGIN_ENABLED: 'false',
     ENTRA_TENANT_ID: entraTenantId,
     ENTRA_CLIENT_ID: CLIENT_ID,
     ENTRA_CLIENT_SECRET: 'deploy-secret',

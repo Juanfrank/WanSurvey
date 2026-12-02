@@ -51,9 +51,9 @@ export class AuthController {
     private readonly tenancy: Tenancy,
   ) {}
 
-  /** With password sign-in off (PASSWORD_LOGIN=false), every password route answers this. */
+  /** With password sign-in off (LOCAL_LOGIN_ENABLED=false), every password route answers this. */
   private passwordsOff() {
-    if (this.config.PASSWORD_LOGIN) return;
+    if (this.config.LOCAL_LOGIN_ENABLED) return;
     throw new ForbiddenException({
       code: 'PASSWORD_LOGIN_DISABLED',
       message: 'Sign in with Microsoft',
@@ -72,7 +72,7 @@ export class AuthController {
   @Get('methods')
   methods() {
     return {
-      password: this.config.PASSWORD_LOGIN,
+      password: this.config.LOCAL_LOGIN_ENABLED,
       // With one organisation there is nothing to find from the e-mail's domain.
       microsoftNeedsEmail: !this.tenancy.single,
       singleTenant: this.tenancy.single,

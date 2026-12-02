@@ -149,7 +149,7 @@ const env = {
   DATABASE_ADMIN_URL: url('sa', state.saPassword),
   ENCRYPTION_KEY: state.encryptionKey,
   // The demo people sign in with their passwords (off unless turned on).
-  PASSWORD_LOGIN: process.env.PASSWORD_LOGIN ?? 'true',
+  LOCAL_LOGIN_ENABLED: process.env.LOCAL_LOGIN_ENABLED ?? 'true',
   MAILER: 'console',
   EXPORT_STORAGE: 'local',
   DATA_DIR: join(HERE, '.dev', 'files'),

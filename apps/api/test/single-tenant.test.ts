@@ -12,7 +12,7 @@ import {
 
 const base = {
   NODE_ENV: 'development',
-  PASSWORD_LOGIN: 'true',
+  LOCAL_LOGIN_ENABLED: 'true',
   DATABASE_URL: 'mssql://u:p@localhost:1433/db',
   ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
 } as NodeJS.ProcessEnv;

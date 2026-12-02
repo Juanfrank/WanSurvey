@@ -18,7 +18,7 @@ const WEB = 'http://localhost:5173';
 const CLIENT_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
 /**
- * Production with Microsoft only (PASSWORD_LOGIN=false): the sign-in asks for the e-mail, finds the
+ * Production with Microsoft only (LOCAL_LOGIN_ENABLED=false): the sign-in asks for the e-mail, finds the
  * organisation from its domain and uses the deployment's directory, no password route, and
  * sessions bound to the directory that issued them.
  */
@@ -35,7 +35,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     Object.assign(process.env, {
       ENTRA_AUTHORITY_HOST: entra.host,
       PUBLIC_URL: WEB,
-      PASSWORD_LOGIN: 'false',
+      LOCAL_LOGIN_ENABLED: 'false',
       ENTRA_TENANT_ID: entraTenantId,
       ENTRA_CLIENT_ID: CLIENT_ID,
       ENTRA_CLIENT_SECRET: 'deploy-secret',
@@ -65,7 +65,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     ])
       delete process.env[k];
     // Back to the tests' own setting (vitest.mssql.config.ts).
-    process.env.PASSWORD_LOGIN = 'true';
+    process.env.LOCAL_LOGIN_ENABLED = 'true';
     resetConfigCache();
   });
 
@@ -294,7 +294,7 @@ describe.skipIf(!configured).each([false, true])(
       Object.assign(process.env, {
         ENTRA_AUTHORITY_HOST: entra.host,
         // On here (off unless set; another block of this file takes it away when done).
-        PASSWORD_LOGIN: 'true',
+        LOCAL_LOGIN_ENABLED: 'true',
         ENTRA_TENANT_ID: entraTenantId,
         ENTRA_CLIENT_ID: CLIENT_ID,
         ENTRA_CLIENT_SECRET: 'deploy-secret',
@@ -346,7 +346,7 @@ describe.skipIf(!configured).each([false, true])(
 );
 
 describe('configuration of Microsoft-only sign-in', () => {
-  const base = () => ({ ...process.env, PASSWORD_LOGIN: 'true' }) as NodeJS.ProcessEnv;
+  const base = () => ({ ...process.env, LOCAL_LOGIN_ENABLED: 'true' }) as NodeJS.ProcessEnv;
   const deployment = {
     ENTRA_TENANT_ID: randomUUID(),
     ENTRA_CLIENT_ID: CLIENT_ID,
@@ -355,12 +355,12 @@ describe('configuration of Microsoft-only sign-in', () => {
   };
 
   it('refuses to start without passwords and without the deployment’s directory', () => {
-    expect(() => loadConfig({ ...base(), PASSWORD_LOGIN: 'false' })).toThrow(
-      /PASSWORD_LOGIN: password sign-in is off/,
+    expect(() => loadConfig({ ...base(), LOCAL_LOGIN_ENABLED: 'false' })).toThrow(
+      /LOCAL_LOGIN_ENABLED: sign-in with e-mail and password is off/,
     );
-    expect(loadConfig({ ...base(), ...deployment, PASSWORD_LOGIN: 'false' }).PASSWORD_LOGIN).toBe(
-      false,
-    );
+    expect(
+      loadConfig({ ...base(), ...deployment, LOCAL_LOGIN_ENABLED: 'false' }).LOCAL_LOGIN_ENABLED,
+    ).toBe(false);
   });
 
   it('refuses Entra ids that are not GUIDs', () => {

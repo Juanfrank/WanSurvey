@@ -31,7 +31,7 @@ export class AboutController {
         sms: c.SMS_PROVIDER === 'acs',
         email: c.MAILER === 'smtp',
         microsoftSignIn: !!c.ENTRA_CLIENT_ID,
-        passwordLogin: c.PASSWORD_LOGIN,
+        passwordLogin: c.LOCAL_LOGIN_ENABLED,
         errorReporting: !!c.APPLICATIONINSIGHTS_CONNECTION_STRING,
       },
     };

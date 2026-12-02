@@ -60,7 +60,7 @@ describe('App Service settings templates', () => {
       const config = loadConfig(env_);
       expect(config.NODE_ENV).toBe(env);
       expect(config.EXPORT_STORAGE).toBe('blob');
-      expect(config.PASSWORD_LOGIN).toBe(env === 'development');
+      expect(config.LOCAL_LOGIN_ENABLED).toBe(env === 'development');
     });
 
   for (const env of ['development', 'production'] as const) {

@@ -30,6 +30,7 @@ export const RENAMED_VARIABLES: Record<string, string> = {
   // The organisation is found from the e-mail's domain: nothing replaces these.
   SSO_DEFAULT_ORG: 'nothing (the organisation is found from the e-mail domain; docs/sso-entra.md)',
   ENTRA_ENFORCE: 'nothing (each organisation requires Microsoft in its own settings)',
+  PASSWORD_LOGIN: 'LOCAL_LOGIN_ENABLED (on only with NODE_ENV=development)',
 };
 
 /** Settings that are secrets, and what a placeholder looks like. */
@@ -169,11 +170,13 @@ const Env = z.object({
   /** Microsoft identity platform host; overridable for tests or sovereign clouds. */
   ENTRA_AUTHORITY_HOST: z.string().url().default('https://login.microsoftonline.com'),
   /**
-   * Sign-in with e-mail and password: off unless 'true'. Off, only Microsoft (Entra ID) is used:
-   * the sign-in page shows the Microsoft button alone, the password and two-step endpoints refuse,
-   * and nothing about passwords or the app's two-step verification is shown.
+   * Sign-in with e-mail and password (local accounts): on only with BOTH LOCAL_LOGIN_ENABLED=true
+   * and NODE_ENV=development (or test, the automated tests'); 'true' with NODE_ENV=production
+   * stops the start. Off, only Microsoft (Entra ID) is used: the sign-in page shows the Microsoft
+   * button alone, the password and two-step endpoints refuse, and nothing about passwords or the
+   * app's two-step verification is shown.
    */
-  PASSWORD_LOGIN: z
+  LOCAL_LOGIN_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
@@ -538,10 +541,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           `Invalid configuration:\n  INITIAL_ADMIN_USER: the domain ${domain} is not in ENTRA_ALLOWED_DOMAINS`,
         );
     }
-    // Without passwords and without the deployment's directory nobody could sign in.
-    if (!d.PASSWORD_LOGIN && missing.length)
+    // Local accounts (e-mail and password) only in development: never in production.
+    if (d.LOCAL_LOGIN_ENABLED && d.NODE_ENV === 'production')
       throw new Error(
-        'Invalid configuration:\n  PASSWORD_LOGIN: password sign-in is off (it is unless PASSWORD_LOGIN=true), so Microsoft sign-in is needed: ENTRA_TENANT_ID, ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET and ENTRA_REDIRECT_URI',
+        'Invalid configuration:\n  LOCAL_LOGIN_ENABLED: sign-in with e-mail and password is only for NODE_ENV=development; remove it (or set it to false) in production',
+      );
+    // Without passwords and without the deployment's directory nobody could sign in.
+    if (!d.LOCAL_LOGIN_ENABLED && missing.length)
+      throw new Error(
+        'Invalid configuration:\n  LOCAL_LOGIN_ENABLED: sign-in with e-mail and password is off (it is on only with LOCAL_LOGIN_ENABLED=true and NODE_ENV=development), so Microsoft sign-in is needed: ENTRA_TENANT_ID, ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET and ENTRA_REDIRECT_URI',
       );
   }
   if (!parsed.success) {

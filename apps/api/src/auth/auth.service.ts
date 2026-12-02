@@ -208,7 +208,7 @@ export class AuthService {
     }
     // Microsoft only: a session from one organisation's directory opens another organisation
     // only through that one's directory (owners included: there is no password to fall back on).
-    const adOnly = !this.config.PASSWORD_LOGIN;
+    const adOnly = !this.config.LOCAL_LOGIN_ENABLED;
     const targetSso = adOnly ? await this.ssoConfigs.forTenant(target.id) : null;
     if (
       adOnly &&
@@ -315,7 +315,7 @@ export class AuthService {
     // by someone who set it up while passwords were on.
     const mfaState: AuthContext['mfaState'] = opts.mfaVerifiedBy
       ? 'ok'
-      : opts.totpEnabled && this.config.PASSWORD_LOGIN
+      : opts.totpEnabled && this.config.LOCAL_LOGIN_ENABLED
         ? 'pending'
         : needs2fa
           ? 'enroll'

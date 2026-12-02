@@ -29,7 +29,7 @@ describe('the public about answer', () => {
       GEOCODER: 'nominatim',
       SMS_PROVIDER: 'console',
       ENTRA_CLIENT_ID: 'x',
-      PASSWORD_LOGIN: true,
+      LOCAL_LOGIN_ENABLED: true,
     });
     expect(a.organisation).toBeNull();
     expect(a.privacyContact).toBeNull();

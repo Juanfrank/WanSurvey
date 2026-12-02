@@ -79,7 +79,7 @@ export class UsersService {
          * sign-in brings its own MFA), and every password sign-in needs it.
          */
         twoStepRequired:
-          this.config.PASSWORD_LOGIN &&
+          this.config.LOCAL_LOGIN_ENABLED &&
           u.hasPassword &&
           twoStepRequired(
             grants.filter((g) => g.userId === u.id).map((g) => g.role),
@@ -202,7 +202,7 @@ export class UsersService {
    * never be accepted, so it is refused, naming the domains.
    */
   private async assertOrganisationDomain(tenantId: string, email: string) {
-    if (this.config.PASSWORD_LOGIN) return;
+    if (this.config.LOCAL_LOGIN_ENABLED) return;
     const sso = await this.authRepo.inTenant(tenantId, (t) => t.ssoSettings());
     const deployment = this.config.ENTRA_ALLOWED_DOMAINS;
     const domains = (sso?.enabled ? sso.allowedDomains : []).filter(
@@ -230,7 +230,7 @@ export class UsersService {
   ): Promise<string> {
     // Without passwords the invitation is accepted by signing in with Microsoft to the
     // organisation that sent it; the link carries the organisation, not the token.
-    if (!this.config.PASSWORD_LOGIN) {
+    if (!this.config.LOCAL_LOGIN_ENABLED) {
       const link = `${this.config.PUBLIC_URL}/accept-invitation?org=${encodeURIComponent(org)}`;
       await this.mailer.send({
         to: member.email,

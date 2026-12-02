@@ -16,7 +16,7 @@ function apiEnv(): Record<string, string> {
     // database; global setup migrates it.
     ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
     // The demo people sign in with their passwords (off unless turned on).
-    PASSWORD_LOGIN: 'true',
+    LOCAL_LOGIN_ENABLED: 'true',
     PUBLIC_URL: `http://localhost:${WEB_PORT}`,
     LOGIN_RATE_LIMIT: '1000',
     RATE_LIMIT_PER_IP: '100000',

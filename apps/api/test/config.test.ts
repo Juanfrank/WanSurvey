@@ -4,7 +4,7 @@ import { loadConfig, RENAMED_VARIABLES } from '../src/config.js';
 const KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 const base = {
   NODE_ENV: 'development',
-  PASSWORD_LOGIN: 'true',
+  LOCAL_LOGIN_ENABLED: 'true',
   DATABASE_URL: 'mssql://u:p@localhost:1433/db',
   ENCRYPTION_KEY: KEY,
 } as NodeJS.ProcessEnv;
@@ -32,8 +32,14 @@ describe('configuration names', () => {
 });
 
 describe('startup checks', () => {
+  // Production signs in with Microsoft only (local accounts are for development).
   const prod = {
     ...base,
+    LOCAL_LOGIN_ENABLED: 'false',
+    ENTRA_TENANT_ID: '11111111-1111-1111-1111-111111111111',
+    ENTRA_CLIENT_ID: '22222222-2222-2222-2222-222222222222',
+    ENTRA_CLIENT_SECRET: 'secret',
+    ENTRA_REDIRECT_URI: 'https://app.example.org/api/auth/entra/callback',
     NODE_ENV: 'production',
     EXPORT_STORAGE: 'blob',
     AZURE_STORAGE_ACCOUNT_NAME: 'acct',
@@ -50,11 +56,13 @@ describe('startup checks', () => {
     expect(loadConfig(prod).AZURE_STORAGE_ACCOUNT_NAME).toBe('acct');
   });
 
-  it('password sign-in is off unless PASSWORD_LOGIN=true, and off it needs Microsoft sign-in', () => {
-    const { PASSWORD_LOGIN: _, ...noSetting } = base;
-    expect(() => loadConfig(noSetting)).toThrow(/PASSWORD_LOGIN: password sign-in is off/);
-    expect(() => loadConfig({ ...base, PASSWORD_LOGIN: 'false' })).toThrow(/ENTRA_TENANT_ID/);
-    expect(loadConfig(base).PASSWORD_LOGIN).toBe(true);
+  it('local sign-in needs LOCAL_LOGIN_ENABLED=true and development; off, Microsoft sign-in', () => {
+    const { LOCAL_LOGIN_ENABLED: _, ...noSetting } = base;
+    expect(() => loadConfig(noSetting)).toThrow(
+      /LOCAL_LOGIN_ENABLED: sign-in with e-mail and password is off/,
+    );
+    expect(() => loadConfig({ ...base, LOCAL_LOGIN_ENABLED: 'false' })).toThrow(/ENTRA_TENANT_ID/);
+    expect(loadConfig(base).LOCAL_LOGIN_ENABLED).toBe(true);
     const entra = {
       ...noSetting,
       ENTRA_TENANT_ID: '11111111-1111-1111-1111-111111111111',
@@ -62,7 +70,15 @@ describe('startup checks', () => {
       ENTRA_CLIENT_SECRET: 'secret',
       ENTRA_REDIRECT_URI: 'http://localhost:5173/api/auth/entra/callback',
     };
-    expect(loadConfig(entra).PASSWORD_LOGIN).toBe(false);
+    expect(loadConfig(entra).LOCAL_LOGIN_ENABLED).toBe(false);
+    // Both conditions: 'true' and development. Production refuses it.
+    expect(() => loadConfig({ ...prod, LOCAL_LOGIN_ENABLED: 'true' })).toThrow(
+      /LOCAL_LOGIN_ENABLED: sign-in with e-mail and password is only for NODE_ENV=development/,
+    );
+    // The former name is not read: it stops the start, naming the new one.
+    expect(() => loadConfig({ ...base, PASSWORD_LOGIN: 'true' })).toThrow(
+      /PASSWORD_LOGIN: removed or renamed, see: LOCAL_LOGIN_ENABLED/,
+    );
   });
 
   it('public addresses lose their final slash', () => {
