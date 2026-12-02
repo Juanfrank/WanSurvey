@@ -4,6 +4,7 @@ import { loadConfig, RENAMED_VARIABLES } from '../src/config.js';
 const KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 const base = {
   NODE_ENV: 'development',
+  PASSWORD_LOGIN: 'true',
   DATABASE_URL: 'mssql://u:p@localhost:1433/db',
   ENCRYPTION_KEY: KEY,
 } as NodeJS.ProcessEnv;
@@ -47,6 +48,31 @@ describe('startup checks', () => {
       loadConfig({ ...base, AZURE_STORAGE_CONTAINER: 'exports', EXPORT_STORAGE: 'local' }),
     ).toThrow(/AZURE_STORAGE_ACCOUNT_NAME: required with AZURE_STORAGE_CONTAINER/);
     expect(loadConfig(prod).AZURE_STORAGE_ACCOUNT_NAME).toBe('acct');
+  });
+
+  it('password sign-in is off unless PASSWORD_LOGIN=true, and off it needs Microsoft sign-in', () => {
+    const { PASSWORD_LOGIN: _, ...noSetting } = base;
+    expect(() => loadConfig(noSetting)).toThrow(/PASSWORD_LOGIN: password sign-in is off/);
+    expect(() => loadConfig({ ...base, PASSWORD_LOGIN: 'false' })).toThrow(/ENTRA_TENANT_ID/);
+    expect(loadConfig(base).PASSWORD_LOGIN).toBe(true);
+    const entra = {
+      ...noSetting,
+      ENTRA_TENANT_ID: '11111111-1111-1111-1111-111111111111',
+      ENTRA_CLIENT_ID: '22222222-2222-2222-2222-222222222222',
+      ENTRA_CLIENT_SECRET: 'secret',
+      ENTRA_REDIRECT_URI: 'http://localhost:5173/api/auth/entra/callback',
+    };
+    expect(loadConfig(entra).PASSWORD_LOGIN).toBe(false);
+  });
+
+  it('public addresses lose their final slash', () => {
+    const c = loadConfig({
+      ...base,
+      PUBLIC_URL: 'https://app.example.org//',
+      PUBLIC_SURVEY_URL: 'https://s.example.org/',
+    });
+    expect(c.PUBLIC_URL).toBe('https://app.example.org');
+    expect(c.PUBLIC_SURVEY_URL).toBe('https://s.example.org');
   });
 
   it('the storage account is a bare name, not a URL', () => {

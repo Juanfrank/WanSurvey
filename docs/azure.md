@@ -64,7 +64,7 @@ EXPORT_STORAGE=blob                # export files in Blob Storage
 AZURE_STORAGE_ACCOUNT_NAME=<account>
 AZURE_STORAGE_CONTAINER=exports
 AZURE_CLIENT_ID=<the user-assigned identity's client id>
-PASSWORD_LOGIN=false               # the Microsoft button only
+# PASSWORD_LOGIN left out: the Microsoft button only (true turns passwords on)
 ENTRA_TENANT_ID=<directory id>     # with ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET (a Key Vault reference or the secret)
 ENTRA_ALLOWED_DOMAINS=agency.org   # (secret from Key Vault)
 API_UPSTREAM=http://localhost:3000

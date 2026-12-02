@@ -93,6 +93,8 @@ export const teamEn = {
     idCode: 'Staff code (optional)',
     idCodeHelp: 'Your own code for this person, e.g. an interviewer number; shown in metrics.',
     help: 'They receive an e-mail to choose a password (valid 7 days). Someone who already has a WanSurvey account confirms with it.',
+    helpMicrosoft:
+      'They receive the invitation (or you send them its link) and accept it by signing in with their Microsoft work account.',
     send: 'Send invitation',
     cancel: 'Cancel',
   },
@@ -270,6 +272,8 @@ export const teamEs: typeof teamEn = {
     idCodeHelp:
       'Su propio código para esta persona, p. ej., el número de entrevistador; se muestra en las métricas.',
     help: 'Recibe un correo para elegir su contraseña (válido 7 días). Quien ya tiene una cuenta de WanSurvey confirma con ella.',
+    helpMicrosoft:
+      'Recibe la invitación (o usted le envía su enlace) y la acepta al ingresar con su cuenta de trabajo de Microsoft.',
     send: 'Enviar invitación',
     cancel: 'Cancelar',
   },

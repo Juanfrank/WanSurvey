@@ -63,6 +63,7 @@ setsid env -i PATH="$PATH" HOME="$DIR" PORT="$PORT" NODE_ENV=production \
   DATABASE_ADMIN_URL="$ADMIN_URL" \
   DATABASE_URL="$APP_URL" \
   ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+  PASSWORD_LOGIN=true \
   PUBLIC_URL="http://localhost:$PORT" \
   MAILER=console EXPORT_STORAGE=blob \
   AZURE_STORAGE_CONNECTION_STRING='UseDevelopmentStorage=true' \

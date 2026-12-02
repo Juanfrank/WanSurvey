@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { usePasswordLogin } from '../auth-methods.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { useMe } from '../routes/AppLayout.js';
 import { MoreMenu } from '../routes/MoreMenu.js';
@@ -153,6 +154,7 @@ const KEY_WARNING_DAYS = 15;
 function AdminHome({ permissions }: { permissions: readonly string[] }) {
   const { t } = useTranslation();
   const me = useMe();
+  const passwords = usePasswordLogin();
   const tenantId = me.data?.tenantId;
   const sections = adminSectionsFor(permissions);
   const can = (p: string) => permissions.includes(p);
@@ -181,13 +183,16 @@ function AdminHome({ permissions }: { permissions: readonly string[] }) {
       to: '/admin/users',
       search: { status: 'invited' },
     },
-    // Everyone who signs in with a password must set it up (Microsoft sign-in has its own MFA).
-    people.data && {
-      key: 'without2fa',
-      n: members.filter((m) => m.status === 'active' && m.twoStepRequired && !m.totpEnabled).length,
-      to: '/admin/users',
-      search: { twoStep: 'required' },
-    },
+    // Everyone who signs in with a password must set it up (Microsoft sign-in has its own MFA);
+    // without password sign-in there is nothing to set up.
+    passwords &&
+      people.data && {
+        key: 'without2fa',
+        n: members.filter((m) => m.status === 'active' && m.twoStepRequired && !m.totpEnabled)
+          .length,
+        to: '/admin/users',
+        search: { twoStep: 'required' },
+      },
     keys.data && {
       key: 'keysExpiring',
       n: keys.data.filter((k) => {

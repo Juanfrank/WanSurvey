@@ -1,23 +1,15 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, ApiError, ssoStartUrl, type AuthMethods, type LoginResponse } from '../api.js';
+import { api, ApiError, ssoStartUrl, type LoginResponse } from '../api.js';
 import { AuthShell, Button, ErrorText, Field } from './ui.js';
 import { useNote } from '../i18n-messages.js';
 
-/**
- * What the sign-in page offers. Until it is known (or if it cannot be read) the password form
- * shows, as before; with password sign-in off the server refuses it anyway.
- */
-export function useAuthMethods() {
-  return useQuery({
-    queryKey: ['auth-methods'],
-    queryFn: () => api<AuthMethods>('/auth/methods'),
-    staleTime: Infinity,
-    retry: 1,
-  });
-}
+import { useAuthMethods } from '../auth-methods.js';
+
+// What the sign-in page offers: password sign-in only once the server says it is on.
+export { useAuthMethods };
 
 /**
  * Microsoft sign-in where it is the only way in: the button, and the e-mail field only when
@@ -87,8 +79,9 @@ export function LoginPage() {
   );
   const [ssoUrl, setSsoUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const methods = useAuthMethods().data;
-  const passwords = methods?.password ?? true;
+  const methodsQuery = useAuthMethods();
+  const methods = methodsQuery.data;
+  const passwords = methods?.password === true;
   const needsEmail = methods?.microsoftNeedsEmail ?? true;
 
   const submit = async (e: FormEvent) => {
@@ -124,6 +117,14 @@ export function LoginPage() {
     if (needsEmail) return setError({ key: 'login.microsoftNeedsEmail' });
     window.location.assign(ssoStartUrl());
   };
+
+  // Neither form until the server says which (a moment): no password form that then goes away.
+  if (methodsQuery.isPending)
+    return (
+      <AuthShell title={t('login.title')}>
+        <ErrorText>{error}</ErrorText>
+      </AuthShell>
+    );
 
   if (!passwords)
     return (

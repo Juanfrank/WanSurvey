@@ -15,7 +15,13 @@ import {
   type DataColumn,
   type ActiveFilter,
 } from '../routes/ui.js';
-import { AUDIT_ACTIONS, AUDIT_PRESETS, type AuditPreset } from './audit-actions.js';
+import {
+  AUDIT_ACTIONS,
+  AUDIT_PRESETS,
+  PASSWORD_ACTIONS,
+  type AuditPreset,
+} from './audit-actions.js';
+import { usePasswordLogin } from '../auth-methods.js';
 import { actionLabel, describeDetails, type DescribeContext } from './audit-details.js';
 import { wordsLocale } from '../format.js';
 
@@ -120,11 +126,15 @@ export function AuditPage() {
   });
   const entries = useMemo(() => log.data?.pages.flat() ?? [], [log.data]);
 
+  // Without password sign-in its actions (the app's two-step code, password resets) cannot
+  // happen: they are not offered as filters (entries from before still show in the log).
+  const passwords = usePasswordLogin();
   const groups = useMemo(() => {
     const m = new Map<string, string[]>();
-    for (const a of AUDIT_ACTIONS) m.set(areaOf(a), [...(m.get(areaOf(a)) ?? []), a]);
+    for (const a of AUDIT_ACTIONS.filter((x) => passwords || !PASSWORD_ACTIONS.has(x)))
+      m.set(areaOf(a), [...(m.get(areaOf(a)) ?? []), a]);
     return [...m];
-  }, []);
+  }, [passwords]);
   const area = (a: string) => t(`admin.log.areas.${areaOf(a)}`, { defaultValue: areaOf(a) });
   const when = new Intl.DateTimeFormat(wordsLocale(i18n.language), {
     dateStyle: 'medium',

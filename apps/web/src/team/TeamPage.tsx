@@ -3,7 +3,8 @@ import { externalAccessOpened, ROLE_RANK, ROLES, type Role } from '@wansurvey/sc
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, ApiError, type AuthMethods } from '../api.js';
+import { api, ApiError } from '../api.js';
+import { usePasswordLogin } from '../auth-methods.js';
 import { type RolesView } from '../admin/permissions.js';
 import { Dialog } from '../designer/Dialog.js';
 import { FoldedHelp, inputCls } from '../designer/fields.js';
@@ -111,14 +112,18 @@ export function TeamPage() {
   );
   // Status and two-step filters live in the address: the administration overview links here
   // with one already on.
+  // Without password sign-in (Microsoft only) the app's two-step verification never applies:
+  // Microsoft's MFA does, so its column, filter and chip are not shown (nor an old link's filter).
+  const passwords = usePasswordLogin();
   const search = useSearch({ strict: false }) as { status?: string; twoStep?: string };
   const navigate = useNavigate();
   const status: StatusFilter = (STATUSES as readonly string[]).includes(search.status ?? '')
     ? (search.status as StatusFilter)
     : '';
-  const twoStep: TwoStepFilter = (TWO_STEP as readonly string[]).includes(search.twoStep ?? '')
-    ? (search.twoStep as TwoStepFilter)
-    : '';
+  const twoStep: TwoStepFilter =
+    passwords && (TWO_STEP as readonly string[]).includes(search.twoStep ?? '')
+      ? (search.twoStep as TwoStepFilter)
+      : '';
   // From the address as it is when it runs, so removing both chips at once keeps neither.
   const setFilter = (k: 'status' | 'twoStep', v: string) =>
     void navigate({
@@ -305,14 +310,6 @@ export function TeamPage() {
 
   // On a phone a card each: the name and e-mail, the status and the roles; the open cases and
   // the two-step sign-in under "More data".
-  // Without password sign-in (Microsoft only) the app's two-step verification never applies:
-  // Microsoft's MFA does, so the column and its filter are not shown.
-  const methods = useQuery({
-    queryKey: ['auth-methods'],
-    queryFn: () => api<AuthMethods>('/auth/methods'),
-    staleTime: Infinity,
-  });
-  const passwords = methods.data?.password !== false;
   const allColumns: DataColumn<Member>[] = [
     {
       id: 'person',
@@ -953,7 +950,7 @@ function InviteForm({
           if (ok) invite.mutate();
         }}
       >
-        <FoldedHelp>{t('team.invite.help')}</FoldedHelp>
+        <FoldedHelp>{t(passwords ? 'team.invite.help' : 'team.invite.helpMicrosoft')}</FoldedHelp>
         <div className="grid gap-3">
           <Field
             id="invite-email"

@@ -103,7 +103,7 @@ removed), so a client cannot pass as another by sending that header. A refused c
   one per environment, never changed once data exists.
 - `NODE_ENV`: `production` turns on the production checks (Blob Storage required, HSTS).
 - `INITIAL_ADMIN_USER`: the UPN of the first administrator, for a new installation (`docs/sso-entra.md`).
-- `PASSWORD_LOGIN`, `ENTRA_*` (tenant, client, secret and `ENTRA_REDIRECT_URI`): sign-in (`docs/sso-entra.md`).
+- `ENTRA_*` (tenant, client, secret and `ENTRA_REDIRECT_URI`): Microsoft sign-in, required unless `PASSWORD_LOGIN=true`, which also turns on e-mail and password (off by default) (`docs/sso-entra.md`).
 - `SINGLE_TENANT`: `true` for an installation of one organisation; with several in the database it
   serves one and closes the others, and `SINGLE_TENANT_ORG` (slug or id) chooses which, else the
   oldest (`docs/single-tenant.md`).

@@ -13,6 +13,7 @@ import { ProjectLogo } from './ProjectLogo.js';
 import { api, type Me } from '../api.js';
 import { dateTime, number, wordsLocale } from '../format.js';
 import { useMe } from './AppLayout.js';
+import { usePasswordLogin } from '../auth-methods.js';
 import { Card, QueryState, PageHeader } from './ui.js';
 import { DataTable, type DataColumn } from './DataTable.js';
 import { useMedia } from './SideDrawer.js';
@@ -69,6 +70,8 @@ export interface Goal {
 interface Member {
   status: 'active' | 'invited' | 'deactivated';
   totpEnabled: boolean;
+  /** Signs in with a password, so must set up two-step verification (from the API). */
+  twoStepRequired?: boolean;
   awaitingRole: boolean;
 }
 
@@ -244,7 +247,12 @@ function AdminPending({ members }: { members: Member[] }) {
   const { t } = useTranslation();
   const awaiting = members.filter((m) => m.awaitingRole).length;
   const invited = members.filter((m) => m.status === 'invited').length;
-  const noTwoFactor = members.filter((m) => m.status === 'active' && !m.totpEnabled).length;
+  // Only where password sign-in is on, and only those who must set it up (who sign in with a
+  // password): Microsoft sign-in has its directory's MFA.
+  const passwords = usePasswordLogin();
+  const noTwoFactor = passwords
+    ? members.filter((m) => m.status === 'active' && m.twoStepRequired && !m.totpEnabled).length
+    : 0;
   const link = (
     <Link
       to="/admin/users"
@@ -269,9 +277,11 @@ function AdminPending({ members }: { members: Member[] }) {
           <Tile label={t('home.admin.invited')} value={invited}>
             {invited ? link : null}
           </Tile>
-          <Tile label={t('home.admin.noTwoFactor')} value={noTwoFactor}>
-            {noTwoFactor ? link : null}
-          </Tile>
+          {passwords ? (
+            <Tile label={t('home.admin.noTwoFactor')} value={noTwoFactor}>
+              {noTwoFactor ? link : null}
+            </Tile>
+          ) : null}
         </div>
       </section>
     </Card>

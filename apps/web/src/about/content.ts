@@ -263,7 +263,9 @@ export function privacyPage(f: Facts, es: boolean): Page {
           title: 'Qué datos tratamos de quienes usan la aplicación',
           items: outside(
             [
-              'Nombre, correo y rol. La contraseña se guarda solo de forma irreversible (hash Argon2id) y el segundo factor, cifrado.',
+              on(f, 'passwordLogin')
+                ? 'Nombre, correo y rol. La contraseña se guarda solo de forma irreversible (hash Argon2id) y el segundo factor, cifrado.'
+                : 'Nombre, correo y rol.',
               'Datos de sesión: dirección IP y navegador, para proteger la cuenta y registrar los accesos.',
               'Si el proyecto lo activa, la posición de su dispositivo al empezar y al terminar cada entrevista presencial y, si activa la grabación de audio, su voz durante la entrevista. El proyecto debe avisarle antes.',
               'Indicadores de calidad de su trabajo (tiempos, patrones de respuesta, coincidencias con otras entrevistas y una puntuación de riesgo) que un revisor usa para decidir qué entrevistas revisar. Ninguna decisión sobre usted se toma de forma automática por este indicador.',
@@ -339,7 +341,9 @@ export function privacyPage(f: Facts, es: boolean): Page {
           id: 'security',
           title: 'Cómo protegemos los datos',
           items: [
-            'Conexión cifrada, contraseñas protegidas con Argon2id, segundo factor obligatorio para administradores, sesiones con límites de inactividad y bloqueo tras intentos fallidos.',
+            on(f, 'passwordLogin')
+              ? 'Conexión cifrada, contraseñas protegidas con Argon2id, segundo factor obligatorio para quien entra con contraseña, sesiones con límites de inactividad y bloqueo tras intentos fallidos.'
+              : 'Conexión cifrada, ingreso con la cuenta de Microsoft de la organización (con su verificación en varios pasos) y sesiones con límites de inactividad.',
             'Los datos personales de la muestra se cifran en la base de datos, y los de cada organización están aislados de las demás a nivel de la propia base de datos.',
             'Permisos por rol comprobados en el servidor en cada operación; los datos personales se ocultan en pantalla y en las exportaciones para quien no tiene permiso.',
             'Registro de auditoría que la aplicación solo puede ampliar, pruebas automáticas de seguridad y revisión de dependencias en cada cambio.',
@@ -401,7 +405,9 @@ export function privacyPage(f: Facts, es: boolean): Page {
         title: 'What data we handle about people who use the application',
         items: outside(
           [
-            'Name, e-mail and role. The password is kept only in irreversible form (Argon2id hash) and the second factor encrypted.',
+            on(f, 'passwordLogin')
+              ? 'Name, e-mail and role. The password is kept only in irreversible form (Argon2id hash) and the second factor encrypted.'
+              : 'Name, e-mail and role.',
             'Session data: IP address and browser, to protect the account and record access.',
             'If the project turns it on, the position of your device at the start and the end of each face-to-face interview and, if it turns audio recording on, your voice during the interview. The project must tell you beforehand.',
             'Quality indicators about your work (timing, answer patterns, matches with other interviews and a risk score) that a reviewer uses to decide which interviews to check. No decision about you is taken automatically from this indicator.',
@@ -477,7 +483,9 @@ export function privacyPage(f: Facts, es: boolean): Page {
         id: 'security',
         title: 'How we protect the data',
         items: [
-          'Encrypted connection, passwords protected with Argon2id, a second factor required for administrators, sessions that expire when idle and lock after failed attempts.',
+          on(f, 'passwordLogin')
+            ? 'Encrypted connection, passwords protected with Argon2id, a second factor required of whoever signs in with a password, sessions that expire when idle and lock after failed attempts.'
+            : 'Encrypted connection, sign-in with the organisation’s Microsoft account (with its multi-factor verification) and sessions that expire when idle.',
           'The sample’s personal data is encrypted in the database, and each organisation’s data is isolated from the others by the database itself.',
           'Role permissions checked on the server for every operation; personal data is hidden on screen and in exports for those without permission.',
           'An audit log the application can only add to, automatic security tests and dependency checks on every change.',
@@ -528,7 +536,9 @@ export function termsPage(f: Facts, es: boolean): Page {
             items: [
               'Use la aplicación solo para el trabajo para el que se le dio acceso: diseñar, realizar, revisar o analizar las encuestas de su proyecto.',
               'Acceda únicamente a los datos que necesita para ese trabajo. Que el sistema le deje ver algo no significa que pueda hacerlo.',
-              'No comparta su contraseña, su segundo factor ni su sesión. Cierre la sesión en equipos que no son suyos.',
+              on(f, 'passwordLogin')
+                ? 'No comparta su contraseña, su segundo factor ni su sesión. Cierre la sesión en equipos que no son suyos.'
+                : 'No comparta su cuenta, su verificación ni su sesión. Cierre la sesión en equipos que no son suyos.',
             ],
           },
           {
@@ -609,7 +619,9 @@ export function termsPage(f: Facts, es: boolean): Page {
             items: [
               'Use the application only for the work you were given access for: designing, carrying out, reviewing or analysing the surveys of your project.',
               'Access only the data you need for that work. That the system lets you see something does not mean you may.',
-              'Do not share your password, your second factor or your session. Sign out on devices that are not yours.',
+              on(f, 'passwordLogin')
+                ? 'Do not share your password, your second factor or your session. Sign out on devices that are not yours.'
+                : 'Do not share your account, its verification or your session. Sign out on devices that are not yours.',
             ],
           },
           {

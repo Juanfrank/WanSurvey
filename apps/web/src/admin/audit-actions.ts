@@ -1,3 +1,12 @@
+/** Actions that only password sign-in produces (its two-step code and resets). */
+export const PASSWORD_ACTIONS: ReadonlySet<string> = new Set([
+  'auth.mfa_enabled',
+  'auth.mfa_verified',
+  'auth.mfa_failed',
+  'auth.password_reset_requested',
+  'auth.password_reset',
+]);
+
 /** The actions the activity log records (as `AuditAction` in the API). */
 export const AUDIT_ACTIONS = [
   'auth.login',

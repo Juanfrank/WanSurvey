@@ -311,9 +311,11 @@ export class AuthService {
     const needs2fa =
       opts.authMethod === 'password' &&
       (everyone || twoStepRequired(opts.roles ?? (await t.roles(userId)), everyone));
+    // Without password sign-in the app's own code is not used at all (Microsoft's MFA is), even
+    // by someone who set it up while passwords were on.
     const mfaState: AuthContext['mfaState'] = opts.mfaVerifiedBy
       ? 'ok'
-      : opts.totpEnabled
+      : opts.totpEnabled && this.config.PASSWORD_LOGIN
         ? 'pending'
         : needs2fa
           ? 'enroll'

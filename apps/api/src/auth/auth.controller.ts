@@ -151,6 +151,7 @@ export class AuthController {
   @Post('2fa/setup')
   @HttpCode(200)
   setup2fa(@Auth() ctx: AuthContext) {
+    this.passwordsOff();
     return this.auth.setupTotp(ctx);
   }
 
@@ -162,6 +163,7 @@ export class AuthController {
     @Auth() ctx: AuthContext,
     @Body(new ZodPipe(CodeBody)) body: z.infer<typeof CodeBody>,
   ) {
+    this.passwordsOff();
     await this.auth.enableTotp(ctx, body.code);
   }
 

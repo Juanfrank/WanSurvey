@@ -169,12 +169,13 @@ const Env = z.object({
   /** Microsoft identity platform host; overridable for tests or sovereign clouds. */
   ENTRA_AUTHORITY_HOST: z.string().url().default('https://login.microsoftonline.com'),
   /**
-   * Sign-in with e-mail and password. Off ('false') where only Microsoft (Entra ID) is used:
-   * the sign-in page shows the Microsoft button alone and the password endpoints refuse.
+   * Sign-in with e-mail and password: off unless 'true'. Off, only Microsoft (Entra ID) is used:
+   * the sign-in page shows the Microsoft button alone, the password and two-step endpoints refuse,
+   * and nothing about passwords or the app's two-step verification is shown.
    */
   PASSWORD_LOGIN: z
     .enum(['true', 'false'])
-    .default('true')
+    .default('false')
     .transform((v) => v === 'true'),
   /**
    * Two-step verification (TOTP) for every account that signs in with a password ('true', the
@@ -540,7 +541,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     // Without passwords and without the deployment's directory nobody could sign in.
     if (!d.PASSWORD_LOGIN && missing.length)
       throw new Error(
-        'Invalid configuration:\n  PASSWORD_LOGIN=false: requires ENTRA_TENANT_ID, ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET and ENTRA_REDIRECT_URI',
+        'Invalid configuration:\n  PASSWORD_LOGIN: password sign-in is off (it is unless PASSWORD_LOGIN=true), so Microsoft sign-in is needed: ENTRA_TENANT_ID, ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET and ENTRA_REDIRECT_URI',
       );
   }
   if (!parsed.success) {

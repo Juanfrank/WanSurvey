@@ -42,7 +42,7 @@ function TokenPasswordPage({ kind }: { kind: 'accept' | 'reset' }) {
   const [done, setDone] = useState(false);
   // Someone who already has an account confirms with it: one field, no rules shown.
   const [existing, setExisting] = useState(false);
-  const passwords = useAuthMethods().data?.password ?? true;
+  const passwords = useAuthMethods().data?.password === true;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -135,7 +135,7 @@ export function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useNote();
   const [busy, setBusy] = useState(false);
-  const passwords = useAuthMethods().data?.password ?? true;
+  const passwords = useAuthMethods().data?.password === true;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);

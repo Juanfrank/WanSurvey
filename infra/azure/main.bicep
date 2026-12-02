@@ -54,8 +54,8 @@ param entraClientSecret string = ''
 param entraAllowedDomains string = ''
 @description('UPN (user principal name in Entra ID) of the first administrator: on a new installation the API creates the first organisation (from the UPN domain) with this person as owner. Needs the entra* values; remove it once they are in.')
 param initialAdminUser string = ''
-@description('false: Microsoft sign-in only (no passwords, no password reset); needs the four entra* values, or the API refuses to start.')
-param passwordLogin bool = true
+@description('true turns on sign-in with e-mail and password (off by default: Microsoft sign-in only, which needs the four entra* values, or the API refuses to start).')
+param passwordLogin bool = false
 
 @description('Storage account for export files: 3-24 lowercase letters and digits, unique in Azure.')
 param storageName string = take('${toLower(replace(name, '-', ''))}${uniqueString(resourceGroup().id)}', 24)

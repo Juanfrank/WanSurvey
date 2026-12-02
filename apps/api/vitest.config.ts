@@ -12,6 +12,8 @@ const env = {
   // Some of these tests read the configuration, which asks for a database URL; none connects.
   DATABASE_URL: 'mssql://wansurvey_app:unused@localhost:1433/unused',
   ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
+  // Password sign-in is off unless turned on; most tests sign people in with one.
+  PASSWORD_LOGIN: 'true',
   LOGIN_RATE_LIMIT: '1000',
   RATE_LIMIT_PER_IP: '100000',
   LOG_LEVEL: 'silent',

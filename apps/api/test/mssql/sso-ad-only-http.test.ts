@@ -57,7 +57,6 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     for (const k of [
       'ENTRA_AUTHORITY_HOST',
       'PUBLIC_URL',
-      'PASSWORD_LOGIN',
       'ENTRA_TENANT_ID',
       'ENTRA_CLIENT_ID',
       'ENTRA_CLIENT_SECRET',
@@ -65,6 +64,8 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
       'ENTRA_ALLOWED_DOMAINS',
     ])
       delete process.env[k];
+    // Back to the tests' own setting (vitest.mssql.config.ts).
+    process.env.PASSWORD_LOGIN = 'true';
     resetConfigCache();
   });
 
@@ -95,6 +96,21 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
       microsoftNeedsEmail: true,
       singleTenant: false,
     });
+  });
+
+  it('offers no two-step code of its own: Microsoft’s MFA applies', async () => {
+    const user = await createUser(t.owner, org.id, [{ role: 'owner' }], {
+      email: `owner2fa.${Date.now()}@court.gov`,
+    });
+    // A code set up while passwords were on is not asked any more.
+    await q`UPDATE users SET totp_enabled = 1 WHERE id = ${user.id}`;
+    const { agent } = await button({ oid: randomUUID(), email: user.email, amr: ['pwd'] });
+    const me = await agent.get('/api/v1/auth/me').expect(200);
+    expect(me.body.mfaState).toBe('ok');
+    const csrf = me.body.csrfToken as string;
+    const setup = await agent.post('/api/v1/auth/2fa/setup').set('x-csrf-token', csrf);
+    expect(setup.status).toBe(403);
+    expect(setup.body.code).toBe('PASSWORD_LOGIN_DISABLED');
   });
 
   it('refuses every password route', async () => {
@@ -277,6 +293,8 @@ describe.skipIf(!configured).each([false, true])(
       await entra.start();
       Object.assign(process.env, {
         ENTRA_AUTHORITY_HOST: entra.host,
+        // On here (off unless set; another block of this file takes it away when done).
+        PASSWORD_LOGIN: 'true',
         ENTRA_TENANT_ID: entraTenantId,
         ENTRA_CLIENT_ID: CLIENT_ID,
         ENTRA_CLIENT_SECRET: 'deploy-secret',
@@ -338,7 +356,7 @@ describe('configuration of Microsoft-only sign-in', () => {
 
   it('refuses to start without passwords and without the deployment’s directory', () => {
     expect(() => loadConfig({ ...base(), PASSWORD_LOGIN: 'false' })).toThrow(
-      /PASSWORD_LOGIN=false/,
+      /PASSWORD_LOGIN: password sign-in is off/,
     );
     expect(loadConfig({ ...base(), ...deployment, PASSWORD_LOGIN: 'false' }).PASSWORD_LOGIN).toBe(
       false,

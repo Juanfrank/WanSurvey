@@ -3,6 +3,7 @@ import { FORMAT_LOCALES } from '@wansurvey/schema';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, type AuthMethods, type Me } from '../api.js';
+import { usePasswordLogin } from '../auth-methods.js';
 import { CheckField, Hint, inputCls } from '../designer/fields.js';
 import { useMe } from '../routes/AppLayout.js';
 import { InfoTip } from '../cases/samplingControls.js';
@@ -89,6 +90,7 @@ export function OrganisationPage() {
   // One organisation (SINGLE_TENANT): the installation is this organisation, so its settings are
   // the organisation's own and there is no "whole installation" block.
   const singleTenant = !!me.data?.singleTenant;
+  const passwords = usePasswordLogin();
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -108,7 +110,8 @@ export function OrganisationPage() {
         {tenant.data ? <OrgAppearance tenant={tenant.data} singleTenant={singleTenant} /> : null}
         <DataProtection />
         {sso.data ? <SsoEditor sso={sso.data} /> : <div aria-busy="true" />}
-        <TwoFactorPolicy />
+        {/* The app's two-step verification belongs to password sign-in. */}
+        {passwords ? <TwoFactorPolicy /> : null}
         {singleTenant ? <BiFrequency /> : null}
       </div>
       {/* Settings of the whole installation, apart from this organisation's own. */}
@@ -371,6 +374,8 @@ function RegionalFormat({ tenant }: { tenant: Tenant }) {
 
 function SsoEditor({ sso }: { sso: Sso }) {
   const { t } = useTranslation();
+  // "Require it" means "no password sign-in here": nothing to choose when passwords are off.
+  const passwords = usePasswordLogin();
   const qc = useQueryClient();
   const [directory, setDirectory] = useState(sso.entraTenantId ?? '');
   const [clientId, setClientId] = useState(sso.clientId ?? '');
@@ -493,12 +498,14 @@ function SsoEditor({ sso }: { sso: Sso }) {
           <Hint id="sso-domains-hint">{t('admin.org.domainsHint')}</Hint>
         </div>
         <CheckField label={t('admin.org.enabled')} checked={enabled} onChange={setEnabled} />
-        <CheckField
-          label={t('admin.org.enforce')}
-          checked={enabled && enforce}
-          onChange={setEnforce}
-          disabled={!enabled}
-        />
+        {passwords ? (
+          <CheckField
+            label={t('admin.org.enforce')}
+            checked={enabled && enforce}
+            onChange={setEnforce}
+            disabled={!enabled}
+          />
+        ) : null}
         {sso.autoProvisionAllowed === false ? null : (
           <div className="flex items-center gap-1">
             <CheckField

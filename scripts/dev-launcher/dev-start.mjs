@@ -148,6 +148,8 @@ const env = {
   DATABASE_URL: url('wansurvey_app', state.appPassword),
   DATABASE_ADMIN_URL: url('sa', state.saPassword),
   ENCRYPTION_KEY: state.encryptionKey,
+  // The demo people sign in with their passwords (off unless turned on).
+  PASSWORD_LOGIN: process.env.PASSWORD_LOGIN ?? 'true',
   MAILER: 'console',
   EXPORT_STORAGE: 'local',
   DATA_DIR: join(HERE, '.dev', 'files'),

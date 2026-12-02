@@ -92,13 +92,13 @@ describe('api client', () => {
 
 describe('screens', () => {
   it('login explains a Microsoft sign-in failure', async () => {
-    mockFetch({});
+    mockFetch({ '/auth/methods': { body: { password: false, microsoftNeedsEmail: true } } });
     renderAt('/login?sso_error=domain_not_allowed');
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
       'Your e-mail domain is not allowed for this organisation.',
     );
-    expect(screen.getByRole('button', { name: 'Sign in with Microsoft' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Sign in with Microsoft' })).toBeTruthy();
   });
 
   it('sends someone without a role to the waiting page and says why in the interface language', async () => {
@@ -129,6 +129,51 @@ describe('screens', () => {
     } finally {
       window.history.pushState({}, '', '/');
     }
+  });
+
+  it('shows the password form only when the server says password sign-in is on', async () => {
+    mockFetch({ '/auth/methods': { body: { password: true, microsoftNeedsEmail: true } } });
+    renderAt('/login');
+    expect(await screen.findByLabelText('Password')).toBeTruthy();
+  });
+
+  it('with password sign-in off (the default), no password, reset or two-step offer anywhere', async () => {
+    const admin = {
+      ...me('ok'),
+      memberships: [{ role: 'owner', projectId: null }],
+      permissions: ['users.read', 'users.manage', 'tenant.manage'],
+      authMethod: 'sso',
+    };
+    mockFetch({
+      '/auth/methods': { body: { password: false, microsoftNeedsEmail: true } },
+      '/auth/me': { body: admin },
+      '/users': {
+        body: [
+          {
+            id: 'u',
+            email: 'ana@agency.org',
+            name: 'Ana',
+            firstName: 'Ana',
+            totpEnabled: false,
+            status: 'active',
+            idCode: null,
+            memberships: [{ role: 'owner', projectId: null }],
+            awaitingRole: false,
+            twoStepRequired: false,
+            hasPassword: false,
+            workload: [],
+          },
+        ],
+      },
+    });
+    renderAt('/admin/users?twoStep=off');
+    // The table is there (the row's roles), and nothing of the app's two-step sign-in.
+    expect((await screen.findAllByText(/Whole organisation/)).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/Two-step sign-in/).length).toBe(0);
+    expect(screen.queryByTestId('enable-2fa')).toBeNull();
+    // The two-step pages lead home.
+    const router = renderAt('/login/2fa/setup');
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/login/2fa/setup'));
   });
 
   it('sends signed-out visitors to the login page', async () => {

@@ -5,6 +5,7 @@ import type { Me } from '../api.js';
 import { LANGUAGES, setLanguage } from '../i18n.js';
 import { THEMES, useTheme, type ThemePref } from '../theme.js';
 import { Notifications } from './Notifications.js';
+import { usePasswordLogin } from '../auth-methods.js';
 import { InfoLinks } from './ui.js';
 import { ChevronDownIcon, LogoutIcon } from './icons.js';
 
@@ -37,6 +38,7 @@ export function AccountMenu({
   onSignOut(): void;
 }) {
   const { t, i18n } = useTranslation();
+  const passwords = usePasswordLogin();
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useTheme();
   const button = useRef<HTMLButtonElement>(null);
@@ -157,9 +159,9 @@ export function AccountMenu({
             ))}
           </select>
         </label>
-        {/* Voluntary for roles that do not require it: the same setup as at sign-in. Not offered
-            to a Microsoft session: the directory applies its own MFA. */}
-        {me.user.totpEnabled || me.authMethod === 'sso' ? null : (
+        {/* Voluntary for roles that do not require it: the same setup as at sign-in. Only with
+            password sign-in on, and not to a Microsoft session: the directory applies its MFA. */}
+        {me.user.totpEnabled || me.authMethod === 'sso' || !passwords ? null : (
           <Link
             to="/login/2fa/setup"
             className="touch-link text-sm font-medium text-indigo-ink-700 hover:underline"

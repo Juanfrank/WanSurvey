@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Navigate, useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { AuthShell, Button, ErrorText, Field } from './ui.js';
 import { useNote } from '../i18n-messages.js';
+import { useAuthMethods } from '../auth-methods.js';
 
 function CodeForm({
   submitLabel,
@@ -44,9 +45,18 @@ function CodeForm({
   );
 }
 
+/**
+ * The app's own two-step verification belongs to password sign-in: with it off (Microsoft only,
+ * whose directory applies its MFA) these pages lead home.
+ */
+function usePasswordsOff() {
+  return useAuthMethods().data?.password === false;
+}
+
 export function TwoFactorPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  if (usePasswordsOff()) return <Navigate to="/" />;
   return (
     <AuthShell title={t('twofa.title')}>
       <p className="mb-4 text-sm text-slate-600">{t('twofa.prompt')}</p>
@@ -63,6 +73,8 @@ export function TwoFactorPage() {
 
 export function TwoFactorSetupPage() {
   const { t } = useTranslation();
+  const off = usePasswordsOff();
+  const on = useAuthMethods().data?.password === true;
   const navigate = useNavigate();
   const qc = useQueryClient();
   const setup = useQuery({
@@ -70,10 +82,13 @@ export function TwoFactorSetupPage() {
     queryFn: () =>
       api<{ secret: string; otpauthUrl: string }>('/auth/2fa/setup', { method: 'POST' }),
     staleTime: Infinity,
+    // Only where password sign-in is on (the server refuses otherwise).
+    enabled: on,
   });
   const enable = useMutation({
     mutationFn: (code: string) => api('/auth/2fa/enable', { method: 'POST', body: { code } }),
   });
+  if (off) return <Navigate to="/" />;
   return (
     <AuthShell title={t('twofa.setupTitle')}>
       <p className="mb-4 text-sm text-slate-600">{t('twofa.setupIntro')}</p>
