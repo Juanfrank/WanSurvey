@@ -16,6 +16,11 @@ import { MockEntra } from '../mock-entra.js';
 
 const WEB = 'http://localhost:5173';
 const CLIENT_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+// Domains of this run: a domain belongs to one organisation, and those of earlier runs stay in
+// the database (a fixed one would make the e-mail sign-in ambiguous on the next run).
+const RUN = Date.now().toString(36);
+const COURT = `court-${RUN}.gov`;
+const ELSEWHERE = `elsewhere-${RUN}.org`;
 
 /**
  * Production with Microsoft only (LOCAL_LOGIN_ENABLED=false): the sign-in asks for the e-mail, finds the
@@ -40,7 +45,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
       ENTRA_CLIENT_ID: CLIENT_ID,
       ENTRA_CLIENT_SECRET: 'deploy-secret',
       ENTRA_REDIRECT_URI: 'http://localhost:5173/api/auth/entra/callback',
-      ENTRA_ALLOWED_DOMAINS: 'court.gov',
+      ENTRA_ALLOWED_DOMAINS: COURT,
     });
     resetConfigCache();
     t = await bootstrap();
@@ -49,7 +54,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     // The organisation turns Microsoft on and lists its domain; the directory is the deployment's.
     await q`
       INSERT INTO tenant_sso (tenant_id, entra_tenant_id, client_id, client_secret_enc, enabled, allowed_domains)
-      VALUES (${org.id}, ${entraTenantId}, ${CLIENT_ID}, NULL, 1, ${JSON.stringify(['court.gov'])})`;
+      VALUES (${org.id}, ${entraTenantId}, ${CLIENT_ID}, NULL, 1, ${JSON.stringify([COURT])})`;
   });
   afterAll(async () => {
     await t.close();
@@ -100,7 +105,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
 
   it('offers no two-step code of its own: Microsoft’s MFA applies', async () => {
     const user = await createUser(t.owner, org.id, [{ role: 'owner' }], {
-      email: `owner2fa.${Date.now()}@court.gov`,
+      email: `owner2fa.${Date.now()}@${COURT}`,
     });
     // A code set up while passwords were on is not asked any more.
     await q`UPDATE users SET totp_enabled = 1 WHERE id = ${user.id}`;
@@ -110,26 +115,26 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     const csrf = me.body.csrfToken as string;
     const setup = await agent.post('/api/v1/auth/2fa/setup').set('x-csrf-token', csrf);
     expect(setup.status).toBe(403);
-    expect(setup.body.code).toBe('PASSWORD_LOGIN_DISABLED');
+    expect(setup.body.code).toBe('LOCAL_LOGIN_DISABLED');
   });
 
   it('refuses every password route', async () => {
     const http = request(t.app.getHttpServer());
     for (const [path, body] of [
-      ['/api/v1/auth/login', { email: 'a@court.gov', password: 'whatever-123' }],
-      ['/api/v1/auth/password/forgot', { email: 'a@court.gov' }],
+      ['/api/v1/auth/login', { email: `a@${COURT}`, password: 'whatever-123' }],
+      ['/api/v1/auth/password/forgot', { email: `a@${COURT}` }],
       ['/api/v1/auth/password/reset', { token: 'x'.repeat(30), password: 'long-enough-pass' }],
       ['/api/v1/auth/invitations/accept', { token: 'x'.repeat(30), password: 'long-enough-pass' }],
     ] as const) {
       const res = await http.post(path).send(body);
       expect(res.status, path).toBe(403);
-      expect(res.body.code, path).toBe('PASSWORD_LOGIN_DISABLED');
+      expect(res.body.code, path).toBe('LOCAL_LOGIN_DISABLED');
     }
   });
 
   it('signs in through the deployment’s directory, the same way every morning', async () => {
     const user = await createUser(t.owner, org.id, [{ role: 'interviewer' }], {
-      email: `ana.${Date.now()}@court.gov`,
+      email: `ana.${Date.now()}@${COURT}`,
     });
     const claims = { oid: randomUUID(), email: user.email, name: 'Ana', amr: ['pwd', 'mfa'] };
     const first = await button(claims);
@@ -164,7 +169,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
 
   it('invites to sign in with Microsoft, and the sign-in accepts the invitation', async () => {
     const admin = await createUser(t.owner, org.id, [{ role: 'admin' }], {
-      email: `admin.${Date.now()}@court.gov`,
+      email: `admin.${Date.now()}@${COURT}`,
     });
     const { agent } = await button({ oid: randomUUID(), email: admin.email, amr: ['mfa'] });
     const csrf = (await agent.get('/api/v1/auth/me').expect(200)).body.csrfToken as string;
@@ -172,11 +177,11 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     const outside = await agent
       .post('/api/v1/users/invite')
       .set('x-csrf-token', csrf)
-      .send({ email: `x.${Date.now()}@elsewhere.org`, memberships: [{ role: 'interviewer' }] })
+      .send({ email: `x.${Date.now()}@${ELSEWHERE}`, memberships: [{ role: 'interviewer' }] })
       .expect(400);
-    expect(outside.body).toMatchObject({ code: 'DOMAIN_NOT_ALLOWED', domains: ['court.gov'] });
+    expect(outside.body).toMatchObject({ code: 'DOMAIN_NOT_ALLOWED', domains: [COURT] });
     // No name: the directory gives it at the first sign-in.
-    const email = `nuevo.${Date.now()}@court.gov`;
+    const email = `nuevo.${Date.now()}@${COURT}`;
     const invited = await agent
       .post('/api/v1/users/invite')
       .set('x-csrf-token', csrf)
@@ -201,7 +206,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
   it('links an account that also belongs to another organisation (no password to prove it)', async () => {
     const other = await createTenant(t.owner);
     const user = await createUser(t.owner, other.id, [{ role: 'interviewer' }], {
-      email: `luis.${Date.now()}@court.gov`,
+      email: `luis.${Date.now()}@${COURT}`,
     });
     await createUser(t.owner, org.id, [{ role: 'interviewer' }], { existing: user });
     const { callback, agent } = await button({
@@ -226,17 +231,17 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     const other = await createTenant(t.owner);
     await q`
       INSERT INTO tenant_sso (tenant_id, entra_tenant_id, client_id, client_secret_enc, enabled, allowed_domains)
-      VALUES (${other.id}, ${randomUUID()}, ${CLIENT_ID}, NULL, 1, ${JSON.stringify(['elsewhere.org'])})`;
-    // elsewhere.org is the organisation's, but the deployment's directory does not serve it.
+      VALUES (${other.id}, ${randomUUID()}, ${CLIENT_ID}, NULL, 1, ${JSON.stringify([ELSEWHERE])})`;
+    // ELSEWHERE is the organisation's, but the deployment's directory does not serve it.
     const res = await request(t.app.getHttpServer())
       .get('/api/v1/auth/sso/start')
-      .query({ email: 'a@elsewhere.org' });
+      .query({ email: `a@${ELSEWHERE}` });
     expect(res.headers.location).toBe(`${WEB}/login?sso_error=sso_not_configured`);
   });
 
   it('shows the deployment’s directory, and saves what is the organisation’s own', async () => {
     const owner = await createUser(t.owner, org.id, [{ role: 'owner' }], {
-      email: `jefa.${Date.now()}@court.gov`,
+      email: `jefa.${Date.now()}@${COURT}`,
     });
     const { agent } = await button({ oid: randomUUID(), email: owner.email, amr: ['pwd', 'mfa'] });
     const me = await agent.get('/api/v1/auth/me').expect(200);
@@ -247,8 +252,8 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
       clientId: CLIENT_ID,
       hasClientSecret: true,
       enabled: true,
-      allowedDomains: ['court.gov'],
-      deploymentDomains: ['court.gov'],
+      allowedDomains: [COURT],
+      deploymentDomains: [COURT],
     });
     expect(JSON.stringify(view.body)).not.toContain('deploy-secret');
     const csrf = me.body.csrfToken as string;
@@ -262,7 +267,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
         clientSecret: 'other',
         enabled: true,
         enforceSso: false,
-        allowedDomains: ['court.gov'],
+        allowedDomains: [COURT],
       });
     expect(put.status).toBe(200);
     expect(put.body).toMatchObject({ entraTenantId, managedByDeployment: true });
@@ -274,9 +279,18 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     const outside = await agent
       .put('/api/v1/tenant/sso')
       .set('x-csrf-token', csrf)
-      .send({ enabled: true, enforceSso: false, allowedDomains: ['court.gov', 'other.net'] });
+      .send({ enabled: true, enforceSso: false, allowedDomains: [COURT, 'other.net'] });
     expect(outside.status).toBe(400);
     expect(outside.body.code).toBe('DOMAIN_NOT_ALLOWED');
+    // Microsoft is the only way in: turned off, nobody could sign in again.
+    const off = await agent
+      .put('/api/v1/tenant/sso')
+      .set('x-csrf-token', csrf)
+      .send({ enabled: false, enforceSso: false, allowedDomains: [COURT] });
+    expect(off.status).toBe(400);
+    expect(off.body.code).toBe('SSO_ONLY_WAY_IN');
+    const [still] = await q`SELECT enabled FROM tenant_sso WHERE tenant_id = ${org.id}`;
+    expect(!!still!.enabled).toBe(true);
   });
 });
 
@@ -299,14 +313,14 @@ describe.skipIf(!configured).each([false, true])(
         ENTRA_CLIENT_ID: CLIENT_ID,
         ENTRA_CLIENT_SECRET: 'deploy-secret',
         ENTRA_REDIRECT_URI: 'http://localhost:5173/api/auth/entra/callback',
-        ENTRA_ALLOWED_DOMAINS: 'court.gov',
+        ENTRA_ALLOWED_DOMAINS: COURT,
       });
       resetConfigCache();
       t = await bootstrap();
       org = await createTenant(t.owner, slug);
       await ownerQuery(t.owner)`
         INSERT INTO tenant_sso (tenant_id, entra_tenant_id, client_id, client_secret_enc, enabled, enforce_sso, allowed_domains)
-        VALUES (${org.id}, ${entraTenantId}, ${CLIENT_ID}, NULL, 1, ${enforce ? 1 : 0}, ${JSON.stringify(['court.gov'])})`;
+        VALUES (${org.id}, ${entraTenantId}, ${CLIENT_ID}, NULL, 1, ${enforce ? 1 : 0}, ${JSON.stringify([COURT])})`;
     });
     afterAll(async () => {
       await t.close();

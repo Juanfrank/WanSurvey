@@ -55,7 +55,7 @@ export class AuthController {
   private passwordsOff() {
     if (this.config.LOCAL_LOGIN_ENABLED) return;
     throw new ForbiddenException({
-      code: 'PASSWORD_LOGIN_DISABLED',
+      code: 'LOCAL_LOGIN_DISABLED',
       message: 'Sign in with Microsoft',
       ssoStartUrl: `${this.config.PUBLIC_URL}/api/v1/auth/sso/start`,
     });

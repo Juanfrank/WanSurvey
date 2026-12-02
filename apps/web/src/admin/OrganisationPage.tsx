@@ -399,7 +399,7 @@ function SsoEditor({ sso }: { sso: Sso }) {
                 clientId: clientId.trim(),
                 ...(secret ? { clientSecret: secret } : {}),
               }),
-          enabled,
+          enabled: enabled || !passwords,
           enforceSso: enabled && enforce,
           autoProvision,
           allowedDomains: domains
@@ -497,7 +497,11 @@ function SsoEditor({ sso }: { sso: Sso }) {
           />
           <Hint id="sso-domains-hint">{t('admin.org.domainsHint')}</Hint>
         </div>
-        <CheckField label={t('admin.org.enabled')} checked={enabled} onChange={setEnabled} />
+        {/* Without local accounts Microsoft is the only way in: always on, not a choice (turned
+            off, nobody could sign in again). */}
+        {passwords ? (
+          <CheckField label={t('admin.org.enabled')} checked={enabled} onChange={setEnabled} />
+        ) : null}
         {passwords ? (
           <CheckField
             label={t('admin.org.enforce')}
@@ -510,9 +514,9 @@ function SsoEditor({ sso }: { sso: Sso }) {
           <div className="flex items-center gap-1">
             <CheckField
               label={t('admin.org.autoProvision')}
-              checked={enabled && autoProvision}
+              checked={(enabled || !passwords) && autoProvision}
               onChange={setAutoProvision}
-              disabled={!enabled}
+              disabled={!(enabled || !passwords)}
             />
             <InfoTip
               id="sso-auto-provision"

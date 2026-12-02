@@ -82,7 +82,7 @@ const en = {
       ACCOUNT_LOCKED:
         'Too many failed attempts. The account is locked for a few minutes; try again later.',
       SSO_REQUIRED: 'Your organisation requires signing in with Microsoft.',
-      PASSWORD_LOGIN_DISABLED: 'Sign in with your Microsoft work account.',
+      LOCAL_LOGIN_DISABLED: 'Sign in with your Microsoft work account.',
       NOT_A_MEMBER: 'You are not a member of that organisation.',
       generic: 'Sign-in failed. Please try again.',
     },
@@ -313,7 +313,7 @@ const es: Catalogue = {
       ACCOUNT_LOCKED:
         'Demasiados intentos fallidos. La cuenta queda bloqueada unos minutos; vuelva a intentarlo más tarde.',
       SSO_REQUIRED: 'Su organización exige ingresar con Microsoft.',
-      PASSWORD_LOGIN_DISABLED: 'Ingrese con su cuenta de trabajo de Microsoft.',
+      LOCAL_LOGIN_DISABLED: 'Ingrese con su cuenta de trabajo de Microsoft.',
       NOT_A_MEMBER: 'No es miembro de esa organización.',
       generic: 'No se pudo iniciar sesión. Intente de nuevo.',
     },

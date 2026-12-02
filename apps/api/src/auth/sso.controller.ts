@@ -184,6 +184,13 @@ export class SsoSettingsController {
     // With the deployment's directory (ENTRA_*) the organisation keeps what is its own: on or off,
     // its domains, whether Microsoft is required; the directory and secret saved with them are the
     // deployment's.
+    // Without local accounts Microsoft is the only way in: turned off, nobody of the organisation
+    // could sign in again (to turn it back on either).
+    if (!this.config.LOCAL_LOGIN_ENABLED && !body.enabled)
+      throw new BadRequestException({
+        code: 'SSO_ONLY_WAY_IN',
+        message: 'Microsoft sign-in is the only way in here: it cannot be turned off',
+      });
     const directory = this.configs.deploymentDirectory();
     const entraTenantId = directory?.entraTenantId ?? body.entraTenantId;
     const clientId = directory?.clientId ?? body.clientId;
