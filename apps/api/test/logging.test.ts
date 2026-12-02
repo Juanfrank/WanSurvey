@@ -129,6 +129,46 @@ describe('LOG_LEVEL', () => {
     );
   });
 
+  it('cleans messages and errors as Application Insights does: numbers, quoted values, credentials', () => {
+    const { got, out } = sinks();
+    const l = createLogger('info', true, out);
+    const sqlError = new Error(
+      'Violation of UNIQUE KEY constraint. The duplicate key value is (+51987654321, Rosa).',
+    );
+    l.error({ err: sqlError, context: 'Jobs' }, "Import failed for 'Rosa Quispe'");
+    l.warn('SMS to +51 987 654 321 refused; connect mssql://rw:Secret-1@db.example.org/x failed');
+    l.error(new Error('The nvarchar value 001-1234567-8 is not a number'));
+    l.info({ msg: 'ignored', error: 'call 809-555-0123 failed', message: 'id 40212345678' }, 'x');
+    const text = [...got.stdout, ...got.stderr].join('\n');
+    for (const secret of [
+      '987654321',
+      '987 654 321',
+      'Rosa',
+      'Secret-1',
+      '1234567',
+      '555-0123',
+      '40212345678',
+    ])
+      expect(text).not.toContain(secret);
+    const first = JSON.parse(got.stderr[0]!) as {
+      msg: string;
+      err: { message: string; type: string; stack: string };
+    };
+    expect(first.msg).toBe("Import failed for '[value]'");
+    expect(first.err.type).toBe('Error');
+    expect(first.err.message).toBe(
+      'Violation of UNIQUE KEY constraint. The duplicate key value is ([value]).',
+    );
+    expect(first.err.stack).toContain('duplicate key value is ([value])');
+    // The caller's error is not changed.
+    expect(sqlError.message).toContain('+51987654321');
+    // Identifiers and dates stay: they say where it happened.
+    l.info('case 01a1e5e6-2a0b-7629-89ef-862e6cb3ea42 at 2026-11-18T19:48:40.871Z');
+    expect(JSON.parse(got.stdout.at(-1)!).msg).toBe(
+      'case 01a1e5e6-2a0b-7629-89ef-862e6cb3ea42 at 2026-11-18T19:48:40.871Z',
+    );
+  });
+
   it('times an outside call at debug only, without its content', () => {
     const { got, out } = sinks();
     resetLog(createLogger('info', true, out));

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   ForbiddenException,
   Inject,
@@ -17,6 +18,8 @@ import { Engine } from '../db/engine.js';
 import { PRIVACY_REPO, type PrivacyRepo, type PrivacyTx } from './privacy-repo.js';
 import { ImportMapping, type ImportReport } from '../cases/sample-mapping.js';
 import { JobsService, PROCESS_ROLE, type ProcessRole } from '../jobs/jobs.service.js';
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /** Cases of one project the nightly retention anonymises per run; the rest wait for the next. */
 const RETENTION_BATCH = 5000;
@@ -137,7 +140,11 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     };
   }
 
-  /** Nightly: cases finished longer ago than their project keeps personal data. */
+  /**
+   * Nightly: cases finished longer ago than their project keeps personal data, and, once the
+   * project has been closed for that long, its cases left open and the units of its sampling frame
+   * that never became cases (`retentionFrames`).
+   */
   async retentionAll(now = new Date()): Promise<number> {
     let n = 0;
     for (const tenantId of await this.engine.allTenantIdsForRetention()) {
@@ -147,13 +154,11 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
           for (const projectId of await t.projectIds()) {
             const days = (await this.cases.settings(t, projectId)).retention.anonymiseAfterDays;
             if (!days) continue;
-            const due = await t.dueForRetention(
-              projectId,
-              new Date(now.getTime() - days * 86_400_000),
-              RETENTION_BATCH,
-            );
+            const before = new Date(now.getTime() - days * 86_400_000);
+            const due = await t.dueForRetention(projectId, before, RETENTION_BATCH);
             for (const id of due) await this.anonymise(t, null, projectId, id, 'retention');
             m += due.length;
+            await this.retentionFrames(t, projectId, before);
           }
           return m;
         });
@@ -166,11 +171,36 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   /**
-   * The analysis model keeps copies of the answers: refreshed once erased cases are committed,
-   * not at its next scheduled time.
+   * The units of a sampling frame that were not selected keep their personal data (sealed fields,
+   * contacts) for supplementary samples and replacements while the project runs; once it has been
+   * closed for longer than its retention period nobody will draw from it again, so they go as a
+   * finished case's do. The rest of each unit (stratum, weights, non-personal fields) stays.
+   */
+  async retentionFrames(t: PrivacyTx, projectId: string, before: Date): Promise<number> {
+    const pii = await this.cases.piiFields(t, projectId);
+    const withoutPii = (sample: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(sample ?? {}).filter(([k]) => !pii.has(k)));
+    const units = await t.framesDueForRetention(projectId, before, [...pii], RETENTION_BATCH);
+    if (!units.length) return 0;
+    for (const u of units) await t.scrubUnit(u.id, withoutPii(u.sample));
+    const imports = [...new Set(units.map((u) => u.importId).filter((x): x is string => !!x))];
+    await this.scrubImportReports(t, projectId, imports, pii);
+    await t.audit({
+      action: 'cases.frame_anonymised',
+      targetType: 'project',
+      targetId: projectId,
+      details: { units: units.length, reason: 'retention' },
+    });
+    return units.length;
+  }
+
+  /**
+   * The analysis model keeps copies of the answers, notes and positions: refreshed once erased
+   * cases are committed, not at its next scheduled time. Forced: a frequency set in the
+   * application would otherwise make the job stand aside, and the copies stay until then.
    */
   refreshAnalysis() {
-    return this.jobs.offer('bi.refresh', {}, { jobId: 'erasure' });
+    return this.jobs.offer('bi.refresh', { force: true }, { jobId: 'erasure' });
   }
 
   /**
@@ -243,7 +273,10 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
         interviews: ivs.length,
         contacts: gone,
         ...(recordings ? { recordings } : {}),
-        ...(note ? { note } : {}),
+        // The request's reference is free text: a person's name or number fits in it, and the
+        // audit log outlives every erasure. Kept is its fingerprint, which the reference in the
+        // institution's own register of requests matches (SHA-256 of the text as typed, trimmed).
+        ...(note ? { noteSha256: sha256(note), noteLength: note.length } : {}),
       },
     };
     await t.audit(ctx ? this.audit.fromContext(ctx, entry) : entry);

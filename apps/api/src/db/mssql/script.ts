@@ -371,7 +371,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'${u}' AND de
   }
   if (reader && withUsers) {
     out.push(
-      '-- ─── The read-only user: the analysis model (the bi_ objects) and nothing else ───',
+      '-- ─── The read-only user: the views of the analysis model without personal data (bi_lector_) ───',
       '',
     );
     batch(readerStatements(schema, reader));

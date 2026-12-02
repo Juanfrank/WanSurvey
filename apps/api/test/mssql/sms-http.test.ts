@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WaveDispatcher } from '../../src/cawi/dispatcher.js';
-import { resetConfigCache } from '../../src/config.js';
+import { CONFIG, resetConfigCache, type AppConfig } from '../../src/config.js';
 import { MemorySms, SMS_PROVIDER } from '../../src/sms/sms.js';
 import { createQuestionnaire, patch, post, get } from './fixtures.js';
 import {
@@ -124,6 +124,17 @@ describe.skipIf(!configured)('SQL Server: web surveys by SMS over HTTP', () => {
     const wave = await waveOf('sms');
     const noBasis = await post(pm, `/projects/${project}/waves/${wave}/send`, {});
     expect(noBasis.body.code).toBe('NO_LAWFUL_BASIS');
+    // In production the console provider only writes to the log: the wave would reach nobody.
+    const config = t.app.get<AppConfig>(CONFIG) as { NODE_ENV: string; SMS_PROVIDER: string };
+    const was = { NODE_ENV: config.NODE_ENV, SMS_PROVIDER: config.SMS_PROVIDER };
+    Object.assign(config, { NODE_ENV: 'production', SMS_PROVIDER: 'console' });
+    try {
+      const refused = await post(pm, `/projects/${project}/waves/${wave}/send`, {});
+      expect(refused.status).toBe(400);
+      expect(refused.body.code).toBe('SMS_NOT_CONFIGURED');
+    } finally {
+      Object.assign(config, was);
+    }
     await allDay();
 
     await addCase('OK', {});

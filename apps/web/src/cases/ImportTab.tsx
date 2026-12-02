@@ -9,6 +9,7 @@ import { useNote } from '../i18n-messages.js';
 import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
 import { Button, Card, ErrorText, FileInput } from '../routes/ui.js';
 import { dateTime } from '../format.js';
+import { headerLooksPersonal } from '@wansurvey/schema/sampling';
 
 type FieldType = 'text' | 'number' | 'date' | 'code';
 type Column =
@@ -320,7 +321,14 @@ export function ImportTab({
                             setColumn(
                               i,
                               v === 'sample'
-                                ? { kind: 'sample', field: fieldName(h), type: 'text', pii: false }
+                                ? {
+                                    kind: 'sample',
+                                    field: fieldName(h),
+                                    type: 'text',
+                                    // Ticked beforehand when the header looks like a name, a
+                                    // number or an address; the box below unticks it.
+                                    pii: headerLooksPersonal(h),
+                                  }
                                 : v === 'phone' || v === 'email' || v === 'address'
                                   ? { kind: 'contact', type: v, label: h }
                                   : ({ kind: v } as Column),

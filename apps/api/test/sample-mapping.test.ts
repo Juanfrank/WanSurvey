@@ -49,4 +49,15 @@ describe('suggested mapping: personal columns', () => {
       language: false,
     });
   });
+
+  it('ticks beforehand the columns a contact is not made from: messaging, ID and position', () => {
+    expect(personal(['WhatsApp', 'CI', 'Nº documento', 'Latitud', 'Ciudad', 'Estrato'])).toEqual({
+      WhatsApp: true,
+      CI: true,
+      'Nº documento': true,
+      Latitud: true,
+      Ciudad: false,
+      Estrato: false,
+    });
+  });
 });

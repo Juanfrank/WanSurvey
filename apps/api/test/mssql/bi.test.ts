@@ -56,7 +56,16 @@ const COMPILED = {
           },
           {
             kind: 'roster',
-            items: [{ kind: 'question', name: 'NOM', type: 'text', text: { es: 'Nombre' } }],
+            // Personal: the analysis user's views leave its answers out.
+            items: [
+              {
+                kind: 'question',
+                name: 'NOM',
+                type: 'text',
+                text: { es: 'Nombre' },
+                personal: true,
+              },
+            ],
           },
           {
             kind: 'question',
@@ -187,6 +196,9 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: analysis model (bi)', () => {
         VALUES (${randomUUID()}, ${a.id}, ${i1}, 'd', 2, 'note_added', '2026-11-02T03:06:00Z', '{"text":"hola"}')`.execute(
         db,
       );
+      await sql`INSERT INTO interview_paradata (id, tenant_id, interview_id, device_id, seq, type, at, payload)
+        VALUES (${randomUUID()}, ${a.id}, ${i1}, 'd', 3, 'gps', '2026-11-02T03:07:00Z',
+                '{"when":"end","lat":14.634915,"lng":-90.506882,"accuracy":12}')`.execute(db);
       await sql`EXEC bi_guardar_zonas ${JSON.stringify([{ tz: TZ, desde: '2000-01-01T00:00:00', minutos: -360 }])}`.execute(
         db,
       );
@@ -416,59 +428,112 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: analysis model (bi)', () => {
     expect(after.ultima).toBe(before.actual);
   });
 
-  it('shows an analysis user, who has no organisation context, every row of every table and dimension', async () => {
-    // A read-only user made as docs/bi_md says: SELECT on the model's bi_ objects only (row-level
-    // security would hide the rows of any view over the organisation's own tables from it).
+  it('shows an analysis user, who has no organisation context, every row of its views, without personal data', async () => {
+    // The read-only user as the migrations make it (readerStatements): the bi_lector_ views only.
+    // Row-level security would hide the rows of any view over the organisation's own tables.
     const user = `bi_reader_${Date.now().toString(36)}`;
     await owner(async (db) => {
       await sql.raw(`CREATE USER [${user}] WITHOUT LOGIN`).execute(db);
       await sql.raw(readerStatements('dbo', user)).execute(db);
     });
+    const asReader = <T>(query: string) =>
+      owner(
+        async (db) =>
+          (await sql.raw<T>(`EXECUTE AS USER = '${user}'; ${query}; REVERT;`).execute(db)).rows,
+      );
     try {
-      const objects = await rows(
-        sql<{ name: string }>`SELECT o.name FROM sys.objects o
-          WHERE o.schema_id = SCHEMA_ID('dbo') AND o.type IN ('U', 'V')
-            AND o.name LIKE 'bi[_]%' AND o.name NOT LIKE 'bi[_]fuente[_]%'
+      const views = await rows<{ name: string }>(
+        sql`SELECT o.name FROM sys.objects o
+          WHERE o.schema_id = SCHEMA_ID('dbo') AND o.type = 'V' AND o.name LIKE 'bi[_]lector[_]%'
           ORDER BY o.name`,
       );
-      expect(objects.map((o) => o.name)).toEqual(
-        expect.arrayContaining([
-          'bi_dim_organizacion',
-          'bi_dim_proyecto',
-          'bi_dim_instrumento',
-          'bi_dim_version',
-          'bi_dim_caso',
-          'bi_dim_persona',
-          'bi_dim_fecha',
-          'bi_fact_envio',
-          'bi_plano_respuestas',
-        ]),
+      // One view per table and view of the model, the fuente_ views apart.
+      const model = await rows<{ name: string }>(
+        sql`SELECT o.name FROM sys.objects o
+          WHERE o.schema_id = SCHEMA_ID('dbo') AND o.type IN ('U', 'V') AND o.name LIKE 'bi[_]%'
+            AND o.name NOT LIKE 'bi[_]fuente[_]%' AND o.name NOT LIKE 'bi[_]lector[_]%'
+            AND o.name NOT IN ('bi_estado', 'bi_zona', 'bi_preguntas_fuente')`,
       );
-      for (const { name } of objects) {
-        const [own] = await rows(
-          sql<{ n: number }>`SELECT COUNT(*) AS n FROM ${sql.table(`dbo.${name}`)}`,
+      expect(views.map((v) => v.name).sort()).toEqual(
+        model.map((m) => m.name.replace(/^bi_/, 'bi_lector_')).sort(),
+      );
+      for (const { name } of views) {
+        const [own] = await rows<{ n: number }>(
+          sql`SELECT COUNT(*) AS n FROM ${sql.table(`dbo.${name}`)}`,
         );
-        const [seen] = await owner(
-          async (db) =>
-            (
-              await sql<{ n: number }>`
-                EXECUTE AS USER = ${user}; SELECT COUNT(*) AS n FROM ${sql.table(`dbo.${name}`)}; REVERT;`.execute(
-                db,
-              )
-            ).rows,
-        );
+        const [seen] = await asReader<{ n: number }>(`SELECT COUNT(*) AS n FROM dbo.${name}`);
         expect(seen?.n, `${name} as the analysis user`).toBe(own!.n);
       }
-      const [orgs] = await owner(
-        async (db) =>
-          (
-            await sql<{ n: number }>`
-              EXECUTE AS USER = ${user}; SELECT COUNT(*) AS n FROM bi_dim_organizacion; REVERT;`.execute(
-              db,
-            )
-          ).rows,
+      // Nothing else: not the model's tables (personal answers, the sample, positions), not the
+      // sources, not the application's tables; and nothing to run.
+      for (const table of [
+        'bi_fact_respuesta',
+        'bi_plano_respuestas',
+        'bi_dim_caso',
+        'bi_fact_paradato',
+        'bi_dim_organizacion',
+        'bi_fuente_dim_caso',
+        'bi_preguntas_fuente',
+        'cases',
+      ])
+        await expect(asReader(`SELECT TOP 1 * FROM dbo.${table}`), table).rejects.toThrow(
+          /permission was denied/i,
+        );
+      await expect(asReader(`SELECT dbo.bi_clave(N'x') AS k`)).rejects.toThrow(
+        /permission was denied/i,
       );
-      expect(orgs!.n).toBeGreaterThan(0);
+
+      // The answers to the personal question (NOM) are in the tables, not in the views.
+      const n = async (q: string) => Number((await asReader<{ n: number }>(q))[0]!.n);
+      const [inTable] = await rows<{ n: number }>(
+        sql`SELECT COUNT(*) AS n FROM bi_fact_respuesta WHERE envio_id = ${i1} AND variable = 'NOM'`,
+      );
+      expect(inTable!.n).toBe(2);
+      expect(
+        await n(
+          `SELECT COUNT(*) AS n FROM bi_lector_fact_respuesta WHERE envio_id = '${i1}' AND variable = 'NOM'`,
+        ),
+      ).toBe(0);
+      expect(
+        await n(
+          `SELECT COUNT(*) AS n FROM bi_lector_plano_respuestas WHERE envio_id = '${i1}' AND variable = 'NOM'`,
+        ),
+      ).toBe(0);
+      expect(
+        await n(
+          `SELECT COUNT(*) AS n FROM bi_lector_fact_respuesta WHERE envio_id = '${i1}' AND variable = 'P1'`,
+        ),
+      ).toBe(1);
+      // The question itself is listed, marked personal.
+      expect(
+        await n(
+          `SELECT COUNT(*) AS n FROM bi_lector_dim_pregunta WHERE variable = 'NOM' AND personal = 1`,
+        ),
+      ).toBeGreaterThan(0);
+      // The position and the note's text are not columns of the paradata view; the event is there.
+      expect(
+        await n(
+          `SELECT COUNT(*) AS n FROM bi_lector_fact_paradato WHERE envio_id = '${i1}' AND tipo = 'gps'`,
+        ),
+      ).toBe(1);
+      const cols = await rows<{ view: string; col: string }>(
+        sql`SELECT o.name AS [view], c.name AS col FROM sys.columns c
+            JOIN sys.objects o ON o.object_id = c.object_id
+            WHERE o.name IN ('bi_lector_fact_paradato', 'bi_lector_dim_caso', 'bi_lector_plano_respuestas')`,
+      );
+      for (const gone of [
+        'latitud',
+        'longitud',
+        'precision_m',
+        'nota',
+        'payload',
+        'muestra',
+        'personal',
+      ])
+        expect(
+          cols.filter((c) => c.col === gone),
+          gone,
+        ).toEqual([]);
     } finally {
       await owner(async (db) => {
         await sql.raw(`DROP USER IF EXISTS [${user}]`).execute(db);

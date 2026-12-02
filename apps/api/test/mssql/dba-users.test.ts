@@ -93,7 +93,7 @@ describe.skipIf(!configured)('SQL Server: users made by the DBA', () => {
     expect(users.map((u) => u.name).sort()).toEqual([RO, RW].sort());
   });
 
-  it('lets the application user work under row-level security, and the reader read bi only', async () => {
+  it('lets the application user work under row-level security, and the reader read its bi views only', async () => {
     const app = createMssqlDb<Record<string, never>>(appUrl, { max: 1 });
     const ro = createMssqlDb<Record<string, never>>(roUrl, { max: 1 });
     try {
@@ -101,7 +101,11 @@ describe.skipIf(!configured)('SQL Server: users made by the DBA', () => {
       expect(Number((rows.rows[0] as { n: number }).n)).toBe(0);
       await expect(sql`DROP TABLE tenants`.execute(app)).rejects.toThrow();
       await expect(sql`SELECT COUNT(*) AS n FROM tenants`.execute(ro)).rejects.toThrow();
-      await sql`SELECT TOP 1 * FROM bi_dim_proyecto`.execute(ro);
+      await sql`SELECT TOP 1 * FROM bi_lector_dim_proyecto`.execute(ro);
+      // Not the model's tables, which hold the personal answers.
+      await expect(sql`SELECT TOP 1 * FROM bi_fact_respuesta`.execute(ro)).rejects.toThrow(
+        /permission/i,
+      );
     } finally {
       await app.destroy();
       await ro.destroy();

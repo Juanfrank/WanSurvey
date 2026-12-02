@@ -108,7 +108,7 @@ describe.skipIf(!configured)('SQL Server: users from server logins, no containme
     await batch(owner, buildScript({ ...opts, part: 'tables' }));
     await batch(owner, fill(buildScript({ ...opts, part: 'users' }), PW));
     expect(await signIn(appAt(db.a, user('a_rw'), PW))).toBe(0);
-    expect(await signIn(appAt(db.a, user('a_ro'), PW), 'bi_dim_proyecto')).toBe(0);
+    expect(await signIn(appAt(db.a, user('a_ro'), PW), 'bi_lector_dim_proyecto')).toBe(0);
     await expect(signIn(appAt(db.a, user('a_ro'), PW))).rejects.toThrow(/permission/i);
     const u = await rows<{ name: string; login: string; auth: number; s: string }>(
       `SELECT d.name, l.name AS login, d.authentication_type AS auth, d.default_schema_name AS s
@@ -136,7 +136,7 @@ describe.skipIf(!configured)('SQL Server: users from server logins, no containme
     const ro = appAt(db.b, user('b_ro'), PW);
     await runMssqlMigrations(owner, app, { schema: SCHEMA, readonlyUrl: ro, manageUsers: true });
     expect(await signIn(app)).toBe(0);
-    expect(await signIn(ro, 'bi_dim_proyecto')).toBe(0);
+    expect(await signIn(ro, 'bi_lector_dim_proyecto')).toBe(0);
     const l = await rows<{ name: string; db: string }>(
       `SELECT name, default_database_name AS db FROM sys.server_principals WHERE name IN (N'${user('b_rw')}', N'${user('b_ro')}') ORDER BY name`,
     );
@@ -189,7 +189,7 @@ describe.skipIf(!configured)('SQL Server: users from server logins, no containme
     ).toEqual([]);
     // Made again by 03 (with the grants of the reader).
     await batch(owner, file('03-users.sql'));
-    expect(await signIn(appAt(db.b, user('b_ro'), PW), 'bi_dim_proyecto')).toBe(0);
+    expect(await signIn(appAt(db.b, user('b_ro'), PW), 'bi_lector_dim_proyecto')).toBe(0);
     await batch(owner, file('04-check-permissions.sql'));
   }, 240_000);
 
@@ -240,7 +240,7 @@ describe.skipIf(!configured)('SQL Server: users from server logins, no containme
     );
     await runMssqlMigrations(owner, app, { schema: SCHEMA, readonlyUrl: ro, manageUsers: false });
     expect(await signIn(app)).toBe(0);
-    expect(await signIn(ro, 'bi_dim_proyecto')).toBe(0);
+    expect(await signIn(ro, 'bi_lector_dim_proyecto')).toBe(0);
   }, 240_000);
 
   it('(e) keeps migrating a database made before, with contained users, with no server permission', async () => {

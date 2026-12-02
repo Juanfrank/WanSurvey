@@ -77,6 +77,19 @@ describe('what leaves the system is cleaned first', () => {
     );
     expect(scrub('x'.repeat(5000), 100)).toHaveLength(101);
   });
+
+  it('cuts a long text before cleaning it, so its cost does not grow with the input', () => {
+    // A long word with no @ makes the e-mail rule try every start (quadratic): cleaned whole,
+    // 40 000 characters took over a second.
+    const hostile = 'a.'.repeat(200_000);
+    const start = performance.now();
+    const out = scrub(hostile, 300);
+    expect(performance.now() - start).toBeLessThan(200);
+    expect(out.endsWith('…')).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(301);
+    // A number that straddles the limit is still recognised.
+    expect(scrub(`${'a'.repeat(95)} +51987654321 tail`, 100)).not.toContain('5198');
+  });
 });
 
 describe('the reporting', () => {

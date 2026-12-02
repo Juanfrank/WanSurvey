@@ -102,16 +102,18 @@ export function qualifyTables(batch: string, tables: Set<string>, schema: string
 }
 
 /**
- * What the read-only user may do, all in the one schema: SELECT on the tables and views of the
- * analysis model (`bi_*`), an explicit refusal of SELECT on every other table and view (so a later
- * broad grant to a role cannot open them), and no INSERT, UPDATE, DELETE, EXECUTE or ALTER on the
- * schema. Repeatable; run again after a migration adds tables or views.
+ * What the read-only user may do, all in the one schema: SELECT on the reader's views of the
+ * analysis model (`bi_lector_*`, which leave out the answers to personal questions, the sample,
+ * positions and notes), an explicit refusal of SELECT on every other table and view, the model's
+ * own tables included (so a later broad grant to a role cannot open them), and no INSERT, UPDATE,
+ * DELETE, EXECUTE or ALTER on the schema. Repeatable; run again after a migration adds tables or
+ * views. A user who may see personal data is another user, granted the tables by the owner.
  */
 export function readerStatements(schema: string, reader: string): string {
   const s = schema.replace(/'/g, "''");
   const r = reader.replace(/]/g, ']]');
   return `DECLARE @grants nvarchar(max) = N'';
-SELECT @grants += CASE WHEN o.name LIKE N'bi[_]%' THEN N'GRANT' ELSE N'DENY' END
+SELECT @grants += CASE WHEN o.name LIKE N'bi[_]lector[_]%' AND o.type = 'V' THEN N'GRANT' ELSE N'DENY' END
     + N' SELECT ON ' + QUOTENAME(SCHEMA_NAME(o.schema_id)) + N'.' + QUOTENAME(o.name) + N' TO [${r}];' + NCHAR(10)
   FROM sys.objects o WHERE o.schema_id = SCHEMA_ID(N'${s}') AND o.type IN ('U', 'V') AND o.is_ms_shipped = 0;
 SET @grants += N'DENY INSERT, UPDATE, DELETE, EXECUTE, ALTER ON SCHEMA::' + QUOTENAME(N'${s}') + N' TO [${r}];';
@@ -410,8 +412,8 @@ export async function runMssqlMigrations(
         );
         log().info({ context: 'Migrations' }, `Applied ${file.name}`);
       }
-      // The read-only user of the analysis model (the `bi_` tables and views of the schema): it reads
-      // those and nothing of the application's own tables.
+      // The read-only user of the analysis model: it reads the model's views without personal data
+      // (`bi_lector_*`) and nothing else, neither the model's tables nor the application's.
       if (reader) await sql.raw(readerStatements(schema, reader.userName)).execute(tx);
     });
   } finally {

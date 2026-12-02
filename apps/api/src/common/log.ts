@@ -1,6 +1,7 @@
 import { Writable } from 'node:stream';
 import { performance } from 'node:perf_hooks';
 import pino, { type Logger } from 'pino';
+import { scrub } from './scrub.js';
 
 /**
  * How much the application writes to its output (the App Service log stream), from least to
@@ -16,7 +17,8 @@ import pino, { type Logger } from 'pino';
  *   server says so when it starts.
  *
  * `silent` is for the automated tests only. Request bodies, passwords, tokens, cookies and the
- * values of queries are never written, at any level; e-mail addresses are masked.
+ * values of queries are never written, at any level; e-mail addresses are masked, and the rest is
+ * cleaned as Application Insights cleans it (`scrub`: numbers, quoted values, credentials).
  */
 export const LOG_LEVELS = ['error', 'warn', 'info', 'debug'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number] | 'silent';
@@ -38,6 +40,50 @@ export function maskEmail(email: string | null | undefined): string {
 /** Every e-mail address in a text, masked (messages that quote one). */
 export function maskEmails(text: string): string {
   return text.replace(/[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[^\s@<>"'(),;:]+/g, (e) => maskEmail(e));
+}
+
+/** The longest message or error text written; a stack trace fits. */
+const LOG_TEXT_MAX = 8000;
+
+/** A text on its way to the log: e-mail addresses masked, then the rest of `scrub`. */
+export function cleanLogText(text: string): string {
+  return scrub(maskEmails(text), LOG_TEXT_MAX);
+}
+
+/** The fields of an object passed to the logger that carry free text: messages and errors. */
+const TEXT_FIELDS = ['msg', 'message', 'error', 'reason'];
+
+/**
+ * A copy of an error with its message and stack cleaned; still an Error, so the logger writes it
+ * as it writes any (type, message, stack). Its code stays: it names the failure, not the data.
+ */
+export function cleanError(err: Error): Error {
+  const copy = new Error(cleanLogText(err.message));
+  copy.name = err.name;
+  copy.stack = err.stack ? cleanLogText(err.stack) : undefined;
+  const code = (err as { code?: unknown }).code;
+  if (typeof code === 'string' || typeof code === 'number')
+    (copy as Error & { code?: unknown }).code = code;
+  return copy;
+}
+
+/**
+ * The object given to the logger (`log.error({ err, context }, 'text')`) with its free text
+ * cleaned: an error's message and stack, and the message-like fields. The caller's objects are not
+ * changed: a copy is written.
+ */
+export function cleanLogObject(obj: Record<string, unknown>): Record<string, unknown> {
+  let out: Record<string, unknown> | null = null;
+  const set = (k: string, v: unknown) => {
+    out ??= { ...obj };
+    out[k] = v;
+  };
+  for (const k of TEXT_FIELDS) if (typeof obj[k] === 'string') set(k, cleanLogText(obj[k]));
+  const err = obj.err;
+  if (err instanceof Error) set('err', cleanError(err));
+  else if (err && typeof err === 'object')
+    set('err', cleanLogObject(err as Record<string, unknown>));
+  return out ?? obj;
 }
 
 /**
@@ -94,14 +140,22 @@ export function createLogger(
       base: undefined,
       timestamp: pino.stdTimeFunctions.isoTime,
       formatters: { level: (label) => ({ level: label }) },
-      // Every message is written with its e-mail addresses masked, whoever writes it.
+      // Every message is written cleaned, whoever writes it: e-mail addresses masked, and the
+      // numbers, quoted values and credentials that database and provider errors quote removed,
+      // as for Application Insights. Also inside the object given first (an error, its message).
       hooks: {
         logMethod(args, method) {
           method.apply(
             this,
-            args.map((a) => (typeof a === 'string' ? maskEmails(a) : a)) as Parameters<
-              typeof method
-            >,
+            args.map((a) =>
+              typeof a === 'string'
+                ? cleanLogText(a)
+                : a && typeof a === 'object' && !Array.isArray(a)
+                  ? a instanceof Error
+                    ? cleanError(a)
+                    : cleanLogObject(a as Record<string, unknown>)
+                  : a,
+            ) as Parameters<typeof method>,
           );
         },
       },
@@ -169,7 +223,7 @@ export function external(service: string, op: string) {
         op,
         result,
         ms,
-        ...(err ? { error: maskEmails(err instanceof Error ? err.message : String(err)) } : {}),
+        ...(err ? { error: cleanLogText(err instanceof Error ? err.message : String(err)) } : {}),
       },
       `${service} ${op} → ${result} (${ms} ms)`,
     );

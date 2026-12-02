@@ -182,8 +182,13 @@ describe.skipIf(!configured)('SQL Server: another schema and other user names', 
       // No organisation in context: no rows.
       expect(await count(as, 'tenants')).toBe(0);
       await expect(sql.raw('CREATE TABLE x (a int)').execute(as)).rejects.toThrow(/permission/i);
-      // The reader sees the analysis model and nothing of the application's tables.
-      expect(await count(reader, 'bi_dim_pregunta')).toBe(0);
+      // The reader sees the analysis model's views without personal data, and nothing of the
+      // application's tables nor of the model's own tables.
+      expect(await count(reader, 'bi_lector_dim_pregunta')).toBe(0);
+      expect(await count(reader, 'bi_lector_plano_respuestas')).toBe(0);
+      await expect(sql.raw('SELECT TOP 1 * FROM bi_dim_pregunta').execute(reader)).rejects.toThrow(
+        /permission/i,
+      );
       await expect(
         sql.raw(`SELECT TOP 1 * FROM ${SCHEMA}.tenants`).execute(reader),
       ).rejects.toThrow(/permission/i);
