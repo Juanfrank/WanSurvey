@@ -168,7 +168,7 @@ export const papiEs: PapiCatalogue = {
     otherTitle: 'Valor de {{variable}} del caso {{id}} leído en el formulario',
     otherValue: 'Valor en el formulario',
     notNumber: 'Escriba un número.',
-    note: 'Motivo (opcional, queda en la bitácora)',
+    note: 'Motivo (opcional, queda en la auditoría)',
     save: 'Guardar',
     cancel: 'Cancelar',
     agreement_one:

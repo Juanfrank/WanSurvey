@@ -1,12 +1,13 @@
 import 'reflect-metadata';
 import { createServer } from 'node:http';
 import { NestFactory } from '@nestjs/core';
-import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import { loadConfig } from './config.js';
 import { Engine } from './db/engine.js';
 import { initObservability } from './observability.js';
 import { setupRequired } from './setup/setup.js';
+import { log } from './common/log.js';
+import { appLogger } from './common/nest-logger.js';
 
 /**
  * The background worker (M1): the API's services without HTTP, running the BullMQ jobs
@@ -15,26 +16,29 @@ import { setupRequired } from './setup/setup.js';
 if (setupRequired()) {
   // The installation wizard (on the API) comes first: nothing to do until DATABASE_URL is set, and
   // exiting would only make the host restart this process in a loop.
-  console.log('The worker is waiting for the installation: DATABASE_URL is not set');
+  log().info(
+    { context: 'Worker' },
+    'The worker is waiting for the installation: DATABASE_URL is not set',
+  );
   await new Promise<never>(() => setInterval(() => undefined, 1 << 30));
 }
 const config = loadConfig();
 if (!config.REDIS_URL) {
-  console.error('The worker needs REDIS_URL');
+  log().error({ context: 'Worker' }, 'The worker needs REDIS_URL');
   process.exit(1);
 }
 initObservability(config, 'worker');
 const app = await NestFactory.createApplicationContext(AppModule.register({ role: 'worker' }), {
   bufferLogs: true,
 });
-app.useLogger(app.get(Logger));
+app.useLogger(appLogger(app));
 app.enableShutdownHooks();
 try {
   await app.init();
 } catch (e) {
   // SINGLE_TENANT cannot tell which organisation to serve: a setting to change, not a wait.
   if (e instanceof Error && e.name === 'SingleTenantError') {
-    console.error(`Invalid configuration: ${e.message}`);
+    log().error({ context: 'Worker' }, `Invalid configuration: ${e.message}`);
     await app.close().catch(() => undefined);
     process.exit(1);
   }

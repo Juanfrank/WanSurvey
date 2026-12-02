@@ -5,6 +5,7 @@ import { PassThrough, type Readable } from 'node:stream';
 import { once } from 'node:events';
 import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import type { AppConfig } from '../config.js';
+import { external } from '../common/log.js';
 
 /** A file being written; `done` makes it visible, `abort` leaves nothing behind. */
 export interface StorageWriter {
@@ -51,12 +52,17 @@ export class ManagedIdentity {
     url.searchParams.set('resource', resource);
     url.searchParams.set('api-version', endpoint ? '2019-08-01' : '2018-02-01');
     if (this.clientId) url.searchParams.set('client_id', this.clientId);
+    const done = external('managed-identity', 'token');
     const res = await fetch(url, {
       headers: endpoint
         ? { 'X-IDENTITY-HEADER': this.env.IDENTITY_HEADER ?? '' }
         : { Metadata: 'true' },
       signal: AbortSignal.timeout(10_000),
+    }).catch((e: unknown) => {
+      done('error', e);
+      throw e;
     });
+    done(res.status);
     if (!res.ok) throw new Error(`Managed identity token: HTTP ${res.status}`);
     const body = (await res.json()) as { access_token: string; expires_on: string | number };
     this.cached = { token: body.access_token, expiresOnTimestamp: Number(body.expires_on) * 1000 };
@@ -97,6 +103,7 @@ export class BlobStorage implements ExportStorage {
     const abort = new AbortController();
     let size = 0;
     let failed: unknown;
+    const timed = external('blob', 'upload');
     const upload = this.ensure()
       .then(() =>
         blob.uploadStream(pass, BLOCK, IN_FLIGHT, {
@@ -104,11 +111,18 @@ export class BlobStorage implements ExportStorage {
           abortSignal: abort.signal,
         }),
       )
-      .catch((e: unknown) => {
-        failed = e;
-        pass.destroy();
-        throw e;
-      });
+      .then(
+        (r) => {
+          timed('ok');
+          return r;
+        },
+        (e: unknown) => {
+          timed('error', e);
+          failed = e;
+          pass.destroy();
+          throw e;
+        },
+      );
     // Seen by write() or done(); never an unhandled rejection meanwhile.
     upload.catch(() => undefined);
     return {

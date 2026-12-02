@@ -20,6 +20,7 @@ import { JobsService } from '../jobs/jobs.service.js';
 import { WEBHOOK_EVENTS, type WebhookEvent } from './outbox.js';
 import { newSecret, signedHeaders } from './signing.js';
 import { resolveTarget, UnsafeUrlError } from './url-guard.js';
+import { external } from '../common/log.js';
 
 /** Waits before each new try: 1 min, 5 min, 30 min, 2 h, 12 h, 24 h; then the delivery fails. */
 export const RETRY_MINUTES = [1, 5, 30, 120, 720, 1440];
@@ -448,6 +449,24 @@ export class WebhooksService implements OnModuleInit {
 
 /** One POST to the address already checked: no redirect followed, a time limit, a capped read. */
 export function post(
+  target: { url: URL; address: string; family: 4 | 6 },
+  body: string | Buffer,
+  headers: Record<string, string>,
+): Promise<number> {
+  const done = external('webhook', 'post');
+  return postTo(target, body, headers).then(
+    (status) => {
+      done(status);
+      return status;
+    },
+    (e: unknown) => {
+      done('error', e);
+      throw e;
+    },
+  );
+}
+
+function postTo(
   target: { url: URL; address: string; family: 4 | 6 },
   body: string | Buffer,
   headers: Record<string, string>,

@@ -216,7 +216,7 @@ se arreglaron en esta revisión.
   el uso permitido, la confidencialidad (no copiar datos fuera de los medios autorizados, no
   revelarlos, no identificar a quien respondió), lo prohibido, lo que se registra, cómo avisar de
   un incidente, las consecuencias y que el secreto no termina con el trabajo. La aceptación queda
-  con versión y fecha y en la bitácora (`user.terms_accepted`); al subir `TERMS_VERSION` se pide
+  con versión y fecha y en la auditoría (`user.terms_accepted`); al subir `TERMS_VERSION` se pide
   a todos de nuevo. _Pendiente:_ que el área jurídica acuerde el texto y cómo encaja con el
   contrato de cada persona (laboral o de servicios), y firmar el contrato de encargo con quien
   actúe como encargado. No alcanza a las llaves de integración, que no pasan por la pantalla.

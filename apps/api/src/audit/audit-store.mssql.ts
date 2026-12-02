@@ -3,6 +3,7 @@ import { enqueueFromAudit } from '../webhooks/outbox.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { AuditEntry } from './audit.service.js';
+import { log } from '../common/log.js';
 
 /**
  * The audit log on SQL Server (Kysely), for `audit.service.ts`. Append-only: the database refuses changes and
@@ -64,6 +65,10 @@ function filtered(tx: MssqlTx, f: Omit<AuditFilter, 'limit' | 'before'>): Q {
   return r;
 }
 
+/** The audit actions that are security events: sign-in, access, roles, keys, sign-in settings. */
+const SECURITY_ACTIONS =
+  /^(auth\.|apikey\.|user\.(identity_linked|provisioned_sso|role_changed|deactivated|reactivated|forced_logout)$|tenant\.(sso_updated|roles_updated)$|case\.pii_viewed$)/;
+
 export class AuditStore {
   /** Appends an entry inside the caller's tenant transaction so it commits with the change. */
   async record(tx: MssqlTx, tenantId: string, entry: AuditEntry): Promise<void> {
@@ -83,6 +88,19 @@ export class AuditStore {
       .execute();
     // Some entries are webhook events: written to the outbox in this same transaction.
     await enqueueFromAudit(tx, tenantId, entry);
+    // Security events also go to the log stream (LOG_LEVEL=info): who, what, on what; no details,
+    // address or browser (those stay in the activity log, behind its permission).
+    if (SECURITY_ACTIONS.test(entry.action))
+      log().info(
+        {
+          context: 'Security',
+          action: entry.action,
+          tenantId,
+          ...(entry.actorUserId ? { userId: entry.actorUserId } : {}),
+          ...(entry.targetType ? { targetType: entry.targetType, targetId: entry.targetId } : {}),
+        },
+        `Security: ${entry.action}`,
+      );
   }
 
   /**

@@ -172,7 +172,7 @@ export const teamEn = {
     removed: '{{name}} left the project.',
     externalWarning:
       'This person belongs to the client organisation (read only). With this role they will be able to:',
-    reason: 'Why do they need it? (kept in the activity log)',
+    reason: 'Why do they need it? (kept in the audit log)',
     reasonRequired: 'Say why this person needs that access.',
   },
 };
@@ -352,7 +352,7 @@ export const teamEs: typeof teamEn = {
     removed: '{{name}} salió del proyecto.',
     externalWarning:
       'Esta persona pertenece a la organización cliente (solo lectura). Con este rol podrá:',
-    reason: '¿Por qué lo necesita? (queda en la bitácora)',
+    reason: '¿Por qué lo necesita? (queda en la auditoría)',
     reasonRequired: 'Indique por qué esta persona necesita ese acceso.',
   },
 };

@@ -19,7 +19,7 @@ describe('administration menu', () => {
   it('shows administrators the API keys and the webhooks, read only', () => {
     expect(keys(adminMenuFor(ROLE_PERMISSIONS.admin))).toContain('apiKeys');
     expect(keys(adminMenuFor(ROLE_PERMISSIONS.admin))).toContain('webhooks');
-    // Nobody without the activity log or the keys' permission.
+    // Nobody without the audit log or the keys' permission.
     expect(keys(adminSectionsFor(ROLE_PERMISSIONS.project_manager))).not.toContain('webhooks');
   });
 

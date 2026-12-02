@@ -11,6 +11,7 @@ import { AUTH_REPO, type AuthRepo, type AuthTx } from './auth-repo.js';
 import { AuthService, type ClientInfo } from './auth.service.js';
 import { isUniqueViolation, isUuid } from '../db/common.js';
 import { Tenancy } from '../tenants/tenancy.js';
+import { external } from '../common/log.js';
 
 const STATE_TTL_MS = 10 * 60_000;
 
@@ -373,6 +374,7 @@ export class SsoService {
   ): Promise<EntraClaims> {
     const authority = this.authority(entraTenantId);
     let idToken: string;
+    const done = external('entra', 'token');
     try {
       const res = await fetch(`${authority}/oauth2/v2.0/token`, {
         method: 'POST',
@@ -388,6 +390,7 @@ export class SsoService {
         }),
         signal: AbortSignal.timeout(10_000),
       });
+      done(res.status);
       const body = (await res.json().catch(() => ({}))) as { id_token?: string; error?: string };
       if (!res.ok || !body.id_token) {
         this.logger.warn(`Token exchange failed (${res.status}): ${body.error ?? 'no id_token'}`);
@@ -396,6 +399,7 @@ export class SsoService {
       idToken = body.id_token;
     } catch (e) {
       if (e instanceof SsoError) throw e;
+      done('error', e);
       throw new SsoError('token_exchange_failed', st.tenantId);
     }
 

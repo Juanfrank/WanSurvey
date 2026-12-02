@@ -22,7 +22,7 @@ beforeAll(async () => {
   };
 });
 
-describe('activity log in words', () => {
+describe('audit log in words', () => {
   it('names every action in English and Spanish', async () => {
     for (const lng of ['en', 'es']) {
       await i18next.changeLanguage(lng);

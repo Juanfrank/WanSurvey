@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sql, type Kysely } from 'kysely';
 import { createMssqlDb, parseMssqlUrl } from './connection.js';
 import { byCode } from '../../common/sort.js';
+import { log } from '../../common/log.js';
 
 /** The names the migrations were written with: the default of the schema and the application user. */
 export const APP_USER = 'wansurvey_app';
@@ -372,10 +373,14 @@ export async function runMssqlMigrations(
           try {
             await sql.raw(run).execute(tx);
           } catch (e) {
-            console.error(`The baseline failed on: ${run.slice(0, 300)}`);
+            log().error({ context: 'Migrations' }, `The baseline failed on: ${run.slice(0, 300)}`);
             throw e;
           }
         }
+        log().info(
+          { context: 'Migrations' },
+          `Baseline applied (${base.covers.length} migrations)`,
+        );
         for (const name of base.covers) {
           await sql`INSERT INTO ${sql.raw(schema + '.__migrations')} (name) VALUES (${name})`.execute(
             tx,
@@ -393,13 +398,17 @@ export async function runMssqlMigrations(
             await sql.raw(run).execute(tx);
           } catch (e) {
             // A failed statement dooms the transaction and its rollback hides the cause: say it here.
-            console.error(`Migration ${file.name} failed on: ${run.slice(0, 300)}`);
+            log().error(
+              { context: 'Migrations' },
+              `Migration ${file.name} failed on: ${run.slice(0, 300)}`,
+            );
             throw e;
           }
         }
         await sql`INSERT INTO ${sql.raw(schema + '.__migrations')} (name) VALUES (${file.name})`.execute(
           tx,
         );
+        log().info({ context: 'Migrations' }, `Applied ${file.name}`);
       }
       // The read-only user of the analysis model (the `bi_` tables and views of the schema): it reads
       // those and nothing of the application's own tables.

@@ -6,7 +6,6 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
-import { Logger } from 'nestjs-pino';
 import { AppModule, type AppModuleOptions } from './app.module.js';
 import { healthAccess } from './common/health-access.js';
 import { loadShedding } from './common/load-shed.js';
@@ -16,6 +15,7 @@ import { loadConfig } from './config.js';
 import { telemetry } from './observability/app-insights.js';
 import { ReportingFilter } from './observability/reporting-filter.js';
 import { VERSION } from './version.js';
+import { appLogger } from './common/nest-logger.js';
 
 export async function createApp(opts: AppModuleOptions = {}): Promise<INestApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(opts), {
@@ -27,7 +27,7 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   // Questionnaire definitions can be large; everything else is small.
   app.useBodyParser('json', { limit: '5mb' });
   app.useBodyParser('urlencoded', { extended: false, limit: '100kb' });
-  app.useLogger(app.get(Logger));
+  app.useLogger(appLogger(app));
   const config = loadConfig();
   app.set('trust proxy', config.TRUST_PROXY_HOPS);
   app.use(healthAccess(config.HEALTH_ALLOWED_IPS));

@@ -1,3 +1,4 @@
+import { log, maskEmail } from './common/log.js';
 import { setupRequired } from './setup/setup.js';
 
 /** The configuration is wrong (not the database's state): that stops the process with its message. */
@@ -24,7 +25,10 @@ async function boot(): Promise<void> {
         await listen();
       } catch (e) {
         if (e instanceof ConfigError) throw e;
-        console.error('The installation is not ready; the wizard runs meanwhile:', message(e));
+        log().error(
+          { context: 'Start' },
+          `The installation is not ready; the wizard runs meanwhile: ${message(e)}`,
+        );
         const { startSetup } = await import('./setup/setup-app.js');
         let last = '';
         await startSetup(process.env, {
@@ -35,7 +39,8 @@ async function boot(): Promise<void> {
             } catch (err) {
               if (err instanceof ConfigError) throw err;
               // Said once per distinct failure, not every ten seconds.
-              if (message(err) !== last) console.error('Migrations failed:', (last = message(err)));
+              if (message(err) !== last)
+                log().error({ context: 'Start' }, `Migrations failed: ${(last = message(err))}`);
               return ownerFailure(err);
             }
             return diagnose(url);
@@ -116,15 +121,18 @@ async function prepare(): Promise<void> {
       config.DATABASE_SCHEMA,
     );
     if (outcome === 'created')
-      console.log(
-        `Initial administrator ${config.INITIAL_ADMIN_USER}: organisation and owner created`,
+      log().info(
+        { context: 'Start' },
+        `Initial administrator ${maskEmail(config.INITIAL_ADMIN_USER)}: organisation and owner created`,
       );
     else if (outcome === 'ignored')
-      console.warn(
+      log().warn(
+        { context: 'Start' },
         'INITIAL_ADMIN_USER is ignored: the installation already has organisations (remove the setting)',
       );
   } else if (config.INITIAL_ADMIN_USER)
-    console.warn(
+    log().warn(
+      { context: 'Start' },
       'INITIAL_ADMIN_USER is ignored without DATABASE_ADMIN_URL: on a new installation, have the DBA run infra/sql/06-initial-admin.sql (until then Microsoft sign-in answers sso_not_configured)',
     );
   prepared = true;
@@ -150,7 +158,12 @@ async function listen(): Promise<void> {
     if (e instanceof Error && e.name === 'SingleTenantError') throw new ConfigError(e.message);
     throw e;
   }
-  console.log(`WanSurvey ${m.VERSION} listening on port ${config.PORT}`);
+  log().info({ context: 'Start' }, `WanSurvey ${m.VERSION} listening on port ${config.PORT}`);
+  if (config.NODE_ENV === 'production' && config.LOG_LEVEL === 'debug')
+    log().warn(
+      { context: 'Start' },
+      'LOG_LEVEL=debug in production: every request, outside call and SQL statement is written. It is for short diagnoses: set it back to info (changing it restarts the app).',
+    );
 }
 
 await boot();

@@ -7,6 +7,7 @@ import { VERSION } from '../version.js';
 import type { Diagnosis } from './diagnose.js';
 import { SetupModule } from './setup.js';
 import { setupState } from './state.js';
+import { log, NestLog } from '../common/log.js';
 
 /**
  * The API without a database: only the installation wizard. Any other API path answers 428
@@ -23,7 +24,7 @@ export async function startSetup(
   },
 ): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(SetupModule, {
-    logger: ['log', 'warn', 'error'],
+    logger: new NestLog(),
   });
   app.disable('x-powered-by');
   app.use(compress());
@@ -72,7 +73,10 @@ export async function startSetup(
             .close()
             .then(hooks.onReady)
             .catch((e: unknown) => {
-              console.error('The application could not start:', e);
+              log().error(
+                { context: 'Start' },
+                `The application could not start: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
+              );
               process.exit(1);
             });
         }, 1_500);
@@ -84,7 +88,8 @@ export async function startSetup(
     void check().catch(() => undefined);
   }
   await app.listen(port);
-  console.log(
+  log().info(
+    { context: 'Setup' },
     url
       ? `WanSurvey ${VERSION}: the database is not ready; installation wizard on port ${port} (the application starts by itself when it is)`
       : `WanSurvey ${VERSION}: installation wizard on port ${port} (DATABASE_URL is not set)`,

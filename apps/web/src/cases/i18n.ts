@@ -781,7 +781,7 @@ export const casesEs: CasesCatalogue = {
     erase: 'Borrar datos personales…',
     eraseHelp:
       'Elimina los campos personales de la muestra, los contactos, las respuestas marcadas como personales, las notas y los correos de este caso. Las respuestas no personales se conservan para las estadísticas. No se puede deshacer.',
-    note: 'Referencia de la solicitud (queda en la bitácora)',
+    note: 'Referencia de la solicitud (queda en la auditoría)',
     confirm: 'Borrar',
     cancel: 'Cancelar',
     erased: 'Datos personales borrados.',
@@ -806,7 +806,7 @@ export const casesEs: CasesCatalogue = {
       'Aún no hay casos terminados de más de {{count}} días: esta noche no se eliminaría nada.',
     basisTitle: 'Base legal para llamar y visitar',
     basisHelp:
-      'No se llama ni se descarga nada a un dispositivo hasta declarar la base de ese canal (correo y SMS tienen la suya en los ajustes web). Elíjala con su área jurídica; queda en la bitácora.',
+      'No se llama ni se descarga nada a un dispositivo hasta declarar la base de ese canal (correo y SMS tienen la suya en los ajustes web). Elíjala con su área jurídica; queda en la auditoría.',
     basisPhone: 'Llamadas telefónicas',
     basisVisit: 'Visitas presenciales',
     basisNone: 'Sin declarar (no se puede llamar)',
@@ -825,7 +825,7 @@ export const casesEs: CasesCatalogue = {
       'La edad depende del país (normalmente 18). El diseñador ofrece entonces el botón Filtro de edad: una pregunta de edad que termina la entrevista como no elegible. Entrevistar a menores exige el consentimiento de su tutor y la decisión de su área jurídica; este ajuste no lo resuelve.',
     noticeRequired: 'No publicar un cuestionario que no empiece con el aviso informativo',
     retentionHelp:
-      'Cada noche, los casos terminados o retirados más antiguos pierden sus campos personales, contactos, respuestas personales, notas y correos. Queda registrado en la bitácora.',
+      'Cada noche, los casos terminados o retirados más antiguos pierden sus campos personales, contactos, respuestas personales, notas y correos. Queda registrado en la auditoría.',
   },
   list: {
     title: 'Casos',
@@ -868,7 +868,7 @@ export const casesEs: CasesCatalogue = {
     piiNote:
       'Los datos personales se ocultan en las listas. Abra un caso para mostrarlos; cada consulta queda registrada.',
     piiAuto:
-      'Se muestran los datos personales de sus casos. La primera vez que ve cada caso queda registrada en la bitácora de auditoría.',
+      'Se muestran los datos personales de sus casos. La primera vez que ve cada caso queda registrada en la auditoría.',
     show: 'Mostrar',
     mineAndAvailable: 'Mis casos y los disponibles',
     onlyMine: 'Solo mis casos',
@@ -1061,7 +1061,7 @@ export const casesEs: CasesCatalogue = {
     noContacts: 'Sin contactos.',
     history: 'Historial',
     reveal: 'Mostrar datos personales',
-    revealNote: 'Mostrar datos personales queda registrado en la bitácora de auditoría.',
+    revealNote: 'Mostrar datos personales queda registrado en la auditoría.',
     masked: 'Datos personales ocultos',
     openMap: 'Abrir en OpenStreetMap',
     notFound: 'no se ubicó en el mapa',
@@ -1072,7 +1072,7 @@ export const casesEs: CasesCatalogue = {
     autoShown:
       'Se muestran porque usted tiene este caso; solo su primera consulta quedó registrada. No los copie ni fotografíe; úselos solo para esta encuesta.',
     confidential:
-      'Su consulta queda registrada en la bitácora de auditoría. No copie ni fotografíe estos datos; úselos solo para esta encuesta.',
+      'Su consulta queda registrada en la auditoría. No copie ni fotografíe estos datos; úselos solo para esta encuesta.',
     claim: 'Tomar este caso',
     claimed: 'El caso ahora es suyo.',
     release: 'Devolver el caso',

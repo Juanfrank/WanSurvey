@@ -173,7 +173,7 @@ export class AppModule {
       module: AppModule,
       imports: [
         LoggerModule.forRoot({
-          pinoHttp: requestLogOptions(config.LOG_LEVEL),
+          pinoHttp: requestLogOptions(),
         }),
         // Per session (or IP on public routes) with the route's own limits, and an overall
         // ceiling per IP; counters shared through Redis when it is configured.

@@ -1,56 +1,186 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
-import pino from 'pino';
 import { pinoHttp } from 'pino-http';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  createLogger,
+  external,
+  maskEmail,
+  maskEmails,
+  parseLogLevel,
+  resetLog,
+  type LogLevel,
+} from '../src/common/log.js';
 import { requestLogOptions } from '../src/common/logging.js';
+import { loadConfig } from '../src/config.js';
+
+/** Two sinks standing for stdout and stderr, and what each received. */
+function sinks() {
+  const got = { stdout: [] as string[], stderr: [] as string[] };
+  const sink = (into: string[]) =>
+    new Writable({
+      write(chunk, _enc, done) {
+        into.push(...String(chunk).split('\n').filter(Boolean));
+        done();
+      },
+    });
+  return { got, out: { stdout: sink(got.stdout), stderr: sink(got.stderr) } };
+}
+
+afterEach(() => resetLog());
 
 /** One request through pino-http with the application's options; returns the log lines. */
-async function logged(path: string, headers: Record<string, string>) {
-  const lines: Record<string, unknown>[] = [];
-  const sink = new Writable({
-    write(chunk, _enc, done) {
-      lines.push(JSON.parse(String(chunk)));
-      done();
-    },
-  });
-  const http = pinoHttp({ ...requestLogOptions('info'), logger: pino(sink) } as never);
+async function logged(path: string, headers: Record<string, string>, status = 200) {
+  const { got, out } = sinks();
+  resetLog(createLogger('debug', true, out));
+  const http = pinoHttp(requestLogOptions());
   const server = createServer((req, res) => {
     http(req, res);
     res.setHeader('set-cookie', 'session=secret-session-value; HttpOnly');
+    res.statusCode = status;
     res.end('ok');
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   const { port } = server.address() as AddressInfo;
+  let requestId: string | null;
   try {
     const res = await fetch(`http://127.0.0.1:${port}${path}`, { headers });
+    requestId = res.headers.get('x-request-id');
     await res.text();
     await new Promise((ok) => setTimeout(ok, 50));
   } finally {
     await new Promise((ok) => server.close(ok));
   }
-  return lines;
+  return {
+    lines: [...got.stdout, ...got.stderr].map((l) => JSON.parse(l) as Record<string, unknown>),
+    requestId,
+  };
 }
 
+describe('LOG_LEVEL', () => {
+  it('is error, warn, info (the default) or debug, in any case; anything else stops the start', () => {
+    expect(parseLogLevel(undefined)).toBe('info');
+    expect(parseLogLevel(' DEBUG ')).toBe('debug');
+    expect(parseLogLevel('Warn')).toBe('warn');
+    expect(parseLogLevel('trace')).toBeNull();
+    const base = {
+      NODE_ENV: 'development',
+      LOCAL_LOGIN_ENABLED: 'true',
+      DATABASE_URL: 'mssql://u:p@localhost:1433/db',
+      ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
+    } as NodeJS.ProcessEnv;
+    expect(loadConfig(base).LOG_LEVEL).toBe('info');
+    expect(loadConfig({ ...base, LOG_LEVEL: 'ERROR' }).LOG_LEVEL).toBe('error');
+    expect(() => loadConfig({ ...base, LOG_LEVEL: 'degub' })).toThrow(
+      /LOG_LEVEL: One of error, warn, info, debug/,
+    );
+  });
+
+  it('each level lets through what it includes, and nothing more', () => {
+    const passes = (level: LogLevel) => {
+      const { got, out } = sinks();
+      const l = createLogger(level, true, out);
+      l.debug('d');
+      l.info('i');
+      l.warn('w');
+      l.error('e');
+      return [...got.stdout, ...got.stderr].map((x) => (JSON.parse(x) as { msg: string }).msg);
+    };
+    expect(passes('error')).toEqual(['e']);
+    expect(passes('warn')).toEqual(['w', 'e']);
+    expect(passes('info')).toEqual(['i', 'w', 'e']);
+    expect(passes('debug')).toEqual(['d', 'i', 'w', 'e']);
+  });
+
+  it('writes one JSON object per line in production, errors to stderr only', () => {
+    const { got, out } = sinks();
+    const l = createLogger('info', true, out);
+    l.info({ context: 'Start' }, 'started');
+    l.error({ context: 'Start' }, 'broke');
+    expect(got.stdout).toHaveLength(1);
+    expect(got.stderr).toHaveLength(1);
+    expect(JSON.parse(got.stdout[0]!)).toMatchObject({
+      level: 'info',
+      msg: 'started',
+      context: 'Start',
+    });
+    expect(JSON.parse(got.stderr[0]!)).toMatchObject({ level: 'error', msg: 'broke' });
+  });
+
+  it('writes readable text elsewhere', () => {
+    const { got, out } = sinks();
+    createLogger('info', false, out).warn({ context: 'Start' }, 'careful');
+    expect(got.stdout[0]).toMatch(/^\d\d:\d\d:\d\d WARN {2}\[Start\] careful$/);
+  });
+
+  it('never writes passwords or tokens given to it, and masks e-mail addresses', () => {
+    const { got, out } = sinks();
+    const l = createLogger('info', true, out);
+    l.info({ password: 'p4ss', token: 't0k' }, 'x');
+    expect(got.stdout[0]).not.toMatch(/p4ss|t0k/);
+    l.warn('Could not tell the administrators about ana.perez@agency.org');
+    expect(JSON.parse(got.stdout[1]!).msg).toBe(
+      'Could not tell the administrators about a***@agency.org',
+    );
+    expect(maskEmail('ana.perez@agency.org')).toBe('a***@agency.org');
+    expect(maskEmails('Could not tell ana@agency.org now')).toBe(
+      'Could not tell a***@agency.org now',
+    );
+  });
+
+  it('times an outside call at debug only, without its content', () => {
+    const { got, out } = sinks();
+    resetLog(createLogger('info', true, out));
+    external('smtp', 'send')('ok');
+    expect(got.stdout).toHaveLength(0);
+    resetLog(createLogger('debug', true, out));
+    external('smtp', 'send')('error', new Error('refused for ana@agency.org'));
+    const line = JSON.parse(got.stdout[0]!) as Record<string, unknown>;
+    expect(line).toMatchObject({ service: 'smtp', op: 'send', result: 'error', level: 'debug' });
+    expect(typeof line.ms).toBe('number');
+    expect(String(line.error)).toBe('refused for a***@agency.org');
+  });
+});
+
 describe('request logging', () => {
-  it('keeps cookies and the CSRF header out of the log', async () => {
-    const lines = await logged('/api/v1/auth/me', {
+  it('one line per request at debug: method, route, status, time and request id; no headers', async () => {
+    const { lines, requestId } = await logged('/api/v1/auth/me?q=secret-query', {
       cookie: 'session=abc-secret-cookie',
       'x-csrf-token': 'csrf-secret-value',
       authorization: 'Bearer wsk_0123456789ab_secret-of-a-key',
     });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      level: 'debug',
+      method: 'GET',
+      route: '/api/v1/auth/me',
+      status: 200,
+      requestId,
+    });
+    expect(typeof lines[0]!.ms).toBe('number');
     const text = JSON.stringify(lines);
-    expect(lines.length).toBeGreaterThan(0);
-    expect(text).not.toContain('abc-secret-cookie');
-    expect(text).not.toContain('csrf-secret-value');
-    expect(text).not.toContain('secret-of-a-key');
-    expect(text).not.toContain('secret-session-value');
+    for (const secret of [
+      'abc-secret-cookie',
+      'csrf-secret-value',
+      'secret-of-a-key',
+      'secret-session-value',
+      'secret-query',
+    ])
+      expect(text).not.toContain(secret);
   });
 
-  it('masks the tokens that links carry in their path and query', async () => {
+  it('refused requests are warnings and failures errors', async () => {
+    expect((await logged('/x', {}, 403)).lines[0]).toMatchObject({ level: 'warn', status: 403 });
+    expect((await logged('/x', {}, 500)).lines[0]).toMatchObject({ level: 'error', status: 500 });
+  });
+
+  it('keeps a sound request id it is given, and masks the tokens that links carry', async () => {
     const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
-    const lines = await logged(`/api/v1/public/s/${token}/submit?token=${token}&x=1`, {});
+    const { lines, requestId } = await logged(`/api/v1/public/s/${token}/submit?token=${token}`, {
+      'x-request-id': 'front-123',
+    });
+    expect(requestId).toBe('front-123');
     const text = JSON.stringify(lines);
     expect(text).not.toContain(token);
     expect(text).toContain('/api/v1/public/s/…/submit');

@@ -648,7 +648,7 @@ export const analysisEs: typeof analysisEn = {
   },
   lifecycle: {
     title: 'Estado del proyecto',
-    help: 'Un proyecto empieza como borrador, está activo durante el campo, se cierra al terminar el campo y se archiva cuando ya nadie lo necesita. Los proyectos archivados salen del menú. Cada cambio queda en la bitácora.',
+    help: 'Un proyecto empieza como borrador, está activo durante el campo, se cierra al terminar el campo y se archiva cuando ya nadie lo necesita. Los proyectos archivados salen del menú. Cada cambio queda en la auditoría.',
     current: 'Estado actual: {{status}}',
     states: {
       draft: 'Borrador: en preparación',
@@ -907,7 +907,7 @@ export const analysisEs: typeof analysisEn = {
       expired: 'Vencida (exporte de nuevo)',
     },
     download: 'Descargar',
-    audited: 'Cada exportación y descarga queda registrada en la bitácora de auditoría.',
+    audited: 'Cada exportación y descarga queda registrada en la auditoría.',
     new: 'Nueva exportación',
     copyLink: 'Copiar el enlace de descarga',
     copied: 'Enlace copiado.',

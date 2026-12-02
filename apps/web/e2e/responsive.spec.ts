@@ -432,6 +432,6 @@ test('the administration does not scroll sideways on a phone or a tablet', async
     { name: 'Usuarios', path: () => '/admin/users' },
     { name: 'Roles', path: () => '/admin/roles' },
     { name: 'Organización', path: () => '/admin/organisation' },
-    { name: 'Bitácora', path: () => '/admin/audit' },
+    { name: 'Auditoría', path: () => '/admin/audit' },
   ]);
 });

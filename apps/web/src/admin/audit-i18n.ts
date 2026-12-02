@@ -1,5 +1,5 @@
 /**
- * The activity log's words (merged into `admin.log`): a name for each action, its detail fields,
+ * The audit log's words (merged into `admin.log`): a name for each action, its detail fields,
  * the quick filters and the readable view of an entry's details.
  */
 export const auditLogEn = {
@@ -107,7 +107,7 @@ export const auditLogEn = {
       updated: 'Changed an assignment rule',
       deleted: 'Deleted an assignment rule',
     },
-    audit: { exported: 'Exported the activity log' },
+    audit: { exported: 'Exported the audit log' },
     apikey: { created: 'Created an API key', revoked: 'Revoked an API key' },
     webhook: {
       created: 'Created a webhook',
@@ -344,7 +344,7 @@ export const auditLogEs: typeof auditLogEn = {
       updated: 'Cambió una regla de asignación',
       deleted: 'Borró una regla de asignación',
     },
-    audit: { exported: 'Exportó la bitácora' },
+    audit: { exported: 'Exportó la auditoría' },
     apikey: { created: 'Creó una clave de API', revoked: 'Revocó una clave de API' },
     webhook: {
       created: 'Creó un webhook',

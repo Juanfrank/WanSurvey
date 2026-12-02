@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
+import { parseLogLevel } from './common/log.js';
 
 /** An optional setting; empty counts as not set (App Service keeps empty settings). */
 const optionalText = (max: number) =>
@@ -406,7 +407,22 @@ const Env = z.object({
   AZURE_STORAGE_CONNECTION_STRING: optionalText(2000),
   /** How often the e-mail dispatcher runs (ms); 0 turns it off. */
   DISPATCH_INTERVAL_MS: z.coerce.number().int().min(0).default(15_000),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  /**
+   * How much the application writes to the log stream: error, warn, info (the default) or debug;
+   * each includes the ones before it (common/log.ts says what each writes). Any case. Any other
+   * value stops the start, as every other setting does.
+   */
+  LOG_LEVEL: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      const level = parseLogLevel(v);
+      if (level === null) {
+        ctx.addIssue({ code: 'custom', message: 'One of error, warn, info, debug' });
+        return z.NEVER;
+      }
+      return level;
+    }),
   /**
    * Azure Application Insights, App Service's own name for it: the failures on the server's side (an
    * error nobody handled, a request that ended in 5xx, a job that failed for good) are reported,

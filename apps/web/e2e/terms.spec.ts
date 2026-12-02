@@ -33,7 +33,7 @@ test('a person accepts the terms of use and confidentiality before working, and 
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     await expect(page.getByTestId('terms-gate')).toHaveCount(0);
 
-    // Recorded with the version, and in the activity log.
+    // Recorded with the version, and in the audit log.
     const row = (
       await db.all('SELECT terms_version, terms_accepted_at FROM users WHERE email = ?', [EMAIL])
     )[0]!;

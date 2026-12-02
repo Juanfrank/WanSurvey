@@ -297,7 +297,7 @@ export const cawiEs: CawiCatalogue = {
     revoked: 'Se revocó el enlace de {{id}}.',
     secretShort: 'Trate estos enlaces como contraseñas.',
     secret:
-      'Quien tenga uno abre la encuesta de esa persona, con sus datos. Entregue cada uno solo a su persona; abrir esta lista y descargarla queda en la bitácora.',
+      'Quien tenga uno abre la encuesta de esa persona, con sus datos. Entregue cada uno solo a su persona; abrir esta lista y descargarla queda en la auditoría.',
     actions: 'Acciones',
     reveal: 'Mostrar',
     hide: 'Ocultar',

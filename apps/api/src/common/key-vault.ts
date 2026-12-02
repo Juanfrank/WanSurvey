@@ -1,4 +1,5 @@
 import { ManagedIdentity } from '../exports/storage.js';
+import { external } from './log.js';
 
 /**
  * A secret setting is either the secret itself or a reference to Azure Key Vault:
@@ -77,10 +78,15 @@ export class SecretResolver {
     const url = `${ref.vault}/secrets/${encodeURIComponent(ref.name)}${
       ref.version ? `/${encodeURIComponent(ref.version)}` : ''
     }?api-version=7.4`;
+    const done = external('key-vault', 'secret');
     const res = await this.fetcher(url, {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(10_000),
+    }).catch((e: unknown) => {
+      done('error', e);
+      throw e;
     });
+    done(res.status);
     if (!res.ok)
       throw new Error(
         `Key Vault: HTTP ${res.status} reading the secret ${ref.name} of ${ref.vault}`,

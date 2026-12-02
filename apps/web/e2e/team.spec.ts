@@ -439,7 +439,7 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
     .first()
     .locator('td')
     .first();
-  await nav.getByRole('link', { name: 'Activity log' }).click();
+  await nav.getByRole('link', { name: 'Audit log' }).click();
   // Following the language (English): month first, 12 hours.
   await expect(firstChange).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s[AP]M$/);
   await nav.getByRole('link', { name: 'Organisation', exact: true }).click();
@@ -458,17 +458,17 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
   await shot(page, 'admin-organisation-regional');
   await expectAccessible(page);
   // The same entry in the log now reads day first, in 24 hours; the interface stays in English.
-  await nav.getByRole('link', { name: 'Activity log' }).click();
+  await nav.getByRole('link', { name: 'Audit log' }).click();
   await expect(firstChange).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Activity log' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible();
   // Back to following the language, as the rest of the tests expect.
   await nav.getByRole('link', { name: 'Organisation', exact: true }).click();
   await regional.getByLabel('Format', { exact: true }).selectOption('');
   await regional.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Regional format saved.')).toBeVisible();
 
-  // The activity log has it all.
-  await nav.getByRole('link', { name: 'Activity log' }).click();
+  // The audit log has it all.
+  await nav.getByRole('link', { name: 'Audit log' }).click();
   await openFilters(page);
   await page.getByRole('combobox', { name: 'Action' }).selectOption('team.created');
   await expect(page.locator('tr[data-action="team.created"]')).toHaveCount(1);

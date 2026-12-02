@@ -1,3 +1,4 @@
+import { external } from '../common/log.js';
 /** A point found for an address, with how precise the match is. */
 export interface GeoPoint {
   lat: number;
@@ -63,9 +64,14 @@ export class NominatimGeocoder implements Geocoder {
       url.searchParams.set('limit', '1');
       url.searchParams.set('addressdetails', '0');
       url.searchParams.set('email', this.email);
+      const done = external('geocoder', 'search');
       const res = await this.fetchImpl(url, {
         headers: { 'User-Agent': `WanSurvey/0.1 (${this.email})`, Accept: 'application/json' },
+      }).catch((e: unknown) => {
+        done('error', e);
+        throw e;
       });
+      done(res.status);
       if (!res.ok) throw new Error(`Geocoder answered ${res.status}`);
       const body = (await res.json()) as {
         lat: string;

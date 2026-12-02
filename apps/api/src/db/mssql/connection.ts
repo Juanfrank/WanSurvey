@@ -1,6 +1,7 @@
 import { Kysely, MssqlDialect, type DatabaseConnection, type Driver } from 'kysely';
 import * as Tarn from 'tarn';
 import * as Tedious from 'tedious';
+import { log } from '../../common/log.js';
 
 export interface MssqlOptions {
   /** Connections in the pool. */
@@ -84,6 +85,18 @@ export function createMssqlDb<DB>(url: string, opts: MssqlOptions = {}): Kysely<
       ? new LockTimeoutDialect(config, opts.lockTimeoutMs)
       : new MssqlDialect(config);
   return new Kysely<DB>({
+    // LOG_LEVEL=debug: each statement and its duration, never its values (they are parameters;
+    // the text holds only placeholders), cut short and on one line.
+    log: (event) => {
+      const l = log();
+      if (!l.isLevelEnabled('debug')) return;
+      const text = event.query.sql.replace(/\s+/g, ' ').trim();
+      const ms = Math.round(event.queryDurationMillis);
+      const sqlText = text.length > 300 ? `${text.slice(0, 300)}…` : text;
+      if (event.level === 'error')
+        l.debug({ context: 'SQL', ms, sql: sqlText, failed: true }, `SQL failed after ${ms} ms`);
+      else l.debug({ context: 'SQL', ms, sql: sqlText }, `SQL ${ms} ms`);
+    },
     dialect: Dialect({
       tarn: { ...Tarn, options: { min: 0, max: opts.max ?? 10 } },
       tedious: {

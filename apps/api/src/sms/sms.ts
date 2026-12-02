@@ -2,6 +2,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
+import { external } from '../common/log.js';
 
 export interface SmsMessage {
   /** E.164, e.g. +51987654321. */
@@ -104,6 +105,7 @@ export class AcsSms implements SmsProvider {
     const hash = createHash('sha256').update(body).digest('base64');
     const toSign = `POST\n${path}\n${date};${this.endpoint.host};${hash}`;
     const signature = createHmac('sha256', this.key).update(toSign).digest('base64');
+    const done = external('sms', 'send');
     const res = await this.fetcher(`${this.endpoint.origin}${path}`, {
       method: 'POST',
       headers: {
@@ -113,7 +115,11 @@ export class AcsSms implements SmsProvider {
         authorization: `HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature=${signature}`,
       },
       body,
+    }).catch((e: unknown) => {
+      done('error', e);
+      throw e;
     });
+    done(res.status);
     if (!res.ok) throw new Error(`SMS provider answered ${res.status}`);
     const answer = (await res.json()) as {
       value?: { successful?: boolean; httpStatusCode?: number; errorMessage?: string }[];

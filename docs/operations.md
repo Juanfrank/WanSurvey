@@ -146,8 +146,36 @@ legal area; this feature only excludes them.
 ## Monitoring
 
 - `/health` for liveness and database reachability; with `HEALTH_ALLOWED_IPS` set it answers only those addresses (`docs/appservice-zip.md`).
-- Logs are JSON (pino); cookies and CSRF tokens are redacted.
+- Logs: see **Logs and `LOG_LEVEL`** below.
 - Watch: API 5xx rate, p95 latency of `/interviews/sync` and `/public/s/*/submit`, Redis queue length (`bull:wansurvey:wait`), failed jobs, database sessions, blocked requests and replication lag.
+
+## Logs and `LOG_LEVEL`
+
+`LOG_LEVEL` says how much the application (API and worker) writes to the log stream. Each level
+includes everything of the ones before it:
+
+| `LOG_LEVEL`      | What it writes                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `error`          | Errors only.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `warn`           | Also warnings: settings ignored, retries, access refused (401, 403, 429).                                                                                                                                                                                                                                                                                                                               |
+| `info` (default) | Also the start, migrations (each one applied), scheduled work and security events (sign-in, failed sign-in, roles, keys, sign-in settings, personal data viewed: who, what and on what; no address or details).                                                                                                                                                                                         |
+| `debug`          | Also one line per HTTP request (method, route without its parameters, status, duration, request id, user id); each call to an outside service (Microsoft Entra, SMTP, SMS, webhooks, the geocoder, Key Vault, the managed identity, Blob Storage) with its result and time; and each SQL statement with its duration, without its values. For short diagnoses: in production the server warns at start. |
+
+- **Format:** in production, one JSON object per line (`level`, `time`, `msg`, `context`, and
+  `requestId`, `route`, `status`, `ms`, `userId`… where they apply), which the log stream shows as
+  it is and Application Insights or Log Analytics can query; elsewhere, readable lines
+  (`14:05:09 INFO  [Start] …`). Errors go to stderr and the rest to stdout.
+- **Request id:** each request has one, from the `x-request-id` header the front sends (when it
+  is a sound one) or new; it goes back in the response's `x-request-id`, to find a request's lines.
+- **Never written, at any level:** request bodies, passwords, tokens, cookies, the CSRF header,
+  query strings, the values of SQL statements. E-mail addresses are masked (`a***@agency.org`).
+- **Any case** (`DEBUG` is `debug`). Any other value stops the start, like every other setting.
+- **On App Service:** the log stream (portal → the app → **Log stream**, or `az webapp log tail`)
+  shows the output live. To keep it, turn on **App Service logs** → _Application logging
+  (Filesystem)_, with a quota and the days to keep (it is written under `/home/LogFiles`, which
+  Kudu and SSH can read), and/or send it to Log Analytics with a **Diagnostic setting**
+  (`AppServiceConsoleLogs`). Changing `LOG_LEVEL` in the app's settings **restarts the app**: go
+  up to `debug` for a short diagnosis and back to `info`.
 
 ## Load testing
 

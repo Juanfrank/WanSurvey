@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import nodemailer, { type Transporter } from 'nodemailer';
+import { external } from '../common/log.js';
 
 export interface MailMessage {
   to: string;
@@ -82,16 +83,25 @@ export class SmtpMailer implements Mailer {
     const open = this.from.indexOf('<');
     const close = open < 0 ? -1 : this.from.indexOf('>', open + 1);
     const address = close > open + 1 ? this.from.slice(open + 1, close) : this.from;
-    await this.transport.sendMail({
-      from: message.fromName ? { name: message.fromName, address } : this.from,
-      to: message.to,
-      subject: message.subject,
-      text: message.text,
-      ...(message.html ? { html: message.html } : {}),
-      headers: {
-        ...(message.headers ?? {}),
-        ...(message.idempotencyKey ? { 'X-Idempotency-Key': message.idempotencyKey } : {}),
-      },
-    });
+    const done = external('smtp', 'send');
+    await this.transport
+      .sendMail({
+        from: message.fromName ? { name: message.fromName, address } : this.from,
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        ...(message.html ? { html: message.html } : {}),
+        headers: {
+          ...(message.headers ?? {}),
+          ...(message.idempotencyKey ? { 'X-Idempotency-Key': message.idempotencyKey } : {}),
+        },
+      })
+      .then(
+        () => done('ok'),
+        (e: unknown) => {
+          done('error', e);
+          throw e;
+        },
+      );
   }
 }

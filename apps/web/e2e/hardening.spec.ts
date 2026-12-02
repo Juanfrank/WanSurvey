@@ -159,10 +159,10 @@ test('at 200% zoom the administration pages reflow without scrolling sideways', 
     await page.getByLabel('Code').fill(totp(secret));
     await page.getByRole('button', { name: 'Turn on' }).click();
     await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-    // Wide tables (Users, the activity log) scroll inside their own region, not the page; Roles
+    // Wide tables (Users, the audit log) scroll inside their own region, not the page; Roles
     // and permissions shows one role at a time.
     for (const [path, title] of [
-      ['/admin/audit', 'Activity log'],
+      ['/admin/audit', 'Audit log'],
       ['/admin/organisation', 'Organisation'],
       ['/admin/users', 'Users'],
       ['/admin/roles', 'Roles and permissions'],
@@ -190,9 +190,9 @@ test('at 200% zoom the administration pages reflow without scrolling sideways', 
       expect(box).toBeLessThanOrEqual(640);
     await shot(page, 'v2-admin-zoom-200-organisation', { fullPage: false });
     await sections.getByRole('button', { name: 'More sections' }).click();
-    await page.getByRole('menuitem', { name: 'Activity log' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Activity log' })).toBeVisible();
-    await expect(sections.getByRole('link', { name: 'Activity log', exact: true })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Audit log' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible();
+    await expect(sections.getByRole('link', { name: 'Audit log', exact: true })).toBeVisible();
   } finally {
     await reset2fa();
     await db.end();

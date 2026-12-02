@@ -125,7 +125,8 @@ removed), so a client cannot pass as another by sending that header. A refused c
    app restarts on it; `SCM_DO_BUILD_DURING_DEPLOYMENT=false` keeps App Service from rebuilding it.
 3. On start the app applies pending migrations, then listens on `PORT`. A failed migration stops
    it: the health check keeps it out of rotation and the log stream says why.
-4. Check `https://<app>/health`, sign in, and look at **Log stream** for errors.
+4. Check `https://<app>/health`, sign in, and look at **Log stream** for errors (`LOG_LEVEL` and
+   keeping the logs: `docs/operations.md`, "Logs and `LOG_LEVEL`").
 
 ## Limits of one process on one instance
 
