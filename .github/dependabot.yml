@@ -1,0 +1,31 @@
+# Weekly update proposals. The actions in CI are pinned by commit SHA and the base images by
+# digest, so they only move through these reviewed pull requests; npm updates come grouped, so a
+# week's minor and patch versions are one pull request checked by CI and `pnpm audit`.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+      npm-major:
+        update-types: [major]
+
+  - package-ecosystem: docker
+    directories: [/apps/api, /apps/web]
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ['*']

@@ -88,7 +88,7 @@ describe('App Service settings templates', () => {
     });
   }
 
-  // What the zip needs, and what only the containers (infra/azure/main.bicep) used.
+  // What the zip needs, and what only the containers (docker-compose.yml, the sidecar layout) used.
   const ZIP = ['WEB_DIST', 'DATABASE_ADMIN_URL', 'NODE_OPTIONS', 'WEBSITE_RUN_FROM_PACKAGE'];
   const CONTAINERS = ['REDIS_URL', 'API_UPSTREAM', 'API_PORT', 'WORKER_HEALTH_PORT'];
   for (const env of ['development', 'production'] as const)

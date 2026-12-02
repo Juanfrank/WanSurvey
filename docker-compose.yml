@@ -6,7 +6,9 @@ services:
     environment:
       ACCEPT_EULA: 'Y'
       MSSQL_SA_PASSWORD: Wansurvey_Dev1!
-    ports: ['1433:1433']
+    # Only this machine: the sa password above is public, so the server must not be reachable from
+    # the network (a bare '1433:1433' listens on every interface, past most host firewalls).
+    ports: ['127.0.0.1:1433:1433']
     volumes: ['mssqldata:/var/opt/mssql']
     healthcheck:
       test:
@@ -37,7 +39,8 @@ services:
       ]
   redis:
     image: redis:7
-    ports: ['6379:6379']
+    # Only this machine: Redis has no password here.
+    ports: ['127.0.0.1:6379:6379']
   api:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     profiles: ['full']

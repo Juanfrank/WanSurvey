@@ -33,8 +33,10 @@ API and worker read the same environment (validated at start; see `apps/api/.env
 
 ## Deploying a version
 
+On Azure App Service from the zip (the production layout): [`docs/azure.md`](azure.md#first-deployment). With the containers:
+
 1. Build both images from the same commit.
-2. Run migrations once: `node dist/db/migrate.js` in the API image, with `DATABASE_ADMIN_URL` and `DATABASE_URL` set (it also keeps the restricted role up to date). Migrations are additive and run before the new code starts.
+2. Run migrations once: `node dist/db/mssql/migrate.js` in the API image (or in the unpacked zip), with `DATABASE_ADMIN_URL` and `DATABASE_URL` set (it also keeps the restricted role up to date). Migrations are additive and run before the new code starts.
 3. Roll out the API and the worker, then the web image.
 4. Check `/health` (database included) and the worker's log line `Worker listening on queue wansurvey`.
 

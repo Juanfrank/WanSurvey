@@ -2,7 +2,8 @@
 # The zip App Service runs as it is (Linux, Node 24, no containers): the API built, its
 # production dependencies as plain folders (no symlinks: a mounted package cannot hold them),
 # the migrations, and the web app in public/, served by the API (WEB_DIST).
-#   scripts/package-appservice.sh [out-dir]     → <out-dir>/wansurvey-appservice.zip
+#   scripts/package-appservice.sh [out-dir]     → <out-dir>/wansurvey-appservice.zip (no dev tools,
+#       no server source maps)
 #   scripts/package-appservice.sh [out-dir] --dev   → <out-dir>/wansurvey-dev.zip: the same, plus a
 #       launcher (start-dev.sh / start-dev.cmd) that starts a disposable SQL Server in Docker, the
 #       database with the demo data and the app, for trying it out. Never deploy this one.
@@ -48,6 +49,22 @@ if [[ $DEV == 1 ]]; then
   for f in dist/db/dev-db.js dist/db/seed.js; do
     [[ -e "$STAGE/$f" ]] || { echo "Missing in the package: $f" >&2; exit 1; }
   done
+else
+  # The production zip holds only what serves: no development tools (the demo seeds carry a
+  # default demo password, dev-db makes a throwaway database, load-setup and simulate fill one
+  # with fake people) and no source maps of the server (they give away the source for nothing:
+  # the logs name files and lines of dist/ already). The --dev zip keeps them all.
+  for f in seed seed-demo dev-db load-setup simulate; do
+    rm -f "$STAGE/dist/db/$f".{js,d.ts,js.map,d.ts.map}
+  done
+  find "$STAGE/dist" "$STAGE/node_modules/@wansurvey" -name '*.map' -type f -delete
+  left=$(find "$STAGE/dist/db" -maxdepth 1 \( -name 'seed*' -o -name 'dev-db*' -o -name 'load-setup*' -o -name 'simulate*' \))
+  maps=$(find "$STAGE/dist" "$STAGE/node_modules/@wansurvey" -name '*.map' | head -3)
+  if [[ -n "$left$maps" ]]; then
+    echo "Development files left in the production package:" >&2
+    echo "$left$maps" >&2
+    exit 1
+  fi
 fi
 
 links=$(find "$STAGE" -type l | head -5)

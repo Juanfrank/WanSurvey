@@ -8,16 +8,21 @@ the built app on its own Node runtime. Everything runs in one Node process on on
 | API and web app     | The API serves the built web app itself (`WEB_DIST`): caching, security headers and gzip as nginx did                          |
 | Background jobs     | In the same process, no Redis: light jobs `JOB_CONCURRENCY` at a time, heavy ones (exports, scans) one at a time, 3 tries each |
 | Scanned paper forms | Drawn with pdf.js on a native canvas inside the zip (no Poppler to install)                                                    |
-| Migrations          | Applied when the app starts (`DATABASE_ADMIN_URL`), one process at a time                                                      |
+| Migrations          | A separate step before each release (recommended), or applied when the app starts if it has `DATABASE_ADMIN_URL`               |
 | Export files        | Azure Blob Storage, through the app's managed identity                                                                         |
 
-`infra/azure/main.bicep` (three containers with nginx and Redis) is kept as a reference for now; it
-is not this deployment.
+`infra/azure/main.bicep` creates this deployment (the app, Azure SQL, storage, Key Vault, the
+identity and the logs): see [`docs/azure.md`](azure.md). What follows is the same by hand in the
+portal.
 
 ## 1. The zip
 
-Every push builds it in CI (job **package**, on Linux x64 like App Service): download the artifact
-`wansurvey-appservice-<commit>` from the run. Or build it on a Linux x64 machine:
+Every push to `main` and every tag builds it in CI (job **package**, on Linux x64 like App
+Service; pull requests do not): download the artifact `wansurvey-appservice-<commit>` from the run.
+The run's summary gives the zip's SHA-256, and the job attests its build provenance, so you can
+check that a zip is the one CI built from that commit:
+`gh attestation verify wansurvey-appservice.zip -R <owner>/<repo>`. Or build it on a Linux x64
+machine:
 
 ```bash
 scripts/package-appservice.sh out        # → out/wansurvey-appservice.zip (~70 MB)
@@ -29,7 +34,9 @@ For trying it out on a laptop, with its own SQL Server in Docker, build the deve
 `scripts/package-appservice.sh out --dev` (`docs/dev-database.md`); it is not for deploying.
 
 It holds `dist/` (the API), `mssql/` (migrations), `public/` (the web app), `package.json`
-(`npm start`) and `node_modules/` with production dependencies only, as plain folders. Native
+(`npm start`) and `node_modules/` with production dependencies only, as plain folders. The
+development tools (the demo seeds, `dev-db.js`, the load-test setup and simulator) and the server's
+source maps are left out of it; only the `--dev` zip has them. Native
 modules (Argon2, the canvas) are built for Linux x64 glibc: build it on Linux, not on Windows or a
 Mac.
 
@@ -66,12 +73,28 @@ The templates in `appconfig/` hold these (copy one without `.template`, fill in 
 | Setting              | Connects as                                                     | Used for                                                                                                                                            |
 | -------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`       | `wansurvey_app`, a restricted role                              | Every request and job. Row-level security applies: it sees one organisation at a time, cannot change the schema, and cannot switch the security off |
-| `DATABASE_ADMIN_URL` | The database's owner (on Azure, the admin made with the server) | Only the migrations at start (and seeding demo data). It also creates `wansurvey_app`, with the password written in `DATABASE_URL`                  |
+| `DATABASE_ADMIN_URL` | The database's owner (on Azure, the admin made with the server) | Only the migrations (a separate step, or at start). It also creates `wansurvey_app`, with the password written in `DATABASE_URL`                    |
 
 Least privilege: if the app's connection leaked, it could still not read other organisations'
-data or alter tables. Keep both in Key Vault. To keep the owner's password off the app, leave
-`DATABASE_ADMIN_URL` out and run the migrations by hand from the SSH console
-(`DATABASE_ADMIN_URL=… node dist/db/migrate.js`) before each release.
+data or alter tables. Keep both in Key Vault.
+
+**Migrations as a separate step (recommended).** The app forgets `DATABASE_ADMIN_URL` once its
+start-up migrations ran, but while it is in the app's settings anyone who can read them (or the
+SSH console) has the owner's password. Leave it out of the settings and, before each release, run
+the migrations with the new zip, the owner's URL only in that one command:
+
+```bash
+cd /home/site/wwwroot     # the app's SSH console; or the zip unpacked on a Linux x64 machine with Node 24
+DATABASE_ADMIN_URL='mssql://<owner>:<password>@<server>.database.windows.net:1433/wansurvey' \
+DATABASE_URL='mssql://wansurvey_app:<password>@<server>.database.windows.net:1433/wansurvey' \
+  node dist/db/mssql/migrate.js
+```
+
+(Plain URLs here: this command does not read Key Vault references. Add `DATABASE_SCHEMA`,
+`DATABASE_READONLY_URL` and `DATABASE_MANAGE_USERS` if the app's settings have them.) Then deploy
+the zip. Without `DATABASE_ADMIN_URL` the first administrator is made with
+`infra/sql/06-initial-admin.sql` instead of `INITIAL_ADMIN_USER`, and a database that is not
+migrated yet shows the installation wizard until it is.
 
 **One public address:** `PUBLIC_URL` is every link a person opens (invitations, password
 reset, survey links, shared summaries) and the Microsoft redirect URI registered in Entra
@@ -123,6 +146,9 @@ In the portal, **Configuration → General settings**: turn **SCM Basic Auth Pub
 Credentials** and **FTP Basic Auth Publishing Credentials** off. A leaked publish profile (a fixed
 user and password) could otherwise push code to the app without Entra or MFA; deploying the zip
 through the portal or `az webapp deploy` uses your Entra sign-in. (The Bicep template does it.)
+With both off, **Download publish profile** gives nothing usable, and
+a CI pipeline that deploys signs in to Azure with OpenID Connect (a federated credential), not with
+a profile secret.
 
 ## 3. Deploy a version
 
@@ -130,8 +156,10 @@ through the portal or `az webapp deploy` uses your Entra sign-in. (The Bicep tem
    file area. (Or Deployment Center, if it is connected to the repository's artifacts.)
 2. With `WEBSITE_RUN_FROM_PACKAGE=1` the zip is mounted read-only as `/home/site/wwwroot` and the
    app restarts on it; `SCM_DO_BUILD_DURING_DEPLOYMENT=false` keeps App Service from rebuilding it.
-3. On start the app applies pending migrations, then listens on `PORT`. A failed migration stops
-   it: the health check keeps it out of rotation and the log stream says why.
+3. On start the app checks the database and listens on `PORT` (with `DATABASE_ADMIN_URL` it first
+   applies pending migrations; run them as a separate step before the upload otherwise, above). A
+   database that is not ready shows the installation wizard: the health check keeps the instance out
+   of rotation and the log stream says why.
 4. Check `https://<app>/health`, sign in, and look at **Log stream** for errors (`LOG_LEVEL` and
    keeping the logs: `docs/operations.md`, "Logs and `LOG_LEVEL`").
 

@@ -1,0 +1,21 @@
+# What never goes into an image's build context: secrets, local data, and what the Dockerfiles
+# build or install themselves (from the lockfile, inside the image).
+.git
+**/.env
+**/.env.*
+!**/.env.example
+out
+appconfig/*.json
+!appconfig/*.template.json
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/test-results
+**/playwright-report
+**/dump.rdb
+**/*.log
+**/.exports
+load/users.json
+.scannerwork
+.claude
