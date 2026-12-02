@@ -66,8 +66,8 @@ basis-0 truncate` and its text in `title`, and its button in a bar under the row
   the band alone, which hover also shows). Text is at least 12 px.
 - **Only the list scrolls**: the logo stays at the top and the foot at the bottom; the list has a
   thin scrollbar in the panel's colours (`nav-scroll` utility) and room for the focus ring.
-- **The foot** holds the sub-logo and the button that compacts the panel to a rail or keeps it
-  open («« Compact the side panel» / »» on the rail), where panels usually have it.
+- **The toggle** (compact to a rail / keep open) is at the top, beside the logo, an icon without
+  text.
 
 ### Page loading
 

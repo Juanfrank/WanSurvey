@@ -21,8 +21,6 @@ import {
   BuildingIcon,
   CardIcon,
   ChevronDownIcon,
-  ChevronsLeftIcon,
-  ChevronsRightIcon,
   ClipboardIcon,
   CloseIcon,
   CogIcon,
@@ -567,6 +565,25 @@ function SidePanel({
             >
               <CloseIcon className="h-5 w-5" />
             </button>
+          ) : wide ? (
+            <button
+              type="button"
+              aria-pressed={!compact}
+              aria-label={compact ? t('app.expandPanel') : t('app.compactPanel')}
+              title={compact ? t('app.expandPanel') : t('app.compactPanel')}
+              onClick={() => {
+                setCompact(!compact);
+                setOver(false);
+              }}
+              className={`grid h-10 w-10 flex-none place-items-center rounded-lg ${
+                compact
+                  ? 'bg-sidebar-fg/10 text-sidebar-fg hover:bg-sidebar-fg/20'
+                  : 'bg-accent text-on-accent ring-2 ring-sidebar-fg/30 hover:ring-sidebar-fg/60 dark:bg-sidebar-fg/15 dark:text-sidebar-fg dark:ring-0 dark:hover:bg-sidebar-fg/25'
+              }`}
+              data-testid="panel-toggle"
+            >
+              <MenuIcon className="h-5 w-5" />
+            </button>
           ) : null}
         </div>
         {!waiting ? (
@@ -662,43 +679,17 @@ function SidePanel({
             ) : null}
           </nav>
         ) : null}
-        {/* The foot of the panel: the sub-logo (WanSurvey small; only the mark when compact) and,
-            on a wide screen, the button that compacts the panel to a rail or keeps it open, where
-            panels usually have it (it was beside the logo, far from where the panel ends). */}
-        {place === 'sub' && drawer ? (
-          <WithWanSurvey onFill className="mt-auto flex px-3 pb-2" />
-        ) : null}
-        {!drawer && wide ? (
-          <div
-            className={`flex flex-none flex-col gap-3 border-t border-sidebar-fg/15 pt-3 ${rail ? 'items-center' : ''}`}
-          >
-            {place === 'sub' ? (
-              <WithWanSurvey onFill markOnly={rail} className={rail ? 'flex' : 'flex px-3'} />
-            ) : null}
-            <button
-              type="button"
-              aria-pressed={!compact}
-              aria-label={compact ? t('app.expandPanel') : t('app.compactPanel')}
-              title={compact ? t('app.expandPanel') : t('app.compactPanel')}
-              onClick={() => {
-                setCompact(!compact);
-                setOver(false);
-              }}
-              className={`flex h-10 items-center gap-3 rounded-lg text-sm font-medium text-sidebar transition-colors hover:bg-sidebar-fg/15 hover:text-sidebar-fg ${
-                rail ? 'w-10 justify-center' : 'px-3.5'
-              }`}
-              data-testid="panel-toggle"
-            >
-              {compact ? (
-                <ChevronsRightIcon className="h-5 w-5" />
-              ) : (
-                <ChevronsLeftIcon className="h-5 w-5" />
-              )}
-              <span className={rail ? 'sr-only' : 'truncate'}>
-                {compact ? t('app.expandPanel') : t('app.compactPanel')}
-              </span>
-            </button>
-          </div>
+        {/* The sub-logo: WanSurvey small at the foot of the panel (only the mark when compact). */}
+        {place === 'sub' ? (
+          <WithWanSurvey
+            onFill
+            markOnly={rail}
+            className={
+              drawer
+                ? 'mt-auto flex px-3 pb-2'
+                : `hidden flex-none min-[900px]:flex ${rail ? '' : 'min-[900px]:px-3'}`
+            }
+          />
         ) : null}
       </div>
     </header>

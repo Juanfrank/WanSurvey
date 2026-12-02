@@ -17,7 +17,7 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
-- **Side panel.** Projects and Administration fold (a chevron beside each; open while one of their pages is shown, and as the person left them); every page in it has its icon; hover is a clear band with white text and the open page brightens; only the list of pages scrolls, with a thin bar in the panel's colours, while the logo and the foot stay; the «Compact the side panel» button moved from beside the logo to the foot. Group headings are 12 px.
+- **Side panel.** Projects and Administration fold (a chevron beside each; open while one of their pages is shown, and as the person left them); every page in it has its icon; hover is a clear band with white text and the open page brightens; only the list of pages scrolls, with a thin bar in the panel's colours, while the logo and the foot stay; the compact/keep-open button stays at the top beside the logo. Group headings are 12 px.
 - **Page-load bar.** A thin bar across the top of the window while a page loads or waits for its first data (not for refreshes of what is on screen); none for pages that open at once.
 - **Terms of use: accepted at the end.** The acceptance (box and «Accept and continue») comes after the whole text, under «Your acceptance»; at the top a note says so, with a link down for whoever has read it before.
 - **Microsoft sign-in cannot be turned off without local accounts.** Where Microsoft is the only way in, the Organisation page no longer offers «Allow signing in with Microsoft» and the API refuses to turn it off (`SSO_ONLY_WAY_IN`): nobody of the organisation could sign in again. The API's error for the password routes is now `LOCAL_LOGIN_DISABLED` (was `PASSWORD_LOGIN_DISABLED`).
