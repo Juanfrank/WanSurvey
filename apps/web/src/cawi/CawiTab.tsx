@@ -8,6 +8,7 @@ import { Dialog } from '../designer/Dialog.js';
 import { controlCls, FoldedHelp, inputCls, smallBtn } from '../designer/fields.js';
 import { localiseError, useNote } from '../i18n-messages.js';
 import { LinkBuilder } from './LinkBuilder.js';
+import { toCsv } from '../csv.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { maskLink } from './linkParams.js';
 import { Button, Drawer, type MenuEntry } from '../routes/ui.js';
@@ -769,7 +770,8 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
       ['case', 'url', 'status'],
       ...all.map((l) => [l.externalId, withParams(l.url), l.status]),
     ];
-    const text = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
+    // Formulas neutralised: the external id comes from an imported file (csv.ts).
+    const text = toCsv(rows);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
     a.download = `${wave.name.normalize('NFKD').replace(/[^\w-]+/g, '-') || 'enlaces'}.csv`;

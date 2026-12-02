@@ -3,7 +3,8 @@ import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { classify, ownerFailure } from '../src/setup/diagnose.js';
+import { classify, ownerFailure, type Diagnosis } from '../src/setup/diagnose.js';
+import { CHECK_INTERVAL_MS, throttledCheck } from '../src/setup/setup-app.js';
 import { setupPlan, setupRequired, SetupModule, SetupRequest } from '../src/setup/setup.js';
 
 const body = {
@@ -114,6 +115,50 @@ describe('the installation wizard', () => {
       'migrations:pending(migration_failed)',
     );
     expect(ownerFailure(new Error('x')).ready).toBe(false);
+  });
+
+  it('looks again for a request at most every ten seconds, and shares a look under way', async () => {
+    let looks = 0;
+    let clock = 1_000_000;
+    let last: Diagnosis | null = null;
+    let release: () => void = () => undefined;
+    const check = () =>
+      new Promise<Diagnosis>((ok) => {
+        looks++;
+        release = () => ok((last = { ready: false, steps: [] }));
+      });
+    let busy: Promise<Diagnosis> | null = null;
+    // As startSetup's check: a look under way is shared.
+    const coalesced = () => (busy ??= check().finally(() => (busy = null)));
+    const { look, asked } = throttledCheck(
+      coalesced,
+      () => last,
+      CHECK_INTERVAL_MS,
+      () => clock,
+    );
+    // Nothing known yet: a request looks.
+    const first = asked();
+    const second = asked();
+    release();
+    await Promise.all([first, second]);
+    expect(looks).toBe(1);
+    // Within ten seconds requests get the last answer, however many come.
+    clock += 5_000;
+    for (let i = 0; i < 50; i++) expect(await asked()).toBe(last);
+    expect(looks).toBe(1);
+    // Afterwards a request looks again.
+    clock += 5_000;
+    const third = asked();
+    release();
+    await third;
+    expect(looks).toBe(2);
+    // The timer's own look always looks, and counts for the requests.
+    const timer = look();
+    release();
+    await timer;
+    expect(looks).toBe(3);
+    expect(await asked()).toBe(last);
+    expect(looks).toBe(3);
   });
 
   describe('over HTTP', () => {

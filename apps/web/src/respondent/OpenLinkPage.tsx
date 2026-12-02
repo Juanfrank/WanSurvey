@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { closedReason, Shell, type ClosedReason } from './RespondentPage.js';
 import { respondentLang, respondentText } from './text.js';
-
-const key = (slug: string) => `wansurvey.open.${slug}`;
+import { OPEN_LINK_DONE, openLinkKey as key } from './open-link-store.js';
 
 /**
  * An open link (`/o/$slug`): the first visit starts an anonymous interview and the browser
- * keeps its token, so coming back continues the same one instead of starting another (W6).
+ * keeps its token, so coming back continues the same one instead of starting another (W6); once
+ * it is sent, the token is forgotten and coming back says it was answered.
  */
 export function OpenLinkPage({
   slug,
@@ -17,7 +17,7 @@ export function OpenLinkPage({
   /** Moves on to another address of the application, replacing this one. */
   go: (href: string) => void | Promise<void>;
 }) {
-  const [failed, setFailed] = useState<ClosedReason | null>(null);
+  const [failed, setFailed] = useState<ClosedReason | 'already' | null>(null);
   // The browser's language when the catalogue has it; the page says which one it uses.
   const lang = respondentLang(navigator.language);
   const t = respondentText(lang);
@@ -33,6 +33,7 @@ export function OpenLinkPage({
       } catch {
         // Without storage, each visit starts a new interview.
       }
+      if (token === OPEN_LINK_DONE) return setFailed('already');
       try {
         if (!token) {
           token = (await api<{ token: string }>(`/public/o/${slug}/start`, { method: 'POST' }))

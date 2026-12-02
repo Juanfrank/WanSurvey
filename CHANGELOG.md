@@ -25,6 +25,20 @@ and each tag marks the commit that closes a stage of the work, with that commit'
   - **Hostile .xlsx samples are refused** quickly: only the chosen sheet is read, with limits on rows, cells (2 M), columns (500) and inflated size (100 MB); a 1.4 KB file that took ~650 MB is refused in milliseconds.
   - **The owner's database connection is forgotten** once the migrations at start ran: the serving process keeps only `DATABASE_URL`.
   - The API warns at start if a production database URL has `trustServerCertificate=true`; the guide no longer shows it. The Bicep template turns off basic-auth publishing (SCM and FTP).
+- **Security, hardening of the edges** (`out/auditoria-seguridad.md`):
+  - **`NODE_ENV` is required.** Without it the API, the worker and the installation wizard refuse to start and say so (it used to mean development: no Secure cookies, no HSTS, no production checks). Set `NODE_ENV=production` on every real installation; the templates, `.env.example`, the dev launcher and the tests already set it.
+  - **The application's database user must not be the owner.** At start the API (and the worker) ask SQL Server who `DATABASE_URL` is; if it is `dbo`, a sysadmin or in `db_owner` — for whom row-level security does not separate the organisations — production refuses to start, and elsewhere the log warns.
+  - **Production refuses more example settings**: the passwords of `.env.example` and `docker-compose.yml`, and examples in `REDIS_URL` and `AZURE_STORAGE_CONNECTION_STRING`; `REDIS_URL` must be `rediss://` (TLS) unless Redis runs on the same machine.
+  - **API answers and export downloads carry `Cache-Control: no-store`** (logos, QR images and the web app's files keep their own caching).
+  - **The API map (`/docs`, `/docs/openapi.json`) is not served in production.**
+  - **Paths are matched as written**: `/HEALTH` or `/API/…` no longer reach a route past the `/health` address list.
+  - **Load shedding**: only the live dashboard's stream is exempt; an `Accept: text/event-stream` header on any other request no longer skips the limit.
+  - **The wizard's "check again"** (`POST /setup/check`, public) looks at the database at most every 10 seconds; in between it answers the last result.
+  - **nginx** passes the client address on to `/health` as on the other locations, so `HEALTH_ALLOWED_IPS` cannot be fooled with a forged `X-Forwarded-For`.
+  - **Webhooks** also refuse the IPv6 forms that carry an IPv4 address (IPv4-compatible and hexadecimal mapped, translated, NAT64 local use, 6to4, Teredo) and the IPv6 documentation ranges.
+  - **CSV files made in the browser** (a wave's links, the link builder, crosstabs) put an apostrophe before a cell that starts with `=`, `+`, `-`, `@`, tab or carriage return, as the exports do.
+  - **A text question's pattern** is checked with the linear-time matcher, so a pattern like `(a+)+$` cannot hang the server; capitals still count. The questionnaire check now refuses patterns that matcher cannot run (look-around, back-references) when they are written.
+  - **The browser forgets an open link's token** once its interview is sent (it keeps only that the link was answered), and the signed-in person kept for working offline is forgotten as soon as the server says the session has ended.
 - **A test finds every word the screens cannot reach** (`apps/web/test/i18n-lookup.test.ts`): every key of the staff and questionnaire catalogues, in both languages, is looked up as the app does (a `:` or `.` inside a key made i18next show a piece of it, as the API keys page did), and every value the app names (scopes, webhook events, audit actions, roles, modes, question types, call outcomes, sampling methods…) has its words. The API keys' words are now `area_read`.
 - **API keys: what each key may read is named again** («Proyectos», «Casos»…; it showed «read» for every one, in the new-key form and in the list), and a key's name keeps its line with the start of the key under it.
 - **«Bitácora» is now «Auditoría»** (in English, «Audit log»): the menu, the page, its permissions and every mention. Its address and data do not change.

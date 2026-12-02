@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { regexProblem, regexTest } from '../src/safeRegex.js';
+import { matchesPattern, regexProblem, regexTest } from '../src/safeRegex.js';
 
 describe('safe regular expressions', () => {
   it('matches like the usual syntax', () => {
@@ -59,5 +59,23 @@ describe('safe regular expressions', () => {
     expect(regexProblem('\\1')).toMatch(/not supported/);
     expect(regexProblem('x'.repeat(600))).toMatch(/too long/);
     expect(() => regexTest('(', 'x')).toThrow();
+  });
+
+  it('checks a text question’s pattern as RegExp did: the whole answer, capitals count', () => {
+    expect(matchesPattern('[A-Z]{3}', 'ABC')).toBe(true);
+    expect(matchesPattern('[A-Z]{3}', 'abc')).toBe(false);
+    expect(matchesPattern('[A-Z]{3}', 'ABCD')).toBe(false);
+    expect(matchesPattern('a|b', 'b')).toBe(true);
+    expect(matchesPattern('(?:\\d{2})-\\d{4}', '12-3456')).toBe(true);
+    expect(matchesPattern('[a-z]+', 'abcX')).toBe(false);
+    // One it cannot run (look-ahead): no answer is held up by it; the questionnaire's check says so.
+    expect(matchesPattern('(?=a)a', 'a')).toBeNull();
+  });
+
+  it('checks (a+)+$ on a long answer at once', () => {
+    const started = Date.now();
+    expect(matchesPattern('(a+)+$', 'a'.repeat(50_000) + '!')).toBe(false);
+    expect(matchesPattern('(a+)+$', 'a'.repeat(50_000))).toBe(true);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 });

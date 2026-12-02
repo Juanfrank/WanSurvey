@@ -101,7 +101,10 @@ removed), so a client cannot pass as another by sending that header. A refused c
 
 - `ENCRYPTION_KEY`: seals personal data and secrets in the database; 32 random bytes in base64,
   one per environment, never changed once data exists.
-- `NODE_ENV`: `production` turns on the production checks (Blob Storage required, HSTS).
+- `NODE_ENV`: required (the API and the worker refuse to start without it, the installation wizard
+  too); `production` turns on the production checks (Blob Storage required, HSTS, Secure cookies,
+  no example secrets, Redis over TLS, the application's database user not the owner) and hides the
+  API map (`/docs`).
 - `INITIAL_ADMIN_USER`: the UPN of the first administrator, for a new installation (`docs/sso-entra.md`).
 - `ENTRA_*` (tenant, client, secret and `ENTRA_REDIRECT_URI`): Microsoft sign-in, always required in production (e-mail and password exist only with `LOCAL_LOGIN_ENABLED=true` and `NODE_ENV=development`) (`docs/sso-entra.md`).
 - `SINGLE_TENANT`: `true` for an installation of one organisation; with several in the database it

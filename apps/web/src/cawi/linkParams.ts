@@ -1,4 +1,4 @@
-import { YES_NO_OPTIONS } from '@wansurvey/logic';
+import { matchesPattern, YES_NO_OPTIONS } from '@wansurvey/logic';
 import { pick } from '@wansurvey/renderer';
 import type { Question } from '@wansurvey/schema';
 
@@ -90,13 +90,8 @@ export function valueProblem(q: ParamQuestion, value: string): string | null {
     case 'text': {
       if (v.length > (q.maxLength ?? 500)) return 'tooLong';
       // As the survey checks a text: the whole of it must match the pattern, and the format.
-      if (q.pattern) {
-        try {
-          if (!new RegExp(`^(?:${q.pattern})$`, 'u').test(v)) return 'badFormat';
-        } catch {
-          /* a pattern the browser cannot read: the survey decides */
-        }
-      }
+      // With the survey's own matcher (linear time; null: one it cannot run, the survey decides).
+      if (q.pattern && matchesPattern(q.pattern, v) === false) return 'badFormat';
       if (q.format === 'email' && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(v)) return 'badFormat';
       if (q.format === 'phone' && !/^\+?[\d\s\-().]{6,20}$/.test(v)) return 'badFormat';
       return null;

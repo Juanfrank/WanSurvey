@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { compile } from '@wansurvey/logic';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InterviewStore } from '../src/interview/store.js';
@@ -112,5 +112,48 @@ describe('respondent page', () => {
         calls.filter((c) => c.url.includes('/sync')).at(-1)!.body as { state: unknown },
       ).toMatchObject({ state: { answers: { A: 2 } } }),
     );
+  });
+});
+
+describe('open links kept in the browser', () => {
+  const renderAt = (path: string) => {
+    const router = createRouter({
+      routeTree: appRouter.routeTree,
+      history: createMemoryHistory({ initialEntries: [path] }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+  };
+
+  it('forgets the token once the interview is over, and says it was answered', async () => {
+    localStorage.setItem('wansurvey.open.abc', 'tok-done-1234567890');
+    localStorage.setItem('wansurvey.open.other', 'tok-other-1234567890');
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        return new Response(
+          JSON.stringify({ ...payload, interview: { ...payload.interview, status: 'completed' } }),
+        );
+      }),
+    );
+    renderAt('/s/tok-done-1234567890');
+    await screen.findByTestId('completed');
+    // The credential is gone; only "answered" is kept, and other links are left alone.
+    expect(localStorage.getItem('wansurvey.open.abc')).toBe('completed');
+    expect(localStorage.getItem('wansurvey.open.other')).toBe('tok-other-1234567890');
+    cleanup();
+    urls.length = 0;
+    renderAt('/o/abc');
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /already answered|ya respondió/i,
+    );
+    // No new interview is started from this browser.
+    expect(urls.some((u) => u.includes('/start'))).toBe(false);
+    localStorage.clear();
   });
 });

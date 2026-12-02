@@ -22,6 +22,14 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
     bufferLogs: true,
     bodyParser: false,
   });
+  // Paths as written: /HEALTH or /API/V1/… must not reach the routes while the middleware below,
+  // which compares paths as written, lets them past (the /health address list, the API headers,
+  // load shedding's priorities). Express reads the setting when it makes its router, which Nest's
+  // adapter has already done (its first middleware): the router is told too, before any route.
+  app.set('case sensitive routing', true);
+  (
+    app.getHttpAdapter().getInstance() as unknown as { router: { caseSensitive: boolean } }
+  ).router.caseSensitive = true;
   // Before any body parser: compressed request bodies are refused (see plain-body.ts).
   app.use(plainBodiesOnly());
   // Questionnaire definitions can be large; everything else is small.
@@ -71,6 +79,10 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
       res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
     }
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Answers carry personal data and export files: no browser or proxy keeps a copy (a shared
+    // computer's cache, the back button after signing out). A handler that may be cached (logos,
+    // QR images) sets its own Cache-Control afterwards, which replaces this one.
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Frame-Options', 'DENY');
     // The e-mail open pixel and click links are loaded from mail clients on other origins.
@@ -86,6 +98,13 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'api/auth/entra/callback'] });
   app.enableShutdownHooks();
 
+  // The API's map (Swagger UI and the OpenAPI file) is for development: in production it would show
+  // every route to anyone (the paths simply do not exist there).
+  if (!production) setupDocs(app);
+  return app;
+}
+
+function setupDocs(app: INestApplication): void {
   const doc = new DocumentBuilder()
     .setTitle('WanSurvey API')
     .setVersion(VERSION)
@@ -98,5 +117,4 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, doc), {
     jsonDocumentUrl: 'docs/openapi.json',
   });
-  return app;
 }

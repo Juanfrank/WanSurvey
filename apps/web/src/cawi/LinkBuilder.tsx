@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { toCsv } from '../csv.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import {
@@ -195,9 +196,11 @@ export function LinkBuilder({
     }
   };
   const csv = () => {
-    const lines = [['value', 'label', 'url'], ...links.map((l) => [l.value, l.label, l.url])]
-      .map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(','))
-      .join('\n');
+    // Formulas neutralised (csv.ts): the values and labels are typed or pasted by people.
+    const lines = toCsv([
+      ['value', 'label', 'url'],
+      ...links.map((l) => [l.value, l.label, l.url]),
+    ]);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([lines], { type: 'text/csv' }));
     a.download = `${segmentParam || 'enlaces'}.csv`;

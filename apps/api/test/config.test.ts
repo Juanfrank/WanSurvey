@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig, RENAMED_VARIABLES } from '../src/config.js';
+import { loadConfig, RENAMED_VARIABLES, requireNodeEnv } from '../src/config.js';
 
 const KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 const base = {
@@ -138,6 +138,60 @@ describe('startup checks', () => {
     expect(() =>
       loadConfig({ ...prod, DATABASE_URL: 'mssql://sa:admin1234@db.example.org:1433/x' }),
     ).toThrow(/DATABASE_URL: still has an example value/);
+    // The passwords of apps/api/.env.example and docker-compose.yml.
+    expect(() =>
+      loadConfig({
+        ...prod,
+        DATABASE_URL: 'mssql://wansurvey_app:Wansurvey-App1%21@db.example.org:1433/x',
+      }),
+    ).toThrow(/DATABASE_URL: still has an example value/);
+    expect(() =>
+      loadConfig({
+        ...prod,
+        DATABASE_ADMIN_URL: 'mssql://sa:Wansurvey_Dev1%21@db.example.org:1433/x',
+      }),
+    ).toThrow(/DATABASE_ADMIN_URL: still has an example value/);
+    // Redis and the storage account carry secrets too.
+    expect(() =>
+      loadConfig({ ...prod, REDIS_URL: 'rediss://:change-me@cache.example.org:6380' }),
+    ).toThrow(/REDIS_URL: still has an example value/);
+    expect(() =>
+      loadConfig({
+        ...prod,
+        AZURE_STORAGE_CONNECTION_STRING: 'DefaultEndpointsProtocol=https;AccountKey=change-me',
+      }),
+    ).toThrow(/AZURE_STORAGE_CONNECTION_STRING: still has an example value/);
+    expect(
+      loadConfig({ ...prod, DATABASE_URL: 'mssql://app:S0me-real-Secret@db.example.org/x' })
+        .DATABASE_URL,
+    ).toContain('S0me-real-Secret');
+  });
+
+  it('wants Redis over TLS in production, unless it is on the same machine', () => {
+    expect(() => loadConfig({ ...prod, REDIS_URL: 'redis://:k3y@cache.example.org:6379' })).toThrow(
+      /REDIS_URL: must use TLS in production/,
+    );
+    for (const url of [
+      'rediss://:k3y@cache.example.org:6380',
+      'redis://localhost:6379',
+      'redis://127.0.0.1:6379/1',
+      'redis://[::1]:6379',
+    ])
+      expect(loadConfig({ ...prod, REDIS_URL: url }).REDIS_URL, url).toBe(url);
+    // Outside production plain redis:// stays allowed (docker compose).
+    expect(loadConfig({ ...base, REDIS_URL: 'redis://redis:6379' }).REDIS_URL).toBe(
+      'redis://redis:6379',
+    );
+  });
+
+  it('needs NODE_ENV: it has no default', () => {
+    const { NODE_ENV: _, ...none } = base;
+    expect(() => loadConfig(none)).toThrow(/NODE_ENV: must be set: production on a real/);
+    expect(() => loadConfig({ ...base, NODE_ENV: 'prod' })).toThrow(/NODE_ENV: must be set/);
+    expect(() => requireNodeEnv({})).toThrow(/NODE_ENV: must be set/);
+    expect(() => requireNodeEnv({ NODE_ENV: 'staging' })).toThrow(/NODE_ENV: must be set/);
+    for (const v of ['development', 'test', 'production'])
+      expect(() => requireNodeEnv({ NODE_ENV: v })).not.toThrow();
   });
 
   it('takes the first administrator as a UPN, and only with the deployment’s directory', () => {

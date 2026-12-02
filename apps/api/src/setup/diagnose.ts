@@ -148,3 +148,49 @@ export function ownerFailure(e: unknown): Diagnosis {
 export async function checkOwner(url: string): Promise<void> {
   (await open(url)).close();
 }
+
+/** Who the application's own user (DATABASE_URL) is in the database. */
+export interface AppUserRole {
+  user: string;
+  sysadmin: boolean;
+  dbOwner: boolean;
+}
+
+/**
+ * Whether DATABASE_URL signs in as the database's owner (`dbo`, a sysadmin, or a member of
+ * db_owner). The row-level security policy lets `dbo` see every organisation's rows, and db_owner
+ * can drop the policy: the application must run as its restricted user, never as the owner.
+ */
+export async function appUserRole(url: string): Promise<AppUserRole> {
+  const conn = await open(url);
+  try {
+    return await new Promise<AppUserRole>((ok, fail) => {
+      let row: AppUserRole | null = null;
+      const req = new Request(
+        "SELECT USER_NAME() AS u, IS_SRVROLEMEMBER('sysadmin') AS s, IS_ROLEMEMBER('db_owner') AS o",
+        (e) => (e ? fail(e) : row ? ok(row) : fail(new Error('No answer'))),
+      );
+      req.on('row', (cols: { value: unknown }[]) => {
+        row = {
+          user: String(cols[0]?.value ?? ''),
+          sysadmin: cols[1]?.value === 1,
+          dbOwner: cols[2]?.value === 1,
+        };
+      });
+      conn.execSql(req);
+    });
+  } finally {
+    conn.close();
+  }
+}
+
+/** What is wrong with the application's user, in words for the log; null when it is restricted. */
+export function ownerAsAppUser(role: AppUserRole): string | null {
+  const why = [
+    role.user.toLowerCase() === 'dbo' && 'is dbo',
+    role.sysadmin && 'is a sysadmin',
+    role.dbOwner && 'is a member of db_owner',
+  ].filter(Boolean);
+  if (!why.length) return null;
+  return `DATABASE_URL signs in as the database's owner (the user ${role.user} ${why.join(', ')}): row-level security does not separate the organisations for it. Use the application's restricted user (infra/sql/02-migrate.md); the owner belongs in DATABASE_ADMIN_URL only.`;
+}

@@ -83,9 +83,13 @@ export async function startSetup(
       }
       return d;
     };
-    setupState.check = check;
-    timer = setInterval(() => void check().catch(() => undefined), 10_000);
-    void check().catch(() => undefined);
+    // POST /setup/check answers anyone (there are no accounts yet), and each look signs in as the
+    // owner and may run the migrations: one looks at most every ten seconds; a request in between
+    // gets the last answer (or waits for the look already under way).
+    const { look, asked } = throttledCheck(check, () => setupState.diagnosis);
+    setupState.check = asked;
+    timer = setInterval(() => void look().catch(() => undefined), CHECK_INTERVAL_MS);
+    void look().catch(() => undefined);
   }
   await app.listen(port);
   log().info(
@@ -94,4 +98,31 @@ export async function startSetup(
       ? `WanSurvey ${VERSION}: the database is not ready; installation wizard on port ${port} (the application starts by itself when it is)`
       : `WanSurvey ${VERSION}: installation wizard on port ${port} (DATABASE_URL is not set)`,
   );
+}
+
+/** How often the wizard's "look again" may really look (the timer looks at this pace too). */
+export const CHECK_INTERVAL_MS = 10_000;
+
+/**
+ * `look` always looks (the timer); `asked` (a request) looks only when nothing has looked in the
+ * last `interval` ms, and otherwise answers the last diagnosis as it is. A look under way is shared
+ * (the caller's `check` coalesces).
+ */
+export function throttledCheck(
+  check: () => Promise<Diagnosis | null>,
+  last: () => Diagnosis | null,
+  interval = CHECK_INTERVAL_MS,
+  now: () => number = Date.now,
+) {
+  let started = -Infinity;
+  const look = () => {
+    started = now();
+    return check();
+  };
+  const asked = () => {
+    const current = last();
+    if (current && now() - started < interval) return Promise.resolve(current);
+    return look();
+  };
+  return { look, asked };
 }

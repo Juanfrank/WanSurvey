@@ -130,4 +130,4 @@ export {
   type Selected,
   type SelectionResult,
 } from './sampling.js';
-export { regexProblem, regexTest, RegexError } from './safeRegex.js';
+export { matchesPattern, regexProblem, regexTest, RegexError } from './safeRegex.js';

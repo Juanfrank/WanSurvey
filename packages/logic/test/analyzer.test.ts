@@ -298,4 +298,24 @@ describe('questionnaire modes (Q1)', () => {
     ).toContain('CAWI');
     expect(phone.some((d) => d.code === 'script_unused_mode')).toBe(false);
   });
+
+  it('accepts a text pattern only if the survey can run it', () => {
+    const text = (pattern: string) =>
+      ({
+        kind: 'question',
+        id: 'T',
+        name: 'T',
+        type: 'text',
+        text: en('t'),
+        pattern,
+      }) as ContainerItem;
+    const invalid = (pattern: string) =>
+      analyze(q([text(pattern)])).diagnostics.some((d) => d.code === 'invalid_pattern');
+    expect(invalid('[A-Z]{3}')).toBe(false);
+    expect(invalid('(a+)+$')).toBe(false);
+    // RegExp reads these, the linear-time matcher does not: refused when written, not at run time.
+    expect(invalid('(?=a)a')).toBe(true);
+    expect(invalid('(a)\\1')).toBe(true);
+    expect(invalid('(abc')).toBe(true);
+  });
 });

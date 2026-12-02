@@ -98,6 +98,9 @@ export function useMe(options: { probe?: boolean } = {}) {
         }
         return me;
       } catch (e) {
+        // The session has ended (expired, revoked, signed out elsewhere): the copy kept for working
+        // offline goes too, so the next person at this device does not find this one's details.
+        if (e instanceof ApiError && e.status === 401) forgetCachedMe();
         const cached = !(e instanceof ApiError) ? readCachedMe() : null;
         if (cached) return cached;
         throw e;

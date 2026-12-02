@@ -13,11 +13,13 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 export const isApiPath = (path: string) =>
   path.startsWith('/api/') || path === '/health' || path.startsWith('/docs');
 
+/** The live dashboard's event stream (Server-Sent Events): open for as long as someone watches. */
+const LIVE_STREAM = /^\/api\/v1\/projects\/[^/]+\/live$/;
+export const isLiveStream = (method: string, path: string) =>
+  method === 'GET' && LIVE_STREAM.test(path);
+
 /** Responses streamed as they come: never held back to be compressed. */
-const STREAMED = [
-  /^\/api\/v1\/projects\/[^/]+\/live$/,
-  /^\/api\/v1\/projects\/[^/]+\/exports\/[^/]+\/file$/,
-];
+const STREAMED = [LIVE_STREAM, /^\/api\/v1\/projects\/[^/]+\/exports\/[^/]+\/file$/];
 
 /** The web app's policy (what nginx sent when it served the files). */
 const CSP =
