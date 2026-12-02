@@ -123,7 +123,9 @@ removed), so a client cannot pass as another by sending that header. A refused c
 **The rest:**
 
 - `ENCRYPTION_KEY`: seals personal data and secrets in the database; 32 random bytes in base64,
-  one per environment, never changed once data exists.
+  one per environment. It is never simply changed once data exists: it is rotated with
+  `ENCRYPTION_KEY_PREVIOUS` and `ENCRYPTION_INDEX_KEY` (`docs/operations.md`, «Rotating the
+  encryption key»).
 - `NODE_ENV`: required (the API and the worker refuse to start without it, the installation wizard
   too); `production` turns on the production checks (Blob Storage required, HSTS, Secure cookies,
   no example secrets, Redis over TLS, the application's database user not the owner) and hides the

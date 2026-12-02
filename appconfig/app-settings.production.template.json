@@ -60,6 +60,16 @@
     "slotSetting": false
   },
   {
+    "name": "ENCRYPTION_KEY_PREVIOUS",
+    "value": "<OPTIONAL — only during a rotation of ENCRYPTION_KEY: the key(s) it replaced, comma-separated, which still open values until the re-encryption job moves them (docs/operations.md) (Key Vault reference, as ENCRYPTION_KEY)>",
+    "slotSetting": false
+  },
+  {
+    "name": "ENCRYPTION_INDEX_KEY",
+    "value": "<OPTIONAL — before the first rotation of ENCRYPTION_KEY: its original value, the root of the lookup indexes, PAPI page codes and e-mail link signatures, which must not change (docs/operations.md) (Key Vault reference, as ENCRYPTION_KEY)>",
+    "slotSetting": false
+  },
+  {
     "name": "DATABASE_SCHEMA",
     "value": "dbo",
     "slotSetting": false

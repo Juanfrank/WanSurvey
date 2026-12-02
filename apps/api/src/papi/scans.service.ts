@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
-import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { keysOf } from '../common/keys.js';
 import { readFile } from 'node:fs/promises';
 import {
   createInterview,
@@ -102,15 +103,9 @@ export class ScansService implements OnModuleInit {
     private readonly audit: AuditService,
     @Inject(CONFIG) config: AppConfig,
   ) {
-    this.codeKey = Buffer.from(
-      hkdfSync(
-        'sha256',
-        Buffer.from(config.ENCRYPTION_KEY, 'base64'),
-        Buffer.alloc(0),
-        'wansurvey-papi-code',
-        32,
-      ),
-    );
+    // From the index root, not the encryption key: printed forms keep their codes when the
+    // encryption key rotates (`FieldKeys`).
+    this.codeKey = keysOf(config).derive('wansurvey-papi-code');
   }
 
   /** The signature printed in each page code (96 bits: forging one means guessing it). */

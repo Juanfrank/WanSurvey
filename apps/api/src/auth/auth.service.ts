@@ -25,6 +25,7 @@ import {
   sha256Hex,
   totpStep,
 } from '../common/crypto.js';
+import { keysOf, SEALED } from '../common/keys.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { AUTH_REPO, type AuthRepo, type AuthTx, type TokenPurpose } from './auth-repo.js';
 import { SsoConfigs } from './sso-config.js';
@@ -510,7 +511,10 @@ export class AuthService implements OnModuleInit {
             message: 'Two-factor authentication is already enabled',
           });
         const secret = generateTotpSecret();
-        await t.setTotpSecret(ctx.userId, encryptField(secret, this.config.ENCRYPTION_KEY));
+        await t.setTotpSecret(
+          ctx.userId,
+          encryptField(secret, keysOf(this.config), SEALED.totp(ctx.userId)),
+        );
         return { secret, otpauthUrl: otpauthUrl(secret, user!.email) };
       },
       ctx.userId,
@@ -532,7 +536,11 @@ export class AuthService implements OnModuleInit {
             code: 'SETUP_NOT_STARTED',
             message: 'Start the setup first',
           });
-        const secret = decryptField(user!.totpSecretEnc, this.config.ENCRYPTION_KEY);
+        const secret = decryptField(
+          user!.totpSecretEnc,
+          keysOf(this.config),
+          SEALED.totp(ctx.userId),
+        );
         const step = totpStep(secret, code);
         if (step === null)
           throw new UnauthorizedException({ code: 'INVALID_CODE', message: 'Invalid code' });
@@ -581,7 +589,7 @@ export class AuthService implements OnModuleInit {
       ctx.tenantId,
       async (t) => {
         const valid = await t.acceptTotp(ctx.userId, (secretEnc) =>
-          totpStep(decryptField(secretEnc, this.config.ENCRYPTION_KEY), code),
+          totpStep(decryptField(secretEnc, keysOf(this.config), SEALED.totp(ctx.userId)), code),
         );
         if (valid) await t.setMfa(ctx.sessionId, 'ok', 'totp');
         await t.audit(

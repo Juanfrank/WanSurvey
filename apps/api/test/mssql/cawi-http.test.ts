@@ -1,6 +1,8 @@
 import { createInterview, type CompiledQuestionnaire } from '@wansurvey/logic';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
+import { isSealed } from '../../src/common/crypto.js';
+import { contactSeal } from '../../src/common/keys.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LINK_DEFAULT_DAYS } from '../../src/cawi/cawi.service.js';
@@ -320,8 +322,16 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
         ],
       });
     expect(r.body, JSON.stringify(r.body)).toEqual({ applied: 2 });
-    const [sup] = await rows(sql`SELECT reason FROM suppressions WHERE email = 'b0@example.org'`);
+    // Kept sealed (M11), found by its keyed hash.
+    const [sup] = await rows(
+      sql`SELECT reason, email FROM suppressions WHERE email_hash = ${contactSeal.hash('b0@example.org')}`,
+    );
     expect(sup!.reason).toBe('hard_bounce');
+    expect(isSealed(sup!.email as string)).toBe(true);
+    const [inv] = await rows(
+      sql`SELECT email FROM invitations WHERE email_hash = ${contactSeal.hash('b0@example.org')}`,
+    );
+    expect(isSealed(inv!.email as string)).toBe(true);
     const [ca] = await rows(
       sql`SELECT disposition, mode_preference, next_contact_at FROM cases WHERE id = ${a!}`,
     );
@@ -351,7 +361,9 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
       unsubscribed: false,
     });
     expect((await api().post(`/api/v1/public/u/${unsub}`)).status).toBe(200);
-    const [s2] = await rows(sql`SELECT reason FROM suppressions WHERE email = 'b1@example.org'`);
+    const [s2] = await rows(
+      sql`SELECT reason FROM suppressions WHERE email_hash = ${contactSeal.hash('B1@example.org')}`,
+    );
     expect(s2!.reason).toBe('unsubscribe');
     const sups = await get(pm, `/projects/${project}/suppressions`);
     expect(sups.body.map((x: { email: string }) => x.email)).toEqual(

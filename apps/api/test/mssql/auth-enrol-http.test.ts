@@ -53,7 +53,7 @@ describe.skipIf(!configured)('SQL Server: enrolment and public endpoints', () =>
         rows: { totp_secret_enc: string }[];
       }
     ).rows[0]!.totp_secret_enc;
-    expect(stored).toMatch(/^v1\./); // encrypted at rest
+    expect(stored).toMatch(/^v2\./); // encrypted at rest
     expect(stored).not.toContain(setup.body.secret);
 
     expect(

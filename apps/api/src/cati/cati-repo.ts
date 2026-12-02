@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql as ksql } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { contactSeal } from '../common/keys.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -368,7 +369,11 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       .orderBy('created_at')
       .orderBy(idOrder)
       .execute();
-    return rows.map((r) => ({ id: low(r.id), value: r.value, label: r.label }));
+    return rows.map((r) => ({
+      id: low(r.id),
+      value: contactSeal.open('contacts.value', this.tn, r.value),
+      label: r.label,
+    }));
   }
 
   async attempts(caseId: string) {
@@ -411,7 +416,9 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       .where('id', '=', contactId)
       .where('case_id', '=', caseId)
       .executeTakeFirst();
-    return c ? { id: low(c.id), value: c.value } : null;
+    return c
+      ? { id: low(c.id), value: contactSeal.open('contacts.value', this.tn, c.value) }
+      : null;
   }
 
   async names(userId: string) {

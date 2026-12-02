@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql as ksql } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { contactSeal } from '../common/keys.js';
 import { CHUNK, MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
@@ -419,7 +420,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       sourceLabel: r.source_label,
       sample: parse(r.sample),
       samplePii: r.sample_pii,
-      contacts: parse(r.contacts),
+      contacts: contactSeal.openJson('frame_units.contacts', this.tenant, r.contacts),
       importId: lowOrNull(r.import_id),
       eligible: r.eligible === null ? null : !!r.eligible,
       exclusion: r.exclusion,
@@ -602,7 +603,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
         label: r.sourceLabel,
         sample: JSON.stringify(r.sample),
         pii: r.samplePii,
-        contacts: JSON.stringify(r.contacts ?? []),
+        contacts: contactSeal.sealList('frame_units.contacts', this.tenant, r.contacts),
         importId: r.importId,
       }));
       const first = rows[0]!;
@@ -631,7 +632,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       .set({
         sample: JSON.stringify(v.sample),
         sample_pii: v.samplePii,
-        contacts: JSON.stringify(v.contacts ?? []),
+        contacts: contactSeal.sealList('frame_units.contacts', this.tenant, v.contacts),
         source_label: v.sourceLabel,
       })
       .where('project_id', '=', projectId)
@@ -747,10 +748,17 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   async insertContacts(rows: Parameters<SampleTx['insertContacts']>[0]) {
     for (let i = 0; i < rows.length; i += 2000)
       await ksql`
-        INSERT INTO contacts (id, tenant_id, case_id, type, value, label)
-        SELECT NEWID(), ${this.tenant}, j.caseId, j.type, j.value, j.label
-        FROM OPENJSON(${JSON.stringify(rows.slice(i, i + 2000))}) WITH (
-          caseId uniqueidentifier, type nvarchar(32), value nvarchar(450), label nvarchar(450)
+        INSERT INTO contacts (id, tenant_id, case_id, type, value, value_hash, label)
+        SELECT NEWID(), ${this.tenant}, j.caseId, j.type, j.value, j.hash, j.label
+        FROM OPENJSON(${JSON.stringify(
+          rows.slice(i, i + 2000).map((r) => ({
+            ...r,
+            value: contactSeal.seal('contacts.value', this.tenant, r.value),
+            hash: contactSeal.hash(r.value),
+          })),
+        )}) WITH (
+          caseId uniqueidentifier, type nvarchar(32), value nvarchar(2000), hash varchar(64),
+          label nvarchar(450)
         ) j`.execute(this.mtx);
   }
 
@@ -834,7 +842,11 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
             .select(['case_id', 'type', 'value'])
             .where('case_id', 'in', caseIds.slice(i, i + CHUNK))
             .execute()
-        ).map((r) => ({ caseId: low(r.case_id), type: r.type, value: r.value })),
+        ).map((r) => ({
+          caseId: low(r.case_id),
+          type: r.type,
+          value: contactSeal.open('contacts.value', this.tenant, r.value),
+        })),
       );
     return out;
   }
@@ -922,9 +934,11 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
 
   async stageRows(importId: string, rows: string[][]) {
     for (let i = 0; i < rows.length; i += 2000) {
-      const part = rows
-        .slice(i, i + 2000)
-        .map((data, j) => ({ no: i + j + 1, data: JSON.stringify(data) }));
+      const part = rows.slice(i, i + 2000).map((data, j) => ({
+        no: i + j + 1,
+        // The file's row, whole: it holds the phones and e-mails too (M11).
+        data: contactSeal.seal('sample_import_rows.data', this.tenant, JSON.stringify(data)),
+      }));
       await ksql`
         INSERT INTO sample_import_rows (tenant_id, import_id, row_no, data)
         SELECT ${this.tenant}, ${importId}, j.no, j.data
@@ -941,7 +955,9 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       .where('import_id', '=', importId)
       .orderBy('row_no');
     if (limit) b = b.top(limit);
-    return (await b.execute()).map((r) => parse<string[]>(r.data));
+    return (await b.execute()).map((r) =>
+      contactSeal.openJson<string[]>('sample_import_rows.data', this.tenant, r.data),
+    );
   }
 
   async listImports(projectId: string, q?: string) {

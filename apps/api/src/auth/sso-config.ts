@@ -1,5 +1,6 @@
 import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { decryptField } from '../common/crypto.js';
+import { keysOf, SEALED } from '../common/keys.js';
 import { SecretResolver } from '../common/key-vault.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import type { SsoPublicConfig } from '../db/common.js';
@@ -188,7 +189,11 @@ export class SsoConfigs implements OnModuleDestroy {
           entraTenantId: row.entraTenantId,
           clientId: row.clientId,
           clientSecret: row.clientSecretEnc
-            ? decryptField(row.clientSecretEnc, this.config.ENCRYPTION_KEY)
+            ? decryptField(
+                row.clientSecretEnc,
+                keysOf(this.config),
+                SEALED.ssoClientSecret(tenantId),
+              )
             : null,
           enabled: row.enabled,
           enforceSso: row.enforceSso,

@@ -127,7 +127,7 @@ describe.skipIf(!configured)('SQL Server: outgoing webhooks', () => {
     const [stored] = await rows(
       sql`SELECT secret_enc FROM webhook_endpoints WHERE id = ${res.body.id}`,
     );
-    expect(stored!.secret_enc).toMatch(/^v1\./);
+    expect(stored!.secret_enc).toMatch(/^v2\./);
     expect(stored!.secret_enc).not.toContain(res.body.secret.slice(6));
     // Who reads the activity log sees the endpoints and their deliveries, and changes nothing.
     const seen = await admin.agent.get('/api/v1/webhooks');

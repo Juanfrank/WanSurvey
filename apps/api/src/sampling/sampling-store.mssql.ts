@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
+import { contactSeal } from '../common/keys.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { refreshDue } from '../cases/due.js';
@@ -149,7 +150,7 @@ export class SamplingStore {
         label: u.sourceLabel ?? null,
         sample: JSON.stringify(u.sample ?? {}),
         pii: u.samplePii ?? null,
-        contacts: JSON.stringify(u.contacts ?? []),
+        contacts: contactSeal.sealList('frame_units.contacts', v.tenantId, u.contacts),
         importId: u.importId ?? null,
         eligible: u.eligible === false ? 0 : 1,
         exclusion: u.exclusion ?? null,
@@ -249,8 +250,8 @@ export class SamplingStore {
   // Cases from units
 
   /**
-   * Makes cases from frame units with their contacts, role, probability and base weight, all on
-   * the server. A unit whose external id already has a case is skipped (as ON CONFLICT DO NOTHING
+   * Makes cases from frame units with their contacts, role, probability and base weight, on the
+   * server but for the contacts, which are sealed (opened and sealed again for each case). A unit whose external id already has a case is skipped (as ON CONFLICT DO NOTHING
    * did). The unit's sample and sealed personal fields are copied as they are. Returns the cases
    * made, with the unit each came from.
    */
@@ -289,22 +290,53 @@ export class SamplingStore {
               AND ISNULL(c.questionnaire_id, CAST(${NO_QUESTIONNAIRE} AS uniqueidentifier)) = ISNULL(f.questionnaire_id, CAST(${NO_QUESTIONNAIRE} AS uniqueidentifier))
               AND c.external_id = f.external_id
           );
-        INSERT INTO contacts (id, tenant_id, case_id, type, value, label)
-        SELECT NEWID(), f.tenant_id, o.id, k.type, k.value, k.label
-        FROM @out o
-        JOIN frame_units f ON f.id = o.frame_unit_id
-        CROSS APPLY OPENJSON(f.contacts) WITH (
-          type nvarchar(32), value nvarchar(450), label nvarchar(450)
-        ) k;
         UPDATE f SET case_id = o.id
         FROM frame_units f JOIN @out o ON o.frame_unit_id = f.id;
         SELECT id, frame_unit_id FROM @out;`.execute(tx);
-      made.push(
-        ...res.rows.map((r) => ({
-          caseId: r.id.toLowerCase(),
-          unitId: r.frame_unit_id.toLowerCase(),
-        })),
-      );
+      const pairs = res.rows.map((r) => ({
+        caseId: r.id.toLowerCase(),
+        unitId: r.frame_unit_id.toLowerCase(),
+      }));
+      made.push(...pairs);
+      // The units' contacts are sealed: opened here and sealed again for the cases.
+      if (pairs.length) {
+        const units = await tx
+          .selectFrom('frame_units')
+          .select(['id', 'tenant_id', 'contacts'])
+          .where(
+            'id',
+            'in',
+            pairs.map((p) => p.unitId),
+          )
+          .execute();
+        const caseOf = new Map(pairs.map((p) => [p.unitId, p.caseId]));
+        const contacts = units.flatMap((u) => {
+          const tenantId = u.tenant_id.toLowerCase();
+          return contactSeal
+            .openJson<{ type: string; value: string; label?: string | null }[]>(
+              'frame_units.contacts',
+              tenantId,
+              u.contacts,
+            )
+            .map((k) => ({
+              tenantId,
+              caseId: caseOf.get(u.id.toLowerCase())!,
+              type: k.type,
+              value: contactSeal.seal('contacts.value', tenantId, k.value),
+              hash: contactSeal.hash(k.value),
+              label: k.label ?? null,
+            }));
+        });
+        for (const c of chunks(contacts, 2000))
+          if (c.length)
+            await sql`
+              INSERT INTO contacts (id, tenant_id, case_id, type, value, value_hash, label)
+              SELECT NEWID(), j.tenantId, j.caseId, j.type, j.value, j.hash, j.label
+              FROM OPENJSON(${JSON.stringify(c)}) WITH (
+                tenantId uniqueidentifier, caseId uniqueidentifier, type nvarchar(32),
+                value nvarchar(2000), hash varchar(64), label nvarchar(450)
+              ) j`.execute(tx);
+      }
     }
     // Their deadline, when the project counts it from their addition or a date.
     await refreshDue(

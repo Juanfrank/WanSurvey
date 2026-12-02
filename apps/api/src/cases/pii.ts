@@ -1,5 +1,11 @@
-import { createHmac, hkdfSync } from 'node:crypto';
-import { decryptField, encryptField } from '../common/crypto.js';
+import { createHmac } from 'node:crypto';
+import { decryptField, encryptField, FieldKeys } from '../common/crypto.js';
+
+/**
+ * What the sealed personal fields are bound to (`fieldContext`). The same for a case, a frame unit
+ * and a web interview's copy: the database copies them from one to the other as they are.
+ */
+export const SAMPLE_PII_CONTEXT = 'sample_pii';
 
 /** Case row columns that hold the sample. */
 export interface SampleColumns {
@@ -24,15 +30,16 @@ export function words(value: unknown): string[] {
  * are kept out of `cases.sample` in `sample_pii`, one AES-256-GCM sealed JSON object per case,
  * with a keyed hash of each word in `sample_pii_index` so people allowed to see personal data
  * can still find a case by name. Values written before encryption (plain in `sample`) are
- * still read, and moved by the `pii.encrypt` job.
+ * still read, and moved by the `pii.encrypt` job. The index key comes from the index root, which
+ * stays the same when the encryption key rotates (`FieldKeys`).
  */
 export class PiiCipher {
   private readonly indexKey: Buffer;
+  readonly keys: FieldKeys;
 
-  constructor(private readonly keyB64: string) {
-    this.indexKey = Buffer.from(
-      hkdfSync('sha256', Buffer.from(keyB64, 'base64'), Buffer.alloc(0), 'wansurvey-pii-index', 32),
-    );
+  constructor(keys: FieldKeys | string) {
+    this.keys = typeof keys === 'string' ? FieldKeys.of(keys) : keys;
+    this.indexKey = this.keys.derive('wansurvey-pii-index');
   }
 
   /** Keyed hash of one search word. */
@@ -61,15 +68,23 @@ export class PiiCipher {
     const index = [...new Set(Object.values(personal).flatMap(words))].map((w) => this.token(w));
     return {
       sample: plain,
-      samplePii: encryptField(JSON.stringify(personal), this.keyB64),
+      samplePii: this.sealJson(personal),
       samplePiiIndex: index,
     };
+  }
+
+  /** Personal fields sealed whole, as `sample_pii` (and a web interview's `casePii`) keep them. */
+  sealJson(personal: Record<string, unknown>): string {
+    return encryptField(JSON.stringify(personal), this.keys, SAMPLE_PII_CONTEXT);
   }
 
   /** The personal fields of a case. */
   open(samplePii: string | null | undefined): Record<string, unknown> {
     if (!samplePii) return {};
-    return JSON.parse(decryptField(samplePii, this.keyB64)) as Record<string, unknown>;
+    return JSON.parse(decryptField(samplePii, this.keys, SAMPLE_PII_CONTEXT)) as Record<
+      string,
+      unknown
+    >;
   }
 
   /** The whole sample of a case: plain fields and personal ones. */

@@ -1,6 +1,7 @@
 import { CLOSED_PROJECT_STATUSES } from '@wansurvey/schema';
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
+import { contactSeal } from '../common/keys.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
@@ -22,6 +23,12 @@ const chunks = <T>(xs: T[], n: number): T[][] =>
 const toWave = (w: Selectable<MssqlSchema['waves']>): WaveRow => ({
   ...w,
   reminder_days: parse(w.reminder_days),
+});
+
+/** An invitation as stored, with its address opened (it is sealed, M11). */
+const opened = (r: InvitationRow): InvitationRow => ({
+  ...r,
+  email: contactSeal.openOrNull('invitations.email', r.tenant_id, r.email),
 });
 
 export interface NewInvitation {
@@ -192,7 +199,8 @@ export class CawiStore {
         id: randomUUID(),
         caseId: r.caseId,
         contactId: r.contactId ?? null,
-        email: r.email,
+        email: contactSeal.sealOrNull('invitations.email', v.tenantId, r.email),
+        emailHash: contactSeal.hashOrNull(r.email),
         tokenHash: r.tokenHash,
         tokenEnc: r.tokenEnc,
         language: r.language,
@@ -200,14 +208,14 @@ export class CawiStore {
       }));
       const res = await sql<{ n: number }>`
         INSERT INTO invitations (id, tenant_id, project_id, questionnaire_id, wave_id, case_id,
-          contact_id, email, token_hash, token_enc, language, status, sent_at, expires_at)
+          contact_id, email, email_hash, token_hash, token_enc, language, status, sent_at, expires_at)
         SELECT j.id, ${v.tenantId}, ${v.projectId}, ${v.questionnaireId}, ${v.waveId}, j.caseId,
-          j.contactId, j.email, j.tokenHash, j.tokenEnc, j.language, j.status,
+          j.contactId, j.email, j.emailHash, j.tokenHash, j.tokenEnc, j.language, j.status,
           CASE WHEN j.status = 'sent' THEN SYSDATETIMEOFFSET() ELSE NULL END,
           (SELECT w.links_expire_at FROM waves w WHERE w.id = ${v.waveId})
         FROM OPENJSON(${JSON.stringify(rows)}) WITH (
           id uniqueidentifier, caseId uniqueidentifier, contactId uniqueidentifier,
-          email nvarchar(450), tokenHash nvarchar(450), tokenEnc nvarchar(max),
+          email nvarchar(2000), emailHash varchar(64), tokenHash nvarchar(450), tokenEnc nvarchar(max),
           language nvarchar(32), status nvarchar(32)
         ) j
         WHERE NOT EXISTS (
@@ -265,15 +273,21 @@ export class CawiStore {
   }
 
   async invitation(tx: MssqlTx, id: string): Promise<InvitationRow | undefined> {
-    return tx.selectFrom('invitations').selectAll().where('id', '=', id).executeTakeFirst();
+    const r = await tx
+      .selectFrom('invitations')
+      .selectAll()
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return r && opened(r);
   }
 
   async invitationByToken(tx: MssqlTx, tokenHash: string): Promise<InvitationRow | undefined> {
-    return tx
+    const r = await tx
       .selectFrom('invitations')
       .selectAll()
       .where('token_hash', '=', tokenHash)
       .executeTakeFirst();
+    return r && opened(r);
   }
 
   /**
@@ -318,7 +332,7 @@ export class CawiStore {
       tx,
     );
     return taken.rows.map((r) => ({
-      invitation: r,
+      invitation: opened(r),
       kind: r.status === 'queued' ? 'invitation' : 'reminder',
     }));
   }
@@ -417,14 +431,21 @@ export class CawiStore {
     tx: MssqlTx,
     v: { tenantId: string; email: string; reason: 'hard_bounce' | 'complaint' | 'unsubscribe' },
   ): Promise<void> {
+    // Sealed, with its keyed hash, which the unique index holds (an address not sealed yet is
+    // found by its plain value).
+    const hash = contactSeal.hash(v.email);
     await sql`
-      BEGIN TRY
-        INSERT INTO suppressions (id, tenant_id, email, reason)
-        VALUES (${randomUUID()}, ${v.tenantId}, ${v.email}, ${v.reason});
-      END TRY
-      BEGIN CATCH
-        IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
-      END CATCH`.execute(tx);
+      IF NOT EXISTS (SELECT 1 FROM suppressions WHERE tenant_id = ${v.tenantId}
+        AND (email_hash = ${hash} OR (email_hash IS NULL AND email = ${v.email})))
+      BEGIN
+        BEGIN TRY
+          INSERT INTO suppressions (id, tenant_id, email, email_hash, reason)
+          VALUES (${randomUUID()}, ${v.tenantId}, ${contactSeal.seal('suppressions.email', v.tenantId, v.email)}, ${hash}, ${v.reason});
+        END TRY
+        BEGIN CATCH
+          IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
+        END CATCH
+      END`.execute(tx);
   }
 
   /** Which of the addresses must not be mailed (address comparison ignores case). */
@@ -432,18 +453,33 @@ export class CawiStore {
     const out = new Set<string>();
     for (const part of chunks(emails, 1000)) {
       if (!part.length) continue;
+      const byHash = new Map(part.map((e) => [contactSeal.hash(e), e.toLowerCase()]));
       const rows = await tx
         .selectFrom('suppressions')
-        .select('email')
-        .where('email', 'in', part)
+        .select(['email', 'email_hash'])
+        .where((eb) =>
+          eb.or([
+            eb('email_hash', 'in', [...byHash.keys()]),
+            eb.and([eb('email_hash', 'is', null), eb('email', 'in', part)]),
+          ]),
+        )
         .execute();
-      for (const r of rows) out.add(r.email.toLowerCase());
+      for (const r of rows)
+        out.add(r.email_hash ? byHash.get(r.email_hash)! : r.email.toLowerCase());
     }
     return out;
   }
 
   async unsuppress(tx: MssqlTx, email: string): Promise<void> {
-    await tx.deleteFrom('suppressions').where('email', '=', email).execute();
+    await tx
+      .deleteFrom('suppressions')
+      .where((eb) =>
+        eb.or([
+          eb('email_hash', '=', contactSeal.hash(email)),
+          eb.and([eb('email_hash', 'is', null), eb('email', '=', email)]),
+        ]),
+      )
+      .execute();
   }
 
   // Open links

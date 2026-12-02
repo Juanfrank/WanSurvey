@@ -25,7 +25,8 @@ settings replaces the whole list, so a setting left out of the pasted list is lo
 
 A secret that was pasted anywhere it should not be (a chat, a commit, a log) is replaced, not
 just removed: create a new value in Key Vault, point the setting to it and restart the app. `ENCRYPTION_KEY` is the exception: data already encrypted with the old key stops reading if it
-is replaced (see `docs/security.md`, 6.4), so plan its rotation before you do it.
+is simply replaced. Rotate it as `docs/operations.md` («Rotating the encryption key») says: the old
+key goes to `ENCRYPTION_KEY_PREVIOUS` until the `crypto.rekey` job has moved everything.
 
 ## The Entra redirect URI
 

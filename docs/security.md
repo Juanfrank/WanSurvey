@@ -4,30 +4,30 @@ How WanSurvey meets spec §12, checked against the [OWASP ASVS 4.0.3](https://ow
 
 ## Summary
 
-| Area                    | Status | Where                                                                                                                                 |
-| ----------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Transport security      | ◐      | TLS terminates at the load balancer; HSTS from the API (production) and nginx                                                         |
-| Encryption at rest      | ◐      | Database and backups: the hosting provider's disk encryption. Secrets and personal sample fields: AES-256-GCM in the application (H1) |
-| Sessions and CSRF       | ✅     | httpOnly session cookie, hashed session ids, CSRF header on writes                                                                    |
-| Rate limits             | ✅     | Login, CAWI links and open links, webhooks (`test/security.test.ts`, `test/rbac.test.ts`)                                             |
-| Content-Security-Policy | ✅     | `apps/web/security-headers.ts`, `infra/nginx/templates/default.conf.template`; no violations on any page (`e2e/hardening.spec.ts`)    |
-| Dependency scanning     | ✅     | `pnpm audit --prod` in CI                                                                                                             |
-| Tenant isolation        | ✅     | SQL Server row-level security (security policy on `SESSION_CONTEXT`) on every tenant table (`test/mssql/isolation.test.ts`)           |
-| Access control          | ✅     | Role matrix enforced on every endpoint (`test/rbac.test.ts`, 470+ cases)                                                              |
-| Audit                   | ✅     | Logins, role changes, publishes, reassignments, answer changes, exports, downloads, personal data views and erasures                  |
-| Privacy                 | ✅     | Retention with anonymisation, data subject export and erasure (`test/privacy.test.ts`)                                                |
+| Area                    | Status | Where                                                                                                                                                |
+| ----------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transport security      | ◐      | TLS terminates at the load balancer; HSTS from the API (production) and nginx                                                                        |
+| Encryption at rest      | ◐      | Database and backups: the hosting provider's disk encryption. Secrets, personal sample fields and contacts: AES-256-GCM in the application (H1, M11) |
+| Sessions and CSRF       | ✅     | httpOnly session cookie, hashed session ids, CSRF header on writes                                                                                   |
+| Rate limits             | ✅     | Login, CAWI links and open links, webhooks (`test/security.test.ts`, `test/rbac.test.ts`)                                                            |
+| Content-Security-Policy | ✅     | `apps/web/security-headers.ts`, `infra/nginx/templates/default.conf.template`; no violations on any page (`e2e/hardening.spec.ts`)                   |
+| Dependency scanning     | ✅     | `pnpm audit --prod` in CI                                                                                                                            |
+| Tenant isolation        | ✅     | SQL Server row-level security (security policy on `SESSION_CONTEXT`) on every tenant table (`test/mssql/isolation.test.ts`)                          |
+| Access control          | ✅     | Role matrix enforced on every endpoint (`test/rbac.test.ts`, 470+ cases)                                                                             |
+| Audit                   | ✅     | Logins, role changes, publishes, reassignments, answer changes, exports, downloads, personal data views and erasures                                 |
+| Privacy                 | ✅     | Retention with anonymisation, data subject export and erasure (`test/privacy.test.ts`)                                                               |
 
 ## V1 Architecture
 
-| Item                             | Status | Notes                                                                                                     |
-| -------------------------------- | ------ | --------------------------------------------------------------------------------------------------------- |
-| 1.1 Secure development lifecycle | ✅     | Every change is linted, type-checked, unit and E2E tested in CI; decisions in `docs/decisions.md`         |
-| 1.2 Authentication architecture  | ✅     | One auth module (`apps/api/src/auth`); every route is protected unless marked `@Public()`                 |
-| 1.4 Access control architecture  | ✅     | Permissions checked server-side by a global guard; the web app only hides what the server forbids         |
-| 1.5 Input/output architecture    | ✅     | Every body and query is parsed by a Zod schema (`ZodPipe`); outputs are JSON                              |
-| 1.6 Cryptographic architecture   | ✅     | One key (`ENCRYPTION_KEY`) for field encryption; keyed hashes derived from it with HKDF                   |
-| 1.8 Data classification          | ✅     | Sample fields and questions are marked personal; masking, encryption, exports and erasure follow the mark |
-| 1.14 Configuration               | ✅     | Configuration validated at start (`config.ts`); the application connects as a restricted role             |
+| Item                             | Status | Notes                                                                                                                                                |
+| -------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.1 Secure development lifecycle | ✅     | Every change is linted, type-checked, unit and E2E tested in CI; decisions in `docs/decisions.md`                                                    |
+| 1.2 Authentication architecture  | ✅     | One auth module (`apps/api/src/auth`); every route is protected unless marked `@Public()`                                                            |
+| 1.4 Access control architecture  | ✅     | Permissions checked server-side by a global guard; the web app only hides what the server forbids                                                    |
+| 1.5 Input/output architecture    | ✅     | Every body and query is parsed by a Zod schema (`ZodPipe`); outputs are JSON                                                                         |
+| 1.6 Cryptographic architecture   | ✅     | `ENCRYPTION_KEY` seals fields (rotatable, see [Field encryption](#field-encryption)); keyed hashes come from a separate, stable index root with HKDF |
+| 1.8 Data classification          | ✅     | Sample fields and questions are marked personal; masking, encryption, exports and erasure follow the mark                                            |
+| 1.14 Configuration               | ✅     | Configuration validated at start (`config.ts`); the application connects as a restricted role                                                        |
 
 ## V2 Authentication
 
@@ -84,11 +84,20 @@ Production signs in with Microsoft only; these hold where passwords are on:
 
 ## V6 Stored cryptography
 
-| Item                  | Status | Notes                                                                                                            |
-| --------------------- | ------ | ---------------------------------------------------------------------------------------------------------------- |
-| 6.2 Algorithms        | ✅     | AES-256-GCM with random 96-bit IVs; HMAC-SHA-256; Argon2id; SHA-256 for token lookups                            |
-| 6.3 Random values     | ✅     | `crypto.randomBytes` for every token                                                                             |
-| 6.4 Secret management | ◐      | The key comes from the environment; a secrets manager (and key rotation, `v1.` prefix ready) is the deployment's |
+| Item                  | Status | Notes                                                                                                                                                             |
+| --------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6.2 Algorithms        | ✅     | AES-256-GCM with random 96-bit IVs, a fixed 128-bit tag and the value's place as additional data; HMAC-SHA-256; Argon2id; SHA-256 for token lookups               |
+| 6.3 Random values     | ✅     | `crypto.randomBytes` for every token                                                                                                                              |
+| 6.4 Secret management | ✅     | The key comes from the environment (Key Vault in production); it rotates without downtime (`ENCRYPTION_KEY_PREVIOUS`, the `crypto.rekey` job, docs/operations.md) |
+
+### Field encryption
+
+Secrets (TOTP seeds, SSO client secrets, webhook secrets, respondent and share tokens), personal sample fields and direct contacts are sealed by the application before they reach the database (`apps/api/src/common/crypto.ts`):
+
+- **Format** `v2.<key id>.<iv>.<tag>.<ciphertext>` (base64url): AES-256-GCM, a random 12-byte IV per value, a 16-byte tag (fixed on both sides: a shorter tag is refused), and as additional authenticated data the format, the key id and the value's context: its column and organisation (`contacts.value@<tenant>`), or the person for a second factor. A value copied to another column, another organisation or another person's account does not open. Personal sample fields share one context (`sample_pii`) across the case, its frame unit and a web interview's copy, which the database copies from one to the other.
+- **Key rotation.** The key id (a keyed hash of a fixed text, eight characters) says which key sealed a value: `ENCRYPTION_KEY` seals, the keys in `ENCRYPTION_KEY_PREVIOUS` only open, and the hourly `crypto.rekey` job seals again under the current key whatever is left. Values in the former format (`v1.<iv>.<tag>.<ciphertext>`, no key id or context) still open, with the current or a previous key, and the same job moves them to `v2`.
+- **Keyed hashes stay put.** The search index of personal names, the lookup hashes of contacts, PAPI page codes and the signed ids in e-mail open and unsubscribe links are HMACs under keys derived with HKDF from the index root, `ENCRYPTION_INDEX_KEY` (or `ENCRYPTION_KEY` when it is not set, which is what earlier versions did, so nothing changes on upgrade). The root is not rotated with the encryption key: printed forms and links already sent keep working, and the indexes need no rebuild. Its cost is that whoever holds the root can test a guessed phone or e-mail against the hashes; it is kept as the key is (Key Vault), and it opens nothing.
+- **Direct contacts (M11).** `contacts.value`, `frame_units.contacts`, `invitations.email`, `suppressions.email`, `no_contact.value`, `participations.value` and `sample_import_rows.data` are sealed. The columns compared for equality have a keyed hash (`value_hash`, `email_hash`: HMAC-SHA-256 of the trimmed, lower-case value) and the indexes are on it: suppression checks, the no-contact list and the call queue's check of it, recent participations, duplicates across projects, an SMS opt-out finding the organisations that wrote to a number. Once sealed, a contact is never compared or searched in clear by the database; searching the no-contact list by part of a number opens the organisation's list in the application. Rows written before migration `0041` are plain until the `pii.encrypt` job seals them (at the worker's start, then hourly); meanwhile reads accept both, and lookups also compare the plain value of rows without a hash. Until then a no-contact entry added after the upgrade does not yet keep a case whose phone is still plain off the call queue (the queue compares hashes in SQL): the job closes that gap minutes after the worker starts. The analysis user reads none of these tables.
 
 ## V7 Errors and logging
 
@@ -198,7 +207,7 @@ and what protects it (security audit M10):
 - **Masking**: personal sample fields and contacts are masked for people without `pii.view`; every reveal is audited.
 - **Exports** leave personal answers out unless asked for (`personalData: "include"`), which needs `pii.view` (otherwise 403); no API key can ask for personal data.
 - **Interviews are minimised**: the interviewer's screen, the telephone console and the device's offline copy get a personal sample field only where the questionnaire version uses it (texts, scripts, prefills, conditions; worked out from its references by `caseFieldsUsed` in `packages/logic`), or, face to face, when the project marks it (or the addresses) as needed to reach the household; contacts never travel with an interview, and the calls screen shows numbers by their last digits: the whole number still reaches the browser, in the `tel:` link that hands it to the phone (masking is on screen, against a glance, not against the caller).
-- **Encryption** (H1): personal sample fields are sealed with AES-256-GCM per case; a keyed hash of each word lets authorised people search by name.
+- **Encryption** (H1, M11): personal sample fields are sealed with AES-256-GCM per case; a keyed hash of each word lets authorised people search by name. Direct contacts (phones, e-mails, addresses) are sealed wherever they are kept, with a keyed hash where they are looked up (see [Field encryption](#field-encryption)).
 - **Retention** (H2): per project, finished cases lose their personal data after a set number of days, every night.
 - **Data subject requests** (H3): export everything held about a case as JSON, or erase its personal data, from the case; both audited.
 - **Data residency**: one region in the MVP; a tenant setting later.

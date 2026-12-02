@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
 import { sql, type Selectable } from 'kysely';
+import { contactSeal } from '../common/keys.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { idOrder } from '../db/mssql/order.js';
@@ -138,17 +139,18 @@ export class CasesStore {
           id: randomUUID(),
           caseId: rows[i]!.id,
           type: k.type,
-          value: k.value,
+          value: contactSeal.seal('contacts.value', v.tenantId, k.value),
+          hash: contactSeal.hash(k.value),
           label: k.label ?? null,
         })),
       );
       if (contacts.length)
         await sql`
-          INSERT INTO contacts (id, tenant_id, case_id, type, value, label)
-          SELECT j.id, ${v.tenantId}, j.caseId, j.type, j.value, j.label
+          INSERT INTO contacts (id, tenant_id, case_id, type, value, value_hash, label)
+          SELECT j.id, ${v.tenantId}, j.caseId, j.type, j.value, j.hash, j.label
           FROM OPENJSON(${JSON.stringify(contacts)}) WITH (
-            id uniqueidentifier, caseId uniqueidentifier, type nvarchar(32), value nvarchar(450),
-            label nvarchar(450)
+            id uniqueidentifier, caseId uniqueidentifier, type nvarchar(32), value nvarchar(2000),
+            hash varchar(64), label nvarchar(450)
           ) j`.execute(tx);
       ids.push(...rows.map((r) => r.id));
     }

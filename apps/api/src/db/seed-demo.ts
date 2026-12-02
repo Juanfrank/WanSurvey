@@ -4,6 +4,7 @@ import { sql, type Transaction } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import { hashPassword } from '../auth/auth.service.js';
 import { PiiCipher } from '../cases/pii.js';
+import { FieldKeys } from '../common/crypto.js';
 import { localDay } from '../stats/zoned-day.js';
 import { createOwnerDb } from './mssql/owner-schema.js';
 import { simulateInterview } from './simulate.js';
@@ -80,7 +81,15 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
       const piiRows = await sql<{ name: string }>`
         SELECT name FROM sample_fields WHERE project_id = ${p.id} AND pii = 1`.execute(tx);
       const pii = new Set(piiRows.rows.map((r) => r.name));
-      const cipher = process.env.ENCRYPTION_KEY ? new PiiCipher(process.env.ENCRYPTION_KEY) : null;
+      const cipher = process.env.ENCRYPTION_KEY
+        ? new PiiCipher(
+            new FieldKeys(
+              process.env.ENCRYPTION_KEY,
+              [],
+              process.env.ENCRYPTION_INDEX_KEY || undefined,
+            ),
+          )
+        : null;
       const seal = (sample: Record<string, unknown>) =>
         cipher ? cipher.seal(sample, pii) : { sample, samplePii: null, samplePiiIndex: null };
       const day = 86_400_000;

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import { uuidv7 } from 'uuidv7';
 import { decryptField, encryptField, randomToken, sha256Hex } from '../common/crypto.js';
+import { keysOf, SEALED } from '../common/keys.js';
 import { SsoConfigs, type SsoConfig, type SsoStartConfig } from './sso-config.js';
 import { CONFIG, SSO_CALLBACK_PATH, type AppConfig } from '../config.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
@@ -164,7 +165,7 @@ export class SsoService {
     }).toString();
     return {
       url: url.toString(),
-      cookie: encryptField(JSON.stringify(st), this.config.ENCRYPTION_KEY),
+      cookie: encryptField(JSON.stringify(st), keysOf(this.config), SEALED.ssoState),
     };
   }
 
@@ -173,7 +174,7 @@ export class SsoService {
       throw new SsoError('invalid_state');
     let st: SsoState;
     try {
-      st = JSON.parse(decryptField(cookie, this.config.ENCRYPTION_KEY)) as SsoState;
+      st = JSON.parse(decryptField(cookie, keysOf(this.config), SEALED.ssoState)) as SsoState;
     } catch {
       throw new SsoError('invalid_state');
     }

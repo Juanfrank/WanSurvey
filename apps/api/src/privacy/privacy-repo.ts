@@ -3,6 +3,7 @@ import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import { sql as ksql } from 'kysely';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
+import { contactSeal } from '../common/keys.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
@@ -101,7 +102,7 @@ const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON
 export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   constructor(
     private readonly xtx: MssqlTx,
-    tn: string,
+    private readonly tn: string,
     cstore: CasesStore,
   ) {
     super(xtx, tn, cstore);
@@ -203,10 +204,17 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
 
   async deleteContacts(caseId: string) {
     // Who took part in what goes with the person's contacts; the no-contact list stays, so an
-    // erased person is still not contacted (ADR 0002).
-    await ksql`DELETE p FROM participations p
-      WHERE EXISTS (SELECT 1 FROM contacts ct WHERE ct.case_id = ${caseId}
-        AND ct.tenant_id = p.tenant_id AND ct.value = p.value)`.execute(this.xtx);
+    // erased person is still not contacted (ADR 0002). Found by the contacts' keyed hashes, and
+    // by their plain values for participations not sealed yet.
+    const values = (
+      await this.xtx.selectFrom('contacts').select('value').where('case_id', '=', caseId).execute()
+    ).map((c) => contactSeal.open('contacts.value', this.tn, c.value));
+    if (values.length)
+      await ksql`DELETE p FROM participations p
+        WHERE p.value_hash IN (SELECT h.[value] FROM OPENJSON(${JSON.stringify(values.map((v) => contactSeal.hash(v)))}) h)
+          OR (p.value_hash IS NULL AND p.value IN (SELECT v.[value] FROM OPENJSON(${JSON.stringify(values)}) v))`.execute(
+        this.xtx,
+      );
     const r = await this.xtx
       .deleteFrom('contacts')
       .where('case_id', '=', caseId)
@@ -222,7 +230,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   async scrubInvitations(caseId: string) {
     await this.xtx
       .updateTable('invitations')
-      .set({ email: null })
+      .set({ email: null, email_hash: null })
       .where('case_id', '=', caseId)
       .execute();
   }
@@ -374,7 +382,11 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       .select(['type', 'value', 'label', 'consent'])
       .where('case_id', '=', caseId)
       .execute();
-    return rows.map((r) => ({ ...r, consent: parse<unknown>(r.consent) }));
+    return rows.map((r) => ({
+      ...r,
+      value: contactSeal.open('contacts.value', this.tn, r.value),
+      consent: parse<unknown>(r.consent),
+    }));
   }
 
   async subjectInterviews(caseId: string) {
@@ -415,7 +427,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       .where('case_id', '=', caseId)
       .execute();
     return rows.map((r) => ({
-      email: r.email,
+      email: contactSeal.openOrNull('invitations.email', this.tn, r.email),
       status: r.status,
       sentAt: r.sent_at,
       openedAt: r.opened_at,

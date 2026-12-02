@@ -1,5 +1,6 @@
 import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { sql, type Kysely, type Transaction } from 'kysely';
+import { contactSeal } from '../../common/keys.js';
 import { isUuid } from '../common.js';
 import { createMssqlDb, mssqlNumber, type MssqlOptions } from './connection.js';
 import type { MssqlSchema } from './schema.js';
@@ -311,7 +312,9 @@ export class MssqlDatabase {
   /** The organisations that invited this address (an SMS reply carries only the number). */
   async tenantsInvitedAt(address: string, opts: { evenClosed?: boolean } = {}): Promise<string[]> {
     const res = await sql<{ tenant_id: string }>`
-      EXEC tenants_invited_at @address = ${address}`.execute(this.db);
+      EXEC tenants_invited_at @address = ${address}, @hash = ${contactSeal.hash(address)}`.execute(
+      this.db,
+    );
     const all = res.rows.map((r) => r.tenant_id.toLowerCase());
     return opts.evenClosed ? all : this.open(all, (t) => t);
   }

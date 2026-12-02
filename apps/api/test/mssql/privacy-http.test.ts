@@ -117,7 +117,7 @@ describe.skipIf(!configured)('SQL Server: personal data over HTTP', () => {
       sql`SELECT sample, sample_pii, sample_pii_index FROM cases WHERE id = ${id}`,
     );
     expect(JSON.parse(row!.sample as string)).toEqual({ region: 2 });
-    expect(row!.sample_pii).toMatch(/^v1\./);
+    expect(row!.sample_pii).toMatch(/^v2\./);
     expect(row!.sample_pii).not.toContain('Rosa');
     expect(JSON.parse(row!.sample_pii_index as string)).toHaveLength(3);
     expect(await seal()).toBe(0);

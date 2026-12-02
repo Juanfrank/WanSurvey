@@ -284,7 +284,9 @@ export interface MssqlSchema {
     tenant_id: string;
     case_id: string;
     type: string;
+    /** Sealed (`contactSeal`), or plain from before 0041 until the `pii.encrypt` job runs. */
     value: string;
+    value_hash: Generated<string | null>;
     label: string | null;
     consent: JsonText;
     valid: Generated<boolean>;
@@ -340,7 +342,8 @@ export interface MssqlSchema {
     tenant_id: string;
     import_id: string;
     row_no: number;
-    data: JsonText;
+    /** The imported row, sealed (`contactSeal`), or plain JSON from before 0041. */
+    data: string;
   };
   sampling_plans: {
     id: string;
@@ -372,6 +375,7 @@ export interface MssqlSchema {
     source_label: string | null;
     sample: JsonText;
     sample_pii: string | null;
+    /** The JSON list, sealed (`contactSeal`); '[]' or plain JSON from before 0041. */
     contacts: JsonText;
     import_id: string | null;
     eligible: Generated<boolean>;
@@ -562,7 +566,9 @@ export interface MssqlSchema {
     wave_id: string | null;
     case_id: string | null;
     contact_id: string | null;
+    /** Sealed (`contactSeal`), or plain from before 0041. */
     email: string | null;
+    email_hash: Generated<string | null>;
     token_hash: string;
     token_enc: string;
     language: string;
@@ -589,7 +595,9 @@ export interface MssqlSchema {
   suppressions: {
     id: string;
     tenant_id: string;
+    /** Sealed (`contactSeal`), or plain from before 0041. */
     email: string;
+    email_hash: Generated<string | null>;
     reason: string;
     created_at: Instant;
   };

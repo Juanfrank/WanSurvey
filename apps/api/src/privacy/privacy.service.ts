@@ -15,6 +15,7 @@ import { can, type AuthContext } from '../common/auth-context.js';
 import { CasesService } from '../cases/cases.service.js';
 import { AudioService } from '../audio/audio.service.js';
 import { Engine } from '../db/engine.js';
+import { FieldSealing } from './field-sealing.js';
 import { PRIVACY_REPO, type PrivacyRepo, type PrivacyTx } from './privacy-repo.js';
 import { ImportMapping, type ImportReport } from '../cases/sample-mapping.js';
 import { JobsService, PROCESS_ROLE, type ProcessRole } from '../jobs/jobs.service.js';
@@ -73,6 +74,8 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
   onModuleInit() {
     this.jobs.register('pii.encrypt', () => this.sealAll());
     this.jobs.schedule('pii.encrypt', { cron: '15 * * * *' });
+    this.jobs.register('crypto.rekey', () => this.rekeyAll());
+    this.jobs.schedule('crypto.rekey', { cron: '45 * * * *' });
     this.jobs.register('privacy.retention', () => this.retentionAll());
     this.jobs.schedule('privacy.retention', { cron: '30 2 * * *' });
   }
@@ -80,8 +83,52 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
   async onApplicationBootstrap() {
     // Plain personal fields (written before encryption, or by a field newly marked personal)
     // are sealed when the worker starts, then every hour.
-    if (this.role === 'worker' && !this.jobs.inline)
+    if (this.role === 'worker' && !this.jobs.inline) {
       await this.jobs.offer('pii.encrypt', {}, { delayMs: 5000 });
+      // Values in the former format, or under a previous key (a rotation), sealed again.
+      await this.jobs.offer('crypto.rekey', {}, { delayMs: 60_000 });
+    }
+  }
+
+  private get sealing() {
+    return new FieldSealing(this.engine.sql, this.cases.pii.keys);
+  }
+
+  /** Whether the last full re-encryption left nothing behind (and no previous key is set). */
+  private rekeyClean = false;
+
+  /**
+   * Seals again, under the current key and in the current format, every sealed value that is
+   * not: after a rotation of ENCRYPTION_KEY, and once for values sealed before the format had a
+   * key id and a context. Once nothing is left the previous key can be removed; the log says so.
+   */
+  async rekeyAll(): Promise<{ done: number; failed: number }> {
+    const keys = this.cases.pii.keys;
+    // Nothing to move once a pass found nothing and there is no previous key to move from.
+    if (this.rekeyClean && !keys.previous.length) return { done: 0, failed: 0 };
+    const total = { done: 0, failed: 0 };
+    for (const tenantId of await this.engine.allTenantIdsForRetention()) {
+      try {
+        const r = await this.sealing.rekey(tenantId);
+        total.done += r.done;
+        total.failed += r.failed;
+      } catch (e) {
+        total.failed++;
+        this.logger.error(`Re-encryption failed for ${tenantId}: ${(e as Error).message}`);
+      }
+    }
+    if (total.done || total.failed)
+      this.logger.log(
+        `Re-encryption under key ${keys.current.id}: ${total.done} values sealed again, ${total.failed} could not be opened`,
+      );
+    if (!total.failed) {
+      if (keys.previous.length && !this.rekeyClean)
+        this.logger.log(
+          `Re-encryption complete: nothing is sealed with a previous key; ENCRYPTION_KEY_PREVIOUS can be removed`,
+        );
+      this.rekeyClean = true;
+    } else this.rekeyClean = false;
+    return total;
   }
 
   /** Seals the personal fields still held in plain text in one project. */
@@ -112,14 +159,24 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
 
   async sealAll(): Promise<number> {
     let n = 0;
-    for (const tenantId of await this.engine.allTenantIdsForRetention())
+    let contacts = 0;
+    for (const tenantId of await this.engine.allTenantIdsForRetention()) {
       n += await this.repo.inTenantForRetention(tenantId, async (t) => {
         let m = 0;
         for (const id of await t.projectIds()) m += await this.sealProject(t, id);
         return m;
       });
+      // The direct contacts written before they were encrypted (M11); an organisation that fails
+      // is tried again at the next run, without holding up the others.
+      try {
+        contacts += (await this.sealing.sealContacts(tenantId)).done;
+      } catch (e) {
+        this.logger.error(`Sealing contacts failed for ${tenantId}: ${(e as Error).message}`);
+      }
+    }
     if (n) this.logger.log(`Sealed personal fields of ${n} cases`);
-    return n;
+    if (contacts) this.logger.log(`Sealed ${contacts} contacts written in plain text`);
+    return n + contacts;
   }
 
   /**

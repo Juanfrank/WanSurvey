@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { encryptField } from '../../src/common/crypto.js';
+import { SEALED } from '../../src/common/keys.js';
 import { SsoConfigs } from '../../src/auth/sso-config.js';
 import { CONFIG, resetConfigCache } from '../../src/config.js';
 import { ownerQuery } from './fixtures.js';
@@ -51,7 +52,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
     const entraTenantId = opts.entraTenantId ?? randomUUID();
     await admin`
       insert into tenant_sso (tenant_id, entra_tenant_id, client_id, client_secret_enc, enabled, enforce_sso, allowed_domains)
-      values (${tenant.id}, ${entraTenantId}, ${CLIENT_ID}, ${encryptField('s3cret', process.env.ENCRYPTION_KEY!)},
+      values (${tenant.id}, ${entraTenantId}, ${CLIENT_ID}, ${encryptField('s3cret', process.env.ENCRYPTION_KEY!, SEALED.ssoClientSecret(tenant.id))},
               1, ${opts.enforce ? 1 : 0}, ${JSON.stringify(opts.domains ?? ['agency.org'])})`;
     return { ...tenant, entraTenantId };
   }
@@ -585,7 +586,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
       expect(taken.body.code).toBe('DOMAIN_TAKEN');
       const [row] =
         await admin`select client_secret_enc from tenant_sso where tenant_id = ${org.id}`;
-      expect(row!.client_secret_enc).toMatch(/^v1\./);
+      expect(row!.client_secret_enc).toMatch(/^v2\./);
       // Updating without a secret keeps the stored one.
       expect((await put({ ...base, enforceSso: true })).body).toMatchObject({
         enforceSso: true,

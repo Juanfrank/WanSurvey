@@ -9,7 +9,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
 import { projectSettings, withinHours, type CawiTheme } from '@wansurvey/schema';
 import { z } from 'zod';
@@ -19,6 +19,7 @@ import { RegistryService, parseContact } from '../registry/registry.service.js';
 import { CasesService } from '../cases/cases.service.js';
 import type { AuthContext } from '../common/auth-context.js';
 import { decryptField, encryptField, randomToken, sha256Hex } from '../common/crypto.js';
+import { contactSeal, keysOf, SEALED } from '../common/keys.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import type { InterviewRow } from '../interviews/interviews-repo.js';
@@ -202,7 +203,7 @@ export class CawiService implements OnModuleInit {
    * The open pixel and the unsubscribe link do not carry the survey token: mail proxies, image
    * caches and link scanners fetch and log them, and the token opens the respondent's answers.
    * They carry the invitation's id with a keyed hash of it (a key per purpose, derived from
-   * ENCRYPTION_KEY with HKDF, as the search index of personal data is), which the server can
+   * the index root with HKDF, as the search index of personal data is), which the server can
    * check and nobody else can make; it records an open or an opt-out, and opens nothing.
    */
   private derivedId(invitationId: string, purpose: LinkPurpose) {
@@ -212,13 +213,8 @@ export class CawiService implements OnModuleInit {
 
   private linkMac(hex: string, purpose: LinkPurpose) {
     const key = (this.linkKeys[purpose] ??= Buffer.from(
-      hkdfSync(
-        'sha256',
-        Buffer.from(this.config.ENCRYPTION_KEY, 'base64'),
-        Buffer.alloc(0),
-        `wansurvey-cawi-${purpose}`,
-        32,
-      ),
+      // From the index root: links already sent keep working when the encryption key rotates.
+      keysOf(this.config).derive(`wansurvey-cawi-${purpose}`),
     ));
     return createHmac('sha256', key).update(hex).digest('base64url').slice(0, 22);
   }
@@ -236,12 +232,16 @@ export class CawiService implements OnModuleInit {
   }
 
   /** A new link token: the raw value goes in the link only (W1). */
-  private newToken() {
+  private newToken(t: { handle(): { tenantId: string } }) {
     const token = randomToken(24);
     return {
       token,
       tokenHash: sha256Hex(token),
-      tokenEnc: encryptField(token, this.config.ENCRYPTION_KEY),
+      tokenEnc: encryptField(
+        token,
+        keysOf(this.config),
+        SEALED.invitationToken(t.handle().tenantId),
+      ),
     };
   }
 
@@ -402,18 +402,18 @@ export class CawiService implements OnModuleInit {
     const compiled = v.compiled as CompiledQuestionnaire;
     const candidates = await this.candidatesOf(t, projectId, w);
     const emails = await t.emailContacts(candidates.map((c) => c.id));
-    const suppressed = new Set(await t.suppressedEmails());
+    const suppressed = await t.suppressedHashes();
     const skipped = { noEmail: 0, suppressed: 0, optedOut: 0 };
     const rows: NewInvitationRow[] = [];
     for (const c of candidates) {
       const all = emails.filter((e) => e.caseId === c.id);
       const usable = all.filter((e) => (e.consent as { email?: boolean }).email !== false);
-      const e = usable.find((x) => !suppressed.has(lower(x.value)));
+      const e = usable.find((x) => !suppressed.has(contactSeal.hash(x.value)));
       if (!all.length) skipped.noEmail++;
       else if (!usable.length) skipped.optedOut++;
       else if (!e) skipped.suppressed++;
       if (!e) continue;
-      const { tokenHash, tokenEnc } = this.newToken();
+      const { tokenHash, tokenEnc } = this.newToken(t);
       rows.push({
         projectId,
         questionnaireId: w.questionnaireId,
@@ -453,14 +453,14 @@ export class CawiService implements OnModuleInit {
   ) {
     const candidates = await this.candidatesOf(t, projectId, w);
     const phones = await t.phoneContacts(candidates.map((c) => c.id));
-    const suppressed = new Set(await t.suppressedEmails());
+    const suppressed = await t.suppressedHashes();
     const skipped = { noPhone: 0, badNumber: 0, suppressed: 0, optedOut: 0 };
     const rows: { c: (typeof candidates)[number]; phone: { id: string; value: string } }[] = [];
     for (const c of candidates) {
       const all = phones.filter((p) => p.caseId === c.id);
       const usable = all.filter((p) => (p.consent as { sms?: boolean }).sms !== false);
       const valid = usable.filter((p) => isE164(p.value));
-      const open = valid.find((p) => !suppressed.has(p.value));
+      const open = valid.find((p) => !suppressed.has(contactSeal.hash(p.value)));
       if (!all.length) skipped.noPhone++;
       else if (!usable.length) skipped.optedOut++;
       else if (!valid.length) skipped.badNumber++;
@@ -534,7 +534,7 @@ export class CawiService implements OnModuleInit {
         confirmAbove: this.config.SMS_CONFIRM_ABOVE,
       });
     const rows: NewInvitationRow[] = plan.rows.map(({ c, phone }) => {
-      const { tokenHash, tokenEnc } = this.newToken();
+      const { tokenHash, tokenEnc } = this.newToken(t);
       return {
         projectId,
         questionnaireId: w.questionnaireId,
@@ -593,7 +593,7 @@ export class CawiService implements OnModuleInit {
     const compiled = v.compiled as CompiledQuestionnaire;
     const candidates = await this.candidatesOf(t, projectId, w);
     const rows: NewInvitationRow[] = candidates.map((c) => {
-      const token = this.newToken();
+      const token = this.newToken(t);
       return {
         projectId,
         questionnaireId: w.questionnaireId,
@@ -622,7 +622,9 @@ export class CawiService implements OnModuleInit {
     return rows.map((r) => ({
       id: r.id,
       externalId: r.externalId,
-      url: this.surveyUrl(decryptField(r.tokenEnc, this.config.ENCRYPTION_KEY)),
+      url: this.surveyUrl(
+        decryptField(r.tokenEnc, keysOf(this.config), SEALED.invitationToken(t.handle().tenantId)),
+      ),
       status: r.completedAt
         ? 'completed'
         : r.revokedAt
@@ -729,7 +731,7 @@ export class CawiService implements OnModuleInit {
         code: 'UNKNOWN_PARAM',
         message: `No question takes: ${unknown.join(', ')}. Available: ${[...known].join(', ') || 'none'}`,
       });
-    const { token, tokenHash, tokenEnc } = this.newToken();
+    const { token, tokenHash, tokenEnc } = this.newToken(t);
     const language = compiled.questionnaire.defaultLanguage;
     const id = await t.insertOpenInvitation({
       projectId,
@@ -833,7 +835,7 @@ export class CawiService implements OnModuleInit {
       return { case: c ? this.cases.pii.read(c) : {}, settings, template };
     });
     if (!prepared) return false;
-    const token = decryptField(inv.tokenEnc, this.config.ENCRYPTION_KEY);
+    const token = decryptField(inv.tokenEnc, keysOf(this.config), SEALED.invitationToken(tenantId));
     if ('sms' in prepared) return this.sendSms(tenantId, inv, kind, now, prepared.case, token);
     const t = renderTemplate(prepared.template, {
       case: prepared.case,
@@ -1288,9 +1290,7 @@ export class CawiService implements OnModuleInit {
       // Sealed as the case's personal fields are (`InterviewsService.contextOf` opens it).
       context: {
         case: {},
-        ...(Object.keys(sample).length
-          ? { casePii: encryptField(JSON.stringify(sample), this.config.ENCRYPTION_KEY) }
-          : {}),
+        ...(Object.keys(sample).length ? { casePii: this.cases.pii.sealJson(sample) } : {}),
         ...(params ? { params } : {}),
       },
       deviceId,
@@ -1370,7 +1370,7 @@ export class CawiService implements OnModuleInit {
         l.questionnaireId,
         l,
       );
-      const { token, tokenHash, tokenEnc } = this.newToken();
+      const { token, tokenHash, tokenEnc } = this.newToken(tx);
       await tx.insertOpenInvitation({
         projectId: l.projectId,
         questionnaireId,

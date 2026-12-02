@@ -4,6 +4,7 @@ import { compile } from '@wansurvey/logic';
 import { Questionnaire } from '@wansurvey/schema';
 import { uuidv7 } from 'uuidv7';
 import { sql } from 'kysely';
+import { contactSeal } from '../../src/common/keys.js';
 import type { MssqlTestApp, Session } from './harness.js';
 
 /**
@@ -75,18 +76,22 @@ export async function setSettings(owner: Owner, projectId: string, settings: obj
   );
 }
 
-/** A contact of a case (a phone by default). */
+/**
+ * A contact of a case (a phone by default), sealed with its keyed hash as the application writes
+ * it; `plain`: as written before contacts were sealed (M11).
+ */
 export async function newContact(
   owner: Owner,
   tenantId: string,
   caseId: string,
-  opts: { type?: string; value?: string; label?: string | null } = {},
+  opts: { type?: string; value?: string; label?: string | null; plain?: boolean } = {},
 ) {
-  await sql`INSERT INTO contacts (id, tenant_id, case_id, type, value, label)
+  const value = opts.value ?? '+51987654321';
+  await sql`INSERT INTO contacts (id, tenant_id, case_id, type, value, value_hash, label)
             VALUES (${randomUUID()}, ${tenantId}, ${caseId}, ${opts.type ?? 'phone'},
-              ${opts.value ?? '+51987654321'}, ${opts.label === undefined ? 'Móvil' : opts.label})`.execute(
-    owner,
-  );
+              ${opts.plain ? value : contactSeal.seal('contacts.value', tenantId, value)},
+              ${opts.plain ? null : contactSeal.hash(value)},
+              ${opts.label === undefined ? 'Móvil' : opts.label})`.execute(owner);
 }
 
 const GUID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;

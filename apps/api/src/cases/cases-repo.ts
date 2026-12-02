@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql as ksql } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { contactSeal } from '../common/keys.js';
 import type { AuditEntry } from '../audit/audit.service.js';
 import { AuditStore } from '../audit/audit-store.mssql.js';
 import { Engine } from '../db/engine.js';
@@ -779,7 +780,7 @@ export class MssqlCasesTx implements CasesTx {
     return rows.map((r) => ({
       id: low(r.id),
       type: r.type,
-      value: r.value,
+      value: contactSeal.open('contacts.value', this.tenantId, r.value),
       label: r.label,
       valid: r.valid === null ? null : !!r.valid,
       // A JSON column is text on SQL Server: parse it.
@@ -1238,7 +1239,7 @@ export class MssqlCasesTx implements CasesTx {
     if (!again) q = q.where('c.geocoded_at', 'is', null);
     return (await q.orderBy('c.id').top(limit).execute()).map((r) => ({
       id: low(r.id),
-      value: r.value,
+      value: contactSeal.open('contacts.value', this.tenantId, r.value),
     }));
   }
 
@@ -1290,14 +1291,19 @@ export class MssqlCasesTx implements CasesTx {
       project_id: string;
       name: string;
     }>`
-      SELECT c.type, c.value, k.id AS case_id, p.id AS project_id, p.name
+      SELECT c.type, j.value, k.id AS case_id, p.id AS project_id, p.name
       FROM contacts c
       JOIN cases k ON k.id = c.case_id
       JOIN projects p ON p.id = k.project_id
-      JOIN OPENJSON(${JSON.stringify(pairs.map(([type, value]) => ({ type, value })))})
-        WITH (type nvarchar(64), value nvarchar(450)) j
-        ON j.type = c.type COLLATE DATABASE_DEFAULT AND j.value = c.value COLLATE DATABASE_DEFAULT
+      JOIN OPENJSON(${JSON.stringify(
+        pairs.map(([type, value]) => ({ type, value, hash: contactSeal.hash(value) })),
+      )})
+        WITH (type nvarchar(64), value nvarchar(450), hash varchar(64)) j
+        ON j.type = c.type COLLATE DATABASE_DEFAULT
+          AND (j.hash = c.value_hash
+            OR (c.value_hash IS NULL AND j.value = c.value COLLATE DATABASE_DEFAULT))
       WHERE k.project_id <> ${projectId}`.execute(this.tx);
+    // The value asked for (the stored one is sealed, and matched ignoring case).
     return rows.rows.map((r) => ({
       type: r.type,
       value: r.value,

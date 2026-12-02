@@ -6,6 +6,8 @@ import { sql, type Transaction } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import { hashPassword } from '../auth/auth.service.js';
 import { PiiCipher } from '../cases/pii.js';
+import { FieldKeys } from '../common/crypto.js';
+import { contactSeal } from '../common/keys.js';
 import { createOwnerDb } from './mssql/owner-schema.js';
 
 type Tx = Transaction<Record<string, never>>;
@@ -122,7 +124,9 @@ export async function seed(
       }
       const interviewer = userIds.interviewer!;
       const key = process.env.ENCRYPTION_KEY;
-      const cipher = key ? new PiiCipher(key) : null;
+      const cipher = key
+        ? new PiiCipher(new FieldKeys(key, [], process.env.ENCRYPTION_INDEX_KEY || undefined))
+        : null;
       const pii = new Set(fields.filter(([, , p]) => p).map(([n]) => n));
       const now = new Date();
       for (const r of sampleRows(50)) {
@@ -143,9 +147,17 @@ export async function seed(
                               ${sealed.samplePii}, ${sealed.samplePiiIndex ? JSON.stringify(sealed.samplePiiIndex) : null},
                               ${mine ? 'assigned' : 'fresh'}, ${r.priority}, ${mine ? interviewer : null},
                               ${mine ? at(now) : null})`);
-        await run(sql`INSERT INTO contacts (id, tenant_id, case_id, type, value, label)
-                      VALUES (${uuidv7()}, ${tenantId}, ${caseId}, 'phone', ${'+51' + r.phone}, 'phone'),
-                             (${uuidv7()}, ${tenantId}, ${caseId}, 'email', ${r.email}, 'email')`);
+        // Sealed as the application seals them (M11); plain without a key, as before it.
+        const phone = '+51' + r.phone;
+        const keys = key
+          ? new FieldKeys(key, [], process.env.ENCRYPTION_INDEX_KEY || undefined)
+          : null;
+        const seal = (v: string) =>
+          keys ? contactSeal.seal('contacts.value', tenantId, v, keys) : v;
+        const hash = (v: string) => (keys ? contactSeal.hash(v, keys) : null);
+        await run(sql`INSERT INTO contacts (id, tenant_id, case_id, type, value, value_hash, label)
+                      VALUES (${uuidv7()}, ${tenantId}, ${caseId}, 'phone', ${seal(phone)}, ${hash(phone)}, 'phone'),
+                             (${uuidv7()}, ${tenantId}, ${caseId}, 'email', ${seal(r.email)}, ${hash(r.email)}, 'email')`);
         await run(sql`INSERT INTO case_events (id, tenant_id, case_id, type, details)
                       VALUES (${uuidv7()}, ${tenantId}, ${caseId}, 'imported', ${JSON.stringify({ seed: true })})`);
       }

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { isClosedStatus } from '@wansurvey/schema';
 import { sql as ksql } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { contactSeal } from '../common/keys.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -200,7 +201,8 @@ export interface CawiTx extends InterviewsTx {
   emailContacts(
     caseIds: string[],
   ): Promise<{ id: string; caseId: string; value: string; consent: unknown }[]>;
-  suppressedEmails(): Promise<string[]>;
+  /** The keyed hashes (`contactSeal.hash`) of the addresses and numbers never written to again. */
+  suppressedHashes(): Promise<Set<string>>;
   phoneContacts(
     caseIds: string[],
   ): Promise<{ id: string; caseId: string; value: string; consent: unknown }[]>;
@@ -326,7 +328,12 @@ function toInvitation(r: Record<string, unknown>): InvitationView {
     waveId: id('wave_id'),
     caseId: id('case_id'),
     contactId: id('contact_id'),
-    email: g('email'),
+    // Sealed (M11); a row the store has opened already stays as it is.
+    email: contactSeal.openOrNull(
+      'invitations.email',
+      r.tenant_id as string,
+      (r.email as string | null) ?? null,
+    ),
     tokenHash: g('token_hash'),
     tokenEnc: g('token_enc'),
     language: g('language'),
@@ -586,7 +593,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
         out.push({
           id: low(r.id),
           caseId: low(r.case_id),
-          value: r.value,
+          value: contactSeal.open('contacts.value', this.mten, r.value),
           consent: parse(r.consent),
         });
     }
@@ -608,16 +615,20 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
         out.push({
           id: low(r.id),
           caseId: low(r.case_id),
-          value: r.value,
+          value: contactSeal.open('contacts.value', this.mten, r.value),
           consent: parse(r.consent),
         });
     }
     return out;
   }
 
-  async suppressedEmails() {
-    const rows = await this.mctx.selectFrom('suppressions').select('email').execute();
-    return rows.map((r) => r.email);
+  async suppressedHashes() {
+    // A row not sealed yet has no hash: it is made from its plain value.
+    const rows = await this.mctx
+      .selectFrom('suppressions')
+      .select(['email', 'email_hash'])
+      .execute();
+    return new Set(rows.map((r) => r.email_hash ?? contactSeal.hash(r.email)));
   }
 
   async insertInvitations(rows: NewInvitationRow[]) {
@@ -692,7 +703,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
         ({
           id: low(r.id),
           tenantId: low(r.tenant_id),
-          email: r.email,
+          email: contactSeal.open('suppressions.email', this.mten, r.email),
           reason: r.reason,
           createdAt: r.created_at,
         }) as unknown as SuppressionView,
@@ -794,7 +805,12 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     const s = await this.mctx
       .selectFrom('suppressions')
       .select('id')
-      .where('email', '=', email)
+      .where((eb) =>
+        eb.or([
+          eb('email_hash', '=', contactSeal.hash(email)),
+          eb.and([eb('email_hash', 'is', null), eb('email', '=', email)]),
+        ]),
+      )
       .executeTakeFirst();
     return !!s;
   }

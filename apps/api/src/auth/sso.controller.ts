@@ -27,6 +27,7 @@ import {
 import { Tenancy } from '../tenants/tenancy.js';
 import { SESSION_COOKIE, setSessionCookies } from '../common/cookies.js';
 import { encryptField } from '../common/crypto.js';
+import { keysOf, SEALED } from '../common/keys.js';
 import { ZodPipe } from '../common/zod.js';
 import { CONFIG, loadConfig, type AppConfig } from '../config.js';
 import { AUTH_REPO, type AuthRepo, type SsoRow } from './auth-repo.js';
@@ -256,7 +257,11 @@ export class SsoSettingsController {
       const secretEnc = directory
         ? null
         : body.clientSecret
-          ? encryptField(body.clientSecret, this.config.ENCRYPTION_KEY)
+          ? encryptField(
+              body.clientSecret,
+              keysOf(this.config),
+              SEALED.ssoClientSecret(ctx.tenantId),
+            )
           : (current?.clientSecretEnc ?? null);
       if (body.enabled && !directory && !secretEnc) {
         throw new BadRequestException({

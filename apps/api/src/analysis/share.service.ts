@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../common/auth-context.js';
 import { decryptField, encryptField, randomToken, sha256Hex } from '../common/crypto.js';
+import { keysOf, SEALED } from '../common/keys.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import type { AnalysisTx } from './analysis-repo.js';
 
@@ -36,7 +37,15 @@ export class ShareService {
       expiresAt: r.expiresAt,
       revokedAt: r.revokedAt,
       approvedOnly: r.approvedOnly,
-      url: r.revokedAt ? null : this.url(decryptField(r.tokenEnc, this.config.ENCRYPTION_KEY)),
+      url: r.revokedAt
+        ? null
+        : this.url(
+            decryptField(
+              r.tokenEnc,
+              keysOf(this.config),
+              SEALED.shareToken(t.connection().tenantId),
+            ),
+          ),
     }));
   }
 
@@ -51,7 +60,7 @@ export class ShareService {
     const id = await t.createShareLink({
       projectId,
       tokenHash: sha256Hex(token),
-      tokenEnc: encryptField(token, this.config.ENCRYPTION_KEY),
+      tokenEnc: encryptField(token, keysOf(this.config), SEALED.shareToken(ctx.tenantId)),
       createdBy: ctx.userId,
       expiresAt,
       approvedOnly: body.approvedOnly,

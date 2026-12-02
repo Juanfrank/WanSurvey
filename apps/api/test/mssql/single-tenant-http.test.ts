@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Logger, type INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
+import { contactSeal } from '../../src/common/keys.js';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../../src/auth/auth.service.js';
@@ -553,9 +554,8 @@ describe.skipIf(!configured)('SQL Server: single-tenant mode', () => {
       // The mail provider's events for the second: nothing is recorded but an opt-out (a
       // complaint), which must hold once it opens again.
       const inv = await sql<{ id: string }>`
-        SELECT id FROM invitations WHERE tenant_id = ${second.id} AND email = 'resp-b@example.org'`.execute(
-        owner,
-      );
+        SELECT id FROM invitations WHERE tenant_id = ${second.id}
+          AND email_hash = ${contactSeal.hash('resp-b@example.org')}`.execute(owner);
       const invitationId = inv.rows[0]!.id.toLowerCase();
       const events = await request(a.getHttpServer())
         .post('/api/v1/webhooks/mail')
@@ -572,7 +572,8 @@ describe.skipIf(!configured)('SQL Server: single-tenant mode', () => {
       expect(after.rows[0]).toMatchObject({ delivered_at: null, status: 'sent' });
       const sup = await sql<{ reason: string }>`
         SELECT reason FROM suppressions
-        WHERE tenant_id = ${second.id} AND email = 'resp-b@example.org'`.execute(owner);
+        WHERE tenant_id = ${second.id}
+          AND email_hash = ${contactSeal.hash('resp-b@example.org')}`.execute(owner);
       expect(sup.rows.map((r) => r.reason)).toEqual(['complaint']);
     });
 

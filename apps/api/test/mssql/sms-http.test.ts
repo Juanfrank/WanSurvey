@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
+import { contactSeal } from '../../src/common/keys.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WaveDispatcher } from '../../src/cawi/dispatcher.js';
@@ -244,7 +245,9 @@ describe.skipIf(!configured)('SQL Server: web surveys by SMS over HTTP', () => {
     const stop = await hook({ from: number.replace('+51', '+51 '), text: ' Baja ' });
     expect(stop.status).toBe(200);
     expect(stop.body).toEqual({ optedOut: 1 });
-    const [s] = await rows(sql`SELECT reason FROM suppressions WHERE email = ${number}`);
+    const [s] = await rows(
+      sql`SELECT reason FROM suppressions WHERE email_hash = ${contactSeal.hash(number)}`,
+    );
     expect(s!.reason).toBe('unsubscribe');
     // The invitation still waiting for it is not sent.
     sms.sent.length = 0;

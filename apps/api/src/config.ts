@@ -16,6 +16,17 @@ const optionalGuid = (message: string) =>
       .optional(),
   );
 
+/** A field encryption key: 32 random bytes in base64, with a message that says how to make one. */
+const key32 = (prefix: string) => (v: string, ctx: z.RefinementCtx) => {
+  const bytes = Buffer.from(v.trim(), 'base64').length;
+  if (bytes !== 32)
+    ctx.addIssue({
+      code: 'custom',
+      // Not 32 characters: 32 random bytes written in base64 (44 characters, ending in "=").
+      message: `${prefix}Must be 32 random bytes written in base64: 44 characters ending in "=" (this one is ${v.length} characters, ${bytes} bytes). Generate one with: openssl rand -base64 32  (or: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"). Keep it: data encrypted with it cannot be read with another.`,
+    });
+};
+
 /**
  * Names that changed so that the same concept has the same name in every app. An old name in
  * the environment stops the app and says which name replaces it: a deployment not renamed would
@@ -37,6 +48,8 @@ export const RENAMED_VARIABLES: Record<string, string> = {
 /** Settings that are secrets, and what a placeholder looks like. */
 const SECRET_SETTINGS = new Set([
   'ENCRYPTION_KEY',
+  'ENCRYPTION_KEY_PREVIOUS',
+  'ENCRYPTION_INDEX_KEY',
   'ENTRA_CLIENT_SECRET',
   'MAIL_WEBHOOK_SECRET',
   'SMTP_URL',
@@ -161,16 +174,42 @@ const Env = z.object({
    * the balancer never reuses a connection the API has just closed (sporadic 502s).
    */
   HTTP_KEEPALIVE_MS: z.coerce.number().int().min(1000).default(65_000),
-  /** 32-byte key (base64) for field-level encryption of secrets such as TOTP seeds. */
-  ENCRYPTION_KEY: z.string().superRefine((v, ctx) => {
-    const bytes = Buffer.from(v.trim(), 'base64').length;
-    if (bytes !== 32)
-      ctx.addIssue({
-        code: 'custom',
-        // Not 32 characters: 32 random bytes written in base64 (44 characters, ending in "=").
-        message: `Must be 32 random bytes written in base64: 44 characters ending in "=" (this one is ${v.length} characters, ${bytes} bytes). Generate one with: openssl rand -base64 32  (or: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"). Keep it: data encrypted with it cannot be read with another.`,
-      });
-  }),
+  /**
+   * 32-byte key (base64) for field-level encryption: secrets such as TOTP seeds, personal sample
+   * fields and contacts. New values are sealed with it.
+   */
+  ENCRYPTION_KEY: z.string().superRefine(key32('')),
+  /**
+   * The keys ENCRYPTION_KEY replaced, comma-separated, during a rotation: they only open values
+   * the `crypto.rekey` job has not moved to the current key yet (docs/operations.md).
+   */
+  ENCRYPTION_KEY_PREVIOUS: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .optional()
+      .superRefine((v, ctx) => {
+        if (v === undefined) return;
+        v.split(',').forEach((k, i) => key32(`key ${i + 1}: `)(k.trim(), ctx));
+      })
+      .transform((v) =>
+        v
+          ? v
+              .split(',')
+              .map((k) => k.trim())
+              .filter(Boolean)
+          : [],
+      ),
+  ),
+  /**
+   * The root of the keyed hashes (lookup and search indexes, PAPI page codes, the signed ids of
+   * e-mail links), which must stay the same when ENCRYPTION_KEY rotates. Without it,
+   * ENCRYPTION_KEY is the root: set this to the original ENCRYPTION_KEY before the first rotation.
+   */
+  ENCRYPTION_INDEX_KEY: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().superRefine(key32('')).optional(),
+  ),
   /**
    * The app's public address: links in e-mails and the Microsoft redirect URI
    * ({PUBLIC_URL}/api/auth/entra/callback). The API answers /api on this same address:

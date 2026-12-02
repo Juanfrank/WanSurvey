@@ -16,6 +16,7 @@ import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../common/auth-context.js';
 import { can, isClosed } from '../common/auth-context.js';
 import { CONFIG, type AppConfig } from '../config.js';
+import { keysOf } from '../common/keys.js';
 import type { ProjectView } from '../projects/org-repo.js';
 import { maskSample } from './case-logic.js';
 import { type CasesTx } from './cases-repo.js';
@@ -52,7 +53,7 @@ export class CasesService {
     private readonly audit: AuditService,
     @Inject(CONFIG) config: AppConfig,
   ) {
-    this.pii = new PiiCipher(config.ENCRYPTION_KEY);
+    this.pii = new PiiCipher(keysOf(config));
   }
 
   /** Rows with the whole sample: plain fields and the sealed personal ones (H1). */

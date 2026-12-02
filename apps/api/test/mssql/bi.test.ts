@@ -475,6 +475,14 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: analysis model (bi)', () => {
         'bi_fuente_dim_caso',
         'bi_preguntas_fuente',
         'cases',
+        // The direct contacts (sealed at rest, M11) and every copy of them.
+        'contacts',
+        'frame_units',
+        'invitations',
+        'suppressions',
+        'no_contact',
+        'participations',
+        'sample_import_rows',
       ])
         await expect(asReader(`SELECT TOP 1 * FROM dbo.${table}`), table).rejects.toThrow(
           /permission was denied/i,

@@ -13,6 +13,7 @@ import { sql } from 'kysely';
 import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { decryptField, encryptField } from '../common/crypto.js';
+import { keysOf, SEALED } from '../common/keys.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -75,7 +76,7 @@ export class WebhooksService implements OnModuleInit {
   }
 
   private key() {
-    return this.config.ENCRYPTION_KEY;
+    return keysOf(this.config);
   }
 
   // Administration
@@ -147,7 +148,7 @@ export class WebhooksService implements OnModuleInit {
           project_id: body.projectId,
           url: body.url,
           events: JSON.stringify(body.events),
-          secret_enc: encryptField(secret, this.key()),
+          secret_enc: encryptField(secret, this.key(), SEALED.webhookSecret(ctx.tenantId)),
           created_by: ctx.userId,
         })
         .execute();
@@ -224,7 +225,7 @@ export class WebhooksService implements OnModuleInit {
       await tx
         .updateTable('webhook_endpoints')
         .set({
-          secret_enc: encryptField(secret, this.key()),
+          secret_enc: encryptField(secret, this.key(), SEALED.webhookSecret(ctx.tenantId)),
           previous_secret_enc: e.secret_enc,
           previous_secret_until: new Date(Date.now() + ROTATION_MS),
         })
@@ -371,13 +372,15 @@ export class WebhooksService implements OnModuleInit {
         return e;
       });
       if (!target) throw new Error('The endpoint no longer exists');
-      const secrets = [decryptField(target.secret_enc, this.key())];
+      const secrets = [decryptField(target.secret_enc, this.key(), SEALED.webhookSecret(tenantId))];
       if (
         target.previous_secret_enc &&
         target.previous_secret_until &&
         new Date(target.previous_secret_until as never) > new Date()
       )
-        secrets.push(decryptField(target.previous_secret_enc, this.key()));
+        secrets.push(
+          decryptField(target.previous_secret_enc, this.key(), SEALED.webhookSecret(tenantId)),
+        );
       const resolved = await resolveTarget(target.url, this.allowPrivate);
       const ts = Math.floor(Date.now() / 1000);
       const headers = signedHeaders(secrets, `msg_${d.event_id}`, ts, d.payload);

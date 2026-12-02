@@ -7,6 +7,7 @@ import { createApp } from '../../src/app.js';
 import type { AppModuleOptions } from '../../src/app.module.js';
 import { hashPassword } from '../../src/auth/auth.service.js';
 import { encryptField, generateTotpSecret, totp } from '../../src/common/crypto.js';
+import { SEALED } from '../../src/common/keys.js';
 import { createOwnerDb } from '../../src/db/mssql/owner-schema.js';
 import { runMssqlMigrations } from '../../src/db/mssql/migrate.js';
 import { MemoryMailer } from '../../src/mail/mailer.js';
@@ -91,7 +92,7 @@ export async function createUser(
     const email = opts.email ?? `${unique('u')}@example.org`;
     const needsTotp = opts.totp ?? grants.some((g) => g.role === 'owner' || g.role === 'admin');
     const secret = needsTotp ? generateTotpSecret() : null;
-    const enc = secret ? encryptField(secret, process.env.ENCRYPTION_KEY!) : null;
+    const enc = secret ? encryptField(secret, process.env.ENCRYPTION_KEY!, SEALED.totp(id)) : null;
     const hash = await (passwordHash ??= hashPassword(PASSWORD));
     await sql`INSERT INTO users (id, email, name, status, password_hash, totp_secret_enc, totp_enabled)
               VALUES (${id}, ${email}, ${email}, 'active', ${hash}, ${enc}, ${needsTotp ? 1 : 0})`.execute(
