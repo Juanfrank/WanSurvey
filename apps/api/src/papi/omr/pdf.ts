@@ -8,6 +8,7 @@ import {
   PAGE,
   pageCode,
   printable,
+  type CodeSigner,
   QR_AT,
   QR_SIZE,
   type FormLayout,
@@ -42,6 +43,8 @@ export interface ScanFormHeader {
   /** Printed on the first page: how to mark. */
   instructions: string;
   pageOf: (n: number, of: number) => string;
+  /** Signs each page's code, so the reader can tell a code it printed from a forged one. */
+  sign?: CodeSigner;
 }
 
 /**
@@ -72,9 +75,12 @@ export async function scanFormsPdf(
           height: FIDUCIAL,
           color: ink,
         });
-      const qr = QRCode.create(pageCode(c.caseId, header.versionId, header.lang, n, layout.pages), {
-        errorCorrectionLevel: 'M',
-      });
+      const qr = QRCode.create(
+        pageCode(c.caseId, header.versionId, header.lang, n, layout.pages, header.sign),
+        {
+          errorCorrectionLevel: 'M',
+        },
+      );
       const size = qr.modules.size;
       const m = QR_SIZE / size;
       for (let r = 0; r < size; r++)

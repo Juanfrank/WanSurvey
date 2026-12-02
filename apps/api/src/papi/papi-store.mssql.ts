@@ -180,7 +180,13 @@ export class PapiStore {
   async failBatch(tx: MssqlTx, id: string, error: string): Promise<void> {
     await tx
       .updateTable('papi_scan_batches')
-      .set({ status: 'failed', error, finished_at: sql<Date>`SYSDATETIMEOFFSET()` })
+      // A batch that cannot be read keeps no PDF (it holds the forms' answers).
+      .set({
+        status: 'failed',
+        error,
+        pdf: sql<Buffer>`CAST(NULL AS varbinary(max))`,
+        finished_at: sql<Date>`SYSDATETIMEOFFSET()`,
+      })
       .where('id', '=', id)
       .execute();
   }

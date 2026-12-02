@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { roleMatrix, type Role } from '@wansurvey/schema';
 import { sql as ksql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { CasesStore } from '../cases/cases-store.mssql.js';
@@ -124,6 +125,7 @@ export interface NewForm {
 }
 
 export interface NewPage {
+  id: string;
   batchId: string;
   formId: string | null;
   pageNo: number;
@@ -181,14 +183,28 @@ export interface PapiTx extends InterviewsTx {
   }): Promise<string>;
   /** Takes the batch once: a queued one, or one whose worker was lost. */
   claimBatch(id: string): Promise<BatchView | null>;
+  /** Marks the batch failed and drops its PDF (nothing more will be read from it). */
   failBatch(id: string, error: string): Promise<void>;
   finishBatch(id: string, pages: number): Promise<void>;
   caseInProject(projectId: string, id: string): Promise<CaseFull | null>;
+  /**
+   * Whether the person may see every case of the project (`cases.read_all`), by the roles
+   * they hold now: a scanned batch is read in the background, without their session.
+   */
+  seesAllCases(projectId: string, userId: string): Promise<boolean>;
   insertForm(v: NewForm): Promise<void>;
   insertPages(rows: NewPage[]): Promise<void>;
+  /** After the forms are made: which form each stored page belongs to, or why none. */
+  linkPages(rows: { id: string; formId: string | null; problem: string | null }[]): Promise<void>;
+  /** The pages stored by an earlier attempt at reading the batch (its worker was lost). */
+  clearPages(batchId: string): Promise<void>;
   /** An interview of the case already keyed, or being keyed. */
   hasTakenInterview(caseId: string): Promise<boolean>;
-  batches(projectId: string): Promise<
+  /** `viewer`: only batches the person uploaded or with forms of cases they hold; null: all. */
+  batches(
+    projectId: string,
+    viewer: string | null,
+  ): Promise<
     {
       id: string;
       fileName: string;
@@ -197,9 +213,15 @@ export interface PapiTx extends InterviewsTx {
       error: string | null;
       createdAt: Date;
       uploadedBy: string | null;
+      /** Whether `viewer` uploaded it (they see its unread pages). */
+      mine: boolean;
     }[]
   >;
-  scanForms(batchIds: string[]): Promise<
+  /** `holder`: only forms of cases the person holds; null: all. */
+  scanForms(
+    batchIds: string[],
+    holder: string | null,
+  ): Promise<
     {
       id: string;
       batchId: string;
@@ -227,8 +249,12 @@ export interface PapiTx extends InterviewsTx {
       height: number;
     }[]
   >;
-  /** A scanned page's image, when the page belongs to the project. */
-  pageImage(projectId: string, pageId: string): Promise<Buffer | null>;
+  /**
+   * A scanned page's image, when the page belongs to the project. `viewer`: only a page of a
+   * form whose case the person holds (or whose interview they key), or an unread page of a
+   * batch they uploaded; null: any.
+   */
+  pageImage(projectId: string, pageId: string, viewer: string | null): Promise<Buffer | null>;
   /** The person keying the second round holds the interview; null when it is finished. */
   claimInterview(interviewId: string, userId: string): Promise<string | null>;
   assignCase(caseId: string, userId: string): Promise<void>;
@@ -604,7 +630,13 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   async failBatch(id: string, error: string) {
     await this.pmtx
       .updateTable('papi_scan_batches')
-      .set({ status: 'failed', error, finished_at: ksql<Date>`SYSDATETIMEOFFSET()` })
+      // The upload is not kept once it cannot be read: it holds the forms' personal answers.
+      .set({
+        status: 'failed',
+        error,
+        pdf: ksql<Buffer>`CAST(NULL AS varbinary(max))`,
+        finished_at: ksql<Date>`SYSDATETIMEOFFSET()`,
+      })
       .where('id', '=', id)
       .execute();
   }
@@ -626,6 +658,30 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     const res = await ksql<Record<string, unknown>>`
       SELECT * FROM cases WHERE id = ${id} AND project_id = ${projectId}`.execute(this.pmtx);
     return res.rows[0] ? toCase(res.rows[0] as never) : null;
+  }
+
+  async seesAllCases(projectId: string, userId: string) {
+    // Someone no longer active in the organisation reads nothing more.
+    const member = await this.pmtx
+      .selectFrom('tenant_members as m')
+      .innerJoin('users as u', 'u.id', 'm.user_id')
+      .select(['m.status as member', 'u.status as user'])
+      .where('m.user_id', '=', userId)
+      .executeTakeFirst();
+    if (!member || member.member !== 'active' || member.user !== 'active') return false;
+    const t = await this.pmtx.selectFrom('tenants').select('role_permissions').executeTakeFirst();
+    const matrix = roleMatrix(t ? (JSON.parse(t.role_permissions) as never) : undefined);
+    const grants = await this.pmtx
+      .selectFrom('memberships')
+      .select(['role', 'project_id'])
+      .where('user_id', '=', userId)
+      .execute();
+    return grants.some(
+      (g) =>
+        (g.project_id === null || low(g.project_id) === projectId) &&
+        g.role in matrix &&
+        matrix[g.role as Role].includes('cases.read_all'),
+    );
   }
 
   async insertForm(v: NewForm) {
@@ -654,7 +710,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       await this.pmtx
         .insertInto('papi_scan_pages')
         .values({
-          id: randomUUID(),
+          id: p.id,
           tenant_id: this.pmten,
           batch_id: p.batchId,
           form_id: p.formId,
@@ -669,6 +725,21 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
         .execute();
   }
 
+  async linkPages(rows: { id: string; formId: string | null; problem: string | null }[]) {
+    if (!rows.length) return;
+    await ksql`
+      UPDATE p SET form_id = j.form_id, problem = j.problem
+      FROM papi_scan_pages p
+      JOIN OPENJSON(${JSON.stringify(rows)}) WITH (
+        id uniqueidentifier '$.id', form_id uniqueidentifier '$.formId',
+        problem nvarchar(40) '$.problem'
+      ) j ON j.id = p.id`.execute(this.pmtx);
+  }
+
+  async clearPages(batchId: string) {
+    await this.pmtx.deleteFrom('papi_scan_pages').where('batch_id', '=', batchId).execute();
+  }
+
   async hasTakenInterview(caseId: string) {
     const r = await this.pmtx
       .selectFrom('interviews')
@@ -680,11 +751,19 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     return !!r;
   }
 
-  async batches(projectId: string) {
+  async batches(projectId: string, viewer: string | null) {
     const res = await ksql<Record<string, unknown>>`
-      SELECT TOP (50) b.id, b.file_name, b.status, b.pages, b.error, b.created_at, u.name AS uploader
+      SELECT TOP (50) b.id, b.file_name, b.status, b.pages, b.error, b.created_at, u.name AS uploader,
+        CASE WHEN b.uploaded_by = ${viewer} THEN 1 ELSE 0 END AS mine
       FROM papi_scan_batches b LEFT JOIN users u ON u.id = b.uploaded_by
       WHERE b.project_id = ${projectId}
+        ${
+          viewer
+            ? ksql`AND (b.uploaded_by = ${viewer} OR EXISTS (
+                SELECT 1 FROM papi_scan_forms f JOIN cases c ON c.id = f.case_id
+                WHERE f.batch_id = b.id AND c.assigned_to = ${viewer}))`
+            : ksql``
+        }
       ORDER BY b.created_at DESC`.execute(this.pmtx);
     return res.rows.map((r) => ({
       id: low(r.id as string),
@@ -694,10 +773,11 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       error: (r.error as string | null) ?? null,
       createdAt: r.created_at as Date,
       uploadedBy: (r.uploader as string | null) ?? null,
+      mine: Number(r.mine) === 1,
     }));
   }
 
-  async scanForms(batchIds: string[]) {
+  async scanForms(batchIds: string[], holder: string | null) {
     const res = await ksql<Record<string, unknown>>`
       SELECT f.id, f.batch_id, f.case_id, c.external_id, f.interview_id, f.status,
         f.pages_expected, f.pages_found, f.issues, i.status AS interview_status
@@ -705,6 +785,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       JOIN cases c ON c.id = f.case_id
       LEFT JOIN interviews i ON i.id = f.interview_id
       WHERE f.batch_id IN (SELECT value FROM OPENJSON(${JSON.stringify(batchIds)}))
+        ${holder ? ksql`AND c.assigned_to = ${holder}` : ksql``}
       ORDER BY c.external_id`.execute(this.pmtx);
     return res.rows.map((r) => ({
       id: low(r.id as string),
@@ -768,15 +849,22 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     }));
   }
 
-  async pageImage(projectId: string, pageId: string) {
-    const r = await this.pmtx
-      .selectFrom('papi_scan_pages as p')
-      .innerJoin('papi_scan_batches as b', 'b.id', 'p.batch_id')
-      .select('p.image')
-      .where('p.id', '=', pageId)
-      .where('b.project_id', '=', projectId)
-      .executeTakeFirst();
-    return r?.image ?? null;
+  async pageImage(projectId: string, pageId: string, viewer: string | null) {
+    const res = await ksql<{ image: Buffer }>`
+      SELECT p.image FROM papi_scan_pages p
+      JOIN papi_scan_batches b ON b.id = p.batch_id
+      WHERE p.id = ${pageId} AND b.project_id = ${projectId}
+        ${
+          viewer
+            ? ksql`AND ((p.form_id IS NULL AND b.uploaded_by = ${viewer}) OR EXISTS (
+                SELECT 1 FROM papi_scan_forms f
+                JOIN cases c ON c.id = f.case_id
+                LEFT JOIN interviews i ON i.id = f.interview_id
+                WHERE f.id = p.form_id
+                  AND (c.assigned_to = ${viewer} OR i.interviewer_id = ${viewer})))`
+            : ksql``
+        }`.execute(this.pmtx);
+    return res.rows[0]?.image ?? null;
   }
 
   async claimInterview(interviewId: string, userId: string) {

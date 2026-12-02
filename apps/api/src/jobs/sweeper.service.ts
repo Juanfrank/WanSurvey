@@ -6,7 +6,9 @@ import { SWEEP_REPO, type SweepRepo } from './sweep-repo.js';
 /**
  * Background work that outlives a lost job (M1): every few minutes, exports and scanned batches
  * still queued well after they were asked for, or running far longer than they take, are
- * queued again; after their last try they are marked failed, so nothing waits for ever.
+ * queued again; after their last try they are marked failed, so nothing waits for ever. It
+ * also deletes scanned pages that belong to no form once their batch is old
+ * (`UNREAD_PAGES_DAYS`).
  */
 @Injectable()
 export class SweeperService implements OnModuleInit {

@@ -172,6 +172,16 @@ describe.skipIf(!configured)('SQL Server: paper forms over HTTP', () => {
     expect(c).toMatchObject({ status: 'finalised', disposition: 'COMPLETE' });
   });
 
+  it("does not find another clerk's case by its id (M4), only one waiting for a second entry", async () => {
+    const theirs = await newCase(clerk1.id, 'P0110');
+    const look = await k2.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P0110`);
+    expect(look.status).toBe(404);
+    expect(JSON.stringify(look.body)).not.toContain(theirs);
+    // Its holder does.
+    const own = await k1.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P0110`);
+    expect(own.body).toMatchObject({ caseId: theirs, pass: 1 });
+  });
+
   it('checks the date and duration written on the form on the server too (126)', async () => {
     const caseId = await newCase(clerk1.id, 'P0150');
     const device = 'clerk-desk-0150';
@@ -296,9 +306,12 @@ describe.skipIf(!configured)('SQL Server: paper forms over HTTP', () => {
     await key(k2, other, 50, 2, 'clerk-desk-0002');
     const [c2] = await rows(sql`SELECT status FROM cases WHERE id = ${other}`);
     expect(c2!.status).toBe('finalised');
-    // A third entry is refused.
+    // A third entry is refused: to whoever does not hold the case, it is not found at all.
     const third = await k2.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P0201`);
-    expect(third.body.code).toBe('CASE_CLOSED');
+    expect(third.body.code).toBe('NOT_FOUND');
+    expect(
+      (await k1.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P0201`)).body.code,
+    ).toBe('CASE_CLOSED');
     await doubleEntry(false);
   });
   it('double entry: who keyed each value, a third value with a note, and the agreement', async () => {
