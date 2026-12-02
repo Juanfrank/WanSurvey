@@ -102,9 +102,11 @@ describe('rbac matrix', () => {
     expect(m.interviewer).toEqual(ROLE_PERMISSIONS.interviewer);
     expect(roleHasPermission('reviewer', 'dashboards.read', m)).toBe(true);
     expect(RoleOverrides.safeParse({ supervisor: ['tenant.manage'] }).success).toBe(false);
-    expect(roleMatrix({ supervisor: ['tenant.manage'] }).supervisor).toEqual(
-      ROLE_PERMISSIONS.supervisor,
-    );
+    // A list stored before a permission was reserved keeps the rest of it, without that one.
+    expect(roleMatrix({ supervisor: ['tenant.manage', 'cases.assign'] }).supervisor).toEqual([
+      'tenant.read',
+      'cases.assign',
+    ]);
   });
 });
 
