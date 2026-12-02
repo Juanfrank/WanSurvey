@@ -21,6 +21,8 @@ import {
   BuildingIcon,
   CardIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   ClipboardIcon,
   CloseIcon,
   CogIcon,
@@ -575,14 +577,20 @@ function SidePanel({
                 setCompact(!compact);
                 setOver(false);
               }}
-              className={`grid h-10 w-10 flex-none place-items-center rounded-lg ${
-                compact
-                  ? 'bg-sidebar-fg/10 text-sidebar-fg hover:bg-sidebar-fg/20'
-                  : 'bg-accent text-on-accent ring-2 ring-sidebar-fg/30 hover:ring-sidebar-fg/60 dark:bg-sidebar-fg/15 dark:text-sidebar-fg dark:ring-0 dark:hover:bg-sidebar-fg/25'
+              // A round tab on the panel's right edge at the logo's height (where it is found
+              // without looking for it, and away from the logo): fixed, so the panel's own
+              // clipping does not cut the half that sticks out; it follows the panel's width
+              // (the rail, or the panel open over the content while pointed at).
+              className={`fixed top-[30px] z-40 grid h-7 w-7 place-items-center rounded-full border border-slate-200 bg-white text-navy shadow-card transition-[left,background-color,color] duration-200 hover:bg-indigo-50 hover:text-indigo-ink-700 focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-accent! dark:border-sidebar-fg/30 dark:bg-navy-fill dark:text-sidebar-fg dark:hover:bg-sidebar-fg/20 ${
+                rail ? 'left-[58px]' : 'left-[282px]'
               }`}
               data-testid="panel-toggle"
             >
-              <MenuIcon className="h-5 w-5" />
+              {compact ? (
+                <ChevronRightIcon className="h-4 w-4" />
+              ) : (
+                <ChevronLeftIcon className="h-4 w-4" />
+              )}
             </button>
           ) : null}
         </div>

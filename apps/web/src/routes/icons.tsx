@@ -170,15 +170,15 @@ export const LinkIcon = (p: P) => (
     <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
   </Icon>
 );
-/** Two chevrons to the left: compact (collapse) the side panel. */
-export const ChevronsLeftIcon = (p: P) => (
+/** A chevron to the left: compact the side panel. */
+export const ChevronLeftIcon = (p: P) => (
   <Icon {...p}>
-    <path d="m11 17-5-5 5-5M18 17l-5-5 5-5" />
+    <path d="m15 18-6-6 6-6" />
   </Icon>
 );
-/** Two chevrons to the right: keep the side panel open (expand it). */
-export const ChevronsRightIcon = (p: P) => (
+/** A chevron to the right: keep the side panel open. */
+export const ChevronRightIcon = (p: P) => (
   <Icon {...p}>
-    <path d="m13 17 5-5-5-5M6 17l5-5-5-5" />
+    <path d="m9 18 6-6-6-6" />
   </Icon>
 );

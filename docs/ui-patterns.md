@@ -66,8 +66,10 @@ basis-0 truncate` and its text in `title`, and its button in a bar under the row
   the band alone, which hover also shows). Text is at least 12 px.
 - **Only the list scrolls**: the logo stays at the top and the foot at the bottom; the list has a
   thin scrollbar in the panel's colours (`nav-scroll` utility) and room for the focus ring.
-- **The toggle** (compact to a rail / keep open) is at the top, beside the logo, an icon without
-  text.
+- **The toggle** (compact to a rail / keep open): a round white tab (28 px, «‹» / «›», no text)
+  centred on the panel's right edge at the logo's height. It is `fixed`, so the panel's clipping
+  does not cut the half that sticks out, and follows the panel's width (the rail, or the panel
+  open over the content while pointed at). Its focus ring is the accent colour, seen on both sides.
 
 ### Page loading
 
