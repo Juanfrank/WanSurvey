@@ -61,10 +61,10 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
 }) => {
   test.setTimeout(120_000);
   await signInAdmin(page);
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Users', exact: true })
-    .click();
+  // Administration's pages are folded away in the side panel until it is opened.
+  const mainNav = page.getByRole('navigation', { name: 'Main' });
+  await mainNav.getByRole('button', { name: 'Show the pages of Administration' }).click();
+  await mainNav.getByRole('link', { name: 'Users', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
   const team = page.getByTestId('team');
   // On a computer the users are a table (cards on a phone).
@@ -273,6 +273,7 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
   await login(pm.page);
   await expect(pm.page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
   const pmNav = pm.page.getByRole('navigation', { name: 'Main' });
+  await pmNav.getByRole('button', { name: 'Show the pages of Administration' }).click();
   await expect(pmNav.getByRole('link', { name: 'People registry' })).toBeVisible();
   await expect(pmNav.getByRole('link', { name: 'Users', exact: true })).toHaveCount(0);
   await expect(pmNav.getByRole('link', { name: 'Teams', exact: true })).toHaveCount(0);
