@@ -1,4 +1,6 @@
 import { readCookie } from '../api.js';
+import { currentDeviceUser, DeviceError, dropDatabase, openExisting } from './store.js';
+import { deviceKeyOf, exclusive, openBytes, sealBytes, type Sealed } from './vault.js';
 
 /**
  * Recording of interviews for quality review (ADR 0001, decision 5), in the browser: only after
@@ -55,43 +57,150 @@ export class MemorySegmentStore implements SegmentStore {
   }
 }
 
-const DB = 'ws-audio';
+/** The recordings' database of the time before each person had their own (M10). */
+export const LEGACY_AUDIO_DB = 'ws-audio';
+/** Each person's recordings on this browser, apart from anyone else's. */
+export const audioDbName = (userId: string) => `ws-audio-u-${userId.toLowerCase()}`;
+/** Not an interview id: notes in the meta store that the old database was looked at. */
+const LEGACY_CHECKED = '~legacyChecked';
 
-/** IndexedDB behind the store: its own database, so the interview store's schema is untouched. */
+/** A segment as kept on disk: the audio sealed with the person's device key (`vault.ts`). */
+interface SealedSegment {
+  interviewId: string;
+  n: number;
+  durationMs: number;
+  type: string;
+  sealed: Sealed;
+}
+
+function request<T>(r: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error ?? new Error('IndexedDB request failed'));
+  });
+}
+
+/**
+ * IndexedDB behind the store: a database of its own per person (the interview store's schema
+ * is untouched), the audio sealed with AES-GCM under a non-extractable key kept in it.
+ */
 export class IdbSegmentStore implements SegmentStore {
-  private db?: Promise<IDBDatabase>;
+  private db?: Promise<{ db: IDBDatabase; key: CryptoKey }>;
+
+  /**
+   * `name`: the database (tests); by default the signed-in person's, which takes over the
+   * recordings of the old shared database (`legacy`) on first use.
+   */
+  constructor(
+    private readonly name?: string,
+    private readonly legacy?: string | null,
+  ) {}
+
   private open() {
-    return (this.db ??= new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB, 1);
-      req.onupgradeneeded = () => {
-        req.result.createObjectStore('segments', { keyPath: ['interviewId', 'n'] });
-        req.result.createObjectStore('meta');
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+    return (this.db ??= (async () => {
+      const user = currentDeviceUser();
+      const name = this.name ?? (user ? audioDbName(user) : null);
+      if (!name)
+        throw new DeviceError('NO_DEVICE_USER', 'Sign in to use the offline data of this device');
+      const legacy = this.legacy !== undefined ? this.legacy : this.name ? null : LEGACY_AUDIO_DB;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open(name, 1);
+        req.onupgradeneeded = () => {
+          req.result.createObjectStore('segments', { keyPath: ['interviewId', 'n'] });
+          req.result.createObjectStore('meta');
+          req.result.createObjectStore('keys');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      // A wipe deletes the database: let it go.
+      db.onversionchange = () => db.close();
+      const key = await deviceKeyOf(db);
+      if (legacy) await exclusive(name, () => this.adoptLegacy(db, key, legacy));
+      return { db, key };
+    })().catch((e: unknown) => {
+      this.db = undefined;
+      throw e;
     }));
   }
+
+  /**
+   * Moves the unencrypted recordings of the old shared database here, sealed, then deletes it:
+   * a recording not yet uploaded is never lost on the update.
+   */
+  private async adoptLegacy(db: IDBDatabase, key: CryptoKey, legacy: string) {
+    const meta = db.transaction('meta', 'readonly').objectStore('meta');
+    if (await request(meta.get(LEGACY_CHECKED))) return;
+    const old = await openExisting(legacy);
+    const rows: SealedSegment[] = [];
+    const metas: [IDBValidKey, unknown][] = [];
+    if (old) {
+      try {
+        if (old.objectStoreNames.contains('segments')) {
+          const segs = (await request(
+            old.transaction('segments', 'readonly').objectStore('segments').getAll(),
+          )) as Segment[];
+          for (const s of segs) rows.push(await this.sealSegment(key, s));
+        }
+        if (old.objectStoreNames.contains('meta')) {
+          const m = old.transaction('meta', 'readonly').objectStore('meta');
+          const [keys, values] = await Promise.all([request(m.getAllKeys()), request(m.getAll())]);
+          keys.forEach((k, i) => metas.push([k, values[i]]));
+        }
+      } finally {
+        old.close();
+      }
+    }
+    const tx = db.transaction(['segments', 'meta'], 'readwrite');
+    for (const r of rows) tx.objectStore('segments').put(r);
+    for (const [k, v] of metas) tx.objectStore('meta').put(v, k);
+    tx.objectStore('meta').put(new Date().toISOString(), LEGACY_CHECKED);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
+    });
+    if (old) await dropDatabase(legacy);
+  }
+
+  private async sealSegment(key: CryptoKey, s: Segment): Promise<SealedSegment> {
+    return {
+      interviewId: s.interviewId,
+      n: s.n,
+      durationMs: s.durationMs,
+      type: s.blob.type,
+      sealed: await sealBytes(key, await s.blob.arrayBuffer()),
+    };
+  }
+
   private async run<T>(
     store: 'segments' | 'meta',
     mode: IDBTransactionMode,
     fn: (s: IDBObjectStore) => IDBRequest<T>,
   ): Promise<T> {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const req = fn(db.transaction(store, mode).objectStore(store));
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
+    const { db } = await this.open();
+    return request(fn(db.transaction(store, mode).objectStore(store)));
   }
   async put(s: Segment) {
-    await this.run('segments', 'readwrite', (o) => o.put(s));
+    const { key } = await this.open();
+    const row = await this.sealSegment(key, s);
+    await this.run('segments', 'readwrite', (o) => o.put(row));
   }
   async remove(interviewId: string, n: number) {
     await this.run('segments', 'readwrite', (o) => o.delete([interviewId, n]));
   }
   async list(interviewId: string) {
-    const all = await this.run<Segment[]>('segments', 'readonly', (o) => o.getAll());
-    return all.filter((s) => s.interviewId === interviewId).sort((a, b) => a.n - b.n);
+    const { key } = await this.open();
+    const range = IDBKeyRange.bound([interviewId, 0], [interviewId, Number.MAX_SAFE_INTEGER]);
+    const all = await this.run<SealedSegment[]>('segments', 'readonly', (o) => o.getAll(range));
+    const out: Segment[] = [];
+    for (const r of all.sort((a, b) => a.n - b.n))
+      out.push({
+        interviewId: r.interviewId,
+        n: r.n,
+        durationMs: r.durationMs,
+        blob: new Blob([await openBytes(key, r.sealed)], { type: r.type }),
+      });
+    return out;
   }
   async meta(interviewId: string) {
     const m = await this.run<AudioMeta | undefined>('meta', 'readonly', (o) => o.get(interviewId));

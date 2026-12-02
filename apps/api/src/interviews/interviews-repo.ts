@@ -150,6 +150,30 @@ export interface InterviewsTx extends CasesTx {
       lastSync: Date | null;
     }[]
   >;
+  /**
+   * Each device seen in a project (holding its cases, or synchronised with it lately), with its
+   * person, its cases there, its last synchronisation and whether it was marked lost (M10).
+   */
+  projectDevices(
+    projectId: string,
+    sinceDays: number,
+  ): Promise<
+    {
+      userId: string;
+      deviceId: string;
+      cases: number;
+      lastSync: Date | null;
+      revokedAt: Date | null;
+    }[]
+  >;
+  /** When a device was marked lost or revoked (M10); null: it was not. */
+  deviceRevokedAt(deviceId: string): Promise<Date | null>;
+  /** Marks a person's device as revoked; false when it already was. */
+  revokeDevice(deviceId: string, userId: string, by: string): Promise<boolean>;
+  /** Frees every case held by a device, in every project: they leave it with its data. */
+  releaseDevice(deviceId: string): Promise<{ id: string; projectId: string; by: string | null }[]>;
+  /** Notes that a revoked device has deleted its data; false when not revoked, or noted already. */
+  noteDeviceWiped(deviceId: string): Promise<boolean>;
   caseBrief(
     projectId: string,
     id: string,
@@ -504,6 +528,86 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       checkedOutAt: r.checked_out_at,
       lastSync: r.last_sync,
     }));
+  }
+
+  async projectDevices(projectId: string, sinceDays: number) {
+    const res = await ksql<{
+      user_id: string;
+      device_id: string;
+      cases: number;
+      last_sync: Date | null;
+      revoked_at: Date | null;
+    }>`
+      WITH held AS (
+        SELECT checked_out_by AS user_id, checked_out_device AS device_id, COUNT(*) AS cases,
+          MIN(checked_out_at) AS checked_out_at
+        FROM cases
+        WHERE project_id = ${projectId} AND checked_out_device IS NOT NULL
+          AND checked_out_by IS NOT NULL
+        GROUP BY checked_out_by, checked_out_device
+      ), seen AS (
+        SELECT user_id, device_id FROM held
+        UNION
+        SELECT user_id, device_id FROM device_syncs
+        WHERE project_id = ${projectId}
+          AND synced_at > DATEADD(day, ${-sinceDays}, SYSDATETIMEOFFSET())
+      )
+      SELECT s.user_id, s.device_id, COALESCE(h.cases, 0) AS cases,
+        COALESCE(d.synced_at, h.checked_out_at) AS last_sync, r.revoked_at
+      FROM seen s
+      LEFT JOIN held h ON h.user_id = s.user_id AND h.device_id = s.device_id
+      LEFT JOIN device_syncs d ON d.project_id = ${projectId} AND d.user_id = s.user_id
+        AND d.device_id = s.device_id
+      LEFT JOIN device_revocations r ON r.device_id = s.device_id
+      ORDER BY s.user_id, COALESCE(d.synced_at, h.checked_out_at) DESC`.execute(this.itx);
+    return res.rows.map((r) => ({
+      userId: low(r.user_id),
+      deviceId: r.device_id,
+      cases: Number(r.cases),
+      lastSync: r.last_sync,
+      revokedAt: r.revoked_at,
+    }));
+  }
+
+  async deviceRevokedAt(deviceId: string) {
+    const r = await this.itx
+      .selectFrom('device_revocations')
+      .select('revoked_at')
+      .where('device_id', '=', deviceId)
+      .executeTakeFirst();
+    return r ? new Date(r.revoked_at) : null;
+  }
+
+  async revokeDevice(deviceId: string, userId: string, by: string) {
+    const res = await ksql<{ device_id: string }>`
+      INSERT INTO device_revocations (tenant_id, device_id, user_id, revoked_by)
+      OUTPUT inserted.device_id
+      SELECT ${this.tenant}, ${deviceId}, ${userId}, ${by}
+      WHERE NOT EXISTS (SELECT 1 FROM device_revocations WITH (UPDLOCK, HOLDLOCK)
+        WHERE device_id = ${deviceId})`.execute(this.itx);
+    return res.rows.length > 0;
+  }
+
+  async releaseDevice(deviceId: string) {
+    const res = await ksql<{ id: string; project_id: string; by: string | null }>`
+      UPDATE cases SET checked_out_device = NULL, checked_out_by = NULL, checked_out_at = NULL
+      OUTPUT inserted.id, inserted.project_id, deleted.checked_out_by AS [by]
+      WHERE checked_out_device = ${deviceId}`.execute(this.itx);
+    return res.rows.map((r) => ({
+      id: low(r.id),
+      projectId: low(r.project_id),
+      by: lowOrNull(r.by),
+    }));
+  }
+
+  async noteDeviceWiped(deviceId: string) {
+    const res = await this.itx
+      .updateTable('device_revocations')
+      .set({ wiped_at: new Date() })
+      .where('device_id', '=', deviceId)
+      .where('wiped_at', 'is', null)
+      .executeTakeFirst();
+    return Number(res.numUpdatedRows) > 0;
   }
 
   async caseBrief(projectId: string, id: string) {

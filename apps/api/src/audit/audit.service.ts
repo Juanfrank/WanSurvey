@@ -66,6 +66,8 @@ export type AuditAction =
   | 'case.claimed'
   | 'case.released'
   | 'case.checkout_released'
+  | 'device.revoked'
+  | 'device.wiped'
   | 'cases.geocoded'
   | 'cases.map_viewed'
   | 'interview.submitted'

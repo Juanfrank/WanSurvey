@@ -163,7 +163,7 @@ interviewer screen (device copy) ─▶ numbered outbox ─ online ─▶ POST /
                                                              └▶ POST /interviews/:id/submit ─▶ POST …/capi/checkin
 ```
 
-- IndexedDB (`apps/web/src/interview/store.ts`, version 2) adds `versions` (compiled questionnaires by version id) and `cases` (downloaded cases with their state: ready, started, queued, done). A local interview can carry `meta` (what is needed to open it offline), `start` (sent until the server has created it) and `submit` (a queued submission).
+- IndexedDB (`apps/web/src/interview/store.ts`, version 3: one database per person, `wansurvey-u-<user id>`, case data, answers and the outbox sealed with a non-extractable AES-GCM key kept in its `keys` store, `vault.ts`; see docs/security.md, "Offline devices") adds `versions` (compiled questionnaires by version id) and `cases` (downloaded cases with their state: ready, started, queued, done). A local interview can carry `meta` (what is needed to open it offline), `start` (sent until the server has created it) and `submit` (a queued submission).
 - `apps/web/src/interview/device.ts`: download, start on the device, sync everything (changes, then queued submissions, then check-in of finished cases), give back.
 - The My device page (`/projects/$projectId/device`) syncs on arrival, every 30 seconds and when the connection returns, and shows the connection, the last sync and what is waiting.
 - The service worker is generated at build time by a small Vite plugin and registered in production builds only.

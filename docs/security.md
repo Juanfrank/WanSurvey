@@ -94,7 +94,7 @@ An address without an account can never lock, so answering a locked account diff
 | Item                       | Status | Notes                                                                                                                                                                 |
 | -------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 8.1 General                | ✅     | Exports and downloads audited; files kept with the request and protected by RLS                                                                                       |
-| 8.2 Client-side            | ✅     | Offline CAPI data in IndexedDB is limited to downloaded cases and cleared on check-in                                                                                 |
+| 8.2 Client-side            | ✅     | Offline CAPI data: one IndexedDB per person, sealed with AES-GCM, remote wipe, offline limit (see [Offline devices](#offline-devices))                                |
 | 8.3 Sensitive private data | ✅     | Personal fields masked without `pii.view`; encrypted at rest (H1); personal answers left out of exports for people without `pii.view`; retention and erasure (H2, H3) |
 
 ## V9 Communications
@@ -138,6 +138,50 @@ An address without an account can never lock, so answering a locked account diff
 | 14.2 Dependencies          | ✅     | `pnpm audit` in CI; new dependencies pinned to versions at least two weeks old                                                             |
 | 14.4 HTTP security headers | ✅     | CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`, HSTS (production) |
 | 14.5 Request headers       | ✅     | `trust proxy` set to one hop for client addresses behind the load balancer                                                                 |
+
+## Offline devices
+
+Interviewers' devices keep cases and answers for work with no connection (CAPI). What they keep,
+and what protects it (security audit M10):
+
+- **One store per person.** Each person signed in on a browser has their own IndexedDB databases
+  (`wansurvey-u-<user id>` for cases, answers and the outbox; `ws-audio-u-<user id>` for
+  recordings). Another interviewer signing in on the same browser shares nothing; when the first
+  person chose "keep" on signing out, their unsent work stays in their own store and is sent when
+  they sign in again. The web survey keeps a respondent's own answers in `wansurvey-respondent`.
+- **Encrypted at rest.** Case data (personal fields, addresses), interview copies (answers), the
+  outbox (answers and paradata, GPS included) and recordings are sealed with AES-256-GCM under a
+  key made on the device for that person by WebCrypto, **non-extractable**, and kept in the same
+  database as a `CryptoKey` object (the browser keeps it non-extractable there). Ids, project
+  ids, change numbers, compiled questionnaires and bookkeeping (sync times, the device id) stay
+  in clear: IndexedDB needs them, or they are not personal.
+  - _What it protects against:_ reading values straight from the database (DevTools'
+    IndexedDB view, an extension or tool that lists the values, the database files copied and
+    read with ordinary tools) shows ciphertext; another site cannot use the key.
+  - _What it does not protect against:_ anyone who can run the app as the signed-in person (the
+    device unlocked with a session open, or the browser profile copied whole and opened in a
+    browser) reads the data as the app does. The browser writes the key's bytes into its own
+    profile files, so a forensic copy of those files can recover it. Against a lost device, the
+    remote wipe, the offline limit, and the operating system's disk encryption and screen lock
+    (require them on field devices) do the rest.
+- **Remote wipe.** Someone who assigns the project's cases (supervisors, project managers,
+  administrators) can mark a person's device as lost from the live dashboard ("Cases on devices",
+  _Device_, _Mark as lost_). The server then refuses everything that device sends
+  (`DEVICE_REVOKED`), frees the cases it held at once, and records `device.revoked` in the
+  activity log. The device asks at each start and when its connection comes back, and every sync
+  is refused: it then tells the person, deletes that person's stores (and the old shared ones)
+  — **work it had not sent is lost, by design** — tells the server (`device.wiped` in the log) and
+  ends the session. Marking a device lost does not end the person's other sessions: deactivate
+  the account as well if the account itself is at risk.
+- **Offline limit.** The app opens with no connection from a copy of the signed-in person kept on
+  the device, for at most `OFFLINE_SIGNIN_DAYS` days (default 14) since the person last opened it
+  with the server reachable; after that it asks to connect and sign in again (what the device
+  keeps waits, encrypted). The device learns the setting from the server at start. A copy kept by
+  a version before this limit counts from the update. The limit follows the device's clock.
+- **Upgrade.** On the first start after the update, the first person who signs in takes
+  over the shared, unencrypted `wansurvey` and `ws-audio` databases of earlier versions: their
+  content (unsent work included) is sealed into that person's store and the old databases are
+  emptied and deleted. Have each device's own interviewer sign in first after the update.
 
 ## Personal data (GDPR-ready)
 

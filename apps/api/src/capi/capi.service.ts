@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
   type OnModuleInit,
@@ -14,6 +15,8 @@ import { fieldedIn, InterviewsService } from '../interviews/interviews.service.j
 import { DeviceId, type SyncItem } from '../interviews/schemas.js';
 import { closedCode } from '../questionnaires/state.js';
 import { RegistryService } from '../registry/registry.service.js';
+import { CONFIG, type AppConfig } from '../config.js';
+import { refuseRevokedDevice } from './revoked.js';
 
 /** Days a device's last synchronisation keeps its person on the supervisors' list. */
 const DEVICE_SYNC_DAYS = 14;
@@ -25,6 +28,11 @@ export const CheckoutBody = z.strictObject({
   questionnaireId: z.uuid().optional(),
 });
 export type CheckoutBody = z.infer<typeof CheckoutBody>;
+
+export const DeviceBody = z.strictObject({ deviceId: DeviceId });
+
+/** How far back a device's last synchronisation lets it be marked lost from a project. */
+const DEVICE_REVOKE_DAYS = 365;
 
 export const CheckinBody = z.strictObject({
   deviceId: DeviceId,
@@ -46,6 +54,7 @@ export class CapiService implements OnModuleInit {
     private readonly runtime: InterviewsService,
     private readonly audit: AuditService,
     private readonly registry: RegistryService,
+    @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
 
   onModuleInit() {
@@ -60,6 +69,7 @@ export class CapiService implements OnModuleInit {
    * (which moves to this device).
    */
   async checkout(t: InterviewsTx, ctx: AuthContext, projectId: string, body: CheckoutBody) {
+    await refuseRevokedDevice(t, body.deviceId);
     const settings = await this.cases.settings(t, projectId);
     if (!settings.contactBasis.visit)
       throw new ConflictException({
@@ -210,6 +220,7 @@ export class CapiService implements OnModuleInit {
     deviceId: string,
     ids: string[],
   ) {
+    await refuseRevokedDevice(t, deviceId);
     const back = await t.checkIn(projectId, ids, deviceId, ctx.userId);
     await t.noteDeviceSync(projectId, ctx.userId, deviceId);
     await this.cases.events(
@@ -252,6 +263,77 @@ export class CapiService implements OnModuleInit {
       }),
     );
     return { released: true };
+  }
+
+  /**
+   * Each device seen in a project, by person (M10): for marking one lost. Those holding cases or
+   * synchronised in the last two weeks, as the overview.
+   */
+  async deviceList(t: InterviewsTx, projectId: string) {
+    const rows = await t.projectDevices(projectId, DEVICE_SYNC_DAYS);
+    return rows.map((r) => ({
+      ...r,
+      lastSync: r.lastSync ? new Date(r.lastSync).toISOString() : null,
+      revokedAt: r.revokedAt ? new Date(r.revokedAt).toISOString() : null,
+    }));
+  }
+
+  /**
+   * Marks a device lost or revoked (M10): it is refused from now on and, the next time it
+   * reaches the server, deletes what it keeps and signs out. The cases it held are freed at once
+   * (its unsent work is lost by design). Only a device seen in this project. Audited.
+   */
+  async revokeDevice(t: InterviewsTx, ctx: AuthContext, projectId: string, deviceId: string) {
+    const seen = (await t.projectDevices(projectId, DEVICE_REVOKE_DAYS)).find(
+      (d) => d.deviceId === deviceId,
+    );
+    if (!seen) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Device not found' });
+    if (!(await t.revokeDevice(deviceId, seen.userId, ctx.userId)))
+      return { revoked: true, released: 0 };
+    const released = await t.releaseDevice(deviceId);
+    await this.cases.events(
+      t,
+      ctx.userId,
+      released.map((c) => ({
+        caseId: c.id,
+        type: 'checkout_released',
+        details: { deviceId, from: c.by, revoked: true },
+      })),
+    );
+    await t.audit(
+      this.audit.fromContext(ctx, {
+        action: 'device.revoked',
+        targetType: 'user',
+        targetId: seen.userId,
+        details: { deviceId, projectId, released: released.length },
+      }),
+    );
+    return { revoked: true, released: released.length };
+  }
+
+  /**
+   * What a device asks at start and on each sync (M10): whether it was marked lost, and how many
+   * days it may open with no connection since its person last signed in with the server.
+   */
+  async deviceStatus(t: InterviewsTx, deviceId: string) {
+    return {
+      revoked: !!(await t.deviceRevokedAt(deviceId)),
+      offlineDays: this.config.OFFLINE_SIGNIN_DAYS,
+    };
+  }
+
+  /** A revoked device says it deleted its data (M10). Audited once. */
+  async deviceWiped(t: InterviewsTx, ctx: AuthContext, deviceId: string) {
+    if (!(await t.noteDeviceWiped(deviceId))) return { noted: false };
+    await t.audit(
+      this.audit.fromContext(ctx, {
+        action: 'device.wiped',
+        targetType: 'user',
+        targetId: ctx.userId,
+        details: { deviceId },
+      }),
+    );
+    return { noted: true };
   }
 
   private async createOffline(

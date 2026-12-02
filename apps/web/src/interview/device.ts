@@ -1,14 +1,20 @@
 import { api, ApiError } from '../api.js';
+import { audioDbName, LEGACY_AUDIO_DB } from './audio.js';
 import {
   alignCopy,
+  currentDeviceUser,
+  dropDatabase,
   InterviewStore,
+  LEGACY_DB,
+  openExisting,
   type DeviceCase,
   DeviceError,
   hasUnsent,
   keepStorage,
   serverCopy,
+  userDbName,
 } from './store.js';
-import { Syncer } from './sync.js';
+import { noteIfRevoked, Syncer } from './sync.js';
 
 interface CheckoutResponse {
   project: { id: string; name: string };
@@ -48,6 +54,10 @@ async function withStore<T>(fn: (store: InterviewStore) => Promise<T>): Promise<
   const store = await InterviewStore.open();
   try {
     return await fn(store);
+  } catch (e) {
+    // The server refused this device as lost: the app deletes its data (M10).
+    noteIfRevoked(e);
+    throw e;
   } finally {
     store.close();
   }
@@ -286,7 +296,10 @@ export function syncDevice(projectId: string): Promise<SyncReport> {
     const note = await api<{ closedProjects?: string[] }>('/interviews/sync', {
       method: 'POST',
       body: { deviceId, projectId, interviews: [], ...(held.length ? { projectIds: held } : {}) },
-    }).catch(() => null);
+    }).catch((e: unknown) => {
+      noteIfRevoked(e);
+      return null;
+    });
     await store.setMeta(`lastSync:${projectId}`, report.at);
     if (note) {
       const closed = new Set((note.closedProjects ?? []).map((p) => p.toLowerCase()));
@@ -388,30 +401,28 @@ export function noteCaseDetails(
  * Recording segments waiting for upload (the audio database, `audio.ts`), without creating
  * that database when it does not exist.
  */
-function recordingsWaiting(): Promise<number> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(0);
-  return new Promise((resolve) => {
-    const open = indexedDB.open('ws-audio');
-    open.onupgradeneeded = () => open.transaction?.abort();
-    open.onerror = () => resolve(0);
-    open.onsuccess = () => {
-      const db = open.result;
-      if (!db.objectStoreNames.contains('segments')) {
-        db.close();
-        resolve(0);
-        return;
-      }
+async function recordingsWaiting(): Promise<number> {
+  const user = currentDeviceUser();
+  // The person's own recordings, and those of the time before not yet moved there (M10).
+  const names = [...(user ? [audioDbName(user)] : []), LEGACY_AUDIO_DB];
+  let n = 0;
+  for (const name of names) n += await segmentsIn(name);
+  return n;
+}
+
+async function segmentsIn(name: string): Promise<number> {
+  const db = await openExisting(name);
+  if (!db) return 0;
+  try {
+    if (!db.objectStoreNames.contains('segments')) return 0;
+    return await new Promise<number>((resolve) => {
       const count = db.transaction('segments', 'readonly').objectStore('segments').count();
-      count.onsuccess = () => {
-        db.close();
-        resolve(count.result);
-      };
-      count.onerror = () => {
-        db.close();
-        resolve(0);
-      };
-    };
-  });
+      count.onsuccess = () => resolve(count.result);
+      count.onerror = () => resolve(0);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 /**
@@ -453,4 +464,72 @@ export function clearDevice() {
     if (kept) throw new DeviceError('CASES_NOT_RETURNED', 'Some cases could not be given back');
     await store.clearAll();
   });
+}
+
+/** What the server says of this device (M10). */
+export interface DeviceStatus {
+  revoked: boolean;
+  /** Days the app may open offline since the person last signed in with the server. */
+  offlineDays: number;
+}
+
+/**
+ * Asks the server whether this device was marked lost or revoked (M10), at the app's start and
+ * when the connection comes back. Only for a person who keeps something on this browser (their
+ * database exists): no database is made by asking. Null without a connection or an answer.
+ */
+export async function checkDevice(): Promise<DeviceStatus | null> {
+  const user = currentDeviceUser();
+  if (!user || typeof indexedDB === 'undefined') return null;
+  const db = await openExisting(userDbName(user));
+  if (!db) return null;
+  let deviceId: string | undefined;
+  try {
+    if (db.objectStoreNames.contains('meta'))
+      deviceId = await new Promise<string | undefined>((resolve) => {
+        const r = db.transaction('meta', 'readonly').objectStore('meta').get('deviceId');
+        r.onsuccess = () => resolve(r.result as string | undefined);
+        r.onerror = () => resolve(undefined);
+      });
+  } finally {
+    db.close();
+  }
+  if (!deviceId) return null;
+  try {
+    return await api<DeviceStatus>('/devices/status', { method: 'POST', body: { deviceId } });
+  } catch (e) {
+    noteIfRevoked(e);
+    return null;
+  }
+}
+
+/**
+ * Deletes everything this browser keeps for offline work of a person whose device was marked
+ * lost or revoked (M10): their cases, answers, outbox and recordings, sent or not (unsent work
+ * of a lost device is lost by design), and the shared data of the time before. Then tells the
+ * server, which notes it in the activity log. Never throws: a database another tab holds open
+ * goes as soon as that tab lets it (each closes on the request).
+ */
+export async function wipeDevice(userId: string): Promise<void> {
+  let deviceId: string | undefined;
+  const db = await openExisting(userDbName(userId));
+  if (db) {
+    try {
+      if (db.objectStoreNames.contains('meta'))
+        deviceId = await new Promise<string | undefined>((resolve) => {
+          const r = db.transaction('meta', 'readonly').objectStore('meta').get('deviceId');
+          r.onsuccess = () => resolve(r.result as string | undefined);
+          r.onerror = () => resolve(undefined);
+        });
+    } finally {
+      db.close();
+    }
+  }
+  await Promise.all(
+    [userDbName(userId), audioDbName(userId), LEGACY_DB, LEGACY_AUDIO_DB].map((n) =>
+      dropDatabase(n, 10_000),
+    ),
+  );
+  if (deviceId)
+    await api('/devices/wiped', { method: 'POST', body: { deviceId } }).catch(() => undefined);
 }

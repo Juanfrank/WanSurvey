@@ -66,12 +66,14 @@ import { setFormatLocale } from '../format.js';
 import { useMedia, useStoredFlag } from './SideDrawer.js';
 import { confirmSignOut } from '../device/leave.js';
 import { sweepClosedProjects } from '../interview/device.js';
-
-const ME_KEY = 'wansurvey.me';
+import { setDeviceUser } from '../interview/store.js';
+import { cachedMe, forgetMe, keepMe, OfflineTooLong } from '../device/offline-session.js';
+import { DeviceRevoked, OfflineTooLongPage, useDeviceGuard } from '../device/revoked.js';
 
 /**
  * The signed-in person. The last answer is kept on the device so the app still opens with no
- * connection (offline interviewing); the server decides again as soon as it is reachable.
+ * connection (offline interviewing), for a limited time (`device/offline-session.ts`); the
+ * server decides again as soon as it is reachable.
  */
 export function useMe(options: { probe?: boolean } = {}) {
   return useQuery({
@@ -91,36 +93,26 @@ export function useMe(options: { probe?: boolean } = {}) {
     queryFn: async () => {
       try {
         const me = await api<Me>('/auth/me');
-        try {
-          localStorage.setItem(ME_KEY, JSON.stringify(me));
-        } catch {
-          // Storage may be unavailable; the app still works online.
-        }
+        keepMe(me);
+        // Whose offline data the pages open (each person has their own on the device).
+        setDeviceUser(me.user.id);
         return me;
       } catch (e) {
-        const cached = !(e instanceof ApiError) ? readCachedMe() : null;
-        if (cached) return cached;
+        // Older than the limit: throws OfflineTooLong, and the app asks for a sign-in.
+        const cached = !(e instanceof ApiError) ? cachedMe() : null;
+        if (cached) {
+          setDeviceUser(cached.user.id);
+          return cached;
+        }
         throw e;
       }
     },
   });
 }
 
-function readCachedMe(): Me | null {
-  try {
-    const raw = localStorage.getItem(ME_KEY);
-    return raw ? (JSON.parse(raw) as Me) : null;
-  } catch {
-    return null;
-  }
-}
-
 export function forgetCachedMe() {
-  try {
-    localStorage.removeItem(ME_KEY);
-  } catch {
-    // Nothing kept.
-  }
+  forgetMe();
+  setDeviceUser(null);
 }
 
 /** Signed-in area: organisation switcher, language, sign out. Sends people where their session needs them. */
@@ -152,6 +144,8 @@ export function AppLayout() {
 
   // The organisation's regional format of dates and numbers, before any page renders one.
   if (me.data) setFormatLocale(me.data.formatLocale);
+  // Whose offline data the pages open, before any of them renders (each person has their own).
+  if (me.data) setDeviceUser(me.data.user.id);
 
   // A project closed while this device held some of its work: sent, then cleared (once per
   // organisation opened, and when the connection comes back).
@@ -173,17 +167,25 @@ export function AppLayout() {
   const switchTenant = async (tenantId: string) => {
     if (await openTenant(tenantId)) await queryClient.invalidateQueries();
   };
-  const logout = async () => {
-    // What stays on this device (unsent interviews, downloaded cases) is said first.
-    if (!(await confirmSignOut())) return;
+  const endSession = async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     forgetCachedMe();
     setFormatLocale(null);
     queryClient.clear();
     await navigate({ to: '/login' });
   };
+  const logout = async () => {
+    // What stays on this device (unsent interviews, downloaded cases) is said first.
+    if (!(await confirmSignOut())) return;
+    await endSession();
+  };
+  // A device marked lost or revoked deletes its offline data and signs out (M10).
+  const revoked = useDeviceGuard(me.data?.user.id ?? null);
 
+  if (me.error instanceof OfflineTooLong)
+    return <OfflineTooLongPage days={me.error.days} onRetry={() => void me.refetch()} />;
   if (!me.data) return <main className="p-8 text-slate-500" aria-busy="true" />;
+  if (revoked) return <DeviceRevoked userId={me.data.user.id} onDone={() => void endSession()} />;
   const waiting = me.data.access.state === 'no_role';
   // The phone's one bar (☰, title, actions, avatar); waiting for a role, there is no navigation
   // and the logo keeps its own band.

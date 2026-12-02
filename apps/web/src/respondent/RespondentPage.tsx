@@ -11,6 +11,7 @@ import { api, ApiError } from '../api.js';
 import {
   alignCopy,
   InterviewStore,
+  RESPONDENT_DB,
   MemoryStore,
   serverCopy,
   type LocalStore,
@@ -136,7 +137,7 @@ export function RespondentPage({ token }: { token: string }) {
     void (async () => {
       try {
         // A browser that cannot store data (or refuses to) still answers, from memory.
-        store = await InterviewStore.open().catch(() => {
+        store = await InterviewStore.open(RESPONDENT_DB).catch(() => {
           setInMemory(true);
           return new MemoryStore();
         });

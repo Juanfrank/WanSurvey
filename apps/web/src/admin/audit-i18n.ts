@@ -82,6 +82,10 @@ export const auditLogEn = {
       released: 'Returned a case to the pool',
       checkout_released: 'Freed a case held by a device',
     },
+    device: {
+      revoked: 'Marked a device as lost',
+      wiped: 'A lost device deleted its offline data',
+    },
     interview: {
       submitted: 'Submitted an interview',
       reviewed: 'Started reviewing an interview',
@@ -315,6 +319,10 @@ export const auditLogEs: typeof auditLogEn = {
       claimed: 'Tomó un caso de los disponibles',
       released: 'Devolvió un caso a los disponibles',
       checkout_released: 'Liberó un caso retenido por un dispositivo',
+    },
+    device: {
+      revoked: 'Marcó un dispositivo como perdido',
+      wiped: 'Un dispositivo perdido borró sus datos sin conexión',
     },
     interview: {
       submitted: 'Envió una entrevista',
