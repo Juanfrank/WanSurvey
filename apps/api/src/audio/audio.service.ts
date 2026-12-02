@@ -13,7 +13,7 @@ import { projectSettings, type AudioSettings } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import { AuditService } from '../audit/audit.service.js';
-import type { AuthContext } from '../common/auth-context.js';
+import { can, isClosed, lateUploadAllowed, type AuthContext } from '../common/auth-context.js';
 import { Engine } from '../db/engine.js';
 import { BlobStorage, LocalStorage, type ExportStorage } from '../exports/storage.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -106,12 +106,28 @@ export class AudioService implements OnModuleInit {
     return this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
       const iv = await tx
         .selectFrom('interviews')
-        .select(['id', 'project_id', 'interviewer_id', 'mode', 'status'])
+        .select(['id', 'project_id', 'interviewer_id', 'mode', 'status', 'started_at'])
         .where('id', '=', interviewId)
         .executeTakeFirst();
-      // Another person's interview, or one that does not exist: the same answer.
+      // Another person's interview, or one that does not exist: the same answer. The guard only
+      // knows the caller conducts in some project; they must still conduct in this one (someone
+      // taken off the project sends nothing more), or, once it is closed, have started the
+      // interview before the close (as for the interview itself).
       if (!iv || iv.interviewer_id?.toLowerCase() !== ctx.userId.toLowerCase())
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+      const projectId = iv.project_id.toLowerCase();
+      const allowed = isClosed(ctx, projectId)
+        ? lateUploadAllowed(ctx, projectId, new Date(iv.started_at), ['interviews.conduct'])
+        : can(ctx.memberships, 'interviews.conduct', projectId);
+      if (!allowed)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+      // A decided interview's evidence is settled: the retention period already runs from the
+      // decision, and what the reviewer heard must stay what is kept.
+      if (iv.status === 'approved' || iv.status === 'rejected')
+        throw new ConflictException({
+          code: 'INTERVIEW_DECIDED',
+          message: 'This interview has been decided; no more audio is taken',
+        });
       const project = await tx
         .selectFrom('projects')
         .select('settings')

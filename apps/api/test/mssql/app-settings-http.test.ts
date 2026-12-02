@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { resetConfigCache } from '../../src/config.js';
 import { AppSettingsService } from '../../src/settings/app-settings.service.js';
 import { BI_MINUTES_KEY, BiService } from '../../src/stats/bi.service.js';
 import {
@@ -17,14 +18,31 @@ describe.skipIf(!configured)('SQL Server: refresh frequency of the analysis mode
   let t: MssqlTestApp;
   let tenant: { id: string; slug: string };
   let admin: Session;
+  /** Manages another organisation of this (multi-organisation) installation, and runs nothing more. */
+  let otherAdmin: Session;
   let pm: Session;
+  const OPERATOR = `ops-${Date.now()}@example.org`;
+  const saved = process.env.INSTALLATION_OPERATORS;
   let settings: AppSettingsService;
   let bi: BiService;
 
   beforeAll(async () => {
+    // The person who runs the installation (with a different letter case, as typed in a setting).
+    process.env.INSTALLATION_OPERATORS = ` someone@example.org, ${OPERATOR.toUpperCase()} `;
+    resetConfigCache();
     t = await bootstrap();
     tenant = await createTenant(t.owner);
-    admin = await login(t, await createUser(t.owner, tenant.id, [{ role: 'admin' }]), tenant.slug);
+    admin = await login(
+      t,
+      await createUser(t.owner, tenant.id, [{ role: 'admin' }], { email: OPERATOR }),
+      tenant.slug,
+    );
+    const other = await createTenant(t.owner);
+    otherAdmin = await login(
+      t,
+      await createUser(t.owner, other.id, [{ role: 'admin' }]),
+      other.slug,
+    );
     pm = await login(
       t,
       await createUser(t.owner, tenant.id, [{ role: 'project_manager' }]),
@@ -38,6 +56,9 @@ describe.skipIf(!configured)('SQL Server: refresh frequency of the analysis mode
     // The setting is the installation's: leave it as the other suites expect it.
     await settings?.set(BI_MINUTES_KEY, null, null);
     await t?.close();
+    if (saved === undefined) delete process.env.INSTALLATION_OPERATORS;
+    else process.env.INSTALLATION_OPERATORS = saved;
+    resetConfigCache();
   });
 
   const post = (s: Session, body: string | object | undefined) =>
@@ -47,6 +68,22 @@ describe.skipIf(!configured)('SQL Server: refresh frequency of the analysis mode
     const res = await admin.agent.get('/api/v1/app-settings/bi');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ refreshMinutes: null, source: 'deployment', min: 15 });
+    expect(res.body.canChange).toBe(true);
+  });
+
+  it('with several organisations, an administrator who does not run the installation cannot', async () => {
+    const seen = await otherAdmin.agent.get('/api/v1/app-settings/bi');
+    expect(seen.status).toBe(200);
+    expect(seen.body.canChange).toBe(false);
+    const set = await post(otherAdmin, { refreshMinutes: 15 });
+    expect(set.status).toBe(403);
+    expect(set.body.code).toBe('INSTALLATION_OPERATOR');
+    const now = await otherAdmin.agent
+      .post('/api/v1/app-settings/bi/refresh')
+      .set('x-csrf-token', otherAdmin.csrf);
+    expect(now.status).toBe(403);
+    expect(now.body.code).toBe('INSTALLATION_OPERATOR');
+    expect((await bi.minutes()) === undefined).toBe(true);
   });
 
   it('only whoever manages the organisation sets it, and only to valid values', async () => {

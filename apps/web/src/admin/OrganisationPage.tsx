@@ -593,6 +593,8 @@ function TwoFactorPolicy() {
 }
 
 interface BiSetting {
+  /** Whether this person may change it: with several organisations, only who runs the installation. */
+  canChange: boolean;
   refreshMinutes: number | null;
   source: 'deployment' | 'setting';
   deploymentCron: string;
@@ -608,12 +610,12 @@ function BiFrequency() {
   const qc = useQueryClient();
   const me = useMe();
   const singleTenant = !!me.data?.singleTenant;
-  const canManage = !!me.data?.permissions.includes('tenant.manage');
   const setting = useQuery({
     queryKey: ['app-settings-bi'],
     queryFn: () => api<BiSetting>('/app-settings/bi'),
     enabled: !!me.data,
   });
+  const canManage = !!setting.data?.canChange;
   const current =
     setting.data?.source === 'setting' ? String(setting.data.refreshMinutes ?? 0) : '';
   const [value, setValue] = useState<string | null>(null);
@@ -683,6 +685,9 @@ function BiFrequency() {
           {last ? t('admin.org.bi.last', { when: last }) : t('admin.org.bi.never')}
         </p>
         {save.isError || refresh.isError ? <ErrorText>{t('admin.org.error')}</ErrorText> : null}
+        {setting.data && !canManage && me.data?.permissions.includes('tenant.manage') ? (
+          <Hint>{t('admin.org.bi.operatorsOnly')}</Hint>
+        ) : null}
         {canManage ? (
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={value === null || save.isPending}>

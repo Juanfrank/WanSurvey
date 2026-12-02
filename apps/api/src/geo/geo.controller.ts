@@ -54,7 +54,7 @@ export class GeoController {
         code: 'GEOCODER_OFF',
         message: 'Geocoding is not set up on this server (GEOCODER)',
       });
-    if (this.geo.status(projectId)?.running)
+    if (this.geo.status(ctx.tenantId, projectId)?.running)
       throw new ConflictException({
         code: 'GEOCODE_RUNNING',
         message: 'Addresses of this project are being geocoded already',
@@ -82,8 +82,8 @@ export class GeoController {
 
   @Get('geocode/status')
   @RequirePermission(['cases.read_all', 'cases.edit'], PERM)
-  status(@Param('projectId', ParseUUIDPipe) projectId: string) {
-    return { enabled: !!this.geo.geocoder, job: this.geo.status(projectId) };
+  status(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
+    return { enabled: !!this.geo.geocoder, job: this.geo.status(ctx.tenantId, projectId) };
   }
 
   /**

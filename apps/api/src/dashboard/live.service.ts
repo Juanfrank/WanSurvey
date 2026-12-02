@@ -75,14 +75,29 @@ export interface LiveSnapshot {
     completed: number;
     bounced: number;
   } | null;
-  active: {
-    userId: string;
-    name: string;
-    mode: string;
-    caseId: string | null;
-    externalId: string | null;
-    lastAt: string;
-  }[];
+  /**
+   * Who is interviewing now, with case ids. `null` for viewers who do not follow the team
+   * (`metrics.team`), such as external clients: see `forViewer`.
+   */
+  active:
+    | {
+        userId: string;
+        name: string;
+        mode: string;
+        caseId: string | null;
+        externalId: string | null;
+        lastAt: string;
+      }[]
+    | null;
+}
+
+/**
+ * The snapshot as one viewer may see it: interviewers' names, user ids and the cases they are
+ * on only for those who follow the team (`metrics.team`). A client watching their study
+ * (`dashboards.read` alone) sees the figures, not the people.
+ */
+export function forViewer(snap: LiveSnapshot, team: boolean): LiveSnapshot {
+  return team ? snap : { ...snap, active: null };
 }
 
 /**
@@ -227,7 +242,7 @@ export class LiveService {
   }
 
   /** The SSE stream: a snapshot now, after each announced change, and every minute. */
-  stream(tenantId: string, projectId: string): Observable<MessageEvent> {
+  stream(tenantId: string, projectId: string, team: boolean): Observable<MessageEvent> {
     return new Observable<MessageEvent>((sub) => {
       let timer: ReturnType<typeof setTimeout> | null = null;
       let closed = false;
@@ -235,7 +250,7 @@ export class LiveService {
         timer = null;
         try {
           const snap = await this.shared(tenantId, projectId);
-          if (!closed) sub.next({ type: 'snapshot', data: snap });
+          if (!closed) sub.next({ type: 'snapshot', data: forViewer(snap, team) });
         } catch (e) {
           // The details go to the log; the dashboard only learns that this update failed.
           this.logger.warn(`Live snapshot failed for ${projectId}: ${(e as Error).message}`);

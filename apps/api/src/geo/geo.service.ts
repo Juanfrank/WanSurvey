@@ -28,8 +28,16 @@ export class GeoService {
     @Inject(GEOCODER) readonly geocoder: Geocoder | null,
   ) {}
 
-  status(projectId: string): GeocodeJob | null {
-    return this.jobs.get(projectId) ?? null;
+  /**
+   * Keyed by organisation and project: a project id alone would let someone whose role covers
+   * every project of their organisation read the job of a project id from another one.
+   */
+  private key(tenantId: string, projectId: string) {
+    return `${tenantId.toLowerCase()}:${projectId.toLowerCase()}`;
+  }
+
+  status(tenantId: string, projectId: string): GeocodeJob | null {
+    return this.jobs.get(this.key(tenantId, projectId)) ?? null;
   }
 
   /** Address contacts of the project not geocoded yet (or all, when `again`). */
@@ -50,7 +58,7 @@ export class GeoService {
       finishedAt: null,
       error: null,
     };
-    this.jobs.set(projectId, job);
+    this.jobs.set(this.key(tenantId, projectId), job);
     void this.run(tenantId, job, todo);
     return job;
   }

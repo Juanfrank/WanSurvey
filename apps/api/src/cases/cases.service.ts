@@ -246,17 +246,25 @@ export class CasesService {
   /**
    * Other projects of the organisation with a case sharing one of these phones or e-mails, and
    * how many such cases each has, keyed by the row that has them (`key`, e.g. a row number).
-   * Only names and counts come back, never the matching values.
+   * Only names and counts come back, never the matching values, and only for projects where the
+   * caller sees every case (`cases.read_all`): a confidential study must not be named, nor its
+   * size told, to the manager of another project. A match in a project the caller cannot see
+   * only puts the key in `hidden`, so they still know to check before contacting someone twice.
    */
   async matchesElsewhere(
     tx: CasesTx,
+    ctx: AuthContext,
     projectId: string,
     items: { key: string; type: string; value: string }[],
-  ): Promise<Map<string, { projectId: string; name: string; cases: number }[]>> {
+  ): Promise<{
+    found: Map<string, { projectId: string; name: string; cases: number }[]>;
+    hidden: Set<string>;
+  }> {
     const out = new Map<
       string,
       Map<string, { projectId: string; name: string; cases: Set<string> }>
     >();
+    const hidden = new Set<string>();
     const byValue = new Map<string, string[]>();
     for (const i of items) {
       const k = `${i.type}\u0000${i.value}`;
@@ -267,6 +275,10 @@ export class CasesService {
       const rows = await tx.contactMatches(projectId, part);
       for (const r of rows)
         for (const key of byValue.get(`${r.type}\u0000${r.value}`) ?? []) {
+          if (!can(ctx.memberships, 'cases.read_all', r.projectId)) {
+            hidden.add(key);
+            continue;
+          }
           const per = out.get(key) ?? new Map();
           const p = per.get(r.projectId) ?? {
             projectId: r.projectId,
@@ -278,7 +290,7 @@ export class CasesService {
           out.set(key, per);
         }
     }
-    return new Map(
+    const found = new Map(
       [...out].map(([key, per]) => [
         key,
         [...per.values()]
@@ -286,17 +298,27 @@ export class CasesService {
           .sort((a, b) => a.name.localeCompare(b.name)),
       ]),
     );
+    return { found, hidden };
   }
 
-  /** `matchesElsewhere` for one case's contacts. */
-  async elsewhere(tx: CasesTx, projectId: string, cs: { type: string; value: string }[]) {
-    if (!cs.length) return [];
-    const found = await this.matchesElsewhere(
+  /**
+   * `matchesElsewhere` for one case's contacts: the projects the caller may see, and whether it
+   * is also in one they may not.
+   */
+  async elsewhere(
+    tx: CasesTx,
+    ctx: AuthContext,
+    projectId: string,
+    cs: { type: string; value: string }[],
+  ) {
+    if (!cs.length) return { projects: [], hidden: false };
+    const { found, hidden } = await this.matchesElsewhere(
       tx,
+      ctx,
       projectId,
       cs.map((c) => ({ key: 'case', ...c })),
     );
-    return found.get('case') ?? [];
+    return { projects: found.get('case') ?? [], hidden: hidden.has('case') };
   }
 
   /**

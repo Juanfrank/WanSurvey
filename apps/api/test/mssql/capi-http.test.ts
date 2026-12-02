@@ -284,6 +284,45 @@ describe.skipIf(!configured)('SQL Server: offline face-to-face interviewing', ()
     expect(old.body.errors[id]).toBe('NOT_THIS_DEVICE');
   });
 
+  it('a device that kept a reassigned case starts nothing new in it, but sends what it started before', async () => {
+    const caseId = await newCase(meUser.id);
+    const co = (
+      await post(me, `/projects/${project}/capi/checkout`, { deviceId: device, caseIds: [caseId] })
+    ).body as Checkout;
+    // Begun on the device while the case was still this interviewer's.
+    const before = randomUUID();
+    const beforeAt = new Date(Date.now() - 3600_000).toISOString();
+    const early = interviewOnDevice(co, 0, before, beforeAt);
+    // The supervisor gives the case to someone else; the tablet still holds it.
+    const ana = await createUser(t.owner, tenant.id, [{ role: 'interviewer', projectId: project }]);
+    await post(supervisor, `/projects/${project}/cases/assign`, {
+      caseIds: [caseId],
+      userId: ana.id,
+    }).expect(200);
+    const start = (startedAt: string) => ({
+      caseId,
+      questionnaireVersionId: co.cases[0]!.questionnaireVersionId,
+      mode: 'CAPI',
+      language: 'es',
+      startedAt,
+    });
+    const after = randomUUID();
+    const late = interviewOnDevice(co, 0, after, new Date().toISOString());
+    const refused = await post(me, '/interviews/sync', {
+      deviceId: device,
+      interviews: [
+        { id: after, start: start(new Date().toISOString()), ops: late.ops, state: late.state },
+      ],
+    });
+    expect(refused.body.errors[after]).toBe('NOT_THIS_DEVICE');
+    expect(await q`SELECT id FROM interviews WHERE id = ${after}`).toHaveLength(0);
+    const kept = await post(me, '/interviews/sync', {
+      deviceId: device,
+      interviews: [{ id: before, start: start(beforeAt), ops: early.ops, state: early.state }],
+    });
+    expect(kept.body).toMatchObject({ acks: { [before]: early.ops.length }, errors: {} });
+  });
+
   it('a supervisor frees a case FROM a lost device, and it is recorded', async () => {
     const caseId = await newCase(meUser.id);
     await post(me, `/projects/${project}/capi/checkout`, { deviceId: device, caseIds: [caseId] });

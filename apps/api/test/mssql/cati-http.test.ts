@@ -407,4 +407,29 @@ describe.skipIf(!configured)('SQL Server: telephone interviewing over HTTP', () 
       exit_note: 'Dijo que tenía que salir',
     });
   });
+
+  it('records no outcome for someone taken off the project, but lets them give the case back', async () => {
+    const { project, users, sessions, newCase: mk } = await setup();
+    const [u] = users;
+    const [me] = sessions;
+    const id = await mk(u!.id);
+    const a = await post(me!, `/projects/${project}/cati/next`);
+    expect(a.body.case.id).toBe(id);
+    // Still an interviewer elsewhere (so the guard lets the request in), not in this project.
+    const elsewhere = await createProject(t.owner, tenant.id);
+    await sql`UPDATE memberships SET project_id = ${elsewhere}
+      WHERE user_id = ${u!.id} AND project_id = ${project}`.execute(t.owner);
+    const out = await post(me!, `/cati/attempts/${a.body.attempt.id}/outcome`, {
+      outcome: 'no_answer',
+    });
+    expect(out.status).toBe(404);
+    const [call] = await rows(
+      sql`SELECT outcome FROM call_attempts WHERE id = ${a.body.attempt.id}`,
+    );
+    expect(call!.outcome).toBeNull();
+    // Giving it back is still possible, so the case is not left locked to them.
+    expect((await post(me!, `/cati/attempts/${a.body.attempt.id}/release`)).status).toBe(200);
+    const [free] = await rows(sql`SELECT call_lock_user_id FROM cases WHERE id = ${id}`);
+    expect(free!.call_lock_user_id).toBeNull();
+  });
 });

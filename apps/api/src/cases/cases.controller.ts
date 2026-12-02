@@ -304,14 +304,16 @@ export class CasesController {
       const cs = await t.contacts(caseId);
       const history = await t.history(caseId);
       const hasPii = pii.size > 0 || cs.length > 0;
-      // The same phone or e-mail in other projects, for people who see all cases.
+      // The same phone or e-mail in other projects, for people who see all cases: named only
+      // where they also see all cases, otherwise just «in a project you cannot see».
       const elsewhere = can(ctx.memberships, 'cases.read_all', projectId)
         ? await this.svc.elsewhere(
             t,
+            ctx,
             projectId,
             cs.filter((x) => x.type !== 'address'),
           )
-        : [];
+        : { projects: [], hidden: false };
       const free = !c.assignedTo && c.status === 'fresh';
       const manager = can(ctx.memberships, MANAGE_PROJECT, projectId);
       // The sample keeps its history: the case this one substitutes, and its own substitute.
@@ -334,7 +336,8 @@ export class CasesController {
         caseExpiry: caseExpiryOf(settings.fieldwork),
         caseExpiryDays: settings.fieldwork.caseExpiryDays,
         caseExpiryHours: caseExpiryHours(settings.fieldwork),
-        elsewhere,
+        elsewhere: elsewhere.projects,
+        elsewhereHidden: elsewhere.hidden,
         canClaim: pool && free && can(ctx.memberships, 'cases.read_assigned', projectId),
         canRelease:
           c.status === 'assigned' &&

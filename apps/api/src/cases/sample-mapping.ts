@@ -175,6 +175,8 @@ export type IssueCode =
   | 'empty_row'
   /** A phone or e-mail already belongs to a case in another project (informational). */
   | 'duplicate_elsewhere'
+  /** The same, in a project the importer may not see: rows only, no project named. */
+  | 'duplicate_elsewhere_hidden'
   /** The same person answered recently (the plan's cross-case checks): not created. */
   | 'cross_check'
   | 'no_contact'

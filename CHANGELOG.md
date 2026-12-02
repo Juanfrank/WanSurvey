@@ -17,6 +17,15 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Security, phase 2 of the audit: who sees and changes what across projects** (`out/auditoria-seguridad.md`):
+  - **Phones and e-mails in other projects (M5).** The import report and the case drawer name another project, and count its cases, only if you see every case there; a match in a project you cannot see reads «already in a project you cannot see», with row numbers only. The report kept with an import no longer holds project names.
+  - **External clients no longer see who is interviewing.** The live dashboard's «Interviewing now» (names, user ids, cases) is only for people who follow the team (`metrics.team`); clients see the figures.
+  - **Taken off a project, taken off its work.** Recordings, comments on returned interviews and phone-call outcomes are accepted only from someone who still conducts (or keys) in that project; work started before a project closed still comes in as before. Recordings are no longer taken for an approved or rejected interview (`INTERVIEW_DECIDED`). Someone taken off a project can still give a phone case back.
+  - **The analysis model's refresh frequency is the installation's.** With several organisations only the people in the new setting `INSTALLATION_OPERATORS` (e-mails) change it or refresh now; with `SINGLE_TENANT=true` the organisation's administrators keep it.
+  - **Nobody approves, rejects or corrects an interview they conducted themselves** (`OWN_INTERVIEW`), except whoever runs the project (a small team), and the activity log marks it «Own interview».
+  - **The question library:** editing or deleting an entry someone else added needs questionnaire editing across the organisation (`LIBRARY_ORG_WIDE`); changes are now in the activity log («Changed in the library»).
+  - **A device that kept a reassigned case** can no longer start new interviews in it (`NOT_THIS_DEVICE`); one it began before the case changed hands is still taken.
+  - Background geocoding status and the analysis results cache are kept per organisation.
 - **Security, phase 1 of the audit** (`out/auditoria-seguridad.md`):
   - **The package ships the lockfile's versions.** `package-appservice.sh` and the API Dockerfile deploy from `pnpm-lock.yaml` (no `--legacy` re-resolution from the registry), and `scripts/check-package-lock.mjs` fails the build if any shipped package is not a locked version (the last zip had 33). Overrides fix `minimatch`, `cross-spawn` and `fast-xml-parser` advisories, so the CI dependency audit passes again; production has none.
   - **Rate limits count per client again.** App Service forwards `ip:port` (a new port per connection), so every limit gave each connection a fresh allowance and API-key address lists never matched; `req.ip` is now the bare address for everything.

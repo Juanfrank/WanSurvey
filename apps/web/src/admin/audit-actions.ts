@@ -90,6 +90,7 @@ export const AUDIT_ACTIONS = [
   'share_link.created',
   'share_link.revoked',
   'library_item.created',
+  'library_item.updated',
   'library_item.deleted',
   'sample_field.updated',
   'assignment.created',
