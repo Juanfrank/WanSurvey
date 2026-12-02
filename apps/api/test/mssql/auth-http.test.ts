@@ -2,6 +2,8 @@ import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { totp } from '../../src/common/crypto.js';
+import { AuthService } from '../../src/auth/auth.service.js';
+import { resetConfigCache } from '../../src/config.js';
 import {
   PASSWORD,
   auditActions,
@@ -216,5 +218,110 @@ describe.skipIf(!configured)('SQL Server: sign-in and sessions over HTTP', () =>
       .send({ tenantId: third.id });
     expect(refused.status).toBe(403);
     expect(await auditActions(t.owner, tenant.id)).toContain('auth.tenant_switched');
+  });
+
+  it('counts codes tried at the same moment before checking them: no more than the lock allows', async () => {
+    const owner = await createUser(t.owner, tenant.id, [{ role: 'owner' }]);
+    const agent = request.agent(t.app.getHttpServer());
+    const res = await agent
+      .post('/api/v1/auth/login')
+      .send({ email: owner.email, password: PASSWORD, tenant: tenant.slug });
+    expect(res.body.mfaState).toBe('pending');
+    const wrong = totp(owner.totpSecret!) === '000000' ? '111111' : '000000';
+    const answers = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        agent
+          .post('/api/v1/auth/2fa/verify')
+          .set('x-csrf-token', res.body.csrfToken)
+          .send({ code: wrong }),
+      ),
+    );
+    // LOGIN_LOCK_AFTER is 3 in these tests: three codes are checked, the rest refused unchecked.
+    const codes = answers.map((a) => a.body.code as string).sort();
+    expect(codes.filter((c) => c === 'INVALID_CODE')).toHaveLength(3);
+    expect(codes.filter((c) => c === 'ACCOUNT_LOCKED')).toHaveLength(7);
+    // While locked, even the right code is not checked.
+    const right = await agent
+      .post('/api/v1/auth/2fa/verify')
+      .set('x-csrf-token', res.body.csrfToken)
+      .send({ code: totp(owner.totpSecret!) });
+    expect(right.status).toBe(429);
+    expect(right.body.code).toBe('ACCOUNT_LOCKED');
+    // The owner is told once.
+    expect(
+      t.mailer.sent.filter((m) => m.to === owner.email && /locked/.test(m.subject)),
+    ).toHaveLength(1);
+  });
+
+  it('tells a session still waiting for its code nothing about the person or organisations', async () => {
+    const owner = await createUser(t.owner, tenant.id, [{ role: 'owner' }]);
+    const agent = request.agent(t.app.getHttpServer());
+    const res = await agent
+      .post('/api/v1/auth/login')
+      .send({ email: owner.email, password: PASSWORD, tenant: tenant.slug });
+    expect(res.body.mfaState).toBe('pending');
+    const me = await agent.get('/api/v1/auth/me');
+    expect(me.status).toBe(200);
+    expect(me.body).toMatchObject({
+      user: null,
+      mfaState: 'pending',
+      csrfToken: res.body.csrfToken,
+      tenants: [],
+      memberships: [],
+      permissions: [],
+    });
+    expect(JSON.stringify(me.body)).not.toContain(owner.email);
+    expect(me.body.theme).toBeUndefined();
+    const tenants = await agent.get('/api/v1/auth/tenants');
+    expect(tenants.status).toBe(403);
+    expect(tenants.body.code).toBe('MFA_REQUIRED');
+    // After the code, everything.
+    await sql`UPDATE users SET totp_last_step = NULL WHERE id = ${owner.id}`.execute(t.owner);
+    await agent
+      .post('/api/v1/auth/2fa/verify')
+      .set('x-csrf-token', res.body.csrfToken)
+      .send({ code: totp(owner.totpSecret!) });
+    const full = await agent.get('/api/v1/auth/me');
+    expect(full.body.user.email).toBe(owner.email);
+    expect(full.body.memberships.length).toBeGreaterThan(0);
+  });
+});
+
+describe.skipIf(!configured)('SQL Server: second-factor codes limited per account', () => {
+  it('counts the codes of every session of the account together', async () => {
+    process.env.LOGIN_RATE_LIMIT = '2';
+    resetConfigCache();
+    const t = await bootstrap();
+    try {
+      const tenant = await createTenant(t.owner);
+      const owner = await createUser(t.owner, tenant.id, [{ role: 'owner' }]);
+      // Three sessions waiting for the code (opened directly: sign-in itself is limited per address).
+      const sessions = await Promise.all(
+        [0, 1, 2].map(() =>
+          t.app.get(AuthService).openSession(tenant.id, owner.id, {
+            totpEnabled: true,
+            mfaVerifiedBy: null,
+            authMethod: 'password',
+            action: 'auth.login',
+            client: { ip: null, userAgent: null },
+          }),
+        ),
+      );
+      const statuses: (string | number)[] = [];
+      for (const s of sessions) {
+        const r = await request(t.app.getHttpServer())
+          .post('/api/v1/auth/2fa/verify')
+          .set('Cookie', `ws_sid=${s.cookie}`)
+          .set('x-csrf-token', s.csrfToken)
+          .send({ code: '000000' });
+        statuses.push(r.body.code ?? r.status);
+      }
+      // One code per session, yet the third is refused: the account had its two this minute.
+      expect(statuses).toEqual(['INVALID_CODE', 'INVALID_CODE', 'TOO_MANY_ATTEMPTS']);
+    } finally {
+      await t.close();
+      process.env.LOGIN_RATE_LIMIT = '1000';
+      resetConfigCache();
+    }
   });
 });

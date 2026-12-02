@@ -103,7 +103,7 @@ export class PublicSurveyController {
   @Header('Content-Type', 'image/gif')
   @Header('Cache-Control', 'no-store')
   async open(@Param('file') file: string, @Res() res: Response) {
-    await this.cawi.track(file.replace(/\.gif$/, ''), 'open');
+    await this.cawi.trackOpen(file.replace(/\.gif$/, ''));
     res.end(PIXEL);
   }
 
@@ -111,7 +111,7 @@ export class PublicSurveyController {
   @Public()
   @Get('t/c/:token')
   async click(@Param('token') token: string, @Res() res: Response) {
-    res.redirect(302, await this.cawi.track(token, 'click'));
+    res.redirect(302, await this.cawi.track(token));
   }
 
   @Public()

@@ -213,6 +213,10 @@ export const messagesEn = {
     SETUP_NOT_STARTED: 'Start setting up two-step verification first.',
     TWOFA_ENABLED: 'Two-step verification is already on.',
     LINK_INVALID: 'This link is not valid or has expired.',
+    PASSWORD_BY_EMAIL:
+      'This address was also invited by another organisation: choose your password with “Forgot your password?” first, then open this link again.',
+    TOO_MANY_ATTEMPTS: 'Too many codes in a short time. Wait a minute and try again.',
+    JSON_REQUIRED: 'The request was not sent by this app. Reload the page and try again.',
     LINK_EXPIRED: 'This link has expired.',
     LINK_REVOKED: 'This link was withdrawn.',
     TERMS_VERSION: 'The terms changed: read the current version before accepting.',
@@ -225,6 +229,7 @@ export const messagesEn = {
     CANNOT_MANAGE_USER: 'You cannot manage this person.',
     CANNOT_GRANT_ROLE: 'You cannot give that role.',
     OWNER_ONLY: 'Only owners can give the Owner role.',
+    DOMAIN_OWNER_ONLY: 'Only an owner of the organisation can add a sign-in domain.',
     REASON_REQUIRED: 'Say why an external client gets access to interviews or personal data.',
     CONFLICT: 'A team with this name already exists.',
     PROJECT_CODE_TAKEN: 'A project with this code already exists.',
@@ -527,6 +532,11 @@ export const messagesEs: MessagesCatalogue = {
     SETUP_NOT_STARTED: 'Primero empiece a configurar la verificación en dos pasos.',
     TWOFA_ENABLED: 'La verificación en dos pasos ya está activada.',
     LINK_INVALID: 'Este enlace no es válido o ya venció.',
+    PASSWORD_BY_EMAIL:
+      'Otra organización también invitó a este correo: elija primero su contraseña con «¿Olvidó su contraseña?» y luego abra este enlace de nuevo.',
+    TOO_MANY_ATTEMPTS: 'Demasiados códigos en poco tiempo. Espere un minuto e inténtelo de nuevo.',
+    JSON_REQUIRED:
+      'La solicitud no la envió esta aplicación. Recargue la página e inténtelo de nuevo.',
     LINK_EXPIRED: 'Este enlace ya venció.',
     LINK_REVOKED: 'Este enlace fue retirado.',
     TERMS_VERSION: 'Las condiciones cambiaron: lea la versión actual antes de aceptar.',
@@ -539,6 +549,8 @@ export const messagesEs: MessagesCatalogue = {
     CANNOT_MANAGE_USER: 'No puede gestionar a esta persona.',
     CANNOT_GRANT_ROLE: 'No puede dar ese rol.',
     OWNER_ONLY: 'Solo un Propietario puede dar el rol de Propietario.',
+    DOMAIN_OWNER_ONLY:
+      'Solo un Propietario de la organización puede agregar un dominio de ingreso.',
     REASON_REQUIRED:
       'Indique por qué un cliente externo accede a entrevistas o a datos personales.',
     CONFLICT: 'Ya existe un equipo con ese nombre.',

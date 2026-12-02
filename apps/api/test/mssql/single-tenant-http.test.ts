@@ -474,6 +474,12 @@ describe.skipIf(!configured)('SQL Server: single-tenant mode', () => {
       mailer.sent.length = 0;
       await http().post('/api/v1/auth/password/forgot').send({ email: B.pm.email });
       await http().post('/api/v1/auth/password/forgot').send({ email: A.pm.email });
+      // Sent by a background job after the answer (its timing tells nothing): waited for.
+      await vi.waitFor(() => expect(mailer.sent.map((m) => m.to)).toEqual([A.pm.email]), {
+        timeout: 5000,
+      });
+      // …and nothing more for the address of the closed organisation.
+      await new Promise((r) => setTimeout(r, 300));
       expect(mailer.sent.map((m) => m.to)).toEqual([A.pm.email]);
       // The owner of the second cannot sign in either.
       expect(

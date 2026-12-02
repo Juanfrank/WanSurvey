@@ -200,8 +200,9 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
     const claims = person(email);
     const first = await signIn(org.slug, claims);
     const me = await first.agent.get('/api/v1/auth/me');
-    expect(me.body.user.name).toBe('Ana Pérez');
     expect(me.body.authMethod).toBe('sso');
+    const [named] = await admin`select name from users where id = ${user.id}`;
+    expect(named!.name).toBe('Ana Pérez');
     // A name changed in the app afterwards stays, sign-in after sign-in.
     await admin`update users set name = 'Ana P.' where id = ${user.id}`;
     await signIn(org.slug, claims);
@@ -277,6 +278,87 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
     expect(callback.headers.location).not.toContain('sso_error');
     expect((await agent.get('/api/v1/auth/me')).body.user.id).toBe(user.id);
     expect(await admin`select 1 from user_identities where user_id = ${user.id}`).toHaveLength(1);
+  });
+
+  it('a password session left idle does not link a Microsoft identity', async () => {
+    const home = await createTenant(t.owner);
+    const org = await ssoTenant();
+    const user = await createUser(t.owner, home.id, [{ role: 'supervisor' }], {
+      email: `idle-${uuidv7()}@agency.org`,
+    });
+    await admin`insert into tenant_members (id, tenant_id, user_id, status) values (${uuidv7()}, ${org.id}, ${user.id}, 'invited')`;
+    const signedIn = await login(t, user, home.slug);
+    await admin`update sessions set last_seen_at = dateadd(hour, -2, sysdatetimeoffset()) where user_id = ${user.id}`;
+    const { callback } = await signIn(org.slug, person(user.email), {}, signedIn.agent);
+    expect(callback.headers.location).toBe(`${WEB}/login?sso_error=link_required`);
+    expect(await admin`select 1 from user_identities where user_id = ${user.id}`).toHaveLength(0);
+  });
+
+  describe('which address of the token links an account', () => {
+    const linkAudit = async (userId: string) => {
+      const [row] =
+        await admin`select details from audit_log where action = 'user.identity_linked' and target_id = ${userId}`;
+      return (row?.details ?? null) as Record<string, unknown> | null;
+    };
+
+    it("not the directory's unverified e-mail: no link, no second account", async () => {
+      const org = await ssoTenant();
+      // An invited owner, not yet signed in; someone of the directory has their address as mail.
+      const owner = await createUser(t.owner, org.id, [{ role: 'owner' }], {
+        email: `jefa-${uuidv7()}@agency.org`,
+        memberStatus: 'invited',
+      });
+      await admin`update users set status = 'pending', password_hash = null where id = ${owner.id}`;
+      const upn = `mallory-${uuidv7()}@agency.org`;
+      const impostor = person(owner.email, { preferred_username: upn, amr: ['pwd', 'mfa'] });
+      const { agent, callback } = await signIn(org.slug, impostor);
+      expect(callback.headers.location).toBe(`${WEB}/login?sso_error=email_not_verified`);
+      expect((await agent.get('/api/v1/auth/me')).status).toBe(401);
+      expect(await admin`select 1 from user_identities where user_id = ${owner.id}`).toHaveLength(
+        0,
+      );
+      expect(await admin`select 1 from users where email = ${upn}`).toHaveLength(0);
+      const [still] = await admin`select status from users where id = ${owner.id}`;
+      expect(still!.status).toBe('pending');
+    });
+
+    it('the e-mail when the directory verified its domain (xms_edov), and says how', async () => {
+      const org = await ssoTenant();
+      const user = await createUser(t.owner, org.id, [{ role: 'interviewer' }], {
+        email: `mail-${uuidv7()}@agency.org`,
+        memberStatus: 'invited',
+      });
+      const claims = person(user.email, {
+        preferred_username: `upn-${uuidv7()}@agency.onmicrosoft.com`,
+        xms_edov: true,
+      });
+      expect((await signIn(org.slug, claims)).callback.headers.location).toBe(`${WEB}/`);
+      expect(await linkAudit(user.id)).toMatchObject({
+        matchedBy: 'email_verified',
+        email: user.email,
+        oid: claims.oid,
+      });
+    });
+
+    it('the user principal name when the e-mail is not verified', async () => {
+      const org = await ssoTenant();
+      const user = await createUser(t.owner, org.id, [{ role: 'interviewer' }], {
+        email: `upn-${uuidv7()}@agency.org`,
+        memberStatus: 'invited',
+      });
+      const claims = person(`other-${uuidv7()}@agency.org`, { preferred_username: user.email });
+      expect((await signIn(org.slug, claims)).callback.headers.location).toBe(`${WEB}/`);
+      expect(await linkAudit(user.id)).toMatchObject({ matchedBy: 'upn', email: user.email });
+      // The usual directory, where the e-mail is the UPN.
+      const plain = await createUser(t.owner, org.id, [{ role: 'interviewer' }], {
+        email: `same-${uuidv7()}@agency.org`,
+        memberStatus: 'invited',
+      });
+      expect((await signIn(org.slug, person(plain.email))).callback.headers.location).toBe(
+        `${WEB}/`,
+      );
+      expect(await linkAudit(plain.id)).toMatchObject({ matchedBy: 'email_is_upn' });
+    });
   });
 
   it('an identity linked in another organisation on the same directory needs an allowed domain here', async () => {
@@ -467,7 +549,8 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
   describe('settings', () => {
     it('admins save settings; the secret is encrypted and never returned', async () => {
       const org = await createTenant(t.owner);
-      const adminUser = await createUser(t.owner, org.id, [{ role: 'admin' }]);
+      // An owner: with several organisations, a new domain is claimed by an owner only.
+      const adminUser = await createUser(t.owner, org.id, [{ role: 'owner' }]);
       const a = await login(t, adminUser, org.slug);
       const empty = await a.agent.get('/api/v1/tenant/sso');
       expect(empty.body).toMatchObject({
@@ -513,12 +596,35 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
       expect(JSON.stringify(log!.details)).not.toContain('super-secret-value');
     });
 
+    it('with several organisations, a new domain is claimed by an owner only', async () => {
+      const org = await createTenant(t.owner);
+      const adm = await login(t, await createUser(t.owner, org.id, [{ role: 'admin' }]), org.slug);
+      const own = await login(t, await createUser(t.owner, org.id, [{ role: 'owner' }]), org.slug);
+      const put = (s: Awaited<ReturnType<typeof login>>, domains: string[], enforceSso = false) =>
+        s.agent.put('/api/v1/tenant/sso').set('x-csrf-token', s.csrf).send({
+          entraTenantId: randomUUID(),
+          clientId: CLIENT_ID,
+          clientSecret: 'x',
+          enabled: true,
+          enforceSso,
+          allowedDomains: domains,
+        });
+      const mine = `claim-${uuidv7().slice(-8)}.org`;
+      const refused = await put(adm, [mine]);
+      expect(refused.status).toBe(403);
+      expect(refused.body.code).toBe('DOMAIN_OWNER_ONLY');
+      expect(await admin`select 1 from tenant_sso where tenant_id = ${org.id}`).toHaveLength(0);
+      expect((await put(own, [mine])).status).toBe(200);
+      // Domains the organisation holds already stay the administrators' to edit.
+      expect((await put(adm, [mine], true)).status).toBe(200);
+    });
+
     it('two organisations saving the same domain at once cannot both get it', async () => {
       const domain = `race-${uuidv7().slice(-8)}.org`;
       const admins = await Promise.all(
         [0, 1].map(async () => {
           const org = await createTenant(t.owner);
-          return login(t, await createUser(t.owner, org.id, [{ role: 'admin' }]), org.slug);
+          return login(t, await createUser(t.owner, org.id, [{ role: 'owner' }]), org.slug);
         }),
       );
       const results = await Promise.all(

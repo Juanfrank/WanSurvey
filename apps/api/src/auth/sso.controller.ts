@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Body,
   Controller,
   Get,
@@ -15,7 +16,15 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
-import { Auth, Public, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { ROLE_RANK } from '@wansurvey/schema';
+import {
+  Auth,
+  Public,
+  RequirePermission,
+  tenantRank,
+  type AuthContext,
+} from '../common/auth-context.js';
+import { Tenancy } from '../tenants/tenancy.js';
 import { SESSION_COOKIE, setSessionCookies } from '../common/cookies.js';
 import { encryptField } from '../common/crypto.js';
 import { ZodPipe } from '../common/zod.js';
@@ -166,6 +175,7 @@ export class SsoSettingsController {
     private readonly sso: SsoService,
     private readonly configs: SsoConfigs,
     @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly tenancy: Tenancy,
   ) {}
 
   @Get()
@@ -224,6 +234,25 @@ export class SsoSettingsController {
         if (owners.some((id) => id !== ctx.tenantId)) throw taken(domain);
       }
       const current = await t.ssoSettings();
+      // A domain is claimed first come, first served, and whoever holds it decides who of that
+      // domain signs in to which organisation. With several organisations and no list of the
+      // deployment's domains (ENTRA_ALLOWED_DOMAINS, set by those who run the installation), a
+      // domain this organisation does not hold yet is claimed only by one of its owners (people
+      // the operators appointed), not by any administrator. Domains it holds already stay
+      // editable by administrators, and one organisation alone (SINGLE_TENANT) has nobody to
+      // take a domain from.
+      const fresh = domains.filter((d) => !(current?.allowedDomains ?? []).includes(d));
+      if (
+        fresh.length &&
+        !this.tenancy.single &&
+        !directory?.allowedDomains.length &&
+        tenantRank(ctx.memberships) < ROLE_RANK.owner
+      )
+        throw new ForbiddenException({
+          code: 'DOMAIN_OWNER_ONLY',
+          message: `Only an owner of the organisation can add a sign-in domain: ${fresh.join(', ')}`,
+          domains: fresh,
+        });
       const secretEnc = directory
         ? null
         : body.clientSecret

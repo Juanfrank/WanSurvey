@@ -89,7 +89,13 @@ export class MockEntra {
     }
     this.codes.delete(form.get('code')!);
     const now = Math.floor(Date.now() / 1000);
-    const idToken = await new SignJWT({ tid, ...issued.claims })
+    // Microsoft's v2.0 ID token always carries `preferred_username` (the UPN) with the `profile`
+    // scope; in most directories it is also the e-mail address. Tests set it (or null) to differ.
+    const idToken = await new SignJWT({
+      tid,
+      preferred_username: issued.claims.email,
+      ...issued.claims,
+    })
       .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
       .setIssuer(issued.issuer ?? `${this.host}/${tid}/v2.0`)
       .setAudience(issued.audience ?? issued.clientId)

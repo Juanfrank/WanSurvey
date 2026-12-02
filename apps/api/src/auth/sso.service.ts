@@ -43,6 +43,11 @@ export interface EntraClaims extends JWTPayload {
   nonce?: string;
   email?: string;
   preferred_username?: string;
+  /**
+   * Optional claim "email domain owner verified" (added to the app registration): true when the
+   * `email` claim's domain is verified in the directory.
+   */
+  xms_edov?: boolean | string | number;
   name?: string;
   given_name?: string;
   amr?: string[];
@@ -57,6 +62,35 @@ export function safeReturnTo(value: unknown): string {
 
 const pkceChallenge = (verifier: string) =>
   createHash('sha256').update(verifier).digest('base64url');
+
+/** How the address of an ID token was established (recorded when an identity is first linked). */
+export type AddressSource = 'email_verified' | 'email_is_upn' | 'upn';
+
+/**
+ * The address WanSurvey goes by for these claims, and how it can be trusted. The `email` claim is
+ * whatever the directory's `mail` attribute holds (Microsoft does not verify it, and whoever can
+ * edit that attribute could put an owner's address there), so it counts only when its domain is
+ * verified for the directory (`xms_edov`, an optional claim) or it is the same as
+ * `preferred_username`, the user principal name, which is unique in the directory and always of
+ * one of its verified domains. Otherwise the UPN is the address. Null: neither is usable.
+ */
+export function addressOf(
+  claims: Pick<EntraClaims, 'email' | 'preferred_username' | 'xms_edov'>,
+): { address: string; source: AddressSource; unverifiedEmail: string | null } | null {
+  const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
+  const upn =
+    typeof claims.preferred_username === 'string'
+      ? claims.preferred_username.trim().toLowerCase()
+      : '';
+  const edov = [true, 'true', 1, '1'].includes(claims.xms_edov as never);
+  if (email.includes('@') && edov)
+    return { address: email, source: 'email_verified', unverifiedEmail: null };
+  if (email.includes('@') && email === upn)
+    return { address: email, source: 'email_is_upn', unverifiedEmail: null };
+  if (upn.includes('@'))
+    return { address: upn, source: 'upn', unverifiedEmail: email.includes('@') ? email : null };
+  return null;
+}
 
 /**
  * Microsoft Entra ID (Azure AD) sign-in: OpenID Connect authorization code flow with PKCE,
@@ -157,7 +191,11 @@ export class SsoService {
     const parsed = parseSessionCookie(cookie);
     if (!parsed || !(await this.tenancy.allows(parsed.tenantId))) return null;
     return this.repo.inTenant(parsed.tenantId, (t) =>
-      t.passwordSessionUser(sha256Hex(parsed.token), new Date()),
+      t.passwordSessionUser(
+        sha256Hex(parsed.token),
+        new Date(),
+        this.config.SESSION_IDLE_MINUTES * 60_000,
+      ),
     );
   }
 
@@ -210,7 +248,8 @@ export class SsoService {
     signedInUser: () => Promise<string | null>,
   ): Promise<{ cookie: string; csrfToken: string; mfaState: string; returnTo: string }> {
     const fail = (c: string) => new SsoError(c, st.tenantId);
-    const email = (claims.email ?? claims.preferred_username ?? '').toLowerCase();
+    const found = addressOf(claims);
+    const email = found?.address ?? '';
     const domain = email.includes('@') ? email.split('@').pop()! : '';
 
     const issuer = claims.iss!;
@@ -250,8 +289,21 @@ export class SsoService {
     }
     const identityUser = await this.repo.identityUser(issuer, subject);
     const identity = identityUser ? { userId: identityUser } : null;
+    // A first sign-in goes by a trustworthy address only (see `addressOf`).
+    if (!identity && !found) throw fail('email_not_verified');
     if (!identity && !config.allowedDomains.includes(domain)) throw fail('domain_not_allowed');
     const existingId = identity?.userId ?? (await this.repo.userByEmail(email))?.id ?? null;
+    // The directory's unverified `email` names an account of WanSurvey that its UPN does not:
+    // it is not linked by that address (that would be the takeover the check is for), nor is a
+    // second account made for the same person. An administrator configures `xms_edov` or
+    // invites the UPN (docs/sso-entra.md).
+    if (
+      !identity &&
+      !existingId &&
+      found?.unverifiedEmail &&
+      (await this.repo.userByEmail(found.unverifiedEmail))
+    )
+      throw fail('email_not_verified');
     // An e-mail address in a token proves nothing about an account elsewhere: whoever runs
     // this organisation's directory can put any address there (the claim is not verified,
     // and a domain nobody claimed in WanSurvey may still be the address of someone in another
@@ -311,7 +363,15 @@ export class SsoService {
               actorUserId: userId,
               targetType: 'user',
               targetId: userId,
-              details: { provider: 'entra', email },
+              // How the identity was matched to the account (an address of the directory's that
+              // WanSurvey trusts: see `addressOf`), for whoever reviews first links.
+              details: {
+                provider: 'entra',
+                email,
+                matchedBy: found?.source ?? 'identity',
+                oid: subject,
+                issuer,
+              },
               ...client,
             });
           }
@@ -325,7 +385,11 @@ export class SsoService {
             actorUserId: userId,
             targetType: 'user',
             targetId: userId,
-            details: { email, accountCreated },
+            details: {
+              email,
+              accountCreated,
+              ...(identity ? {} : { identityLinked: true, matchedBy: found?.source, oid: subject }),
+            },
             ...client,
           });
           provisioned = true;

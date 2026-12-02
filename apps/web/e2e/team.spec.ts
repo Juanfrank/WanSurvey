@@ -256,6 +256,10 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
   }).toPass({ timeout: 30_000 });
   await forgot.page.getByRole('button', { name: 'Send link' }).click();
   await expect(forgot.page.getByText(/a link is on its way/)).toBeVisible();
+  // The e-mail leaves from a background job after the answer (its timing tells nothing).
+  await expect
+    .poll(() => sentMail().filter((m) => m.to === INES && /Reset/.test(m.subject)).length)
+    .toBeGreaterThan(0);
   await expect.poll(() => sentMail().filter((m) => m.to === INES).length).toBe(2);
   await forgot.page.goto(linkTo(INES));
   await forgot.page.getByLabel('Password', { exact: true }).fill('a brand new passphrase');

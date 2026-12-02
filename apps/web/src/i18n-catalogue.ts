@@ -103,6 +103,8 @@ const en = {
         'This e-mail already has a WanSurvey account in another organisation. Sign in with its password, then sign in with Microsoft to link them.',
       link_not_allowed:
         'This e-mail already has a WanSurvey account in another organisation. Ask an administrator of this organisation to add you.',
+      email_not_verified:
+        'Microsoft did not confirm your e-mail address for your organisation. Ask your administrator to add you with your Microsoft user name.',
       account_disabled: 'This account is disabled.',
       membership_deactivated: 'Your access to this organisation has been removed.',
       generic: 'Microsoft sign-in failed.',
@@ -339,6 +341,8 @@ const es: Catalogue = {
         'Este correo ya tiene una cuenta de WanSurvey en otra organización. Ingrese con su contraseña y luego con Microsoft para vincularlas.',
       link_not_allowed:
         'Este correo ya tiene una cuenta de WanSurvey en otra organización. Pida a un administrador de esta organización que lo agregue.',
+      email_not_verified:
+        'Microsoft no confirmó su correo para su organización. Pida a su administrador que lo agregue con su nombre de usuario de Microsoft.',
       account_disabled: 'Esta cuenta está deshabilitada.',
       membership_deactivated: 'Se retiró su acceso a esta organización.',
       generic: 'Falló el ingreso con Microsoft.',

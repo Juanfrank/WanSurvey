@@ -166,7 +166,8 @@ export class UsersService {
     await this.assertOrganisationDomain(ctx.tenantId, input.email);
     const external = this.externalAccess(roles, [], input.memberships, input.reason);
     // Accounts are global: an e-mail that already has one is linked, not duplicated.
-    const existingId = (await this.authRepo.userByEmail(input.email))?.id ?? null;
+    const existing = await this.authRepo.userByEmail(input.email);
+    const existingId = existing?.id ?? null;
     const userId = existingId ?? uuidv7();
     const result = await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.assertProjectsExist(t, input.memberships);
@@ -206,15 +207,20 @@ export class UsersService {
     const invitationLink = await this.sendInvitation(
       result.member,
       result.token,
-      !!existingId,
+      // An account still pending (invited elsewhere, never signed in) has no password to confirm.
+      !!existing && existing.status !== 'pending',
       result.org,
     );
-    // The link is also given to whoever invited, to pass on by other means (no e-mail yet).
+    // The link is also given to whoever invited, to pass on by other means (no e-mail yet), but
+    // only when it carries no secret (Microsoft sign-in) or the account is new, made by this very
+    // invitation. An account that already exists (pending or active, maybe of other
+    // organisations) is reached only through its own mailbox: its link would let whoever invited
+    // choose its password or try passwords on it.
     return {
       ...result.member,
       existingAccount: !!existingId,
       memberships: input.memberships,
-      invitationLink,
+      ...(this.linkShown(invitationLink, !existingId) ? { invitationLink } : {}),
     };
   }
 
@@ -244,6 +250,15 @@ export class UsersService {
       });
   }
 
+  /**
+   * Whether whoever invited may see the link: always without passwords (it names only the
+   * organisation); with passwords (it carries the token) only for an account nobody else can have
+   * a say in: pending and of this organisation alone.
+   */
+  private linkShown(link: string, accountOnlyHere: boolean): boolean {
+    return !link.includes('token=') || accountOnlyHere;
+  }
+
   private async sendInvitation(
     member: { email: string; name: string },
     token: string,
@@ -264,7 +279,9 @@ export class UsersService {
       });
       return link;
     }
-    const link = `${this.config.PUBLIC_URL}/accept-invitation?token=${encodeURIComponent(token)}`;
+    // `existing=1`: the page asks for the account's password from the start (a wrong one uses the
+    // link up, so the person should not first type a new password there by mistake).
+    const link = `${this.config.PUBLIC_URL}/accept-invitation?token=${encodeURIComponent(token)}${existingAccount ? '&existing=1' : ''}`;
     await this.mailer.send({
       to: member.email,
       subject: existingAccount
@@ -292,6 +309,10 @@ export class UsersService {
           message: 'This person has already accepted their invitation',
         });
       await t.voidInvitations(userId);
+      // Whether the account is still only this organisation's invitee (see `linkShown`).
+      const onlyHere =
+        member!.userStatus === 'pending' &&
+        (await this.authRepo.userTenants(userId, true, true)).every((x) => x.id === ctx.tenantId);
       const token = await t.issueInvitation(userId, INVITATION_TTL_HOURS);
       await t.audit(
         this.audit.fromContext(ctx, {
@@ -300,7 +321,7 @@ export class UsersService {
           targetId: userId,
         }),
       );
-      return { member: member!, token, org: await t.slug() };
+      return { member: member!, token, org: await t.slug(), onlyHere };
     });
     const invitationLink = await this.sendInvitation(
       result.member,
@@ -308,7 +329,7 @@ export class UsersService {
       result.member.userStatus !== 'pending',
       result.org,
     );
-    return { invitationLink };
+    return this.linkShown(invitationLink, result.onlyHere) ? { invitationLink } : {};
   }
 
   /** Gives a deactivated member their access back (still invited if they never accepted). */

@@ -379,7 +379,12 @@ export const passwordEn = {
   tooShort: 'The password needs at least {{min}} characters.',
   mismatch: 'The two passwords are not the same.',
   badLink: 'This link is not valid or has expired. Ask for a new one.',
-  wrongPassword: 'Enter the password of your existing account.',
+  acceptExistingHelp:
+    'You already have a WanSurvey account: enter its password to join this organisation.',
+  wrongPassword:
+    'That is not the password of your existing account. For your safety this link no longer works: ask whoever invited you to send the invitation again, or reset your password first.',
+  resetFirst:
+    'This address was also invited by another organisation. Choose your password with “Forgot your password?” first, then open this link again.',
   generic: 'It did not work. Try again.',
   toLogin: 'Go to sign in',
 };
@@ -406,7 +411,12 @@ export const passwordEs: typeof passwordEn = {
   tooShort: 'La contraseña necesita al menos {{min}} caracteres.',
   mismatch: 'Las dos contraseñas no son iguales.',
   badLink: 'Este enlace no es válido o venció. Pida uno nuevo.',
-  wrongPassword: 'Escriba la contraseña de su cuenta existente.',
+  acceptExistingHelp:
+    'Ya tiene una cuenta de WanSurvey: escriba su contraseña para unirse a esta organización.',
+  wrongPassword:
+    'Esa no es la contraseña de su cuenta existente. Por seguridad, este enlace ya no funciona: pida a quien lo invitó que le envíe la invitación de nuevo, o restablezca primero su contraseña.',
+  resetFirst:
+    'Otra organización también invitó a este correo. Elija primero su contraseña con «¿Olvidó su contraseña?» y luego abra este enlace de nuevo.',
   generic: 'No funcionó. Inténtelo de nuevo.',
   toLogin: 'Ir a ingresar',
 };

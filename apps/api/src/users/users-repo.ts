@@ -104,7 +104,8 @@ class MssqlUsersTx implements UsersTx {
     return this.people.setMemberStatus(this.tx, userId, status);
   }
   voidInvitations(userId: string) {
-    return this.sessionStore.voidTokens(this.tx, userId, 'invitation');
+    // This organisation's links only: one sent by another organisation is not this one's to end.
+    return this.sessionStore.voidTokens(this.tx, userId, 'invitation', this.tenantId);
   }
   async issueInvitation(userId: string, ttlHours: number) {
     const raw = randomToken();

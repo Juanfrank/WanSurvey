@@ -8,6 +8,7 @@ import {
   Post,
   Req,
   Res,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -37,6 +38,21 @@ const TokenPasswordBody = z.object({ token: z.string().min(20).max(512), passwor
 const ForgotBody = z.object({ email: z.string().email().max(254) });
 
 const authLimit = { default: { limit: () => loadConfig().LOGIN_RATE_LIMIT, ttl: 60_000 } };
+
+/**
+ * The public sign-in forms take JSON only, as the web app sends them. A page on another site can
+ * make the browser post an HTML form (urlencoded, multipart or plain text) here without any
+ * check, but not a JSON request: that one needs the site's permission (CORS, which is not
+ * given). This stops login CSRF: signing a victim into the attacker's account, or accepting an
+ * invitation or resetting a password in their browser.
+ */
+function jsonOnly(req: Request) {
+  if (!req.is('application/json'))
+    throw new UnsupportedMediaTypeException({
+      code: 'JSON_REQUIRED',
+      message: 'Send the request as application/json',
+    });
+}
 
 function client(req: Request): ClientInfo {
   return { ip: req.ip ?? null, userAgent: req.headers['user-agent'] ?? null };
@@ -90,6 +106,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    jsonOnly(req);
     this.passwordsOff();
     const result = await this.auth.login(body, client(req));
     setSessionCookies(res, this.config, result.cookie, result.csrfToken);
@@ -101,7 +118,7 @@ export class AuthController {
     };
   }
 
-  @AllowPendingMfa()
+  // Not before the second factor: the person's organisations are for a session fully signed in.
   @Get('tenants')
   tenants(@Auth() ctx: AuthContext) {
     this.tenancy.refuseIfSingle();
@@ -186,6 +203,7 @@ export class AuthController {
     @Body(new ZodPipe(TokenPasswordBody)) body: z.infer<typeof TokenPasswordBody>,
     @Req() req: Request,
   ) {
+    jsonOnly(req);
     this.passwordsOff();
     await this.auth.acceptInvitation(body, client(req));
   }
@@ -198,6 +216,7 @@ export class AuthController {
     @Body(new ZodPipe(ForgotBody)) body: z.infer<typeof ForgotBody>,
     @Req() req: Request,
   ) {
+    jsonOnly(req);
     this.passwordsOff();
     await this.auth.forgotPassword(body, client(req));
   }
@@ -210,6 +229,7 @@ export class AuthController {
     @Body(new ZodPipe(TokenPasswordBody)) body: z.infer<typeof TokenPasswordBody>,
     @Req() req: Request,
   ) {
+    jsonOnly(req);
     this.passwordsOff();
     await this.auth.resetPassword(body, client(req));
   }
