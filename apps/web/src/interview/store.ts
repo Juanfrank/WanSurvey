@@ -132,8 +132,15 @@ let deviceUser: string | null = null;
  */
 export function setDeviceUser(userId: string | null) {
   deviceUser = userId ? userId.toLowerCase() : null;
+  if (!userId) wiped = null;
 }
-export const currentDeviceUser = () => deviceUser;
+export const currentDeviceUser = () => (deviceUser && deviceUser !== wiped ? deviceUser : null);
+
+/** A person whose offline data is being wiped (M10): nothing opens it again, which would make it again. */
+let wiped: string | null = null;
+export function stopDeviceUser(userId: string) {
+  wiped = userId.toLowerCase();
+}
 
 /** A full device reads as such (nothing was written), anything else as it is. */
 const storageError = (e: DOMException | null, fallback: string): Error =>
@@ -275,9 +282,10 @@ export class InterviewStore {
     let dbName = name;
     let legacy = opts.legacy ?? null;
     if (!dbName) {
-      if (!deviceUser)
+      const user = currentDeviceUser();
+      if (!user)
         throw new DeviceError('NO_DEVICE_USER', 'Sign in to use the offline data of this device');
-      dbName = userDbName(deviceUser);
+      dbName = userDbName(user);
       if (opts.legacy === undefined) legacy = LEGACY_DB;
     }
     const open = indexedDB.open(dbName, VERSION);

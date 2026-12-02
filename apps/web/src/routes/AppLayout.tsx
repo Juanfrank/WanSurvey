@@ -155,14 +155,17 @@ export function AppLayout() {
 
   // A project closed while this device held some of its work: sent, then cleared (once per
   // organisation opened, and when the connection comes back).
+  // A device marked lost or revoked deletes its offline data and signs out (M10).
+  const revoked = useDeviceGuard(me.data?.mfaState === 'ok' ? me.data.user.id : null);
   const ready = me.data?.access.state === 'ok' ? me.data.tenantId : null;
   useEffect(() => {
-    if (!ready) return;
+    // Not on a device being wiped: the sweep would open its database again.
+    if (!ready || revoked) return;
     const sweep = () => void sweepClosedProjects();
     sweep();
     window.addEventListener('online', sweep);
     return () => window.removeEventListener('online', sweep);
-  }, [ready]);
+  }, [ready, revoked]);
 
   // The organisation's default theme and accent, for people who have not chosen their own.
   const theme = me.data?.theme;
@@ -185,8 +188,6 @@ export function AppLayout() {
     if (!(await confirmSignOut())) return;
     await endSession();
   };
-  // A device marked lost or revoked deletes its offline data and signs out (M10).
-  const revoked = useDeviceGuard(me.data?.mfaState === 'ok' ? me.data.user.id : null);
 
   if (me.error instanceof OfflineTooLong)
     return <OfflineTooLongPage days={me.error.days} onRetry={() => void me.refetch()} />;

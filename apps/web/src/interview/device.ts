@@ -12,6 +12,7 @@ import {
   hasUnsent,
   keepStorage,
   serverCopy,
+  stopDeviceUser,
   userDbName,
 } from './store.js';
 import { noteIfRevoked, Syncer } from './sync.js';
@@ -511,6 +512,10 @@ export async function checkDevice(): Promise<DeviceStatus | null> {
  * goes as soon as that tab lets it (each closes on the request).
  */
 export async function wipeDevice(userId: string): Promise<void> {
+  // From now on nothing opens this person's data (a page still loading would make it again),
+  // and a sweep under way ends first.
+  stopDeviceUser(userId);
+  await sweeping;
   let deviceId: string | undefined;
   const db = await openExisting(userDbName(userId));
   if (db) {
