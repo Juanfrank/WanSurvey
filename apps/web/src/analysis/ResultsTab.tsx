@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { toCsv } from '../csv.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
 import { localiseError, useNote } from '../i18n-messages.js';
@@ -476,17 +477,9 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
   const download = () => {
-    // Quoted, and a leading = + - @ neutralised so a spreadsheet does not run it as a formula.
-    const cell = (v: string | number | null) => {
-      const s = v === null ? '' : String(v);
-      return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-    };
+    // Quoted, and formulas neutralised (csv.ts), as every CSV the app makes.
     const rows = sheet((v) => v.toFixed(1));
-    save(
-      '﻿' + rows.map((l) => l.map(cell).join(',')).join('\r\n'),
-      'text/csv;charset=utf-8',
-      'csv',
-    );
+    save('﻿' + toCsv(rows, '\r\n'), 'text/csv;charset=utf-8', 'csv');
   };
   const [xlsxBusy, setXlsxBusy] = useState(false);
   const [xlsxError, setXlsxError] = useNote();

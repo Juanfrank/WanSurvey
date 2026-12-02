@@ -126,10 +126,10 @@ An address without an account can never lock, so answering a locked account diff
 
 ## V13 API
 
-| Item         | Status | Notes                                                             |
-| ------------ | ------ | ----------------------------------------------------------------- |
-| 13.1 Generic | ✅     | OpenAPI at `/docs`; JSON content types only                       |
-| 13.2 RESTful | ✅     | CSRF header on every state change; CORS not enabled (same origin) |
+| Item         | Status | Notes                                                                                                         |
+| ------------ | ------ | ------------------------------------------------------------------------------------------------------------- |
+| 13.1 Generic | ✅     | OpenAPI at `/docs` outside production only; JSON content types only; `Cache-Control: no-store` on API answers |
+| 13.2 RESTful | ✅     | CSRF header on every state change; CORS not enabled (same origin)                                             |
 
 ## V14 Configuration
 

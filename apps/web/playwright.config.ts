@@ -11,6 +11,8 @@ const appUrl =
 
 function apiEnv(): Record<string, string> {
   return {
+    // Required (no default): development, as a developer runs it (password sign-in on).
+    NODE_ENV: 'development',
     DATABASE_URL: appUrl,
     // No DATABASE_ADMIN_URL: the API would migrate at start, before global setup has made the
     // database; global setup migrates it.

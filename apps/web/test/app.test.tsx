@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, nextRouteFor, ssoStartUrl } from '../src/api.js';
+import { api, ApiError, nextRouteFor, ssoStartUrl } from '../src/api.js';
+import { useMe } from '../src/routes/AppLayout.js';
 import { router as appRouter } from '../src/router.js';
 
 function mockFetch(routes: Record<string, { status?: number; body: unknown }>) {
@@ -87,6 +88,39 @@ describe('api client', () => {
       '/api/v1/auth/sso/start?email=ana%40agency.org&returnTo=%2F',
     );
     expect(ssoStartUrl({ org: 'pj' })).toBe('/api/v1/auth/sso/start?org=pj&returnTo=%2F');
+  });
+});
+
+describe('the signed-in person kept for working offline', () => {
+  const ask = async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useMe(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    return result.current;
+  };
+  afterEach(() => localStorage.clear());
+
+  it('is used without a connection', async () => {
+    localStorage.setItem('wansurvey.me', JSON.stringify(me('ok')));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+    expect((await ask()).data?.user.email).toBe('ana@agency.org');
+    expect(localStorage.getItem('wansurvey.me')).not.toBeNull();
+  });
+
+  it('is forgotten when the server says the session has ended', async () => {
+    localStorage.setItem('wansurvey.me', JSON.stringify(me('ok')));
+    mockFetch({ '/auth/me': { status: 401, body: { statusCode: 401, message: 'Sign in' } } });
+    expect((await ask()).error).toBeInstanceOf(ApiError);
+    expect(localStorage.getItem('wansurvey.me')).toBeNull();
   });
 });
 

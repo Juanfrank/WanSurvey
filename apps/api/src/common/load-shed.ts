@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { isLiveStream } from './web.js';
 
 /**
  * Load shedding: at most `max` requests are handled at once by this process. Beyond that the
@@ -18,12 +19,9 @@ import type { NextFunction, Request, Response } from 'express';
 export function loadShedding(max: number, retryAfterSeconds = 2) {
   let inFlight = 0;
   const middleware = (req: Request, res: Response, next: NextFunction) => {
-    if (
-      max <= 0 ||
-      req.path === '/health' ||
-      (req.headers.accept ?? '').includes('text/event-stream')
-    )
-      return next();
+    // Only the live dashboard's stream by its route: an `Accept: text/event-stream` header on any
+    // other request would otherwise walk past the limit.
+    if (max <= 0 || req.path === '/health' || isLiveStream(req.method, req.path)) return next();
     if (inFlight >= limitFor(priority(req), max)) {
       res.setHeader('Retry-After', String(retryAfterSeconds));
       res.status(503).json({

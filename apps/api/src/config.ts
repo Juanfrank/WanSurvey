@@ -47,8 +47,15 @@ const SECRET_SETTINGS = new Set([
   'DATABASE_ADMIN_URL',
   'DATABASE_READONLY_URL',
   'APPLICATIONINSIGHTS_CONNECTION_STRING',
+  // A Redis password, and the storage account's key, travel inside these.
+  'REDIS_URL',
+  'AZURE_STORAGE_CONNECTION_STRING',
 ]);
-const EXAMPLE_SECRET = /(^|[:/@=])(dev-|change-me|admin1234)|change-me/i;
+/**
+ * The example values of this repository, which anyone can read: placeholders, and the passwords of
+ * apps/api/.env.example and docker-compose.yml (`Wansurvey_Dev1!`, `Wansurvey-App1!`).
+ */
+const EXAMPLE_SECRET = /(^|[:/@=])(dev-|change-me|admin1234)|change-me|Wansurvey[-_](Dev|App)1/i;
 
 /** The placeholders of appconfig/*.template.json: `<REQUIRED …>`, `<OPTIONAL …>`, `<CONDITIONAL …>`. */
 const TEMPLATE = /^<(REQUIRED|OPTIONAL|CONDITIONAL)\b[\s\S]*>$/;
@@ -82,8 +89,26 @@ const ipList = z
     }
   });
 
+export const NODE_ENV_MESSAGE =
+  'must be set: production on a real installation (Secure cookies, HSTS, the production checks); development or test on a developer machine';
+
+/**
+ * Stops the start unless NODE_ENV is one of the three values: read before anything else (the
+ * installation wizard runs before the rest of the configuration is read).
+ */
+export function requireNodeEnv(env: NodeJS.ProcessEnv = process.env): void {
+  if (!['development', 'test', 'production'].includes(env.NODE_ENV ?? ''))
+    throw new Error(`Invalid configuration:\n  NODE_ENV: ${NODE_ENV_MESSAGE}`);
+}
+
 const Env = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /**
+   * Required, no default: a missing one used to mean development, so an App Service without it
+   * ran with cookies not marked Secure, no HSTS and the production refusals off.
+   */
+  NODE_ENV: z.enum(['development', 'test', 'production'], {
+    error: NODE_ENV_MESSAGE,
+  }),
   PORT: z.coerce.number().int().default(3000),
   /** `mssql://…` as the restricted application user (the security policy applies to it). */
   DATABASE_URL: z.string().url(),
@@ -534,6 +559,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       throw new Error(
         'Invalid configuration:\n  AZURE_STORAGE_ACCOUNT_NAME and AZURE_STORAGE_CONTAINER (or AZURE_STORAGE_CONNECTION_STRING): required when EXPORT_STORAGE=blob',
       );
+    // Redis carries the sessions' rate limits and the jobs: in production only over TLS
+    // (rediss://), unless it runs on the same machine.
+    if (d.NODE_ENV === 'production' && d.REDIS_URL && !redisTlsOrLocal(d.REDIS_URL))
+      throw new Error(
+        'Invalid configuration:\n  REDIS_URL: must use TLS in production (rediss://, port 6380 on Azure Cache for Redis), unless Redis runs on localhost',
+      );
     if (d.NODE_ENV === 'production') {
       const examples = Object.entries(d)
         .filter(
@@ -591,6 +622,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   if (env === process.env) cached = parsed.data;
   return parsed.data;
+}
+
+/** rediss://, or plain redis:// to this same machine. */
+function redisTlsOrLocal(url: string): boolean {
+  const u = new URL(url);
+  if (u.protocol === 'rediss:') return true;
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  return host === 'localhost' || host === '::1' || /^127\./.test(host);
 }
 
 /** Tests change env between apps; production never calls this. */

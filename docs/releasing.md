@@ -9,7 +9,7 @@ The whole repository has **one version**, [Semantic Versioning 2.0.0](https://se
 (`MAJOR.MINOR.PATCH`, optionally `-rc.1`). It is in the root `package.json` and repeated in every
 workspace `package.json`; `node scripts/release.mjs check` (in CI) fails if one differs or if the
 CHANGELOG disagrees. The packages are private and ship together, so they are not versioned apart.
-The API reports it in its OpenAPI document (`/docs`) and in the start-up log line. `/health`
+The API reports it in its OpenAPI document (`/docs`, outside production) and in the start-up log line. `/health`
 does not carry it: it is public and says nothing about what runs.
 
 The version names a **release**, tagged `vMAJOR.MINOR.PATCH` in git. Between releases the files

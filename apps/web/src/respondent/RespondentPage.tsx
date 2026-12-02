@@ -17,6 +17,7 @@ import {
   type NewOp,
 } from '../interview/store.js';
 import { Syncer, type SyncResult } from '../interview/sync.js';
+import { forgetOpenLinkToken } from './open-link-store.js';
 import { respondentText } from './text.js';
 import { themeStyle, type Branding } from './theme.js';
 
@@ -145,6 +146,7 @@ export function RespondentPage({ token }: { token: string }) {
         if (cancelled) return;
         document.documentElement.lang = p.interview.language;
         if (p.interview.status !== 'in_progress') {
+          forgetOpenLinkToken(token);
           setPayload(p);
           setPhase('already');
           return;
@@ -311,10 +313,13 @@ export function RespondentPage({ token }: { token: string }) {
         },
       });
       await r.store.remove(payload!.interview.id);
+      forgetOpenLinkToken(token);
       setPhase('done');
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'SUBMITTED') setPhase('done');
-      else if (linkClosed(e)) setError(linkClosed(e));
+      if (e instanceof ApiError && e.code === 'SUBMITTED') {
+        forgetOpenLinkToken(token);
+        setPhase('done');
+      } else if (linkClosed(e)) setError(linkClosed(e));
       else {
         setProblem(t.sendFailed);
         setPhase('answering');

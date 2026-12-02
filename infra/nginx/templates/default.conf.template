@@ -24,10 +24,14 @@ server {
   # served (the app shell); the API sends its own.
 
   # The host's health check reaches the API (and through it the database) via this container.
+  # X-Forwarded-For as on the other locations: without it the client's own header went through
+  # unchanged, and the API (HEALTH_ALLOWED_IPS) read whatever address the client wrote in it.
   location = /health {
     proxy_pass ${API_UPSTREAM}/health;
     proxy_set_header Host $proxy_host;
     proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
     proxy_read_timeout 10s;
   }
 

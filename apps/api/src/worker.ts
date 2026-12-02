@@ -2,9 +2,10 @@ import 'reflect-metadata';
 import { createServer } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { loadConfig } from './config.js';
+import { loadConfig, requireNodeEnv } from './config.js';
 import { Engine } from './db/engine.js';
 import { initObservability } from './observability.js';
+import { appUserRole, ownerAsAppUser } from './setup/diagnose.js';
 import { setupRequired } from './setup/setup.js';
 import { log } from './common/log.js';
 import { appLogger } from './common/nest-logger.js';
@@ -13,6 +14,8 @@ import { appLogger } from './common/nest-logger.js';
  * The background worker (M1): the API's services without HTTP, running the BullMQ jobs
  * (e-mail dispatch, stats, exports) and their schedules. Needs REDIS_URL.
  */
+// Production must say so (Secure cookies, HSTS, the production checks): no default.
+requireNodeEnv();
 if (setupRequired()) {
   // The installation wizard (on the API) comes first: nothing to do until DATABASE_URL is set, and
   // exiting would only make the host restart this process in a loop.
@@ -27,6 +30,13 @@ if (!config.REDIS_URL) {
   log().error({ context: 'Worker' }, 'The worker needs REDIS_URL');
   process.exit(1);
 }
+// As the API does: never as the database's owner (row-level security would not apply to it).
+// A database not reachable yet is not this check's concern: the jobs wait for it as before.
+const ownerProblem = await appUserRole(config.DATABASE_URL).then(ownerAsAppUser, () => null);
+if (ownerProblem && config.NODE_ENV === 'production') {
+  log().error({ context: 'Worker' }, `Invalid configuration: ${ownerProblem}`);
+  process.exit(1);
+} else if (ownerProblem) log().warn({ context: 'Worker' }, ownerProblem);
 initObservability(config, 'worker');
 const app = await NestFactory.createApplicationContext(AppModule.register({ role: 'worker' }), {
   bufferLogs: true,

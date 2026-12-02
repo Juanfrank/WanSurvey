@@ -7,10 +7,17 @@
  * What it understands: literals, `.`, classes `[a-z0-9_]` and `[^…]`, the escapes `\d \D \w \W \s \S`
  * (and `\.` and the like for a literal), groups `( … )`, alternation `|`, the quantifiers
  * `* + ? {n} {n,} {n,m}` (up to 100), and the anchors `^` and `$`. Without anchors a pattern may
- * match anywhere in the text. Case does not matter. No back-references, no look-around.
+ * match anywhere in the text. Case does not matter, unless `caseSensitive` (the validation pattern
+ * of a text question, which was a native RegExp and told capitals apart). `(?:…)` is a group too.
+ * No back-references, no look-around.
  */
 
 export class RegexError extends Error {}
+
+export interface RegexOptions {
+  /** Capitals and small letters differ (default: they do not). */
+  caseSensitive?: boolean;
+}
 
 type Node =
   | { t: 'empty' }
@@ -39,7 +46,7 @@ const ESCAPES: Record<string, (c: string) => boolean> = {
   S: (c) => !isSpace(c),
 };
 
-function parse(pattern: string): Node {
+function parse(pattern: string, caseSensitive: boolean): Node {
   if (pattern.length > MAX_PATTERN) throw new RegexError('the pattern is too long');
   const cs = Array.from(pattern);
   let i = 0;
@@ -47,7 +54,8 @@ function parse(pattern: string): Node {
     throw new RegexError(m);
   };
 
-  const literal = (ch: string): Node => ({ t: 'test', f: (c) => lower(c) === lower(ch) });
+  const fold = caseSensitive ? (c: string) => c : lower;
+  const literal = (ch: string): Node => ({ t: 'test', f: (c) => fold(c) === fold(ch) });
 
   function escapeTest(): Node {
     const e = cs[i++];
@@ -73,7 +81,7 @@ function parse(pattern: string): Node {
         if (e === undefined) return fail('a backslash with nothing after it');
         const f = ESCAPES[e];
         if (f) tests.push(f);
-        else tests.push((x) => lower(x) === lower(e));
+        else tests.push((x) => fold(x) === fold(e));
         continue;
       }
       if (cs[i] === '-' && cs[i + 1] !== undefined && cs[i + 1] !== ']') {
@@ -81,11 +89,12 @@ function parse(pattern: string): Node {
         i += 2;
         if (hi < c) fail(`the range ${c}-${hi} runs backwards`);
         tests.push((x) => {
+          if (caseSensitive) return x >= c && x <= hi;
           const l = lower(x);
           const u = x.toUpperCase();
           return (l >= c && l <= hi) || (u >= c && u <= hi) || (x >= c && x <= hi);
         });
-      } else tests.push((x) => lower(x) === lower(c));
+      } else tests.push((x) => fold(x) === fold(c));
     }
     return { t: 'test', f: (c) => tests.some((f) => f(c)) !== negate };
   }
@@ -100,6 +109,8 @@ function parse(pattern: string): Node {
     const c = cs[i++]!;
     switch (c) {
       case '(': {
+        // A non-capturing group is a group (nothing here captures).
+        if (cs[i] === '?' && cs[i + 1] === ':') i += 2;
         const inner = alt();
         if (cs[i++] !== ')') fail('a ( was never closed');
         return inner;
@@ -197,8 +208,8 @@ interface Program {
   anchored: boolean;
 }
 
-function compile(pattern: string): Program {
-  const tree = parse(pattern);
+function compile(pattern: string, caseSensitive: boolean): Program {
+  const tree = parse(pattern, caseSensitive);
   const states: State[] = [];
   const add = (s: State) => {
     if (states.length >= MAX_STATES) throw new RegexError('the pattern is too large');
@@ -248,25 +259,26 @@ function compile(pattern: string): Program {
 
 const cache = new Map<string, Program | RegexError>();
 
-function program(pattern: string): Program {
-  let p = cache.get(pattern);
+function program(pattern: string, caseSensitive = false): Program {
+  const key = `${caseSensitive ? 'c' : 'i'}${pattern}`;
+  let p = cache.get(key);
   if (p === undefined) {
     try {
-      p = compile(pattern);
+      p = compile(pattern, caseSensitive);
     } catch (e) {
       p = e instanceof RegexError ? e : new RegexError('the pattern cannot be read');
     }
     if (cache.size >= 200) cache.delete(cache.keys().next().value!);
-    cache.set(pattern, p);
+    cache.set(key, p);
   }
   if (p instanceof RegexError) throw p;
   return p;
 }
 
 /** The error in a pattern, or null when it is fine. */
-export function regexProblem(pattern: string): string | null {
+export function regexProblem(pattern: string, opts: RegexOptions = {}): string | null {
   try {
-    program(pattern);
+    program(pattern, opts.caseSensitive);
     return null;
   } catch (e) {
     return e instanceof RegexError ? e.message : 'the pattern cannot be read';
@@ -274,8 +286,8 @@ export function regexProblem(pattern: string): string | null {
 }
 
 /** Whether the pattern matches somewhere in the text (anchors with ^ and $). Throws RegexError. */
-export function regexTest(pattern: string, text: string): boolean {
-  const { states, start, anchored } = program(pattern);
+export function regexTest(pattern: string, text: string, opts: RegexOptions = {}): boolean {
+  const { states, start, anchored } = program(pattern, opts.caseSensitive);
   const chars = Array.from(text);
   const n = chars.length;
   let current = new Set<number>();
@@ -318,4 +330,18 @@ export function regexTest(pattern: string, text: string): boolean {
     current = next;
   }
   return false;
+}
+
+/**
+ * The validation pattern of a text question: the whole answer must match, capitals count. Null when
+ * the pattern is one this matcher cannot run (the questionnaire's check reports it to its authors;
+ * meanwhile the answer is not held up by it).
+ */
+export function matchesPattern(pattern: string, text: string): boolean | null {
+  try {
+    return regexTest(`^(?:${pattern})$`, text, { caseSensitive: true });
+  } catch (e) {
+    if (e instanceof RegexError) return null;
+    throw e;
+  }
 }

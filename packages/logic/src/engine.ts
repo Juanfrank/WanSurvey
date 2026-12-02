@@ -16,6 +16,7 @@ import type { Namespace } from './ast.js';
 import type { CompiledQuestionnaire } from './compile.js';
 import { evaluate, type Scope } from './evaluator.js';
 import { seededRandom } from './hash.js';
+import { matchesPattern } from './safeRegex.js';
 import { formatKey, framesKey, parseKey, type Frame } from './keys.js';
 import { questionOptions, type CompiledExpr, type CompiledNode } from './model.js';
 import { orderItems } from './order.js';
@@ -1583,15 +1584,10 @@ export class InterviewSession {
         const s = value as string;
         if (q.maxLength !== undefined && s.length > q.maxLength)
           add('max_length', DEFAULT_MESSAGES.maxLength(q.maxLength), { n: String(q.maxLength) });
-        if (q.pattern !== undefined) {
-          let re: RegExp | null;
-          try {
-            re = new RegExp(`^(?:${q.pattern})$`, 'u');
-          } catch {
-            re = null;
-          }
-          if (re && !re.test(s)) add('pattern', DEFAULT_MESSAGES.pattern);
-        }
+        // The linear-time matcher, not RegExp: a pattern such as (a+)+$ would hang the server on a
+        // long answer (the pattern is the author's, the answer anyone's).
+        if (q.pattern !== undefined && matchesPattern(q.pattern, s) === false)
+          add('pattern', DEFAULT_MESSAGES.pattern);
         if (q.format === 'email' && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(s))
           add('email', DEFAULT_MESSAGES.email);
         if (q.format === 'phone' && !/^\+?[\d\s\-().]{6,20}$/.test(s))

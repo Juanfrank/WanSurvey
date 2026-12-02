@@ -737,6 +737,12 @@ describe('link parameters pass the question checks', () => {
       }) as ContainerItem;
     expect(run([text({ pattern: '[A-Z]{3}' })], { p: 'ab1' }).getAnswer('T')).toBeNull();
     expect(run([text({ pattern: '[A-Z]{3}' })], { p: 'ABC' }).getAnswer('T')).toBe('ABC');
+    // A pattern that makes RegExp backtrack for minutes is checked at once.
+    const started = Date.now();
+    expect(
+      run([text({ pattern: '(a+)+$' })], { p: 'a'.repeat(30) + '!' }).getAnswer('T'),
+    ).toBeNull();
+    expect(Date.now() - started).toBeLessThan(2000);
     expect(run([text({ format: 'email' })], { p: 'nope' }).getAnswer('T')).toBeNull();
     const date = {
       kind: 'question',

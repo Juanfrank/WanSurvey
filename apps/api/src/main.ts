@@ -9,6 +9,9 @@ class ConfigError extends Error {}
 // with one that does not work yet and nobody to migrate (no DATABASE_ADMIN_URL); and with an owner
 // whose migrations fail (the server cannot be reached, the owner is refused, a migration fails).
 async function boot(): Promise<void> {
+  // First, before the wizard too: without NODE_ENV the process would not know it is in production
+  // (cookies not marked Secure, no HSTS, the production refusals off).
+  (await import('./config.js')).requireNodeEnv();
   if (setupRequired()) {
     const { startSetup } = await import('./setup/setup-app.js');
     await startSetup();
@@ -168,6 +171,7 @@ async function listen(): Promise<void> {
     observed = true;
     (await import('./observability.js')).initObservability(config);
   }
+  await refuseOwnerAsAppUser(config.DATABASE_URL, config.NODE_ENV === 'production');
   const app = await m.createApp();
   try {
     await app.listen(config.PORT);
@@ -194,6 +198,19 @@ async function listen(): Promise<void> {
       { context: 'Start' },
       'LOG_LEVEL=debug in production: every request, outside call and SQL statement is written. It is for short diagnoses: set it back to info (changing it restarts the app).',
     );
+}
+
+/**
+ * The application's user must not be the database's owner: row-level security would not separate
+ * the organisations, and nothing else would say so. Production refuses to start; elsewhere (a
+ * developer's database run as sa) it is said in the log.
+ */
+async function refuseOwnerAsAppUser(url: string, production: boolean): Promise<void> {
+  const { appUserRole, ownerAsAppUser } = await import('./setup/diagnose.js');
+  const problem = ownerAsAppUser(await appUserRole(url));
+  if (!problem) return;
+  if (production) throw new ConfigError(`Invalid configuration:\n  ${problem}`);
+  log().warn({ context: 'Start' }, problem);
 }
 
 await boot();

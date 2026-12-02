@@ -49,6 +49,28 @@ describe('webhook address guard', () => {
       expect(isPublicAddress(ip), ip).toBe(true);
   });
 
+  it('refuses the IPv6 forms that carry an IPv4 address inside', () => {
+    for (const ip of [
+      // IPv4-compatible (::/96) and mapped written in hexadecimal: 127.0.0.1 and 169.254.169.254.
+      '::7f00:1',
+      '::a9fe:a9fe',
+      '::ffff:7f00:1',
+      '0:0:0:0:0:ffff:a9fe:a9fe',
+      // IPv4-translated (::ffff:0:0:0/96), NAT64 local use, 6to4 and Teredo.
+      '::ffff:0:a00:1',
+      '64:ff9b:1::a00:1',
+      '2002:7f00:1::1',
+      '2001:0:4136:e378:8000:63bf:3fff:fdd2',
+      // Documentation and benchmarking.
+      '3fff::1',
+      '2001:2::1',
+    ])
+      expect(isPublicAddress(ip), ip).toBe(false);
+    // Ordinary global addresses, and a public IPv4 in the dotted mapped form, still pass.
+    for (const ip of ['2a00:1450:4001:80b::200e', '2001:4860:4860::8888', '::ffff:8.8.8.8'])
+      expect(isPublicAddress(ip), ip).toBe(true);
+  });
+
   it('accepts only https, with no credentials, and no private target', async () => {
     await expect(resolveTarget('http://8.8.8.8/hook')).rejects.toThrow(UnsafeUrlError);
     await expect(resolveTarget('https://user:pw@8.8.8.8/hook')).rejects.toThrow(UnsafeUrlError);

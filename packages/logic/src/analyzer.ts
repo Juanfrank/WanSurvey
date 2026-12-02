@@ -11,6 +11,7 @@ import {
 import { SKIP_END, SKIP_END_ROW } from '@wansurvey/schema/constants';
 import type { Node, Span } from './ast.js';
 import { evaluate, type Scope } from './evaluator.js';
+import { regexProblem } from './safeRegex.js';
 import {
   buildModel,
   isAncestor,
@@ -402,12 +403,15 @@ function checkQuestion(
       'minSelections',
     );
   }
+  // What the survey can run (safeRegex: no look-around or back-references), not what RegExp reads.
   if (q.pattern !== undefined) {
-    try {
-      new RegExp(q.pattern);
-    } catch {
-      err('invalid_pattern', `Pattern of ${q.name} is not a valid regular expression`, 'pattern');
-    }
+    const problem = regexProblem(`^(?:${q.pattern})$`, { caseSensitive: true });
+    if (problem)
+      err(
+        'invalid_pattern',
+        `Pattern of ${q.name} is not a valid regular expression: ${problem}`,
+        'pattern',
+      );
   }
   if (q.optionFilter && !coded && q.type !== 'yesno') {
     err('invalid_option_filter', 'Option filters only apply to choice questions', 'optionFilter');

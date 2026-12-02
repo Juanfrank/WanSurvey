@@ -85,7 +85,7 @@ Questionnaires are written and conducted in Spanish; other languages can be adde
    pnpm db:migrate
    pnpm db:seed      # organisations "demo" and "demo2", one user per role, password = SEED_PASSWORD
    pnpm db:seed-demo # optional: a team and 60 completed interviews for dashboards and exports
-   pnpm dev          # http://localhost:3000/health, OpenAPI at /docs
+   pnpm dev          # http://localhost:3000/health, OpenAPI at /docs (not in production)
    pnpm dev:worker   # background jobs, when REDIS_URL is set (otherwise they run in the API)
    ```
 
