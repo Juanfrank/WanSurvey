@@ -445,6 +445,14 @@ export interface MssqlSchema {
     device_id: string;
     synced_at: Instant;
   };
+  device_revocations: {
+    tenant_id: string;
+    device_id: string;
+    user_id: string;
+    revoked_by: string;
+    revoked_at: Instant;
+    wiped_at: Instant | null;
+  };
   interview_answer_events: {
     id: string;
     tenant_id: string;

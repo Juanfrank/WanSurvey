@@ -1,4 +1,5 @@
 import type { ShortcutSettings } from '@wansurvey/schema';
+import { deviceKeyOf, exclusive, isSealed, seal, unseal, type Sealed } from './vault.js';
 /**
  * The interview's copy on this device (IndexedDB): the engine snapshot and an outbox of
  * numbered changes waiting for the server. Every change is written here before the screen
@@ -111,8 +112,28 @@ export interface LocalInterview {
   submit?: PendingSubmit;
 }
 
-const DB = 'wansurvey';
-const VERSION = 2;
+/**
+ * The database of the time before each person had their own (security audit M10): unencrypted,
+ * shared by whoever signed in on the browser. Its content moves, sealed, into the database of
+ * the first person who opens theirs after the update, then it is deleted.
+ */
+export const LEGACY_DB = 'wansurvey';
+/** Each person's own database on this browser: another person signing in shares nothing. */
+export const userDbName = (userId: string) => `wansurvey-u-${userId.toLowerCase()}`;
+/** The web survey's copy of a respondent's own answers (no account on this browser). */
+export const RESPONDENT_DB = 'wansurvey-respondent';
+const VERSION = 3;
+
+let deviceUser: string | null = null;
+
+/**
+ * Whose data the pages open from now on: the signed-in person (the app sets it as soon as it
+ * knows who that is, from the server or from the copy it keeps for offline use), or nobody.
+ */
+export function setDeviceUser(userId: string | null) {
+  deviceUser = userId ? userId.toLowerCase() : null;
+}
+export const currentDeviceUser = () => deviceUser;
 
 /** A full device reads as such (nothing was written), anything else as it is. */
 const storageError = (e: DOMException | null, fallback: string): Error =>
@@ -159,13 +180,107 @@ export class DeviceError extends Error {
   }
 }
 
-export class InterviewStore {
-  private constructor(private readonly db: IDBDatabase) {}
+/**
+ * Opens a database only if it exists (an open would otherwise create it): null when it does
+ * not, or cannot be opened now.
+ */
+export function openExisting(name: string): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const open = indexedDB.open(name);
+    open.onupgradeneeded = (e) => {
+      if (e.oldVersion === 0) open.transaction?.abort();
+    };
+    open.onerror = () => resolve(null);
+    open.onblocked = () => resolve(null);
+    open.onsuccess = () => {
+      open.result.onversionchange = () => open.result.close();
+      resolve(open.result);
+    };
+  });
+}
 
-  static async open(name = DB): Promise<InterviewStore> {
+/**
+ * Deletes a database, waiting at most a few seconds: a tab of an older version holding it open
+ * closes it on the request (or the deletion completes when it does).
+ */
+export function dropDatabase(name: string, waitMs = 3000): Promise<void> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, waitMs);
+    const r = indexedDB.deleteDatabase(name);
+    r.onsuccess = r.onerror = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+  });
+}
+
+/** Every record of a store with its key, or none when the store is missing. */
+async function dump(db: IDBDatabase, name: string): Promise<[IDBValidKey, unknown][]> {
+  if (!db.objectStoreNames.contains(name)) return [];
+  const store = db.transaction(name, 'readonly').objectStore(name);
+  const [keys, values] = await Promise.all([req(store.getAllKeys()), req(store.getAll())]);
+  return keys.map((k, i) => [k, values[i]]);
+}
+
+/** Interview copies, cases and outbox entries as kept on disk: keys in clear, the rest sealed. */
+interface SealedCase {
+  caseId: string;
+  projectId: string;
+  sealed: Sealed;
+}
+interface SealedInterview {
+  id: string;
+  sealed: Sealed;
+}
+interface SealedOp {
+  interviewId: string;
+  seq: number;
+  sealed: Sealed;
+}
+
+const emptyCopy = (id: string): LocalInterview => ({
+  id,
+  seq: 0,
+  acked: 0,
+  state: null,
+  position: null,
+  activeMs: 0,
+  totalMs: 0,
+  updatedAt: '',
+});
+
+/**
+ * One person's offline data on this device. Case data (personal fields, addresses), interview
+ * copies (answers) and the outbox are sealed with that person's device key (`vault.ts`); the
+ * keys IndexedDB needs (ids, project, change numbers), questionnaires and bookkeeping (sync
+ * times, the device id) are not.
+ */
+export class InterviewStore {
+  private constructor(
+    private readonly db: IDBDatabase,
+    private readonly name: string,
+    private readonly key: CryptoKey,
+  ) {}
+
+  /**
+   * Opens the signed-in person's database (or `name`, for tests and the web survey), making its
+   * key on first use, and moves into it the unencrypted data of the time before (`legacy`;
+   * by default the old shared database, for a person's own database).
+   */
+  static async open(name?: string, opts: { legacy?: string | null } = {}): Promise<InterviewStore> {
     if (typeof indexedDB === 'undefined')
       throw new DeviceError('NO_OFFLINE_STORAGE', 'This browser cannot store data offline');
-    const open = indexedDB.open(name, VERSION);
+    let dbName = name;
+    let legacy = opts.legacy ?? null;
+    if (!dbName) {
+      if (!deviceUser)
+        throw new DeviceError('NO_DEVICE_USER', 'Sign in to use the offline data of this device');
+      dbName = userDbName(deviceUser);
+      if (opts.legacy === undefined) legacy = LEGACY_DB;
+    }
+    const open = indexedDB.open(dbName, VERSION);
     open.onupgradeneeded = (e) => {
       const db = open.result;
       if (e.oldVersion < 1) {
@@ -178,6 +293,8 @@ export class InterviewStore {
         db.createObjectStore('versions', { keyPath: 'id' });
         db.createObjectStore('cases', { keyPath: 'caseId' }).createIndex('project', 'projectId');
       }
+      // The device key (M10).
+      if (e.oldVersion < 3) db.createObjectStore('keys');
     };
     // Another tab holding the old version blocks an upgrade: say so instead of waiting.
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -191,13 +308,137 @@ export class InterviewStore {
           ),
         );
     });
-    // A newer version opened elsewhere: let it upgrade (this tab reopens on next use).
+    // A newer version opened elsewhere, or a wipe: let it go on (this tab reopens on next use).
     db.onversionchange = () => db.close();
-    return new InterviewStore(db);
+    try {
+      const store = new InterviewStore(db, dbName, await deviceKeyOf(db));
+      if (legacy) await store.adoptLegacy(legacy);
+      return store;
+    } catch (e) {
+      db.close();
+      throw e;
+    }
   }
 
   close() {
     this.db.close();
+  }
+
+  /** Writers take turns: each reads, decrypts, changes, encrypts and writes (`exclusive`). */
+  private locked<T>(fn: () => Promise<T>): Promise<T> {
+    return exclusive(this.name, fn);
+  }
+
+  private async openCase(r: SealedCase | DeviceCase): Promise<DeviceCase> {
+    if (!('sealed' in r) || !isSealed(r.sealed)) return r as DeviceCase;
+    return {
+      ...(await unseal<Omit<DeviceCase, 'caseId' | 'projectId'>>(this.key, r.sealed)),
+      caseId: r.caseId,
+      projectId: r.projectId,
+    };
+  }
+
+  private async sealCase(c: DeviceCase): Promise<SealedCase> {
+    const { caseId, projectId, ...rest } = c;
+    return { caseId, projectId, sealed: await seal(this.key, rest) };
+  }
+
+  private async openCopy(r: SealedInterview | LocalInterview | undefined) {
+    if (!r) return null;
+    if (!('sealed' in r) || !isSealed(r.sealed)) return r as LocalInterview;
+    return { ...(await unseal<Omit<LocalInterview, 'id'>>(this.key, r.sealed)), id: r.id };
+  }
+
+  private async sealCopy(l: LocalInterview): Promise<SealedInterview> {
+    const { id, ...rest } = l;
+    return { id, sealed: await seal(this.key, rest) };
+  }
+
+  private async openOp(r: SealedOp | (Op & { interviewId?: string })): Promise<Op> {
+    if (!('sealed' in r) || !isSealed(r.sealed)) {
+      const { interviewId: _i, ...op } = r as Op & { interviewId?: string };
+      return op as Op;
+    }
+    return { ...(await unseal<Omit<Op, 'seq'>>(this.key, r.sealed)), seq: r.seq } as Op;
+  }
+
+  private async sealOp(interviewId: string, op: Op): Promise<SealedOp> {
+    const { seq, ...rest } = op;
+    return { interviewId, seq, sealed: await seal(this.key, rest) };
+  }
+
+  private async readCopy(id: string) {
+    const tx = this.db.transaction('interviews', 'readonly');
+    return this.openCopy(
+      (await req(tx.objectStore('interviews').get(id))) as SealedInterview | undefined,
+    );
+  }
+
+  private async readCopies(): Promise<LocalInterview[]> {
+    const tx = this.db.transaction('interviews', 'readonly');
+    const rows = (await req(tx.objectStore('interviews').getAll())) as SealedInterview[];
+    return (await Promise.all(rows.map((r) => this.openCopy(r)))) as LocalInterview[];
+  }
+
+  private async readCases(projectId?: string): Promise<DeviceCase[]> {
+    const tx = this.db.transaction('cases', 'readonly');
+    const store = tx.objectStore('cases');
+    const rows = (await req(
+      projectId === undefined ? store.getAll() : store.index('project').getAll(projectId),
+    )) as SealedCase[];
+    return Promise.all(rows.map((r) => this.openCase(r)));
+  }
+
+  /**
+   * Moves the unencrypted data of the shared database of the time before into this one, sealed,
+   * once (M10): nothing waiting to be sent is lost. The old database is emptied in the same
+   * step it is read from, so a second person cannot take it too, then deleted.
+   */
+  private adoptLegacy(legacy: string): Promise<void> {
+    return this.locked(async () => {
+      if (await this.getMeta<string>('legacyChecked')) return;
+      const old = await openExisting(legacy);
+      if (old) {
+        try {
+          const [meta, interviews, outbox, versions, cases] = await Promise.all(
+            ['meta', 'interviews', 'outbox', 'versions', 'cases'].map((s) => dump(old, s)),
+          );
+          const sealedCopies = await Promise.all(
+            interviews!.map(([, v]) => this.sealCopy(v as LocalInterview)),
+          );
+          const sealedOps = await Promise.all(
+            outbox!.map(([, v]) => {
+              const { interviewId, ...op } = v as Op & { interviewId: string };
+              return this.sealOp(interviewId, op as Op);
+            }),
+          );
+          const sealedCases = await Promise.all(
+            cases!.map(([, v]) => this.sealCase(v as DeviceCase)),
+          );
+          const stores = ['meta', 'interviews', 'outbox', 'versions', 'cases'];
+          const tx = this.db.transaction(stores, 'readwrite');
+          for (const [k, v] of meta!) tx.objectStore('meta').put(v, k);
+          for (const r of sealedCopies) tx.objectStore('interviews').put(r);
+          for (const r of sealedOps) tx.objectStore('outbox').put(r);
+          for (const [, v] of versions!) tx.objectStore('versions').put(v);
+          for (const r of sealedCases) tx.objectStore('cases').put(r);
+          tx.objectStore('meta').put(new Date().toISOString(), 'legacyChecked');
+          await done(tx);
+          // Kept here now: the plain copy goes.
+          const present = stores.filter((s) => old.objectStoreNames.contains(s));
+          if (present.length) {
+            const clear = old.transaction(present, 'readwrite');
+            for (const s of present) clear.objectStore(s).clear();
+            await done(clear);
+          }
+        } finally {
+          old.close();
+        }
+        await dropDatabase(legacy);
+        return;
+      }
+      await this.setMetaNow('legacyChecked', new Date().toISOString());
+    });
   }
 
   /** This device's id, created once. */
@@ -213,47 +454,51 @@ export class InterviewStore {
     return id;
   }
 
-  async get(id: string): Promise<LocalInterview | null> {
-    const tx = this.db.transaction('interviews', 'readonly');
-    return (
-      ((await req(tx.objectStore('interviews').get(id))) as LocalInterview | undefined) ?? null
-    );
+  /** The device id if one was made, without making one. */
+  async knownDeviceId(): Promise<string | null> {
+    return this.getMeta<string>('deviceId');
+  }
+
+  get(id: string): Promise<LocalInterview | null> {
+    return this.readCopy(id);
   }
 
   /**
    * Starts (or re-aligns) the local copy with what the server has acknowledged. Changes still
    * in the outbox are dropped: the copy now continues from the server's.
    */
-  async adopt(id: string, base: Omit<LocalInterview, 'id' | 'updatedAt'>): Promise<void> {
-    const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
-    const store = tx.objectStore('interviews');
-    const cur = (await req(store.get(id))) as LocalInterview | undefined;
-    tx.objectStore('outbox').delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
-    store.put({
-      ...(cur?.meta ? { meta: cur.meta } : {}),
-      id,
-      ...base,
-      updatedAt: new Date().toISOString(),
+  adopt(id: string, base: Omit<LocalInterview, 'id' | 'updatedAt'>): Promise<void> {
+    return this.locked(async () => {
+      const cur = await this.readCopy(id);
+      const row = await this.sealCopy({
+        ...(cur?.meta ? { meta: cur.meta } : {}),
+        id,
+        ...base,
+        updatedAt: new Date().toISOString(),
+      });
+      const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
+      tx.objectStore('outbox').delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
+      tx.objectStore('interviews').put(row);
+      await done(tx);
     });
-    await done(tx);
   }
 
   /** Changes fields of the local copy (start sent, submission queued…). */
-  async patch(id: string, fields: Partial<Omit<LocalInterview, 'id'>>): Promise<void> {
-    const tx = this.db.transaction('interviews', 'readwrite');
-    const store = tx.objectStore('interviews');
-    const cur = (await req(store.get(id))) as LocalInterview | undefined;
-    if (cur) {
+  patch(id: string, fields: Partial<Omit<LocalInterview, 'id'>>): Promise<void> {
+    return this.locked(async () => {
+      const cur = await this.readCopy(id);
+      if (!cur) return;
       const next: Record<string, unknown> = { ...cur, ...fields };
       for (const [k, v] of Object.entries(fields)) if (v === undefined) delete next[k];
-      store.put(next);
-    }
-    await done(tx);
+      const row = await this.sealCopy(next as unknown as LocalInterview);
+      const tx = this.db.transaction('interviews', 'readwrite');
+      tx.objectStore('interviews').put(row);
+      await done(tx);
+    });
   }
 
-  async all(): Promise<LocalInterview[]> {
-    const tx = this.db.transaction('interviews', 'readonly');
-    return (await req(tx.objectStore('interviews').getAll())) as LocalInterview[];
+  all(): Promise<LocalInterview[]> {
+    return this.readCopies();
   }
 
   async putVersion(v: DeviceVersion): Promise<void> {
@@ -267,73 +512,77 @@ export class InterviewStore {
     return ((await req(tx.objectStore('versions').get(id))) as DeviceVersion | undefined) ?? null;
   }
 
-  async putCase(c: DeviceCase): Promise<void> {
-    const tx = this.db.transaction('cases', 'readwrite');
-    tx.objectStore('cases').put(c);
-    await done(tx);
+  putCase(c: DeviceCase): Promise<void> {
+    return this.locked(async () => {
+      const row = await this.sealCase(c);
+      const tx = this.db.transaction('cases', 'readwrite');
+      tx.objectStore('cases').put(row);
+      await done(tx);
+    });
   }
 
   async getCase(id: string): Promise<DeviceCase | null> {
     const tx = this.db.transaction('cases', 'readonly');
-    return ((await req(tx.objectStore('cases').get(id))) as DeviceCase | undefined) ?? null;
+    const r = (await req(tx.objectStore('cases').get(id))) as SealedCase | undefined;
+    return r ? this.openCase(r) : null;
   }
 
-  async patchCase(id: string, fields: Partial<DeviceCase>): Promise<void> {
-    const tx = this.db.transaction('cases', 'readwrite');
-    const store = tx.objectStore('cases');
-    const cur = (await req(store.get(id))) as DeviceCase | undefined;
-    if (cur) store.put({ ...cur, ...fields });
-    await done(tx);
+  patchCase(id: string, fields: Partial<DeviceCase>): Promise<void> {
+    return this.locked(async () => {
+      const cur = await this.getCase(id);
+      if (!cur) return;
+      const row = await this.sealCase({ ...cur, ...fields });
+      const tx = this.db.transaction('cases', 'readwrite');
+      tx.objectStore('cases').put(row);
+      await done(tx);
+    });
   }
 
   async cases(projectId: string): Promise<DeviceCase[]> {
-    const tx = this.db.transaction('cases', 'readonly');
-    const rows = (await req(
-      tx.objectStore('cases').index('project').getAll(projectId),
-    )) as DeviceCase[];
+    const rows = await this.readCases(projectId);
     return rows.sort((a, b) => a.externalId.localeCompare(b.externalId));
   }
 
-  async removeCase(id: string): Promise<void> {
-    const tx = this.db.transaction('cases', 'readwrite');
-    tx.objectStore('cases').delete(id);
-    await done(tx);
+  removeCase(id: string): Promise<void> {
+    return this.locked(async () => {
+      const tx = this.db.transaction('cases', 'readwrite');
+      tx.objectStore('cases').delete(id);
+      await done(tx);
+    });
   }
 
   /** Every case on this device, whatever its project. */
-  async allCases(): Promise<DeviceCase[]> {
-    const tx = this.db.transaction('cases', 'readonly');
-    return (await req(tx.objectStore('cases').getAll())) as DeviceCase[];
+  allCases(): Promise<DeviceCase[]> {
+    return this.readCases();
   }
 
   /**
    * Forgets everything kept for offline work (cases with their personal data, questionnaires,
-   * interview copies, sync times), keeping only this device's id. Refuses, changing nothing,
-   * while an interview still holds something unsent: that is never thrown away.
+   * interview copies, sync times), keeping only this device's id and key. Refuses, changing
+   * nothing, while an interview still holds something unsent: that is never thrown away.
    */
-  async clearAll(): Promise<void> {
-    const stores = ['interviews', 'outbox', 'versions', 'cases', 'meta'];
-    const tx = this.db.transaction(stores, 'readwrite');
-    const all = (await req(tx.objectStore('interviews').getAll())) as LocalInterview[];
-    if (all.some(hasUnsent)) {
-      tx.abort();
-      await done(tx).catch(() => undefined);
-      throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
-    }
-    const meta = tx.objectStore('meta');
-    const deviceId = (await req(meta.get('deviceId'))) as string | undefined;
-    for (const name of stores) tx.objectStore(name).clear();
-    if (deviceId) meta.put(deviceId, 'deviceId');
-    await done(tx);
+  clearAll(): Promise<void> {
+    return this.locked(async () => {
+      if ((await this.readCopies()).some(hasUnsent))
+        throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
+      const stores = ['interviews', 'outbox', 'versions', 'cases', 'meta'];
+      const tx = this.db.transaction(stores, 'readwrite');
+      const meta = tx.objectStore('meta');
+      const deviceId = (await req(meta.get('deviceId'))) as string | undefined;
+      const checked = (await req(meta.get('legacyChecked'))) as string | undefined;
+      for (const name of stores) tx.objectStore(name).clear();
+      if (deviceId) meta.put(deviceId, 'deviceId');
+      if (checked) meta.put(checked, 'legacyChecked');
+      await done(tx);
+    });
   }
 
   /**
    * The projects this device holds something of: downloaded cases, or interview copies.
    */
   async projectsHeld(): Promise<string[]> {
-    const tx = this.db.transaction(['cases', 'interviews'], 'readonly');
-    const cases = (await req(tx.objectStore('cases').getAll())) as DeviceCase[];
-    const all = (await req(tx.objectStore('interviews').getAll())) as LocalInterview[];
+    const cases = await this.readCases();
+    const all = await this.readCopies();
     return [
       ...new Set([
         ...cases.map((c) => c.projectId),
@@ -348,45 +597,43 @@ export class InterviewStore {
    * that was closed. Refuses, changing nothing, while one of its interviews still holds
    * something unsent: that is never thrown away. Resolves to what was removed.
    */
-  async purgeProject(projectId: string): Promise<{ cases: number; interviews: number }> {
-    const stores = ['interviews', 'outbox', 'versions', 'cases', 'meta'];
-    const tx = this.db.transaction(stores, 'readwrite');
-    const casesStore = tx.objectStore('cases');
-    const allCases = (await req(casesStore.getAll())) as DeviceCase[];
-    const all = (await req(tx.objectStore('interviews').getAll())) as LocalInterview[];
-    const mine = allCases.filter((c) => c.projectId === projectId);
-    const ofCases = new Set(mine.flatMap((c) => (c.interviewId ? [c.interviewId] : [])));
-    const copies = all.filter((l) => l.meta?.projectId === projectId || ofCases.has(l.id));
-    if (copies.some(hasUnsent)) {
-      tx.abort();
-      await done(tx).catch(() => undefined);
-      throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
-    }
-    for (const c of mine) casesStore.delete(c.caseId);
-    for (const l of copies) {
-      tx.objectStore('interviews').delete(l.id);
-      tx.objectStore('outbox').delete(
-        IDBKeyRange.bound([l.id, 0], [l.id, Number.MAX_SAFE_INTEGER]),
-      );
-    }
-    // Questionnaires still needed by another project's cases or interviews stay.
-    const gone = new Set(copies.map((l) => l.id));
-    const used = new Set([
-      ...allCases.filter((c) => c.projectId !== projectId).map((c) => c.questionnaireVersionId),
-      ...all
-        .filter((l) => !gone.has(l.id))
-        .flatMap((l) => (l.meta ? [l.meta.questionnaireVersionId] : [])),
-    ]);
-    const versions = tx.objectStore('versions');
-    const keys = (await req(versions.getAllKeys())) as string[];
-    const ownVersions = new Set([
-      ...mine.map((c) => c.questionnaireVersionId),
-      ...copies.flatMap((l) => (l.meta ? [l.meta.questionnaireVersionId] : [])),
-    ]);
-    for (const k of keys) if (ownVersions.has(k) && !used.has(k)) versions.delete(k);
-    tx.objectStore('meta').delete(`lastSync:${projectId}`);
-    await done(tx);
-    return { cases: mine.length, interviews: copies.length };
+  purgeProject(projectId: string): Promise<{ cases: number; interviews: number }> {
+    return this.locked(async () => {
+      const allCases = await this.readCases();
+      const all = await this.readCopies();
+      const mine = allCases.filter((c) => c.projectId === projectId);
+      const ofCases = new Set(mine.flatMap((c) => (c.interviewId ? [c.interviewId] : [])));
+      const copies = all.filter((l) => l.meta?.projectId === projectId || ofCases.has(l.id));
+      if (copies.some(hasUnsent))
+        throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
+      const stores = ['interviews', 'outbox', 'versions', 'cases', 'meta'];
+      const tx = this.db.transaction(stores, 'readwrite');
+      for (const c of mine) tx.objectStore('cases').delete(c.caseId);
+      for (const l of copies) {
+        tx.objectStore('interviews').delete(l.id);
+        tx.objectStore('outbox').delete(
+          IDBKeyRange.bound([l.id, 0], [l.id, Number.MAX_SAFE_INTEGER]),
+        );
+      }
+      // Questionnaires still needed by another project's cases or interviews stay.
+      const gone = new Set(copies.map((l) => l.id));
+      const used = new Set([
+        ...allCases.filter((c) => c.projectId !== projectId).map((c) => c.questionnaireVersionId),
+        ...all
+          .filter((l) => !gone.has(l.id))
+          .flatMap((l) => (l.meta ? [l.meta.questionnaireVersionId] : [])),
+      ]);
+      const versions = tx.objectStore('versions');
+      const keys = (await req(versions.getAllKeys())) as string[];
+      const ownVersions = new Set([
+        ...mine.map((c) => c.questionnaireVersionId),
+        ...copies.flatMap((l) => (l.meta ? [l.meta.questionnaireVersionId] : [])),
+      ]);
+      for (const k of keys) if (ownVersions.has(k) && !used.has(k)) versions.delete(k);
+      tx.objectStore('meta').delete(`lastSync:${projectId}`);
+      await done(tx);
+      return { cases: mine.length, interviews: copies.length };
+    });
   }
 
   async deleteMeta(key: string): Promise<void> {
@@ -399,7 +646,7 @@ export class InterviewStore {
   async metaWith<T>(prefix: string): Promise<Record<string, T>> {
     const tx = this.db.transaction('meta', 'readonly');
     const store = tx.objectStore('meta');
-    const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+    const range = IDBKeyRange.bound(prefix, `${prefix}￿`);
     const [keys, values] = await Promise.all([
       req(store.getAllKeys(range)) as Promise<string[]>,
       req(store.getAll(range)) as Promise<T[]>,
@@ -413,82 +660,88 @@ export class InterviewStore {
     return ((await req(tx.objectStore('meta').get(key))) as T | undefined) ?? null;
   }
 
-  async setMeta(key: string, value: unknown): Promise<void> {
+  private async setMetaNow(key: string, value: unknown): Promise<void> {
     const tx = this.db.transaction('meta', 'readwrite');
     tx.objectStore('meta').put(value, key);
     await done(tx);
+  }
+
+  setMeta(key: string, value: unknown): Promise<void> {
+    return this.setMetaNow(key, value);
   }
 
   /**
    * Numbers the new ops, adds them to the outbox and stores the snapshot, in one transaction.
    * Resolves to the last number given out.
    */
-  async record(
+  record(
     id: string,
     ops: NewOp[],
     snapshot: Pick<LocalInterview, 'state' | 'position' | 'activeMs' | 'totalMs'>,
   ): Promise<number> {
-    const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
-    const store = tx.objectStore('interviews');
-    const cur = ((await req(store.get(id))) as LocalInterview | undefined) ?? {
-      id,
-      seq: 0,
-      acked: 0,
-      state: null,
-      position: null,
-      activeMs: 0,
-      totalMs: 0,
-      updatedAt: '',
-    };
-    let seq = cur.seq;
-    const outbox = tx.objectStore('outbox');
-    for (const op of ops) outbox.put({ ...op, seq: ++seq, interviewId: id });
-    store.put({ ...cur, ...snapshot, seq, updatedAt: new Date().toISOString() });
-    await done(tx);
-    return seq;
+    return this.locked(async () => {
+      const cur = (await this.readCopy(id)) ?? emptyCopy(id);
+      let seq = cur.seq;
+      const rows = await Promise.all(ops.map((op) => this.sealOp(id, { ...op, seq: ++seq } as Op)));
+      const copy = await this.sealCopy({
+        ...cur,
+        ...snapshot,
+        seq,
+        updatedAt: new Date().toISOString(),
+      });
+      const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
+      const outbox = tx.objectStore('outbox');
+      for (const r of rows) outbox.put(r);
+      tx.objectStore('interviews').put(copy);
+      await done(tx);
+      return seq;
+    });
   }
 
   /** Changes not yet acknowledged, oldest first. */
   async pending(id: string, limit = 500): Promise<Op[]> {
     const tx = this.db.transaction('outbox', 'readonly');
     const range = IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
-    const rows = (await req(tx.objectStore('outbox').getAll(range, limit))) as (Op & {
-      interviewId?: string;
-    })[];
-    return rows.map(({ interviewId: _i, ...op }) => op as Op);
+    const rows = (await req(tx.objectStore('outbox').getAll(range, limit))) as SealedOp[];
+    return Promise.all(rows.map((r) => this.openOp(r)));
   }
 
   /**
    * The server has everything up to `upto`: drop it from the outbox. `version`: the server
    * wrote this copy's snapshot as that state version.
    */
-  async acknowledge(id: string, upto: number, version?: number): Promise<void> {
-    const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
-    tx.objectStore('outbox').delete(IDBKeyRange.bound([id, 0], [id, upto]));
-    const store = tx.objectStore('interviews');
-    const cur = (await req(store.get(id))) as LocalInterview | undefined;
-    if (cur && (upto > cur.acked || version !== undefined))
-      store.put({
-        ...cur,
-        acked: Math.max(upto, cur.acked),
-        ...(version !== undefined ? { base: version } : {}),
-      });
-    await done(tx);
+  acknowledge(id: string, upto: number, version?: number): Promise<void> {
+    return this.locked(async () => {
+      const cur = await this.readCopy(id);
+      const row =
+        cur && (upto > cur.acked || version !== undefined)
+          ? await this.sealCopy({
+              ...cur,
+              acked: Math.max(upto, cur.acked),
+              ...(version !== undefined ? { base: version } : {}),
+            })
+          : null;
+      const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
+      tx.objectStore('outbox').delete(IDBKeyRange.bound([id, 0], [id, upto]));
+      if (row) tx.objectStore('interviews').put(row);
+      await done(tx);
+    });
   }
 
   /** Interviews with changes still to send (or not yet created on the server). */
   async unsynced(): Promise<string[]> {
-    const tx = this.db.transaction('interviews', 'readonly');
-    const all = (await req(tx.objectStore('interviews').getAll())) as LocalInterview[];
+    const all = await this.readCopies();
     return all.filter((i) => i.seq > i.acked || i.start).map((i) => i.id);
   }
 
   /** Forgets a submitted interview. */
-  async remove(id: string): Promise<void> {
-    const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
-    tx.objectStore('interviews').delete(id);
-    tx.objectStore('outbox').delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
-    await done(tx);
+  remove(id: string): Promise<void> {
+    return this.locked(async () => {
+      const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
+      tx.objectStore('interviews').delete(id);
+      tx.objectStore('outbox').delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
+      await done(tx);
+    });
   }
 }
 

@@ -382,6 +382,97 @@ describe.skipIf(!configured)('SQL Server: offline face-to-face interviewing', ()
     expect((await list()).find((r) => r.userId === u.id)).toMatchObject({ cases: 0 });
   });
 
+  it('a supervisor marks a device lost: it is refused, its cases freed, its wipe noted (M10)', async () => {
+    const u = await createUser(t.owner, tenant.id, [{ role: 'interviewer', projectId: project }]);
+    const s = await login(t, u);
+    const caseId = await newCase(u.id);
+    const lost = 'device-lost-m10-0001';
+    const kept = 'device-kept-m10-0002';
+    await post(s, `/projects/${project}/capi/checkout`, {
+      deviceId: lost,
+      caseIds: [caseId],
+    }).expect(200);
+    await post(s, '/interviews/sync', {
+      deviceId: kept,
+      projectId: project,
+      interviews: [],
+    }).expect(200);
+    const status = async (deviceId: string) =>
+      (await post(s, '/devices/status', { deviceId }).expect(200)).body as {
+        revoked: boolean;
+        offlineDays: number;
+      };
+    expect(await status(lost)).toEqual({ revoked: false, offlineDays: 14 });
+    // The supervisor sees each device of the person; the interviewer cannot list nor revoke.
+    const list = async () =>
+      (await supervisor.agent.get(`/api/v1/projects/${project}/capi/devices/list`).expect(200))
+        .body as { userId: string; deviceId: string; cases: number; revokedAt: string | null }[];
+    const mine = (await list()).filter((d) => d.userId === u.id);
+    expect(mine.map((d) => [d.deviceId, d.cases, d.revokedAt]).sort()).toEqual([
+      [kept, 0, null],
+      [lost, 1, null],
+    ]);
+    expect((await s.agent.get(`/api/v1/projects/${project}/capi/devices/list`)).status).toBe(403);
+    expect(
+      (await post(s, `/projects/${project}/capi/devices/revoke`, { deviceId: lost })).status,
+    ).toBe(403);
+    // A device never seen in the project cannot be marked from it.
+    expect(
+      (
+        await post(supervisor, `/projects/${project}/capi/devices/revoke`, {
+          deviceId: 'device-unknown-01',
+        })
+      ).status,
+    ).toBe(404);
+    const r = await post(supervisor, `/projects/${project}/capi/devices/revoke`, {
+      deviceId: lost,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toEqual({ revoked: true, released: 1 });
+    // Again: nothing more happens.
+    expect(
+      (await post(supervisor, `/projects/${project}/capi/devices/revoke`, { deviceId: lost })).body,
+    ).toEqual({ revoked: true, released: 0 });
+    const [row] = await q`SELECT checked_out_device FROM cases WHERE id = ${caseId}`;
+    expect(row!.checked_out_device).toBeNull();
+    const audit = await q`SELECT actor_user_id, target_id, details FROM audit_log
+      WHERE action = 'device.revoked' AND target_id = ${u.id}`;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]!.details).toMatchObject({ deviceId: lost, released: 1 });
+    expect((await list()).find((d) => d.deviceId === lost)!.revokedAt).not.toBeNull();
+    // The device learns it at start, and everything it sends is refused.
+    expect((await status(lost)).revoked).toBe(true);
+    expect((await status(kept)).revoked).toBe(false);
+    for (const [path, body] of [
+      ['/interviews/sync', { deviceId: lost, interviews: [] }],
+      [`/projects/${project}/capi/checkout`, { deviceId: lost, caseIds: [caseId] }],
+      [`/projects/${project}/capi/checkin`, { deviceId: lost, caseIds: [caseId] }],
+      [
+        `/projects/${project}/interviews`,
+        { id: randomUUID(), caseId, questionnaireId: qid, mode: 'CAPI', deviceId: lost },
+      ],
+    ] as const) {
+      const res = await post(s, path, body);
+      expect(res.status, path).toBe(403);
+      expect(res.body.code, path).toBe('DEVICE_REVOKED');
+    }
+    // The person's other device goes on.
+    await post(s, '/interviews/sync', { deviceId: kept, interviews: [] }).expect(200);
+    // The wipe is noted once, and audited.
+    expect((await post(s, '/devices/wiped', { deviceId: lost }).expect(200)).body).toEqual({
+      noted: true,
+    });
+    expect((await post(s, '/devices/wiped', { deviceId: lost }).expect(200)).body).toEqual({
+      noted: false,
+    });
+    expect((await post(s, '/devices/wiped', { deviceId: kept }).expect(200)).body).toEqual({
+      noted: false,
+    });
+    const wiped =
+      await q`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'device.wiped' AND target_id = ${u.id}`;
+    expect(Number(wiped[0]!.n)).toBe(1);
+  });
+
   it('an offline start keeps to the case’s questionnaire, one in use, and the caller’s permission', async () => {
     const u = await createUser(t.owner, tenant.id, [
       { role: 'interviewer', projectId: project },

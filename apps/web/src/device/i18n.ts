@@ -11,6 +11,18 @@ export const deviceEn = {
     lastSync: 'Last sync',
     stale: 'No sync for over a day',
     none: 'No interviewer holds cases on a device.',
+    devicesOf: 'Devices of {{name}}',
+    device: 'Device',
+    deviceCases_one: '{{count}} case',
+    deviceCases_other: '{{count}} cases',
+    revoke: 'Mark as lost',
+    revokeTitle: 'Mark this device as lost?',
+    revokeBody:
+      'Use this for a device that was lost, stolen or handed back without being cleared. The next time it connects it deletes everything it keeps for offline work and signs out, and from now on it cannot send or receive work. Interviews on it that were not sent yet are lost. Its {{count}} cases here are freed now, for another device to take.',
+    revokeConfirm: 'Mark as lost',
+    revokeCancel: 'Cancel',
+    revoked: 'Marked lost',
+    revokedDone: 'The device was marked lost; {{count}} cases were freed.',
   },
   online: 'Online',
   offline: 'Offline',
@@ -37,6 +49,22 @@ export const deviceEn = {
   due: 'Due',
   overdue: 'Past its deadline ({{date}}): finish it or ask your supervisor',
   noDue: 'No deadline',
+  revoked: {
+    title: 'This device was marked lost',
+    body: 'Your organisation marked this device as lost or revoked. Everything it kept for offline work is being deleted: downloaded cases, answers and recordings, including interviews that had not been sent yet. That work is lost and cannot be recovered from this device.',
+    wiping: 'Deleting the offline data…',
+    wiped: 'The offline data was deleted and you were signed out.',
+    signIn: 'Go to sign in',
+    help: 'If this is a mistake, ask your supervisor before using this device again.',
+  },
+  offlineTooLong: {
+    title: 'Sign in again',
+    body_one:
+      'This device has not reached the server for more than {{count}} day. To protect the data it keeps, connect to the internet and sign in again. Interviews not yet sent stay on the device.',
+    body_other:
+      'This device has not reached the server for more than {{count}} days. To protect the data it keeps, connect to the internet and sign in again. Interviews not yet sent stay on the device.',
+    retry: 'Try again',
+  },
   leave: {
     title: 'Before you sign out',
     unsent_one:
@@ -145,6 +173,18 @@ export const deviceEs: DeviceCatalogue = {
     lastSync: 'Última sincronización',
     stale: 'Más de un día sin sincronizar',
     none: 'Ningún encuestador tiene casos en un dispositivo.',
+    devicesOf: 'Dispositivos de {{name}}',
+    device: 'Dispositivo',
+    deviceCases_one: '{{count}} caso',
+    deviceCases_other: '{{count}} casos',
+    revoke: 'Marcar como perdido',
+    revokeTitle: '¿Marcar este dispositivo como perdido?',
+    revokeBody:
+      'Úselo para un dispositivo perdido, robado o devuelto sin limpiar. La próxima vez que se conecte borrará todo lo que guarda para trabajar sin conexión y cerrará la sesión, y desde ahora no podrá enviar ni recibir trabajo. Las entrevistas que tenga sin enviar se pierden. Sus {{count}} casos de aquí se liberan ahora, para que otro dispositivo los tome.',
+    revokeConfirm: 'Marcar como perdido',
+    revokeCancel: 'Cancelar',
+    revoked: 'Marcado como perdido',
+    revokedDone: 'El dispositivo se marcó como perdido; se liberaron {{count}} casos.',
   },
   online: 'En línea',
   offline: 'Sin conexión',
@@ -172,6 +212,22 @@ export const deviceEs: DeviceCatalogue = {
   due: 'Vence',
   overdue: 'Plazo vencido ({{date}}): termínelo o consulte a su supervisor',
   noDue: 'Sin plazo',
+  revoked: {
+    title: 'Este dispositivo se marcó como perdido',
+    body: 'Su organización marcó este dispositivo como perdido o revocado. Se está borrando todo lo que guardaba para trabajar sin conexión: casos descargados, respuestas y grabaciones, incluidas las entrevistas que aún no se habían enviado. Ese trabajo se pierde y no se puede recuperar desde este dispositivo.',
+    wiping: 'Borrando los datos sin conexión…',
+    wiped: 'Se borraron los datos sin conexión y se cerró la sesión.',
+    signIn: 'Ir a iniciar sesión',
+    help: 'Si es un error, consulte a su supervisor antes de volver a usar este dispositivo.',
+  },
+  offlineTooLong: {
+    title: 'Inicie sesión de nuevo',
+    body_one:
+      'Este dispositivo lleva más de {{count}} día sin conectarse con el servidor. Para proteger los datos que guarda, conéctese a internet e inicie sesión de nuevo. Las entrevistas sin enviar se quedan en el dispositivo.',
+    body_other:
+      'Este dispositivo lleva más de {{count}} días sin conectarse con el servidor. Para proteger los datos que guarda, conéctese a internet e inicie sesión de nuevo. Las entrevistas sin enviar se quedan en el dispositivo.',
+    retry: 'Intentar de nuevo',
+  },
   leave: {
     title: 'Antes de cerrar sesión',
     unsent_one:

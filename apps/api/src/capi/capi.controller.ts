@@ -19,7 +19,7 @@ import {
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { INTERVIEWS_REPO, type InterviewsRepo } from '../interviews/interviews-repo.js';
-import { CapiService, CheckinBody, CheckoutBody } from './capi.service.js';
+import { CapiService, CheckinBody, CheckoutBody, DeviceBody } from './capi.service.js';
 
 const PERM = { projectParam: 'projectId' } as const;
 
@@ -67,6 +67,57 @@ export class CapiController {
   @RequirePermission('metrics.team', PERM)
   devices(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
     return this.repo.inTenant(ctx.tenantId, (t) => this.capi.devices(t, projectId));
+  }
+
+  /** Each device seen in the project, by person, and whether it was marked lost (M10). */
+  @Get('projects/:projectId/capi/devices/list')
+  @RequirePermission('cases.assign', PERM)
+  deviceList(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
+    return this.repo.inTenant(ctx.tenantId, (t) => this.capi.deviceList(t, projectId));
+  }
+
+  /**
+   * Marks a device lost or revoked (M10): it deletes what it keeps the next time it reaches the
+   * server, and its cases are freed. Those who assign the project's cases. Audited.
+   */
+  @Post('projects/:projectId/capi/devices/revoke')
+  @AfterClose()
+  @HttpCode(200)
+  @RequirePermission('cases.assign', PERM)
+  @ApiBody({ schema: z.toJSONSchema(DeviceBody) as object })
+  revoke(
+    @Auth() ctx: AuthContext,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body(new ZodPipe(DeviceBody)) body: z.infer<typeof DeviceBody>,
+  ) {
+    return this.repo.inTenant(ctx.tenantId, (t) =>
+      this.capi.revokeDevice(t, ctx, projectId, body.deviceId),
+    );
+  }
+
+  /**
+   * Whether this device was marked lost, and how long it may open offline (M10). Asked by the
+   * device at start and on each sync, for whoever is signed in on it: no role needed.
+   */
+  @Post('devices/status')
+  @HttpCode(200)
+  @ApiBody({ schema: z.toJSONSchema(DeviceBody) as object })
+  deviceStatus(
+    @Auth() ctx: AuthContext,
+    @Body(new ZodPipe(DeviceBody)) body: z.infer<typeof DeviceBody>,
+  ) {
+    return this.repo.inTenant(ctx.tenantId, (t) => this.capi.deviceStatus(t, body.deviceId));
+  }
+
+  /** A revoked device says it deleted its data (M10). Audited. */
+  @Post('devices/wiped')
+  @HttpCode(200)
+  @ApiBody({ schema: z.toJSONSchema(DeviceBody) as object })
+  deviceWiped(
+    @Auth() ctx: AuthContext,
+    @Body(new ZodPipe(DeviceBody)) body: z.infer<typeof DeviceBody>,
+  ) {
+    return this.repo.inTenant(ctx.tenantId, (t) => this.capi.deviceWiped(t, ctx, body.deviceId));
   }
 
   /** Frees a case from a device that is lost or broken (supervisors). */

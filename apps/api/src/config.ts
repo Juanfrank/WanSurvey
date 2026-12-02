@@ -304,6 +304,12 @@ const Env = z.object({
   ),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(60),
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().positive().default(12),
+  /**
+   * Days the app may open with no connection on a device since its person last signed in
+   * there with the server reachable (offline interviewing, security audit M10). After that
+   * the device asks for a sign-in again; what it keeps waits, encrypted, until then.
+   */
+  OFFLINE_SIGNIN_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
   /** Failed passwords or codes in a row that lock an account, from any address; 0: never. */
   LOGIN_LOCK_AFTER: z.coerce.number().int().min(0).default(10),

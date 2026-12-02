@@ -175,6 +175,11 @@
     "slotSetting": false
   },
   {
+    "name": "OFFLINE_SIGNIN_DAYS",
+    "value": "14",
+    "slotSetting": false
+  },
+  {
     "name": "LOGIN_RATE_LIMIT",
     "value": "10",
     "slotSetting": false

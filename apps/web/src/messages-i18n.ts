@@ -135,6 +135,9 @@ export const messagesEn = {
       'Some cases on this device could not be given back; they stay here. Ask your supervisor.',
     CASE_NOT_ON_DEVICE: 'This case is not on this device.',
     VERSION_NOT_ON_DEVICE: 'The questionnaire is not on this device.',
+    NO_DEVICE_USER: 'Sign in to use the offline data of this device.',
+    DEVICE_REVOKED:
+      'This device was marked lost or revoked: it can no longer send or receive work.',
     CANNOT_CALL: 'This case cannot be called now.',
     MODE_NOT_IN_QUESTIONNAIRE: 'This questionnaire is not fielded in this mode.',
     QUESTIONNAIRE_DISABLED: 'This questionnaire is disabled: it takes no new answers.',
@@ -458,6 +461,9 @@ export const messagesEs: MessagesCatalogue = {
       'Algunos casos de este dispositivo no se pudieron devolver; se quedan aquí. Consulte a su supervisor.',
     CASE_NOT_ON_DEVICE: 'Este caso no está en este dispositivo.',
     VERSION_NOT_ON_DEVICE: 'El cuestionario no está en este dispositivo.',
+    NO_DEVICE_USER: 'Inicie sesión para usar los datos sin conexión de este dispositivo.',
+    DEVICE_REVOKED:
+      'Este dispositivo se marcó como perdido o revocado: ya no puede enviar ni recibir trabajo.',
     CANNOT_CALL: 'Este caso no se puede llamar ahora.',
     MODE_NOT_IN_QUESTIONNAIRE: 'Este cuestionario no se aplica en este modo.',
     QUESTIONNAIRE_DISABLED: 'Este cuestionario está deshabilitado: no acepta nuevas respuestas.',

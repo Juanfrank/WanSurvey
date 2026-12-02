@@ -39,6 +39,7 @@ import { PAPI_REPO, type PapiRepo } from '../papi/papi-repo.js';
 import { PapiService } from '../papi/papi.service.js';
 import { EDITABLE, InterviewsService, personalVariables } from './interviews.service.js';
 import { beforeBracket } from '../common/text.js';
+import { refuseRevokedDevice } from '../capi/revoked.js';
 
 export { personalVariables };
 
@@ -74,6 +75,8 @@ export class InterviewsController {
     @Body(new ZodPipe(StartBody)) body: StartBody,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
+      // A device marked lost takes no more work (M10).
+      await refuseRevokedDevice(t, body.deviceId);
       // Clerks only key paper forms; interviewers conduct the other modes.
       const allowed =
         body.mode === 'PAPI'
@@ -119,6 +122,8 @@ export class InterviewsController {
   @ApiBody({ schema: z.toJSONSchema(SyncBody, { io: 'input' }) as object })
   sync(@Auth() ctx: AuthContext, @Body(new ZodPipe(SyncBody)) body: z.infer<typeof SyncBody>) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
+      // A device marked lost sends nothing more: it deletes its data instead (M10).
+      await refuseRevokedDevice(t, body.deviceId);
       const out = await this.runtime.sync(
         t,
         { tenantId: ctx.tenantId, userId: ctx.userId, ctx },
@@ -167,6 +172,7 @@ export class InterviewsController {
     @Body(new ZodPipe(SubmitBody)) body: SubmitBody,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
+      await refuseRevokedDevice(t, body.deviceId);
       const row = await this.own(t, ctx, id, true);
       return this.runtime.submit(t, row, body, {
         tenantId: ctx.tenantId,
@@ -190,6 +196,7 @@ export class InterviewsController {
     @Body(new ZodPipe(TakeoverBody)) body: z.infer<typeof TakeoverBody>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
+      await refuseRevokedDevice(t, body.deviceId);
       const row = await this.own(t, ctx, id, true);
       // Moving an interview to another device is fieldwork: not in a closed project.
       if (isClosed(ctx, row.projectId))

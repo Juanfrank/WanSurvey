@@ -2,6 +2,18 @@ import { api, ApiError } from '../api.js';
 import type { LocalInterview, LocalStore } from './store.js';
 
 const BATCH = 500;
+
+/** Said on `window` when the server refuses this device as lost or revoked (M10). */
+export const DEVICE_REVOKED_EVENT = 'ws:device-revoked';
+
+/**
+ * Tells the app the server refused this device as lost or revoked: it then deletes the
+ * offline data and signs out (`device/revoked.tsx`). Any other error is left alone.
+ */
+export function noteIfRevoked(e: unknown) {
+  if (e instanceof ApiError && e.code === 'DEVICE_REVOKED' && typeof window !== 'undefined')
+    window.dispatchEvent(new Event(DEVICE_REVOKED_EVENT));
+}
 const MAX_BACKOFF_MS = 60_000;
 
 export interface SyncResult {
@@ -101,6 +113,7 @@ export class Syncer {
       this.nextTry = 0;
       return res;
     } catch (e) {
+      noteIfRevoked(e);
       this.failures++;
       // Twice as long each time, at least what a busy server asked for, a little uneven so
       // devices that failed together do not all come back at once.

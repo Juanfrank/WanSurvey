@@ -5,6 +5,12 @@ import { expectAccessible, login, resultsSection, shot, pickOrganisation } from 
 const INTERVIEWER = 'interviewer@demo.wansurvey.test';
 const SUPERVISOR = 'supervisor@demo.wansurvey.test';
 
+/** The name of a person's own offline database on the browser (one per person, M10). */
+async function userDb(db: ReturnType<typeof connectDb>, email: string) {
+  const [u] = await db.all(`select id from users where email = ?`, [email]);
+  return `wansurvey-u-${String((u as { id: string }).id).toLowerCase()}`;
+}
+
 const question = (page: Page, id: string) => page.locator(`[data-qkey^="${id}"]`).first();
 async function onQuestion(page: Page, id: string) {
   const q = question(page, id);
@@ -61,6 +67,27 @@ test('download cases, interview offline after a reload, and everything arrives o
     // Each case shows its deadline (noted while online) and the personal-data warning.
     await expect(page.getByTestId('due').first()).not.toHaveText('—');
     await expect(page.getByTestId('device-privacy')).toContainText('personal data');
+    // At rest the case data is sealed (M10): nothing of it reads in clear in the database.
+    const store = await userDb(db, INTERVIEWER);
+    const atRest = await page.evaluate(
+      (name) =>
+        new Promise<{ ids: string[]; plain: string[] }>((resolve) => {
+          const open = indexedDB.open(name);
+          open.onsuccess = () => {
+            const r = open.result.transaction('cases').objectStore('cases').getAll();
+            r.onsuccess = () =>
+              resolve({
+                ids: r.result.map((c: { caseId: string }) => c.caseId),
+                plain: r.result.flatMap((c: Record<string, unknown>) =>
+                  ['context', 'externalId', 'projectName'].filter((k) => k in c),
+                ),
+              });
+          };
+        }),
+      store,
+    );
+    expect(atRest.ids).toHaveLength(3);
+    expect(atRest.plain).toEqual([]);
 
     // The app shell is cached; with no connection a reload still opens the device page.
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
@@ -151,17 +178,111 @@ test('download cases, interview offline after a reload, and everything arrives o
     await expect(page).toHaveURL(/\/login/);
     const back = await db.all(`select checked_out_device from cases where external_id = ?`, [kept]);
     expect(back[0]).toMatchObject({ checked_out_device: null });
+    // The person's own store (one per person on the browser) is left empty.
     const left = await page.evaluate(
-      () =>
+      (name) =>
         new Promise<number>((resolve) => {
-          const open = indexedDB.open('wansurvey');
+          const open = indexedDB.open(name);
           open.onsuccess = () => {
             const r = open.result.transaction('cases').objectStore('cases').count();
             r.onsuccess = () => resolve(r.result);
           };
         }),
+      await userDb(db, INTERVIEWER),
     );
     expect(left).toBe(0);
+  } finally {
+    await db.end();
+  }
+});
+
+test('a device marked lost deletes its offline data and signs out (M10)', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  const db = connectDb();
+  try {
+    await login(page, INTERVIEWER);
+    await pickOrganisation(page, 'Demo Research');
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Projects', exact: true })
+      .click();
+    await page.getByRole('main').getByRole('link', { name: 'Household Survey 2026' }).click();
+    await page.getByRole('link', { name: 'My device', exact: true }).click();
+    const box = page.getByTestId('download-list').getByRole('checkbox').first();
+    await expect(box).toBeVisible();
+    const caseRef = (await box.getAttribute('aria-label'))!.replace('Download case ', '');
+    await box.check();
+    await page.getByRole('button', { name: 'Download selected' }).click();
+    await expect(page.getByTestId('device-message')).toContainText('1 case downloaded.');
+    const store = await userDb(db, INTERVIEWER);
+    const [held] = await db.all(`select checked_out_device from cases where external_id = ?`, [
+      caseRef,
+    ]);
+    const deviceId = (held as { checked_out_device: string }).checked_out_device;
+    expect(deviceId).toMatch(/^web-/);
+
+    // The supervisor marks the device lost from the live dashboard.
+    const sup = await context.browser()!.newPage();
+    await login(sup, SUPERVISOR);
+    await pickOrganisation(sup, 'Demo Research');
+    await sup
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Projects', exact: true })
+      .click();
+    await sup.getByRole('main').getByRole('link', { name: 'Household Survey 2026' }).click();
+    await resultsSection(sup, 'Dashboard');
+    await sup
+      .getByTestId('team-devices')
+      .locator('tr[data-user="Demo interviewer"]')
+      .getByRole('button', { name: 'Devices of Demo interviewer' })
+      .click();
+    const devices = sup.getByRole('dialog', { name: 'Devices of Demo interviewer' });
+    await devices
+      .locator(`[data-device="${deviceId}"]`)
+      .getByRole('button', { name: 'Mark as lost' })
+      .click();
+    const ask = sup.getByRole('dialog', { name: 'Mark this device as lost?' });
+    await expect(ask).toContainText('Interviews on it that were not sent yet are lost.');
+    await shot(sup, 'device-mark-lost');
+    await ask.getByRole('button', { name: 'Mark as lost' }).click();
+    await expect(sup.getByTestId('person-devices')).toContainText(
+      'The device was marked lost; 1 cases were freed.',
+    );
+    await expect(sup.locator(`[data-device="${deviceId}"]`)).toContainText('Marked lost');
+    await sup.close();
+    const [freed] = await db.all(`select checked_out_device from cases where external_id = ?`, [
+      caseRef,
+    ]);
+    expect(freed).toMatchObject({ checked_out_device: null });
+
+    // The device learns it when the app starts: it says so, deletes its data and signs out.
+    await page.reload();
+    const gone = page.getByTestId('device-revoked');
+    await expect(gone).toContainText('This device was marked lost');
+    await expect(gone).toContainText('including interviews that had not been sent yet');
+    await expect(gone.getByRole('status')).toHaveText(
+      'The offline data was deleted and you were signed out.',
+      { timeout: 20_000 },
+    );
+    await shot(page, 'device-revoked');
+    await expectAccessible(page);
+    const names = await page.evaluate(async () =>
+      (await indexedDB.databases()).map((d) => d.name ?? ''),
+    );
+    expect(names).not.toContain(store);
+    await gone.getByRole('button', { name: 'Go to sign in' }).click();
+    await expect(page).toHaveURL(/\/login/);
+    const audit = await db.all(
+      `select action from audit_log where json_value(details, '$.deviceId') = ? order by at`,
+      [deviceId],
+    );
+    expect(audit.map((a) => (a as { action: string }).action)).toEqual([
+      'device.revoked',
+      'device.wiped',
+    ]);
   } finally {
     await db.end();
   }
