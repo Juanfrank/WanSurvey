@@ -40,11 +40,18 @@ test('the API keys and webhooks dialogs are accessible and return the focus', as
   await key.click();
   await overlaysSettled(page, 2);
   const form = page.getByRole('dialog', { name: 'New key' });
+  // Each scope by its name (they are `area:read`; the namespace separator once left only "read").
+  for (const name of ['Projects', 'Cases (personal fields masked)', 'Interviews (no answers)'])
+    await expect(form.getByRole('checkbox', { name })).toBeVisible();
   await form.getByLabel('Name', { exact: true }).fill('Power BI');
   await form.getByRole('button', { name: 'Create the key' }).click();
   await expect(page.getByText('Copy the key now: it is shown only once.')).toBeVisible();
   await overlaysSettled(page, 3);
   await page.getByRole('button', { name: 'Done' }).click();
+  const row = page.locator('tr[data-key="Power BI"]').first();
+  await expect(row).toContainText('Projects');
+  await expect(row).toContainText('Cases');
+  await expect(row).not.toContainText('read');
 
   // Revoking asks in a dialog of its own, which says what stops working.
   const revoke = page.getByRole('button', { name: 'Revoke Power BI' });

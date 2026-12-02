@@ -38,6 +38,12 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
  * Keys of the integration API: created once, shown once, revoked at will. Whoever reads the
  * activity log without managing the keys sees them read only.
  */
+/**
+ * The scopes are named `area:read` (as the API has them): without this, i18next takes what comes
+ * before ':' for a namespace and shows only "read".
+ */
+const NO_NS = { nsSeparator: false } as const;
+
 export function ApiKeysPage() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
@@ -84,19 +90,21 @@ export function ApiKeysPage() {
       header: t('admin.apiKeysPage.name'),
       sticky: 'start',
       title: (k) => `${k.name} · wsk_${k.keyId}_…`,
+      // The name on its line and the key's start under it (beside it, it squeezed the name
+      // into two lines).
       cell: (k) => (
-        <>
+        <span className="flex min-w-0 flex-col">
           <span className="font-medium break-words">{k.name}</span>
-          <span className="ml-2 font-mono text-xs font-normal whitespace-nowrap text-slate-500">
+          <span className="font-mono text-xs font-normal whitespace-nowrap text-slate-500">
             wsk_{k.keyId}_…
           </span>
-        </>
+        </span>
       ),
     },
     {
       id: 'scopes',
       header: t('admin.apiKeysPage.scopes'),
-      title: (k) => k.scopes.map((s) => t(`admin.apiKeysPage.scopeNames.${s}`)).join(', '),
+      title: (k) => k.scopes.map((s) => t(`admin.apiKeysPage.scopeNames.${s}`, NO_NS)).join(', '),
       cell: (k) => (
         <ul className="flex flex-wrap gap-1">
           {k.scopes.map((s) => (
@@ -104,8 +112,8 @@ export function ApiKeysPage() {
               key={s}
               className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-slate-700"
             >
-              <span aria-hidden="true">{t(`admin.apiKeysPage.scopeShort.${s}`)}</span>
-              <span className="sr-only">{t(`admin.apiKeysPage.scopeNames.${s}`)}</span>
+              <span aria-hidden="true">{t(`admin.apiKeysPage.scopeShort.${s}`, NO_NS)}</span>
+              <span className="sr-only">{t(`admin.apiKeysPage.scopeNames.${s}`, NO_NS)}</span>
             </li>
           ))}
         </ul>
@@ -115,6 +123,7 @@ export function ApiKeysPage() {
       id: 'project',
       header: t('admin.apiKeysPage.project'),
       maxWidth: '14rem',
+      className: 'min-w-[9rem]',
       cell: (k) => projectName(k.projectId),
     },
     {
@@ -348,7 +357,7 @@ function NewKeyDialog({
           {API_KEY_SCOPES.map((s) => (
             <label key={s} className="flex items-center gap-2">
               <input type="checkbox" checked={scopes.includes(s)} onChange={() => toggle(s)} />
-              {t(`admin.apiKeysPage.scopeNames.${s}`)}
+              {t(`admin.apiKeysPage.scopeNames.${s}`, NO_NS)}
             </label>
           ))}
         </fieldset>
