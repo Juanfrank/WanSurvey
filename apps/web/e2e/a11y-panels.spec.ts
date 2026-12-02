@@ -28,6 +28,12 @@ test('the application side panel: open, compact, opened over the content, by key
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav).toBeVisible();
   await expectAccessible(page);
+  // The sections open and close; the choice is kept (folded away by default off their pages).
+  await nav.getByRole('button', { name: 'Show the pages of Administration' }).click();
+  await expect(nav.getByRole('group', { name: 'Administration' })).toBeVisible();
+  await expectAccessible(page);
+  await page.reload();
+  await expect(nav.getByRole('group', { name: 'Administration' })).toBeVisible();
 
   // Compact: a rail of icons; every link keeps its name for a screen reader.
   await page.getByRole('button', { name: 'Compact the side panel' }).click();
@@ -76,8 +82,17 @@ test('on a phone the top row is one bar: ☰ opens the navigation in a drawer, t
   const drawer = page.getByRole('dialog', { name: 'Main' });
   const nav = drawer.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('link', { name: 'Home' })).toBeFocused();
+  // A section's pages are folded away until it is opened (or one of them is shown).
+  await expect(nav.getByRole('list', { name: 'Projects' })).toHaveCount(0);
+  const projects = nav.getByRole('button', { name: 'Show the pages of Projects' });
+  await projects.click();
+  await expect(nav.getByRole('button', { name: 'Hide the pages of Projects' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await expect(nav.getByRole('list', { name: 'Projects' })).toBeVisible();
   await expectAccessible(page);
+  await nav.getByRole('link', { name: 'Home' }).focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Shift+Tab');

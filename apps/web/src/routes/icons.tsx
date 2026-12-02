@@ -111,3 +111,74 @@ export const DeviceIcon = (p: P) => (
     <path d="M11 18h2" />
   </Icon>
 );
+/** A clipboard with lines: one survey project. */
+export const ClipboardIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="5" y="4" width="14" height="17" rx="2" />
+    <path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4" />
+  </Icon>
+);
+/** Three people: teams. */
+export const TeamIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="12" cy="7.5" r="3" />
+    <circle cx="5" cy="10" r="2.2" />
+    <circle cx="19" cy="10" r="2.2" />
+    <path d="M6.5 20c.4-3.3 2.6-5.2 5.5-5.2s5.1 1.9 5.5 5.2M1.5 19c.2-2 1.2-3.3 2.8-3.8M22.5 19c-.2-2-1.2-3.3-2.8-3.8" />
+  </Icon>
+);
+/** A shield with a tick: roles and permissions. */
+export const ShieldIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.2 7.5 9.5 4.4-1.3 7.5-4.9 7.5-9.5V6z" />
+    <path d="m9 12 2 2 4-4" />
+  </Icon>
+);
+/** A building: the organisation. */
+export const BuildingIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20" />
+    <path d="M8 7h4M8 11h4M8 15h4" />
+  </Icon>
+);
+/** An address card: the registry of people (no-contact list). */
+export const CardIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <circle cx="9" cy="11" r="2" />
+    <path d="M5.8 16c.4-1.4 1.6-2.2 3.2-2.2s2.8.8 3.2 2.2M15 10h3M15 13h3" />
+  </Icon>
+);
+/** A clock with an arrow round it: the activity log. */
+export const HistoryIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5M12 7v5l3 2" />
+  </Icon>
+);
+/** A key: API keys. */
+export const KeyIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="7.5" cy="15.5" r="4.5" />
+    <path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2.5 2.5" />
+  </Icon>
+);
+/** Two links of a chain: webhooks (calls to other systems). */
+export const LinkIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+    <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+  </Icon>
+);
+/** Two chevrons to the left: compact (collapse) the side panel. */
+export const ChevronsLeftIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m11 17-5-5 5-5M18 17l-5-5 5-5" />
+  </Icon>
+);
+/** Two chevrons to the right: keep the side panel open (expand it). */
+export const ChevronsRightIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m13 17 5-5-5-5M6 17l5-5-5-5" />
+  </Icon>
+);

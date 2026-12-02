@@ -557,3 +557,53 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* The page-load bar (routes/PageLoadBar.tsx): it runs ahead and slows down while the page
+   loads (it never claims to know how much is left), fills and fades when it is done. */
+@keyframes page-load-run {
+  0% {
+    transform: scaleX(0);
+  }
+  40% {
+    transform: scaleX(0.55);
+  }
+  100% {
+    transform: scaleX(0.9);
+  }
+}
+.page-load-bar {
+  transform-origin: left;
+  transform: scaleX(0.9);
+  animation: page-load-run 4s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+  box-shadow: 0 0 6px var(--color-accent);
+}
+.page-load-bar-done {
+  animation: none;
+  transform: scaleX(1);
+  opacity: 0;
+  transition:
+    transform 150ms ease-out,
+    opacity 200ms ease-in 100ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No movement: the bar is simply there while the page loads. */
+  .page-load-bar {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 0.8;
+  }
+  .page-load-bar-done {
+    transition: none;
+  }
+}
+
+/* The side panel's list of pages scrolls on its own (the logo and the foot stay): a thin bar
+   in the panel's colours instead of the light system one. */
+@utility nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-sidebar-fg) 28%, transparent) transparent;
+  scrollbar-gutter: stable;
+  &:hover {
+    scrollbar-color: color-mix(in srgb, var(--color-sidebar-fg) 45%, transparent) transparent;
+  }
+}

@@ -9,6 +9,7 @@ import {
 import { isRespondentPath, loadCatalogue } from './i18n.js';
 import { parseFeedbackSearch, type FeedbackSearch } from './respondent/public-routes.js';
 import { usePageTitle } from './routes/pageTitle.js';
+import { PageLoadBar } from './routes/PageLoadBar.js';
 
 // Every page loads when opened: a web respondent downloads none of the staff application (H6).
 const AppLayout = lazyRouteComponent(() => import('./routes/AppLayout.js'), 'AppLayout');
@@ -29,7 +30,12 @@ const passwordPage = (name: 'AcceptInvitationPage' | 'ResetPasswordPage' | 'Forg
 
 function Root() {
   usePageTitle();
-  return <Outlet />;
+  return (
+    <>
+      <PageLoadBar />
+      <Outlet />
+    </>
+  );
 }
 
 const rootRoute = createRootRoute({

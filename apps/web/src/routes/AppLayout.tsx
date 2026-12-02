@@ -17,7 +17,48 @@ import { TermsGate } from './TermsGate.js';
 import { AccountMenu } from './AccountMenu.js';
 import { HeaderBarContext, HeaderSlotContext } from './PageHeader.js';
 import { adminMenuGroups } from '../admin/sections.js';
-import { CloseIcon, CogIcon, FolderIcon, HomeIcon, MenuIcon } from './icons.js';
+import {
+  BuildingIcon,
+  CardIcon,
+  ChevronDownIcon,
+  ChevronsLeftIcon,
+  ChevronsRightIcon,
+  ClipboardIcon,
+  CloseIcon,
+  CogIcon,
+  FolderIcon,
+  HistoryIcon,
+  HomeIcon,
+  KeyIcon,
+  LinkIcon,
+  MenuIcon,
+  ShieldIcon,
+  TeamIcon,
+  UsersIcon,
+} from './icons.js';
+
+/** Each administration page's icon in the side panel. */
+const ADMIN_ICONS: Record<string, (p: { className?: string }) => ReactNode> = {
+  users: UsersIcon,
+  teams: TeamIcon,
+  roles: ShieldIcon,
+  organisation: BuildingIcon,
+  peopleRegistry: CardIcon,
+  audit: HistoryIcon,
+  apiKeys: KeyIcon,
+  webhooks: LinkIcon,
+};
+
+/** Which of the panel's sections the person opened or closed (kept on the device). */
+const SECTIONS_KEY = 'ws.nav.sections';
+function readSections(): Record<string, boolean> {
+  try {
+    const v = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '{}') as unknown;
+    return v && typeof v === 'object' ? (v as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
 import { LogoMark, LogoName, OrgLogoImage, WithWanSurvey } from './Logo.js';
 import { appLogoPlace } from '@wansurvey/schema';
 import { setOrgTheme } from '../org-theme.js';
@@ -315,7 +356,7 @@ function SidePanel({
         to={to}
         activeOptions={exact || (nested && to !== '/') ? { exact: true } : undefined}
         title={rail ? label : undefined}
-        className={`flex flex-none items-center gap-3 text-sm font-medium text-sidebar hover:bg-sidebar-fg/10 hover:text-sidebar-fg [&.active]:border-accent [&.active]:bg-accent [&.active]:font-semibold [&.active]:text-on-accent ${
+        className={`flex flex-none items-center gap-3 text-sm font-medium text-sidebar transition-colors hover:bg-sidebar-fg/15 hover:text-sidebar-fg [&.active]:border-accent [&.active]:bg-accent [&.active]:font-semibold [&.active]:text-on-accent [&.active]:hover:brightness-110 ${
           drawer
             ? 'min-h-11 rounded-lg px-3.5 py-2.5'
             : 'rounded-full border border-sidebar-fg/20 px-3.5 py-1.5 min-[900px]:rounded-lg min-[900px]:border-0 min-[900px]:py-2.5'
@@ -330,7 +371,50 @@ function SidePanel({
       </Link>
     );
   };
-  const subCls = `block truncate rounded-md px-2.5 ${drawer ? 'py-2.5' : 'py-1.5'} text-sm text-sidebar hover:bg-sidebar-fg/10 hover:text-sidebar-fg [&.active]:bg-sidebar-fg/15 [&.active]:font-semibold [&.active]:text-sidebar-fg`;
+  // A page under a section: its icon and name; on hover a clear lighter band, and the open one
+  // also marked by a white line on its left (not by the band alone, which hover also shows).
+  const subCls = `flex min-w-0 items-center gap-2 rounded-md px-2.5 ${drawer ? 'py-2.5' : 'py-1.5'} text-sm text-sidebar transition-colors hover:bg-sidebar-fg/15 hover:text-sidebar-fg [&.active]:bg-sidebar-fg/20 [&.active]:font-semibold [&.active]:text-sidebar-fg [&.active]:shadow-[inset_2px_0_0_var(--color-sidebar-fg)]`;
+  const subIcon = 'h-4 w-4 opacity-80';
+  // Sections (Projects, Administration) open or closed: as the person left them, else open only
+  // while one of their pages is shown.
+  const [sectionsOpen, setSectionsOpen] = useState(readSections);
+  const sectionOpen = (key: string, base: string) => sectionsOpen[key] ?? pathname.startsWith(base);
+  const toggleSection = (key: string, base: string) => {
+    const next = { ...sectionsOpen, [key]: !sectionOpen(key, base) };
+    setSectionsOpen(next);
+    try {
+      localStorage.setItem(SECTIONS_KEY, JSON.stringify(next));
+    } catch {
+      // No storage: it holds for this visit.
+    }
+  };
+  /** The section's link with, when its pages are listed, a button that shows or hides them. */
+  const sectionRow = (key: string, base: string, label: string, row: ReactNode, listId: string) =>
+    nested ? (
+      <div className="flex items-center gap-1">
+        <div className="flex min-w-0 flex-1 flex-col">{row}</div>
+        <button
+          type="button"
+          aria-expanded={sectionOpen(key, base)}
+          aria-controls={listId}
+          aria-label={t(sectionOpen(key, base) ? 'app.hideSection' : 'app.showSection', {
+            section: label,
+          })}
+          title={t(sectionOpen(key, base) ? 'app.hideSection' : 'app.showSection', {
+            section: label,
+          })}
+          onClick={() => toggleSection(key, base)}
+          className={`grid flex-none place-items-center rounded-lg text-sidebar transition-colors hover:bg-sidebar-fg/15 hover:text-sidebar-fg ${drawer ? 'h-11 w-11' : 'h-9 w-9'}`}
+          data-testid={`nav-toggle-${key}`}
+        >
+          <ChevronDownIcon
+            className={`h-4 w-4 transition-transform ${sectionOpen(key, base) ? '' : '-rotate-90'}`}
+          />
+        </button>
+      </div>
+    ) : (
+      row
+    );
   const shownProjects = (projects.data ?? []).filter((p) => p.status !== 'archived');
   const MAX_PROJECTS = 8;
 
@@ -410,8 +494,9 @@ function SidePanel({
           : {})}
         className={
           drawer
-            ? 'relative flex h-full w-80 max-w-[85vw] flex-col gap-4 overflow-y-auto overscroll-contain bg-navy-fill px-4 py-3 text-sidebar-fg shadow-card'
-            : `flex flex-col gap-3 bg-navy-fill px-4 py-3 dark:border-slate-200 dark:min-[900px]:border-r min-[900px]:sticky min-[900px]:top-0 min-[900px]:h-screen min-[900px]:gap-6 min-[900px]:overflow-y-auto min-[900px]:overflow-x-hidden min-[900px]:py-6 min-[900px]:transition-[width] min-[900px]:duration-200 ${
+            ? 'nav-scroll relative flex h-full w-80 max-w-[85vw] flex-col gap-4 overflow-y-auto overscroll-contain bg-navy-fill px-4 py-3 text-sidebar-fg shadow-card'
+            : // Wide: the logo at the top and the foot stay; only the list of pages scrolls.
+              `flex flex-col gap-3 bg-navy-fill px-4 py-3 dark:border-slate-200 dark:min-[900px]:border-r min-[900px]:sticky min-[900px]:top-0 min-[900px]:h-screen min-[900px]:gap-4 min-[900px]:overflow-hidden min-[900px]:py-6 min-[900px]:transition-[width] min-[900px]:duration-200 ${
                 rail
                   ? 'min-[900px]:w-18 min-[900px]:items-center min-[900px]:px-4'
                   : 'min-[900px]:w-74'
@@ -482,24 +567,6 @@ function SidePanel({
             >
               <CloseIcon className="h-5 w-5" />
             </button>
-          ) : wide ? (
-            <button
-              type="button"
-              aria-pressed={!compact}
-              aria-label={compact ? t('app.expandPanel') : t('app.compactPanel')}
-              title={compact ? t('app.expandPanel') : t('app.compactPanel')}
-              onClick={() => {
-                setCompact(!compact);
-                setOver(false);
-              }}
-              className={`grid h-10 w-10 flex-none place-items-center rounded-lg ${
-                compact
-                  ? 'bg-sidebar-fg/10 text-sidebar-fg hover:bg-sidebar-fg/20'
-                  : 'bg-accent text-on-accent ring-2 ring-sidebar-fg/30 hover:ring-sidebar-fg/60 dark:bg-sidebar-fg/15 dark:text-sidebar-fg dark:ring-0 dark:hover:bg-sidebar-fg/25'
-              }`}
-            >
-              <MenuIcon className="h-5 w-5" />
-            </button>
           ) : null}
         </div>
         {!waiting ? (
@@ -508,20 +575,32 @@ function SidePanel({
             className={
               drawer
                 ? 'flex min-w-0 flex-col gap-1'
-                : '-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 min-[900px]:mx-0 min-[900px]:flex-col min-[900px]:gap-1 min-[900px]:overflow-visible min-[900px]:px-0'
+                : // Wide: it scrolls by itself (a thin bar in the panel's colours), with room
+                  // on both sides for the focus ring, which the scroll box would cut.
+                  '-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 min-[900px]:-mx-2 min-[900px]:min-h-0 min-[900px]:flex-1 min-[900px]:flex-col min-[900px]:gap-1 min-[900px]:overflow-x-hidden min-[900px]:overflow-y-auto min-[900px]:overscroll-contain min-[900px]:px-2 min-[900px]:py-1 min-[900px]:nav-scroll'
             }
           >
             {link('/', t('app.home'), <HomeIcon />, true)}
-            {link('/projects', t('app.projects'), <FolderIcon />)}
-            {nested && shownProjects.length ? (
+            {shownProjects.length
+              ? sectionRow(
+                  'projects',
+                  '/projects',
+                  t('app.projects'),
+                  link('/projects', t('app.projects'), <FolderIcon />),
+                  'nav-projects',
+                )
+              : link('/projects', t('app.projects'), <FolderIcon />)}
+            {nested && shownProjects.length && sectionOpen('projects', '/projects') ? (
               <ul
+                id="nav-projects"
                 aria-label={t('app.projects')}
                 className="mb-1 ml-[1.375rem] flex flex-col gap-0.5 border-l border-sidebar-fg/15 pl-3"
               >
                 {shownProjects.slice(0, MAX_PROJECTS).map((p) => (
                   <li key={p.id}>
                     <Link to="/projects/$projectId" params={{ projectId: p.id }} className={subCls}>
-                      {p.name}
+                      <ClipboardIcon className={subIcon} />
+                      <span className="truncate">{p.name}</span>
                     </Link>
                   </li>
                 ))}
@@ -532,15 +611,25 @@ function SidePanel({
                       activeOptions={{ exact: true }}
                       className={`${subCls} italic`}
                     >
-                      {t('app.allProjects')}
+                      <FolderIcon className={subIcon} />
+                      <span className="truncate">{t('app.allProjects')}</span>
                     </Link>
                   </li>
                 ) : null}
               </ul>
             ) : null}
-            {admin.length ? link('/admin', t('app.admin'), <CogIcon />) : null}
-            {nested && admin.length ? (
+            {admin.length
+              ? sectionRow(
+                  'admin',
+                  '/admin',
+                  t('app.admin'),
+                  link('/admin', t('app.admin'), <CogIcon />),
+                  'nav-admin',
+                )
+              : null}
+            {nested && admin.length && sectionOpen('admin', '/admin') ? (
               <div
+                id="nav-admin"
                 role="group"
                 aria-label={t('app.admin')}
                 className="ml-[1.375rem] flex flex-col gap-2 border-l border-sidebar-fg/15 pl-3"
@@ -550,18 +639,22 @@ function SidePanel({
                   <div key={group} className="flex flex-col gap-0.5">
                     <p
                       id={`admin-group-${group}`}
-                      className="px-2.5 pt-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-sidebar"
+                      className="px-2.5 pt-1 text-xs font-semibold uppercase tracking-wide text-sidebar"
                     >
                       {t(`admin.groups.${group}`)}
                     </p>
                     <ul aria-labelledby={`admin-group-${group}`} className="flex flex-col gap-0.5">
-                      {sections.map((a) => (
-                        <li key={a.to}>
-                          <Link to={a.to} className={subCls}>
-                            {t(`admin.${a.key}`)}
-                          </Link>
-                        </li>
-                      ))}
+                      {sections.map((a) => {
+                        const Icon = ADMIN_ICONS[a.key] ?? CogIcon;
+                        return (
+                          <li key={a.to}>
+                            <Link to={a.to} className={subCls}>
+                              <Icon className={subIcon} />
+                              <span className="truncate">{t(`admin.${a.key}`)}</span>
+                            </Link>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 ))}
@@ -569,17 +662,43 @@ function SidePanel({
             ) : null}
           </nav>
         ) : null}
-        {/* The sub-logo: WanSurvey small at the foot of the panel (only the mark when compact). */}
-        {place === 'sub' ? (
-          <WithWanSurvey
-            onFill
-            markOnly={rail}
-            className={
-              drawer
-                ? 'mt-auto flex px-3 pb-2'
-                : `hidden min-[900px]:mt-auto min-[900px]:flex ${rail ? '' : 'min-[900px]:px-3'}`
-            }
-          />
+        {/* The foot of the panel: the sub-logo (WanSurvey small; only the mark when compact) and,
+            on a wide screen, the button that compacts the panel to a rail or keeps it open, where
+            panels usually have it (it was beside the logo, far from where the panel ends). */}
+        {place === 'sub' && drawer ? (
+          <WithWanSurvey onFill className="mt-auto flex px-3 pb-2" />
+        ) : null}
+        {!drawer && wide ? (
+          <div
+            className={`flex flex-none flex-col gap-3 border-t border-sidebar-fg/15 pt-3 ${rail ? 'items-center' : ''}`}
+          >
+            {place === 'sub' ? (
+              <WithWanSurvey onFill markOnly={rail} className={rail ? 'flex' : 'flex px-3'} />
+            ) : null}
+            <button
+              type="button"
+              aria-pressed={!compact}
+              aria-label={compact ? t('app.expandPanel') : t('app.compactPanel')}
+              title={compact ? t('app.expandPanel') : t('app.compactPanel')}
+              onClick={() => {
+                setCompact(!compact);
+                setOver(false);
+              }}
+              className={`flex h-10 items-center gap-3 rounded-lg text-sm font-medium text-sidebar transition-colors hover:bg-sidebar-fg/15 hover:text-sidebar-fg ${
+                rail ? 'w-10 justify-center' : 'px-3.5'
+              }`}
+              data-testid="panel-toggle"
+            >
+              {compact ? (
+                <ChevronsRightIcon className="h-5 w-5" />
+              ) : (
+                <ChevronsLeftIcon className="h-5 w-5" />
+              )}
+              <span className={rail ? 'sr-only' : 'truncate'}>
+                {compact ? t('app.expandPanel') : t('app.compactPanel')}
+              </span>
+            </button>
+          </div>
         ) : null}
       </div>
     </header>

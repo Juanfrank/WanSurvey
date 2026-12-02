@@ -53,6 +53,30 @@ the phone pattern ("‹ Case HH0031"). A page with a back link, a title and one 
 forms, print slips) puts "← Back" in `icon`, the subtitle in `aside` with `min-w-0 flex-1
 basis-0 truncate` and its text in `title`, and its button in a bar under the row.
 
+### The side panel (wide screens)
+
+- **Sections fold.** Projects and Administration list their pages under them; a chevron button
+  beside each (`aria-expanded`, "Show/Hide the pages of …") shows or hides them. A section is open
+  while one of its pages is shown, folded otherwise, unless the person opened or closed it (kept on
+  the device, `ws.nav.sections`).
+- **Every page has its icon**, the sections' pages too (a project: a clipboard; each
+  administration page its own, `ADMIN_ICONS` in `AppLayout.tsx`). New icons go in `icons.tsx`.
+- **Hover:** a clear lighter band (`bg-sidebar-fg/15`) and white text; the open page is the
+  accent pill (it brightens on hover), an open sub-page a band with a white line on its left (not
+  the band alone, which hover also shows). Text is at least 12 px.
+- **Only the list scrolls**: the logo stays at the top and the foot at the bottom; the list has a
+  thin scrollbar in the panel's colours (`nav-scroll` utility) and room for the focus ring.
+- **The foot** holds the sub-logo and the button that compacts the panel to a rail or keeps it
+  open («« Compact the side panel» / »» on the rail), where panels usually have it.
+
+### Page loading
+
+`PageLoadBar` (in the root route): a 3 px accent bar across the top of the window while a page
+loads (its code and route data) or waits for the first data of what it shows. It shows only
+after 150 ms (a quick page shows none), never for refreshes of data already on screen (live
+dashboards, polling), fills and fades when done, and stands still with reduced motion. It is
+decorative (`aria-hidden`): the parts that wait say so themselves (`aria-busy`).
+
 ### By width
 
 - **Phone (under 640 px): one bar of about 56 px**, in the side panel's colours: ☰, the title,
