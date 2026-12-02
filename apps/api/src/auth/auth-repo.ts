@@ -102,6 +102,8 @@ export interface AccountTx {
   }): Promise<string>;
   /** Uses a live token once: true for the one call that gets it, even when two race. */
   useToken(raw: string): Promise<boolean>;
+  /** Makes the person's unused tokens of the purpose stop working. */
+  voidTokens(userId: string, purpose: TokenPurpose): Promise<void>;
 }
 
 /** One organisation's transaction (and, when given, the acting person's). */
@@ -133,8 +135,12 @@ export interface AuthTx extends AccountTx {
   addMember(userId: string): Promise<void>;
   /** E-mail addresses of the people who administer the organisation. */
   adminEmails(): Promise<string[]>;
-  /** The account behind a session opened with password and second factor; null when none. */
-  passwordSessionUser(tokenHash: string, now: Date): Promise<string | null>;
+  /**
+   * The account behind a live session opened with password and second factor; null when none
+   * (or when the session has ended as the guard would find it: idle, expired, account or
+   * membership no longer active).
+   */
+  passwordSessionUser(tokenHash: string, now: Date, idleMs: number): Promise<string | null>;
 
   // The organisation's Microsoft sign-in settings
   ssoSettings(): Promise<SsoRow | null>;
@@ -173,6 +179,15 @@ export interface AuthRepo {
   userByEmail(email: string): Promise<AuthUserRow | null>;
   lockedUntil(userId: string): Promise<Date | null>;
   failed(userId: string, max: number, lockSeconds: number): Promise<Date | null>;
+  /**
+   * Counts an attempt before it is checked, atomically: `lockedUntil` when the account was
+   * already locked (refuse without checking), `locksAt` when this was the last attempt allowed.
+   */
+  attempt(
+    userId: string,
+    max: number,
+    lockSeconds: number,
+  ): Promise<{ lockedUntil: Date | null; locksAt: Date | null }>;
   succeeded(userId: string): Promise<void>;
   /** `evenClosed`: closed organisations too (single-tenant mode), for security checks only. */
   userTenants(
@@ -283,6 +298,10 @@ class MssqlAuthTx implements AuthTx {
     return this.stores.sessions.useToken(this.tx, sha256Hex(raw));
   }
 
+  voidTokens(userId: string, purpose: TokenPurpose) {
+    return this.stores.sessions.voidTokens(this.tx, userId, purpose);
+  }
+
   activateMember(userId: string) {
     return this.stores.people.activateInvited(this.tx, userId);
   }
@@ -363,9 +382,11 @@ class MssqlAuthTx implements AuthTx {
     return rows.map((r) => r.email);
   }
 
-  async passwordSessionUser(tokenHash: string, now: Date) {
+  async passwordSessionUser(tokenHash: string, now: Date, idleMs: number) {
     const s = await this.stores.sessions.byToken(this.tx, tokenHash);
-    return s && s.mfaState === 'ok' && s.authMethod === 'password' && s.expiresAt > now
+    // The same test as the guard's: a session idle too long, or of an account or membership no
+    // longer active, proves nothing (it would be refused on any other request).
+    return s && s.mfaState === 'ok' && s.authMethod === 'password' && !ended(s, now, idleMs)
       ? s.userId
       : null;
   }
@@ -512,6 +533,9 @@ export class MssqlAuthRepo implements AuthRepo {
   }
   failed(userId: string, max: number, lockSeconds: number) {
     return this.db.accountFailed(userId, max, lockSeconds);
+  }
+  attempt(userId: string, max: number, lockSeconds: number) {
+    return this.db.accountAttempt(userId, max, lockSeconds);
   }
   succeeded(userId: string) {
     return this.db.accountSucceeded(userId);

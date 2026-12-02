@@ -40,8 +40,9 @@ function TokenPasswordPage({ kind }: { kind: 'accept' | 'reset' }) {
   const [error, setError] = useNote();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  // Someone who already has an account confirms with it: one field, no rules shown.
-  const [existing, setExisting] = useState(false);
+  // Someone who already has an account confirms with it: one field, no rules shown. The link of
+  // an invitation to an existing account says so (`existing=1`): a wrong password uses it up.
+  const [existing, setExisting] = useState(kind === 'accept' && fromAddress('existing') === '1');
   const passwords = useAuthMethods().data?.password === true;
 
   const submit = async (e: FormEvent) => {
@@ -60,6 +61,10 @@ function TokenPasswordPage({ kind }: { kind: 'accept' | 'reset' }) {
       if (err instanceof ApiError && err.code === 'INVALID_CREDENTIALS') {
         setExisting(true);
         setError({ key: 'password.wrongPassword' });
+      } else if (err instanceof ApiError && err.code === 'PASSWORD_BY_EMAIL') {
+        setError({ key: 'password.resetFirst' });
+      } else if (err instanceof ApiError && err.code === 'ACCOUNT_LOCKED') {
+        setError({ key: 'login.errors.ACCOUNT_LOCKED' });
       } else
         setError(
           err instanceof ApiError && err.status === 400
@@ -88,7 +93,9 @@ function TokenPasswordPage({ kind }: { kind: 'accept' | 'reset' }) {
     <AuthShell title={title}>
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {kind === 'accept' ? (
-          <p className="text-sm text-slate-600">{t('password.acceptHelp')}</p>
+          <p className="text-sm text-slate-600">
+            {existing ? t('password.acceptExistingHelp') : t('password.acceptHelp')}
+          </p>
         ) : null}
         <ErrorText>{error}</ErrorText>
         <div>

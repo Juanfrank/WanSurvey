@@ -413,6 +413,26 @@ export class MssqlDatabase {
     return res.rows[0]?.until ? new Date(res.rows[0].until) : null;
   }
 
+  /**
+   * Counts an attempt before it is checked (`account_attempt`): `lockedUntil` when the account
+   * was already locked (do not check it), `locksAt` when this attempt was the last one allowed.
+   */
+  async accountAttempt(
+    userId: string,
+    max: number,
+    lockSeconds: number,
+  ): Promise<{ lockedUntil: Date | null; locksAt: Date | null }> {
+    const res = await sql<{ locked_until: Date | null; locks_at: Date | null }>`
+      EXEC account_attempt @user_id = ${userId}, @max = ${max}, @lock_seconds = ${lockSeconds}`.execute(
+      this.db,
+    );
+    const r = res.rows[0];
+    return {
+      lockedUntil: r?.locked_until ? new Date(r.locked_until) : null,
+      locksAt: r?.locks_at ? new Date(r.locks_at) : null,
+    };
+  }
+
   async accountSucceeded(userId: string): Promise<void> {
     await sql`EXEC account_succeeded @user_id = ${userId}`.execute(this.db);
   }

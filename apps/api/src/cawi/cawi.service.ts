@@ -9,6 +9,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
+import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
 import { projectSettings, withinHours, type CawiTheme } from '@wansurvey/schema';
 import { z } from 'zod';
@@ -68,7 +69,10 @@ export const WaveBody = z.strictObject({
   bouncesToCati: z.boolean().default(false),
   /** email or sms: invitations are sent; links: a personal link per case, nothing sent. */
   channel: z.enum(['email', 'sms', 'links']).default('email'),
-  /** When its personal links stop opening the survey (each link can change it); none: never. */
+  /**
+   * When its personal links stop opening the survey (each link can change it); none: the
+   * default, LINK_DEFAULT_DAYS after the wave is sent.
+   */
   linksExpireAt: z.iso.datetime({ offset: true }).optional(),
 });
 
@@ -109,6 +113,18 @@ export const RespondentSync = SyncItem.omit({ id: true, start: true }).extend({
 });
 
 const MAX_SEND_ATTEMPTS = 5;
+/**
+ * A wave made without an end date for its links gets this one: so many days after it is sent (or
+ * made). A personal link is a key to the respondent's answers for as long as it opens, and old
+ * e-mails linger in mailboxes and logs; one that never expires is a choice made per link (its
+ * end date can be cleared), not the default.
+ */
+export const LINK_DEFAULT_DAYS = 180;
+
+/** What a derived identifier is for (each has its own key, so one cannot stand for the other). */
+type LinkPurpose = 'open' | 'unsubscribe';
+/** 32 hex digits of the invitation id, then 22 characters of its keyed hash. */
+const DERIVED_ID = /^([0-9a-f]{32})([A-Za-z0-9_-]{22})$/;
 /** E-mails per organisation and run of the dispatcher. */
 export const DISPATCH_BATCH = 200;
 /** How long a dispatcher keeps the invitations it took; after that another run may take them. */
@@ -175,11 +191,48 @@ export class CawiService implements OnModuleInit {
   private clickUrl(token: string) {
     return `${this.config.PUBLIC_URL}/api/v1/t/c/${token}`;
   }
-  private pixelUrl(token: string) {
-    return `${this.config.PUBLIC_URL}/api/v1/t/o/${token}.gif`;
+  private pixelUrl(invitationId: string) {
+    return `${this.config.PUBLIC_URL}/api/v1/t/o/${this.derivedId(invitationId, 'open')}.gif`;
   }
-  private unsubscribeUrl(token: string) {
-    return `${this.webBase}/u/${token}`;
+  private unsubscribeUrl(invitationId: string) {
+    return `${this.webBase}/u/${this.derivedId(invitationId, 'unsubscribe')}`;
+  }
+
+  /**
+   * The open pixel and the unsubscribe link do not carry the survey token: mail proxies, image
+   * caches and link scanners fetch and log them, and the token opens the respondent's answers.
+   * They carry the invitation's id with a keyed hash of it (a key per purpose, derived from
+   * ENCRYPTION_KEY with HKDF, as the search index of personal data is), which the server can
+   * check and nobody else can make; it records an open or an opt-out, and opens nothing.
+   */
+  private derivedId(invitationId: string, purpose: LinkPurpose) {
+    const hex = invitationId.replace(/-/g, '').toLowerCase();
+    return hex + this.linkMac(hex, purpose);
+  }
+
+  private linkMac(hex: string, purpose: LinkPurpose) {
+    const key = (this.linkKeys[purpose] ??= Buffer.from(
+      hkdfSync(
+        'sha256',
+        Buffer.from(this.config.ENCRYPTION_KEY, 'base64'),
+        Buffer.alloc(0),
+        `wansurvey-cawi-${purpose}`,
+        32,
+      ),
+    ));
+    return createHmac('sha256', key).update(hex).digest('base64url').slice(0, 22);
+  }
+  private readonly linkKeys: Partial<Record<LinkPurpose, Buffer>> = {};
+
+  /** The invitation id a derived identifier stands for; null when it is not one, or forged. */
+  private fromDerivedId(value: string, purpose: LinkPurpose): string | null {
+    const m = DERIVED_ID.exec(value);
+    if (!m) return null;
+    const expected = Buffer.from(this.linkMac(m[1]!, purpose));
+    const given = Buffer.from(m[2]!);
+    if (!timingSafeEqual(expected, given)) return null;
+    const h = m[1]!;
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
   }
 
   /** A new link token: the raw value goes in the link only (W1). */
@@ -270,7 +323,12 @@ export class CawiService implements OnModuleInit {
       sendAt: body.sendAt ? new Date(body.sendAt) : null,
       bouncesToCati: body.bouncesToCati,
       channel: body.channel,
-      linksExpireAt: body.linksExpireAt ? new Date(body.linksExpireAt) : null,
+      linksExpireAt: body.linksExpireAt
+        ? new Date(body.linksExpireAt)
+        : new Date(
+            (body.sendAt ? new Date(body.sendAt).getTime() : Date.now()) +
+              LINK_DEFAULT_DAYS * 86_400_000,
+          ),
       createdBy: ctx.userId,
     });
   }
@@ -780,7 +838,7 @@ export class CawiService implements OnModuleInit {
     const t = renderTemplate(prepared.template, {
       case: prepared.case,
       link: this.clickUrl(token),
-      unsubscribe: this.unsubscribeUrl(token),
+      unsubscribe: this.unsubscribeUrl(inv.id),
     });
     const n = kind === 'invitation' ? 0 : inv.remindersSent + 1;
     try {
@@ -788,12 +846,12 @@ export class CawiService implements OnModuleInit {
         to: inv.email!,
         subject: t.subject,
         text: t.body,
-        html: htmlBody(t.body, prepared.settings.cawi.trackOpens ? this.pixelUrl(token) : null),
+        html: htmlBody(t.body, prepared.settings.cawi.trackOpens ? this.pixelUrl(inv.id) : null),
         ...(prepared.settings.cawi.senderName
           ? { fromName: prepared.settings.cawi.senderName }
           : {}),
         headers: {
-          'List-Unsubscribe': `<${this.unsubscribeUrl(token)}>`,
+          'List-Unsubscribe': `<${this.unsubscribeUrl(inv.id)}>`,
           'X-WanSurvey-Invitation': inv.id,
         },
         idempotencyKey: `inv:${inv.id}:${n}`,
@@ -865,6 +923,27 @@ export class CawiService implements OnModuleInit {
   // Tracking, webhook, unsubscribe (no sign-in)
   // -------------------------------------------------------------------------
 
+  /**
+   * The invitation of an open pixel or unsubscribe link: by its derived identifier (see
+   * `derivedId`), or by the survey token itself, as e-mails sent before carry it (their
+   * unsubscribe links keep working; the token in them is no more exposed than it already is).
+   */
+  private async byLinkId<T>(
+    value: string,
+    purpose: LinkPurpose,
+    fn: (t: CawiTx, inv: InvitationRow) => Promise<T>,
+  ) {
+    const id = this.fromDerivedId(value, purpose);
+    if (!id) return this.byToken(value, fn);
+    const tenantId = await this.engine.invitationTenant(id);
+    if (!tenantId) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
+    return this.repo.inTenant(tenantId, async (t) => {
+      const inv = await t.lockInvitation(id);
+      if (!inv) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
+      return fn(t, inv);
+    });
+  }
+
   /** One transaction per respondent request: the token's organisation, then its invitation, locked. */
   private async byToken<T>(token: string, fn: (t: CawiTx, inv: InvitationRow) => Promise<T>) {
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(token))
@@ -928,17 +1007,29 @@ export class CawiService implements OnModuleInit {
     };
   }
 
-  /** The open pixel (approximate: image blocking and proxies distort it, W2) and the click. */
-  async track(token: string, kind: 'open' | 'click') {
+  /**
+   * The open pixel (approximate: image blocking and proxies distort it, W2), by its derived
+   * identifier (or an older e-mail's token): recorded, and nothing to go to.
+   */
+  async trackOpen(value: string) {
+    try {
+      await this.byLinkId(value, 'open', async (t, inv) => {
+        await t.patchInvitation(inv.id, { openedAt: inv.openedAt ?? new Date() });
+      });
+    } catch {
+      // Tracking never fails the respondent.
+    }
+  }
+
+  /** The click on the survey link (by its token): recorded, then on to the survey. */
+  async track(token: string) {
     try {
       await this.byToken(token, async (t, inv) => {
         const now = new Date();
-        await t.patchInvitation(
-          inv.id,
-          kind === 'open'
-            ? { openedAt: inv.openedAt ?? now }
-            : { clickedAt: inv.clickedAt ?? now, openedAt: inv.openedAt ?? now },
-        );
+        await t.patchInvitation(inv.id, {
+          clickedAt: inv.clickedAt ?? now,
+          openedAt: inv.openedAt ?? now,
+        });
       });
     } catch {
       // Tracking never fails the respondent.
@@ -1007,14 +1098,14 @@ export class CawiService implements OnModuleInit {
 
   /** What the unsubscribe page shows. */
   async unsubscribeInfo(token: string) {
-    return this.byToken(token, async (t, inv) => {
+    return this.byLinkId(token, 'unsubscribe', async (t, inv) => {
       const unsubscribed = inv.email ? await t.isSuppressed(inv.email) : false;
       return { email: maskEmail(inv.email), unsubscribed };
     });
   }
 
   async unsubscribe(token: string) {
-    return this.byToken(token, async (t, inv) => {
+    return this.byLinkId(token, 'unsubscribe', async (t, inv) => {
       await this.suppress(t, inv.email, 'unsubscribe');
       if (inv.caseId)
         await this.cases.events(t, null, [

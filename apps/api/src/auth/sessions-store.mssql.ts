@@ -244,14 +244,18 @@ export class SessionsStore {
     return Number(res.numUpdatedRows) === 1;
   }
 
-  /** Voids the person's unused tokens of the purpose (a new invitation replaces the last). */
-  async voidTokens(tx: MssqlTx, userId: string, purpose: string): Promise<void> {
-    await tx
+  /**
+   * Voids the person's unused tokens of the purpose (a new invitation replaces the last);
+   * `tenantId`: only that organisation's (another organisation's invitation stays good).
+   */
+  async voidTokens(tx: MssqlTx, userId: string, purpose: string, tenantId?: string): Promise<void> {
+    let q = tx
       .updateTable('user_tokens')
       .set({ used_at: instant(new Date()) })
       .where('user_id', '=', userId)
       .where('purpose', '=', purpose)
-      .where('used_at', 'is', null)
-      .execute();
+      .where('used_at', 'is', null);
+    if (tenantId) q = q.where('tenant_id', '=', tenantId);
+    await q.execute();
   }
 }

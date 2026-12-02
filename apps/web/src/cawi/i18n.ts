@@ -76,7 +76,7 @@ export const cawiEn = {
     },
     expires: 'Links expire on (optional)',
     expiresHelp:
-      'After that day the personal links no longer open the survey. Each link can be changed later.',
+      'After that day the personal links no longer open the survey. Left empty, they expire 180 days after the outreach is sent. Each link can be changed later.',
     expireOn: 'Links expire on {{day}}',
     expiresCol: 'Expires',
     expiresOne: 'Expiry date of the link of {{id}}',
@@ -284,7 +284,7 @@ export const cawiEs: CawiCatalogue = {
     },
     expires: 'Los enlaces vencen el (opcional)',
     expiresHelp:
-      'Después de ese día los enlaces personales ya no abren la encuesta. Cada enlace se puede cambiar luego.',
+      'Después de ese día los enlaces personales ya no abren la encuesta. Si lo deja vacío, vencen 180 días después de enviar la ola. Cada enlace se puede cambiar luego.',
     expireOn: 'Los enlaces vencen el {{day}}',
     expiresCol: 'Vence',
     expiresOne: 'Fecha de vencimiento del enlace de {{id}}',

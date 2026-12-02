@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   PASSWORD,
   bootstrap,
@@ -29,6 +29,20 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
     await t?.close();
   });
 
+  /**
+   * The reset link e-mailed to an address: sent by a background job after the request answered
+   * (so its timing tells nothing), hence waited for. `after`: mails already there before.
+   */
+  const resetToken = (email: string, after = 0) =>
+    vi.waitFor(
+      () => {
+        const mails = t.mailer.sent.filter((m) => m.to === email && /Reset/.test(m.subject));
+        if (mails.length <= after) throw new Error(`no reset e-mail to ${email} yet`);
+        return decodeURIComponent(/token=([^\s&]+)/.exec(mails[mails.length - 1]!.text)![1]!);
+      },
+      { timeout: 5000, interval: 25 },
+    );
+
   const auditActions = async (userId: string) =>
     (
       await rows(
@@ -52,7 +66,7 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
         });
       expect(inv.status).toBe(201);
       const mail = t.mailer.last(email)!;
-      const token = decodeURIComponent(/token=([^\s]+)/.exec(mail.text)![1]!);
+      const token = decodeURIComponent(/token=([^\s&]+)/.exec(mail.text)![1]!);
       const stored = (
         await rows(sql`SELECT token_hash FROM user_tokens WHERE user_id = ${inv.body.id}`)
       )[0]!;
@@ -84,7 +98,7 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
       expect(
         (await http().post('/api/v1/auth/password/forgot').send({ email: user.email })).status,
       ).toBe(204);
-      const token = decodeURIComponent(/token=([^\s]+)/.exec(t.mailer.last(user.email)!.text)![1]!);
+      const token = await resetToken(user.email);
       expect(
         (
           await http()
@@ -144,7 +158,7 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
         memberships: [{ role: 'interviewer' }],
       });
       const tokenOf = () =>
-        decodeURIComponent(/token=([^\s]+)/.exec(t.mailer.last(email)!.text)![1]!);
+        decodeURIComponent(/token=([^\s&]+)/.exec(t.mailer.last(email)!.text)![1]!);
       const first = tokenOf();
       {
         const r = await post(`/users/${inv.body.id}/resend-invitation`);
@@ -324,15 +338,42 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
         .send({ email: user.email, name: 'x', memberships: [{ role: 'supervisor' }] });
       expect(again.status).toBe(409);
 
-      const token = decodeURIComponent(/token=([^\s]+)/.exec(t.mailer.last(user.email)!.text)![1]!);
+      const token = decodeURIComponent(
+        /token=([^\s&]+)/.exec(t.mailer.last(user.email)!.text)![1]!,
+      );
+      // Nothing secret goes back to whoever invited an existing account: the link is e-mailed.
+      expect(inv.body.invitationLink).toBeUndefined();
+      expect(t.mailer.last(user.email)!.text).toMatch(/&existing=1/);
       const wrong = await http()
         .post('/api/v1/auth/invitations/accept')
         .send({ token, password: 'not my password' });
       expect(wrong.status).toBe(401);
+      // A wrong password counts as a failed sign-in and uses the link up.
+      const [counted] = await rows(sql`SELECT failed_logins FROM users WHERE id = ${user.id}`);
+      expect(counted!.failed_logins).toBe(1);
       expect(
         (await http().post('/api/v1/auth/invitations/accept').send({ token, password: PASSWORD }))
           .status,
+      ).toBe(400);
+      expect(
+        (
+          await a.agent
+            .post(`/api/v1/users/${user.id}/resend-invitation`)
+            .set('x-csrf-token', a.csrf)
+        ).body,
+      ).toEqual({});
+      const fresh = decodeURIComponent(
+        /token=([^\s&]+)/.exec(t.mailer.last(user.email)!.text)![1]!,
+      );
+      expect(
+        (
+          await http()
+            .post('/api/v1/auth/invitations/accept')
+            .send({ token: fresh, password: PASSWORD })
+        ).status,
       ).toBe(204);
+      const [cleared] = await rows(sql`SELECT failed_logins FROM users WHERE id = ${user.id}`);
+      expect(cleared!.failed_logins).toBe(0);
       // Password unchanged, and both organisations are now available.
       const s = await login(t, user, other.slug);
       expect(s.tenantId.toLowerCase()).toBe(other.id);
@@ -352,7 +393,7 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
       const inA = await login(t, user, tenant.slug);
       const inB = await login(t, user, other.slug);
       await http().post('/api/v1/auth/password/forgot').send({ email: user.email });
-      const token = decodeURIComponent(/token=([^\s]+)/.exec(t.mailer.last(user.email)!.text)![1]!);
+      const token = await resetToken(user.email);
       expect(
         (
           await http()
@@ -368,6 +409,180 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
         );
         expect(found).toHaveLength(1);
       }
+    });
+
+    describe('security of invitations and password resets', () => {
+      const invite = (a: Awaited<ReturnType<typeof login>>, email: string) =>
+        a.agent
+          .post('/api/v1/users/invite')
+          .set('x-csrf-token', a.csrf)
+          .send({ email, name: 'Someone', memberships: [{ role: 'interviewer' }] });
+      const tokenIn = (text: string) => decodeURIComponent(/token=([^\s&]+)/.exec(text)![1]!);
+
+      it('an account pending in two organisations chooses its password by a reset e-mail, not a link an inviter saw', async () => {
+        const orgA = await createTenant(t.owner);
+        const orgB = await createTenant(t.owner);
+        const a = await login(
+          t,
+          await createUser(t.owner, orgA.id, [{ role: 'admin' }]),
+          orgA.slug,
+        );
+        const b = await login(
+          t,
+          await createUser(t.owner, orgB.id, [{ role: 'admin' }]),
+          orgB.slug,
+        );
+        const email = `twice-${Date.now()}@example.org`;
+        // A new account: the inviter of A gets its link (to pass on).
+        const first = await invite(a, email);
+        expect(first.status).toBe(201);
+        expect(first.body.invitationLink).toMatch(/token=/);
+        const linkOfA = tokenIn(first.body.invitationLink as string);
+        // B invites the same, still pending, account: B's inviter gets no token.
+        const second = await invite(b, email);
+        expect(second.status).toBe(201);
+        expect(second.body.existingAccount).toBe(true);
+        expect(second.body.invitationLink).toBeUndefined();
+        const mailOfB = tokenIn(t.mailer.last(email)!.text);
+        // The link of A, which its inviter saw, cannot choose the password of an account that
+        // another organisation invited too (nor can any invitation link: the e-mail does it).
+        for (const token of [linkOfA, mailOfB]) {
+          const r = await http()
+            .post('/api/v1/auth/invitations/accept')
+            .send({ token, password: 'an attacker passphrase' });
+          expect(r.status).toBe(409);
+          expect(r.body.code).toBe('PASSWORD_BY_EMAIL');
+        }
+        // And A's inviter, resending, no longer gets one either (the account is in B too).
+        const resent = await a.agent
+          .post(`/api/v1/users/${first.body.id}/resend-invitation`)
+          .set('x-csrf-token', a.csrf);
+        expect(resent.status).toBe(200);
+        expect(resent.body.invitationLink).toBeUndefined();
+        const [pending] = await rows(
+          sql`SELECT status, password_hash FROM users WHERE email = ${email}`,
+        );
+        expect(pending).toMatchObject({ status: 'pending', password_hash: null });
+        // The person's way: a reset link to their mailbox, then the invitation with that password.
+        expect((await http().post('/api/v1/auth/password/forgot').send({ email })).status).toBe(
+          204,
+        );
+        const reset = await resetToken(email);
+        expect(
+          (
+            await http()
+              .post('/api/v1/auth/password/reset')
+              .send({ token: reset, password: 'my own passphrase' })
+          ).status,
+        ).toBe(204);
+        expect(
+          (
+            await http()
+              .post('/api/v1/auth/invitations/accept')
+              .send({ token: mailOfB, password: 'my own passphrase' })
+          ).status,
+        ).toBe(204);
+        const [active] = await rows(sql`SELECT status FROM users WHERE email = ${email}`);
+        expect(active!.status).toBe('active');
+      });
+
+      it('an invitation to a locked account is refused without checking the password', async () => {
+        const other = await createTenant(t.owner);
+        const a = await login(
+          t,
+          await createUser(t.owner, other.id, [{ role: 'admin' }]),
+          other.slug,
+        );
+        const user = await createUser(t.owner, tenant.id, [{ role: 'interviewer' }]);
+        expect((await invite(a, user.email)).status).toBe(201);
+        const token = tokenIn(t.mailer.last(user.email)!.text);
+        await sql`UPDATE users SET locked_until = DATEADD(minute, 5, SYSDATETIMEOFFSET()) WHERE id = ${user.id}`.execute(
+          t.owner,
+        );
+        const locked = await http()
+          .post('/api/v1/auth/invitations/accept')
+          .send({ token, password: PASSWORD });
+        expect(locked.status).toBe(429);
+        expect(locked.body.code).toBe('ACCOUNT_LOCKED');
+      });
+
+      it('a password reset link voids the others, when issued and when used', async () => {
+        const user = await createUser(t.owner, tenant.id, [{ role: 'interviewer' }]);
+        await http().post('/api/v1/auth/password/forgot').send({ email: user.email });
+        const first = await resetToken(user.email);
+        await http().post('/api/v1/auth/password/forgot').send({ email: user.email });
+        const second = await resetToken(user.email, 1);
+        expect(second).not.toBe(first);
+        // A newer link replaces the older one.
+        const old = await http()
+          .post('/api/v1/auth/password/reset')
+          .send({ token: first, password: 'a first new passphrase' });
+        expect(old.status).toBe(400);
+        // A link issued some other way, still open, stops working when one is used.
+        const stray = `stray-reset-token-${user.id}`;
+        await sql`INSERT INTO user_tokens (id, tenant_id, user_id, purpose, token_hash, expires_at)
+                VALUES (NEWID(), NULL, ${user.id}, 'password_reset',
+                        ${createHash('sha256').update(stray).digest('hex')},
+                        DATEADD(hour, 1, SYSDATETIMEOFFSET()))`.execute(t.owner);
+        expect(
+          (
+            await http()
+              .post('/api/v1/auth/password/reset')
+              .send({ token: second, password: 'a second new passphrase' })
+          ).status,
+        ).toBe(204);
+        expect(
+          (
+            await http()
+              .post('/api/v1/auth/password/reset')
+              .send({ token: stray, password: 'a third new passphrase' })
+          ).status,
+        ).toBe(400);
+      });
+
+      it('answers a reset request the same for every address, and mails only accounts', async () => {
+        const user = await createUser(t.owner, tenant.id, [{ role: 'interviewer' }]);
+        const nobody = `nobody-${Date.now()}@example.org`;
+        const known = await http().post('/api/v1/auth/password/forgot').send({ email: user.email });
+        const unknown = await http().post('/api/v1/auth/password/forgot').send({ email: nobody });
+        expect([known.status, unknown.status]).toEqual([204, 204]);
+        expect(known.text).toBe(unknown.text);
+        await resetToken(user.email);
+        expect(t.mailer.last(nobody)).toBeUndefined();
+      });
+
+      it('refuses the public sign-in forms unless they come as JSON (login CSRF)', async () => {
+        const user = await createUser(t.owner, tenant.id, [{ role: 'interviewer' }]);
+        const form = await http()
+          .post('/api/v1/auth/login')
+          .type('form')
+          .send({ email: user.email, password: PASSWORD });
+        expect(form.status).toBe(415);
+        expect(form.body.code).toBe('JSON_REQUIRED');
+        expect(form.headers['set-cookie']).toBeUndefined();
+        const plain = await http()
+          .post('/api/v1/auth/login')
+          .set('content-type', 'text/plain')
+          .send(JSON.stringify({ email: user.email, password: PASSWORD }));
+        expect(plain.status).not.toBe(200);
+        for (const path of ['invitations/accept', 'password/reset']) {
+          const r = await http()
+            .post(`/api/v1/auth/${path}`)
+            .type('form')
+            .send({ token: 'x'.repeat(32), password: 'a long enough passphrase' });
+          expect(r.status, path).toBe(415);
+        }
+        const forgot = await http()
+          .post('/api/v1/auth/password/forgot')
+          .type('form')
+          .send({ email: user.email });
+        expect(forgot.status).toBe(415);
+        // The web app's JSON still signs in.
+        expect(
+          (await http().post('/api/v1/auth/login').send({ email: user.email, password: PASSWORD }))
+            .status,
+        ).toBe(200);
+      });
     });
   });
 });

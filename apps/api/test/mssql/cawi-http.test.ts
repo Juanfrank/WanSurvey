@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LINK_DEFAULT_DAYS } from '../../src/cawi/cawi.service.js';
 import { WaveDispatcher } from '../../src/cawi/dispatcher.js';
 import { resetConfigCache } from '../../src/config.js';
 import { createQuestionnaire, get, patch, post, put } from './fixtures.js';
@@ -199,6 +200,20 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
 
     // Open, click and start: the funnel moves.
     const token = tokenOf(first.text);
+    // The open pixel and the unsubscribe link (fetched and logged by mail proxies and scanners)
+    // do not carry the survey token, and what they carry opens no survey.
+    const pixel = /\/t\/o\/([A-Za-z0-9_-]+)\.gif/.exec(first.html!)![1]!;
+    expect(pixel).not.toContain(token);
+    expect(first.html!.match(new RegExp(token, 'g'))).toHaveLength(2); // the survey link only
+    expect(first.text).toMatch(/\/u\/[0-9a-f]{32}[A-Za-z0-9_-]{22}\b/);
+    expect(first.headers!['List-Unsubscribe']).not.toContain(token);
+    expect((await api().get(`/api/v1/public/s/${pixel}?device=browser-phone-1`)).status).toBe(404);
+    await api().get(`/api/v1/t/o/${pixel}.gif`).expect(200).expect('content-type', 'image/gif');
+    const [seen] = await rows(
+      sql`SELECT opened_at FROM invitations WHERE id = ${first.headers!['X-WanSurvey-Invitation']}`,
+    );
+    expect(seen!.opened_at).not.toBeNull();
+    // E-mails sent before this change carry the token there: they keep working.
     await api().get(`/api/v1/t/o/${token}.gif`).expect(200).expect('content-type', 'image/gif');
     const click = await api().get(`/api/v1/t/c/${token}`).expect(302);
     expect(click.headers.location).toBe(`http://survey.test/s/${token}`);
@@ -320,6 +335,21 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
     const unsub = mailsTo('b1@example.org')[0]!.text.match(/\/u\/([A-Za-z0-9_-]+)/)![1]!;
     const info = await api().get(`/api/v1/public/u/${unsub}`);
     expect(info.body).toEqual({ email: 'b1•••@example.org', unsubscribed: false });
+    // Its identifier is checked (a made-up one finds nothing), opens no survey, and is not the
+    // pixel's (each has its own key).
+    const forged = unsub.slice(0, -1) + (unsub.endsWith('A') ? 'B' : 'A');
+    expect((await api().get(`/api/v1/public/u/${forged}`)).status).toBe(404);
+    expect((await api().get(`/api/v1/public/s/${unsub}?device=browser-x-1`)).status).toBe(404);
+    const pixelOfB1 = /\/t\/o\/([A-Za-z0-9_-]+)\.gif/.exec(
+      mailsTo('b1@example.org')[0]!.html!,
+    )![1]!;
+    expect((await api().get(`/api/v1/public/u/${pixelOfB1}`)).status).toBe(404);
+    // An older e-mail's unsubscribe link (the survey token) still works.
+    const older = tokenOf(mailsTo('b1@example.org')[0]!.text);
+    expect((await api().get(`/api/v1/public/u/${older}`)).body).toEqual({
+      email: 'b1•••@example.org',
+      unsubscribed: false,
+    });
     expect((await api().post(`/api/v1/public/u/${unsub}`)).status).toBe(200);
     const [s2] = await rows(sql`SELECT reason FROM suppressions WHERE email = 'b1@example.org'`);
     expect(s2!.reason).toBe('unsubscribe');
@@ -461,6 +491,16 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
 
   it('personal links expire with their outreach or one by one, and can be revoked', async () => {
     await addCases(3, 'EXP');
+    // Without an end date, an outreach's links expire LINK_DEFAULT_DAYS after it (not never).
+    const plain = await post(pm, `/projects/${project}/waves`, {
+      name: 'Sin fecha',
+      questionnaireId: qid,
+      channel: 'links',
+    });
+    expect(plain.status).toBe(201);
+    const days = (new Date(plain.body.linksExpireAt).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(LINK_DEFAULT_DAYS - 1);
+    expect(days).toBeLessThanOrEqual(LINK_DEFAULT_DAYS);
     // An end date already past is refused: the links would open nothing.
     const late = await post(pm, `/projects/${project}/waves`, {
       name: 'Tarde',

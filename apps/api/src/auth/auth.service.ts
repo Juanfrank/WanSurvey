@@ -9,7 +9,9 @@ import {
   Injectable,
   Logger,
   UnauthorizedException,
+  type OnModuleInit,
 } from '@nestjs/common';
+import { ThrottlerStorage } from '@nestjs/throttler';
 import { hash, verify } from '@node-rs/argon2';
 import { ROLE_PERMISSIONS, twoStepRequired, type Permission } from '@wansurvey/schema';
 import { AuditService, type AuditEntry } from '../audit/audit.service.js';
@@ -31,6 +33,10 @@ import { MAILER, type Mailer } from '../mail/mailer.js';
 import { isUuid, type UserTenant } from '../db/common.js';
 import { byCode } from '../common/sort.js';
 import { Tenancy } from '../tenants/tenancy.js';
+import { JobsService } from '../jobs/jobs.service.js';
+
+/** The background job that sends a password reset link (see `forgotPassword`). */
+const RESET_JOB = 'auth.password_reset_mail';
 
 export const MIN_PASSWORD_LENGTH = 10;
 
@@ -90,8 +96,11 @@ const accountLocked = (until: Date) =>
     HttpStatus.TOO_MANY_REQUESTS,
   );
 
+const linkInvalid = () =>
+  new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
+
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   private readonly logger = new Logger('Auth');
 
   constructor(
@@ -101,7 +110,18 @@ export class AuthService {
     @Inject(MAILER) private readonly mailer: Mailer,
     private readonly ssoConfigs: SsoConfigs,
     private readonly tenancy: Tenancy,
+    private readonly jobs: JobsService,
+    @Inject(ThrottlerStorage) private readonly throttle: ThrottlerStorage,
   ) {}
+
+  onModuleInit() {
+    this.jobs.register(RESET_JOB, (d) =>
+      this.sendResetLink(String(d.email), {
+        ip: typeof d.ip === 'string' ? d.ip : null,
+        userAgent: typeof d.userAgent === 'string' ? d.userAgent : null,
+      }),
+    );
+  }
 
   /** The person's organisations that can be opened here: only the one in single-tenant mode. */
   private async openable(userId: string): Promise<UserTenant[]> {
@@ -375,6 +395,23 @@ export class AuthService {
   }
 
   async me(ctx: AuthContext) {
+    // Before the second factor the password alone has been proven: such a session learns only
+    // what the sign-in pages need (which step comes next, and the token to send the code with),
+    // nothing about the person's organisations, roles or permissions. The shape stays the same
+    // (empty lists), so a page that reads it before moving on to the code step does not break.
+    if (ctx.mfaState !== 'ok')
+      return {
+        user: null,
+        tenantId: ctx.tenantId,
+        tenants: [],
+        singleTenant: this.tenancy.single,
+        access: { state: 'ok' as const, message: null },
+        mfaState: ctx.mfaState,
+        authMethod: ctx.authMethod,
+        csrfToken: ctx.csrfToken,
+        memberships: [],
+        permissions: [],
+      };
     const account = await this.repo.inTenant(
       ctx.tenantId,
       (t) => t.account(ctx.userId),
@@ -519,8 +556,27 @@ export class AuthService {
         code: 'NO_CODE_EXPECTED',
         message: 'No code is expected for this session',
       });
-    const lockedUntil = await this.repo.lockedUntil(ctx.userId);
-    if (lockedUntil) throw accountLocked(lockedUntil);
+    // Per account, not only per session: someone who knows the password can open as many
+    // sessions as they like, each with its own quota of codes.
+    const hits = await this.throttle.increment(
+      `2fa:${ctx.userId}`,
+      60_000,
+      this.config.LOGIN_RATE_LIMIT,
+      0,
+      'account',
+    );
+    if (hits.totalHits > this.config.LOGIN_RATE_LIMIT)
+      throw new HttpException(
+        {
+          statusCode: 429,
+          code: 'TOO_MANY_ATTEMPTS',
+          message: 'Too many codes in a short time. Wait a minute and try again.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    // Counted before the code is checked, in one statement: codes sent at the same moment cannot
+    // all be checked before the lock (see `attempt`).
+    const attempt = await this.attempt(ctx.userId);
     const ok = await this.repo.inTenant(
       ctx.tenantId,
       async (t) => {
@@ -536,10 +592,34 @@ export class AuthService {
       ctx.userId,
     );
     if (!ok) {
-      await this.countFailure(ctx.userId);
+      await this.lockedBy(ctx.userId, attempt);
       throw new UnauthorizedException({ code: 'INVALID_CODE', message: 'Invalid code' });
     }
     await this.repo.succeeded(ctx.userId);
+  }
+
+  /**
+   * Counts an attempt (a code, or the password of an invitation to an existing account) BEFORE
+   * it is checked, atomically in the database; refuses it without checking when the account is
+   * already locked. The count is cleared by `succeeded` when the answer is right.
+   */
+  private async attempt(userId: string): Promise<{ locksAt: Date | null }> {
+    if (!this.config.LOGIN_LOCK_AFTER) return { locksAt: null };
+    const r = await this.repo.attempt(
+      userId,
+      this.config.LOGIN_LOCK_AFTER,
+      this.config.LOGIN_LOCK_MINUTES * 60,
+    );
+    if (r.lockedUntil) throw accountLocked(r.lockedUntil);
+    return { locksAt: r.locksAt };
+  }
+
+  /** A wrong answer that was the last one allowed: the owner hears of the lock. */
+  private async lockedBy(userId: string, attempt: { locksAt: Date | null }) {
+    if (attempt.locksAt)
+      await this.notifyLocked(userId, attempt.locksAt).catch((e: unknown) =>
+        this.logger.error(`Could not send the lock notice of ${userId}: ${String(e)}`),
+      );
   }
 
   /**
@@ -575,8 +655,7 @@ export class AuthService {
   /** Looks a token up without using it, to learn whose and which organisation's it is. */
   private async peekToken(raw: string, purpose: TokenPurpose) {
     const row = await this.repo.peekToken(raw, purpose);
-    if (!row || !isUuid(row.userId))
-      throw new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
+    if (!row || !isUuid(row.userId)) throw linkInvalid();
     return row;
   }
 
@@ -586,37 +665,64 @@ export class AuthService {
    */
   async acceptInvitation(input: { token: string; password: string }, client: ClientInfo) {
     const token = await this.peekToken(input.token, 'invitation');
-    if (!token.tenantId)
-      throw new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
+    if (!token.tenantId) throw linkInvalid();
     const tenantId = token.tenantId;
-    const newHash = await hashPassword(input.password);
+    const user = await this.repo.inUser(token.userId, (t) => t.credentials(token.userId));
+    if (!user || user.status === 'disabled') throw linkInvalid();
+    let newHash: string | null = null;
+    if (user.status === 'pending') {
+      // The link of a new account is also shown to whoever invited (to pass on by other means),
+      // so it may be in their hands. Choosing the password of an account that another
+      // organisation has invited too would let them into what that organisation gives it: such an
+      // account chooses its password through a reset link, which goes only to its mailbox.
+      const elsewhere = (await this.repo.userTenants(token.userId, true, true)).some(
+        (t) => t.id !== tenantId,
+      );
+      if (elsewhere)
+        throw new ConflictException({
+          code: 'PASSWORD_BY_EMAIL',
+          message:
+            'Choose your password with "Forgot your password?" first, then open this link again',
+        });
+      newHash = await hashPassword(input.password);
+    } else {
+      // An existing account's password: counted as a sign-in attempt (the account's lock applies),
+      // and a wrong one uses the link up, so the link cannot be used to keep guessing.
+      const attempt = await this.attempt(token.userId);
+      if (!(await verifyPassword(user.passwordHash, input.password))) {
+        await this.repo.inTenant(
+          tenantId,
+          async (t) => {
+            await t.useToken(input.token);
+            await t.audit({
+              action: 'auth.login_failed',
+              actorUserId: token.userId,
+              targetType: 'user',
+              targetId: token.userId,
+              details: { reason: 'invitation_bad_password' },
+              ...client,
+            });
+          },
+          token.userId,
+        );
+        await this.lockedBy(token.userId, attempt);
+        throw new UnauthorizedException({
+          code: 'INVALID_CREDENTIALS',
+          message:
+            'That is not the password of your existing account; this link no longer works: ask for a new one',
+        });
+      }
+      await this.repo.succeeded(token.userId);
+    }
     await this.repo.inTenant(
       tenantId,
       async (t) => {
-        if (!(await t.useToken(input.token)))
-          throw new BadRequestException({
-            code: 'LINK_INVALID',
-            message: 'Invalid or expired link',
-          });
-        const user = await t.credentials(token.userId);
-        if (!user || user.status === 'disabled')
-          throw new BadRequestException({
-            code: 'LINK_INVALID',
-            message: 'Invalid or expired link',
-          });
-        if (user.status === 'pending') {
-          await t.setPassword(token.userId, newHash, true);
-        } else if (!(await verifyPassword(user.passwordHash, input.password))) {
-          throw new UnauthorizedException({
-            code: 'INVALID_CREDENTIALS',
-            message: 'Enter the password of your existing account',
-          });
-        }
-        if (!(await t.activateMember(token.userId)))
-          throw new BadRequestException({
-            code: 'LINK_INVALID',
-            message: 'Invalid or expired link',
-          });
+        if (!(await t.useToken(input.token))) throw linkInvalid();
+        // As checked above (another request may have changed it since).
+        const now = await t.credentials(token.userId);
+        if (!now || now.status !== user.status) throw linkInvalid();
+        if (newHash) await t.setPassword(token.userId, newHash, true);
+        if (!(await t.activateMember(token.userId))) throw linkInvalid();
         await t.audit({
           action: 'user.invitation_accepted',
           actorUserId: token.userId,
@@ -629,10 +735,31 @@ export class AuthService {
     );
   }
 
+  /**
+   * Always the same quick answer: whether the address has an account, and the work and e-mail
+   * that follow when it has, happen in a background job (`sendResetLink`), so neither the answer
+   * nor its timing tells which addresses have accounts. (The job carries the address only until
+   * it runs.)
+   */
   async forgotPassword(input: { email: string }, client: ClientInfo) {
-    const user = await this.repo.userByEmail(input.email);
-    if (!user || user.status !== 'active' || !(await this.reachable(user.id))) return;
+    await this.jobs.offer(RESET_JOB, {
+      email: input.email,
+      ip: client.ip,
+      userAgent: client.userAgent,
+    });
+  }
+
+  /**
+   * The reset link, for an active account (or one still pending, which chooses its first
+   * password this way when an invitation link cannot be trusted with it). A new link replaces
+   * any earlier one still unused.
+   */
+  private async sendResetLink(email: string, client: ClientInfo) {
+    const user = await this.repo.userByEmail(email);
+    if (!user || !['active', 'pending'].includes(user.status) || !(await this.reachable(user.id)))
+      return;
     const token = await this.repo.inUser(user.id, async (t) => {
+      await t.voidTokens(user.id, 'password_reset');
       const raw = await t.issueToken({
         tenantId: null,
         userId: user.id,
@@ -659,19 +786,20 @@ export class AuthService {
   /** A new password ends every session of the account, in every organisation. */
   async resetPassword(input: { token: string; password: string }, client: ClientInfo) {
     const token = await this.peekToken(input.token, 'password_reset');
-    if (!(await this.reachable(token.userId)))
-      throw new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
+    if (!(await this.reachable(token.userId))) throw linkInvalid();
     const passwordHash = await hashPassword(input.password);
     await this.repo.inUser(token.userId, async (t) => {
-      if (!(await t.useToken(input.token)))
-        throw new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
+      if (!(await t.useToken(input.token))) throw linkInvalid();
       const user = await t.credentials(token.userId);
-      if (!user || user.status !== 'active')
+      if (!user || !['active', 'pending'].includes(user.status))
         throw new ForbiddenException({
           code: 'ACCOUNT_INACTIVE',
           message: 'Account is not active',
         });
-      await t.setPassword(token.userId, passwordHash);
+      // A pending account (invited, never signed in) becomes active with its first password.
+      await t.setPassword(token.userId, passwordHash, user.status === 'pending');
+      // Any other reset link still out there stops working with this one.
+      await t.voidTokens(token.userId, 'password_reset');
     });
     await this.repo.revokeEverywhere(token.userId);
     await this.auditEverywhere(token.userId, {

@@ -92,7 +92,8 @@ export function useMe(options: { probe?: boolean } = {}) {
       try {
         const me = await api<Me>('/auth/me');
         try {
-          localStorage.setItem(ME_KEY, JSON.stringify(me));
+          // Before the second factor the answer is a bare one (no person, no roles): not kept.
+          if (me.mfaState === 'ok') localStorage.setItem(ME_KEY, JSON.stringify(me));
         } catch {
           // Storage may be unavailable; the app still works online.
         }
@@ -186,7 +187,10 @@ export function AppLayout() {
     await navigate({ to: '/login' });
   };
 
-  if (!me.data) return <main className="p-8 text-slate-500" aria-busy="true" />;
+  // Before the second factor the server tells nothing about the person or their organisations:
+  // nothing to draw, only the move to the code step (above).
+  if (!me.data || me.data.mfaState !== 'ok')
+    return <main className="p-8 text-slate-500" aria-busy="true" />;
   const waiting = me.data.access.state === 'no_role';
   // The phone's one bar (☰, title, actions, avatar); waiting for a role, there is no navigation
   // and the logo keeps its own band.
