@@ -9,7 +9,9 @@ import { useNote } from '../i18n-messages.js';
 
 /**
  * What a person sees until they accept the current terms of use and confidentiality undertaking:
- * the text, a box to tick and a button. The acceptance is kept with its version and date.
+ * the text first, then, at its end, a box to tick and a button (one accepts what one has read).
+ * A note at the top says so, with a link down for whoever has read it before (a new version).
+ * The acceptance is kept with its version and date.
  */
 export function TermsGate({ version, onSignOut }: { version: number; onSignOut(): void }) {
   const { t, i18n } = useTranslation();
@@ -26,15 +28,28 @@ export function TermsGate({ version, onSignOut }: { version: number; onSignOut()
   return (
     <InfoShell
       page={termsPage(facts.data, i18n.resolvedLanguage !== 'en')}
-      extra={
+      lead={
+        <p className="text-sm text-slate-600">
+          {t('info.termsReadFirst')}{' '}
+          <a href="#terms-accept" className="touch-link text-indigo-ink-700 underline">
+            {t('info.termsGoToAccept')}
+          </a>
+        </p>
+      }
+      end={
         <form
-          className="flex flex-col gap-3 rounded-md border border-slate-200 bg-slate-50 p-4"
+          id="terms-accept"
+          aria-labelledby="terms-accept-h"
+          className="flex scroll-mt-4 flex-col gap-3 rounded-md border border-indigo-200 bg-indigo-50/60 p-4"
           data-testid="terms-gate"
           onSubmit={(e) => {
             e.preventDefault();
             if (ticked) accept.mutate();
           }}
         >
+          <h2 id="terms-accept-h" className="text-lg font-semibold">
+            {t('info.termsAcceptTitle')}
+          </h2>
           <label className="flex items-start gap-2">
             <input
               type="checkbox"

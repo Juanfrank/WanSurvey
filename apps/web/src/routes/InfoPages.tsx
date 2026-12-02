@@ -61,11 +61,15 @@ function BackLink() {
 
 export function InfoShell({
   page,
-  extra,
+  lead,
+  end,
   framed = false,
 }: {
   page: Page;
-  extra?: ReactNode;
+  /** Under the introduction (a short note before the text). */
+  lead?: ReactNode;
+  /** After the whole text (what is done once it has been read: accepting it). */
+  end?: ReactNode;
   framed?: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -106,6 +110,7 @@ export function InfoShell({
           <header className="flex flex-col gap-2">
             <h1 className="text-2xl font-bold">{page.title}</h1>
             <p className="text-slate-700">{page.intro}</p>
+            {lead}
           </header>
           <nav aria-label={page.title}>
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm pointer-coarse:gap-y-0">
@@ -118,7 +123,6 @@ export function InfoShell({
               ))}
             </ul>
           </nav>
-          {extra}
           {page.sections.map((s) => (
             <section
               key={s.id}
@@ -154,6 +158,7 @@ export function InfoShell({
               ) : null}
             </section>
           ))}
+          {end}
         </article>
       </Body>
       <footer className="flex flex-wrap items-center gap-4 text-sm">
