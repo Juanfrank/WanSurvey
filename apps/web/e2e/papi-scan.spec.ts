@@ -19,20 +19,31 @@ test('scanned forms: a PDF with two forms is split and read, and the clerk finis
   test.setTimeout(120_000);
   const db = connectDb();
   try {
-    // Two cases of their own for the household questionnaire.
+    // Two cases for the household questionnaire, held by the clerk: a keyer sees and finishes
+    // the scanned forms of the cases they hold (M4); the administrator uploads them.
     const [q] = await db.all(
       `select q.id, q.project_id, q.tenant_id from questionnaires q
        join projects p on p.id = q.project_id
        where q.name = 'Household questionnaire' and p.name = 'Household Survey 2026'`,
     );
+    const [clerkUser] = await db.all(`select id from users where email = ?`, [CLERK]);
     const ids: string[] = [];
     for (const ext of ['SCAN-A', 'SCAN-B']) {
       const id = uuidv7();
       ids.push(id);
       await db.run(
-        `insert into cases (id, tenant_id, project_id, questionnaire_id, external_id, sample, status)
-         values (?, ?, ?, ?, ?, ?, 'fresh')`,
-        [id, q!.tenant_id, q!.project_id, q!.id, ext, JSON.stringify({ city: 'Lima' })],
+        `insert into cases (id, tenant_id, project_id, questionnaire_id, external_id, sample, status,
+           assigned_to)
+         values (?, ?, ?, ?, ?, ?, 'assigned', ?)`,
+        [
+          id,
+          q!.tenant_id,
+          q!.project_id,
+          q!.id,
+          ext,
+          JSON.stringify({ city: 'Lima' }),
+          clerkUser!.id,
+        ],
       );
     }
 

@@ -18,6 +18,8 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { open, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { z } from 'zod';
 import {
   FieldWork,
@@ -32,8 +34,24 @@ import { FormsQuery } from './papi.service.js';
 import { ScansService } from './scans.service.js';
 
 const PERM = { projectParam: 'projectId' } as const;
-/** Each PDF up to 60 MB, up to 10 at once (nginx lets 100 MB per upload through). */
+/**
+ * Each PDF up to 60 MB, up to 10 at once (nginx lets 100 MB per upload through). They are
+ * received on disk, not in memory, and stored one at a time.
+ */
 const SCAN_MAX = 60 * 1024 * 1024;
+type Upload = { originalname: string; path: string };
+
+/** The first bytes of a file received on disk. */
+async function head(path: string) {
+  const f = await open(path, 'r');
+  try {
+    const b = Buffer.alloc(5);
+    const { bytesRead } = await f.read(b, 0, 5, 0);
+    return b.subarray(0, bytesRead).toString('latin1');
+  } finally {
+    await f.close();
+  }
+}
 const KEYERS = ['dataentry.key', 'cases.read_all'] as const;
 
 /** Machine-readable paper forms: download to print, upload the scans, second round. */
@@ -73,28 +91,38 @@ export class ScansController {
   @HttpCode(202)
   @RequirePermission([...KEYERS], PERM)
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FilesInterceptor('files', 10, { limits: { fileSize: SCAN_MAX } }))
-  upload(
+  @UseInterceptors(
+    FilesInterceptor('files', 10, { dest: tmpdir(), limits: { fileSize: SCAN_MAX } }),
+  )
+  async upload(
     @Auth() ctx: AuthContext,
     @Param('projectId', ParseUUIDPipe) projectId: string,
-    @UploadedFiles() files: { originalname: string; buffer: Buffer }[] | undefined,
+    @UploadedFiles() files: Upload[] | undefined,
   ) {
-    if (!files?.length)
-      throw new BadRequestException({ code: 'NO_FILE', message: 'Attach the PDFs as "files"' });
-    for (const f of files)
-      if (f.buffer.subarray(0, 5).toString('latin1') !== '%PDF-')
-        throw new UnprocessableEntityException({
-          code: 'NOT_A_PDF',
-          message: `${f.originalname} is not a PDF`,
-        });
-    return this.scans.upload(ctx, projectId, files);
+    try {
+      if (!files?.length)
+        throw new BadRequestException({ code: 'NO_FILE', message: 'Attach the PDFs as "files"' });
+      for (const f of files)
+        if ((await head(f.path)) !== '%PDF-')
+          throw new UnprocessableEntityException({
+            code: 'NOT_A_PDF',
+            message: `${f.originalname} is not a PDF`,
+          });
+      return await this.scans.upload(ctx, projectId, files);
+    } finally {
+      // Stored in the database (or refused): the copies on disk go.
+      for (const f of files ?? []) await unlink(f.path).catch(() => undefined);
+    }
   }
 
-  /** The uploaded batches, the forms found and how far each is. */
+  /**
+   * The uploaded batches, the forms found and how far each is: all of them for whoever may see
+   * every case; for a keyer, the forms of the cases they hold.
+   */
   @Get('projects/:projectId/papi/scans')
   @RequirePermission([...KEYERS], PERM)
   list(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
-    return this.repo.inTenant(ctx.tenantId, (t) => this.scans.list(t, projectId));
+    return this.repo.inTenant(ctx.tenantId, (t) => this.scans.list(t, ctx, projectId));
   }
 
   /** A scanned page's image (to show where a question is on paper). */
@@ -109,12 +137,15 @@ export class ScansController {
     @Res() res: Response,
   ) {
     const image = await this.repo.inTenant(ctx.tenantId, (t) =>
-      this.scans.pageImage(t, projectId, pageId),
+      this.scans.pageImage(t, ctx, projectId, pageId),
     );
     res.end(image);
   }
 
-  /** Takes a read form to finish it in the keying screen (the second round). */
+  /**
+   * Takes a read form to finish it in the keying screen (the second round): a form of a case
+   * the keyer holds, or any for whoever may see every case.
+   */
   @Post('projects/:projectId/papi/scans/forms/:formId/claim')
   @FieldWork()
   @HttpCode(200)

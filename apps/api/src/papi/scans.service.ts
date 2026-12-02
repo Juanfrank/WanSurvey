@@ -1,4 +1,6 @@
 import { Inject, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   createInterview,
   type CompiledQuestionnaire,
@@ -8,22 +10,25 @@ import type { AnswerValue, SpecialKind } from '@wansurvey/schema';
 import { uuidv7 } from 'uuidv7';
 import { AuditService } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
-import type { AuthContext } from '../common/auth-context.js';
+import { can, type AuthContext } from '../common/auth-context.js';
+import { CONFIG, type AppConfig } from '../config.js';
 import type { CaseFull } from '../interviews/interviews-repo.js';
-import { InterviewsService, type Writer } from '../interviews/interviews.service.js';
+import { fieldedIn, InterviewsService, type Writer } from '../interviews/interviews.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
+import { closedCode } from '../questionnaires/state.js';
 import { interpret, type IssueKind } from './omr/interpret.js';
 import {
   layoutForm,
   PAGE,
   parsePageCode,
+  type CodeSigner,
   type Bubble,
   type FormLayout,
   type LayoutWords,
   type Measure,
 } from './omr/layout.js';
 import { measurer, scanFormsPdf } from './omr/pdf.js';
-import { fill, findCode, locate, rasterize, type Affine, type PageImage } from './omr/read.js';
+import { fill, findCode, locate, scanPages, type Affine } from './omr/read.js';
 import { PAPI_REPO, type PapiRepo, type PapiTx } from './papi-repo.js';
 import { PapiService, type FormsQuery } from './papi.service.js';
 import type { z } from 'zod';
@@ -56,6 +61,19 @@ function wordsFor(lang: string, compiled: CompiledQuestionnaire) {
   };
 }
 
+/** A page as read: kept while the batch is read, without its image. */
+interface ScannedPage {
+  id: string;
+  n: number;
+  code: ReturnType<typeof parsePageCode>;
+  /** Its code carries a valid signature (false for codes printed before signing). */
+  signed: boolean;
+  t: Affine | null;
+  problem: string | null;
+  /** How much each of its bubbles is inked. */
+  fills: Map<Bubble, number>;
+}
+
 export interface ScanIssue {
   name: string;
   kind: IssueKind;
@@ -72,6 +90,8 @@ export interface ScanIssue {
 export class ScansService implements OnModuleInit {
   private measure: Promise<Measure> | null = null;
   private layouts = new Map<string, FormLayout>();
+  /** Signs page codes: derived from the server's key, used for nothing else. */
+  private readonly codeKey: Buffer;
 
   constructor(
     @Inject(PAPI_REPO) private readonly repo: PapiRepo,
@@ -80,7 +100,28 @@ export class ScansService implements OnModuleInit {
     private readonly papi: PapiService,
     private readonly jobs: JobsService,
     private readonly audit: AuditService,
-  ) {}
+    @Inject(CONFIG) config: AppConfig,
+  ) {
+    this.codeKey = Buffer.from(
+      hkdfSync(
+        'sha256',
+        Buffer.from(config.ENCRYPTION_KEY, 'base64'),
+        Buffer.alloc(0),
+        'wansurvey-papi-code',
+        32,
+      ),
+    );
+  }
+
+  /** The signature printed in each page code (96 bits: forging one means guessing it). */
+  readonly sign: CodeSigner = (text) =>
+    createHmac('sha256', this.codeKey).update(text).digest().subarray(0, 12).toString('base64url');
+
+  private signedBy(text: string, mac: string) {
+    const want = Buffer.from(this.sign(text));
+    const got = Buffer.from(mac);
+    return want.length === got.length && timingSafeEqual(want, got);
+  }
 
   onModuleInit() {
     this.jobs.register(JOB, (data) => this.process(String(data.tenantId), String(data.batchId)));
@@ -113,17 +154,21 @@ export class ScansService implements OnModuleInit {
         lang,
         instructions: w.instructions,
         pageOf: w.pageOf,
+        sign: this.sign,
       },
       f.cases.map((c) => ({ caseId: c.id, externalId: c.externalId })),
     );
     return { pdf: Buffer.from(pdf), name: f.questionnaire.name, count: f.cases.length };
   }
 
-  /** Stores uploaded PDFs and reads them in the background. */
+  /**
+   * Stores uploaded PDFs and reads them in the background. The files wait on disk; each is
+   * read into memory only while it is stored, so a request holds one PDF at a time.
+   */
   async upload(
     ctx: AuthContext,
     projectId: string,
-    files: { originalname: string; buffer: Buffer }[],
+    files: { originalname: string; path: string }[],
   ) {
     const ids = await this.repo.inTenant(ctx.tenantId, async (tx) => {
       const out: string[] = [];
@@ -133,7 +178,7 @@ export class ScansService implements OnModuleInit {
             projectId,
             uploadedBy: ctx.userId,
             fileName: f.originalname.slice(0, 200),
-            pdf: f.buffer,
+            pdf: await readFile(f.path),
           }),
         );
       await tx.audit(
@@ -152,75 +197,146 @@ export class ScansService implements OnModuleInit {
     return { batches: ids };
   }
 
-  /** Reads one uploaded PDF: splits it into forms, reads the marks and makes the interviews. */
+  /**
+   * Reads one uploaded PDF: splits it into forms, reads the marks and makes the interviews.
+   * Page by page: each is drawn, its code found, the form aligned, its bubbles measured and
+   * its image stored before the next is drawn, so memory holds one page whatever the PDF's
+   * length. The forms are made at the end, from what was measured.
+   */
   async process(tenantId: string, batchId: string) {
     // Taken once: a queued batch, or one whose worker was lost (running for too long).
     const batch = await this.repo.inTenant(tenantId, (tx) => tx.claimBatch(batchId));
     if (!batch?.pdf) return;
-    let images: PageImage[];
+    const pdf = batch.pdf;
+    batch.pdf = null;
+    // The pages an earlier attempt stored are read again.
+    await this.repo.inTenant(tenantId, (tx) => tx.clearPages(batchId));
+    const found: ScannedPage[] = [];
+    // The layouts of this batch's forms, by version and language (null: not a paper version
+    // of this project); kept for the whole batch, as fills are keyed by their bubbles.
+    const layouts = new Map<string, FormLayout | null>();
     try {
-      images = await rasterize(batch.pdf);
+      let n = 0;
+      for await (const img of scanPages(pdf)) {
+        n++;
+        const raw = findCode(img);
+        const code = raw ? parsePageCode(raw.text) : null;
+        // A code with a wrong signature was not printed here: nothing on its page is read.
+        const forged = !!code?.mac && !this.signedBy(code.text, code.mac);
+        const t = raw && code && !forged ? locate(img, raw) : null;
+        const fills = new Map<Bubble, number>();
+        if (code && t) {
+          const layout = await this.paperLayout(tenantId, batch.projectId, code, layouts);
+          for (const q of layout?.questions ?? [])
+            for (const b of q.bubbles) if (b.page === code.page) fills.set(b, fill(img, t, b));
+        }
+        const page: ScannedPage = {
+          id: uuidv7(),
+          n,
+          code: forged ? null : code,
+          signed: !!code?.mac && !forged,
+          t,
+          problem: !code ? 'no_code' : forged ? 'bad_code' : !t ? 'unaligned' : null,
+          fills,
+        };
+        await this.repo.inTenant(tenantId, (tx) =>
+          tx.insertPages([
+            {
+              id: page.id,
+              batchId,
+              formId: null,
+              pageNo: n,
+              formPage: page.code?.page ?? null,
+              problem: page.problem,
+              transform: t,
+              width: img.width,
+              height: img.height,
+              image: img.png,
+            },
+          ]),
+        );
+        found.push(page);
+      }
     } catch (e) {
-      await this.repo.inTenant(tenantId, (tx) =>
-        tx.failBatch(batchId, e instanceof Error ? e.message.slice(0, 500) : 'unreadable'),
-      );
+      await this.repo.inTenant(tenantId, async (tx) => {
+        await tx.clearPages(batchId);
+        await tx.failBatch(batchId, e instanceof Error ? e.message.slice(0, 500) : 'unreadable');
+      });
       return;
     }
     await this.repo.inTenant(tenantId, async (tx) => {
-      // Each page: its code, then where the form sits on it.
-      type Found = {
-        n: number;
-        img: PageImage;
-        code: ReturnType<typeof parsePageCode>;
-        t: Affine | null;
-        problem: string | null;
-      };
-      const found: Found[] = images.map((img, i) => {
-        const raw = findCode(img);
-        const code = raw ? parsePageCode(raw.text) : null;
-        const t = raw && code ? locate(img, raw) : null;
-        return {
-          n: i + 1,
-          img,
-          code,
-          t,
-          problem: !code ? 'no_code' : !t ? 'unaligned' : null,
-        };
-      });
       // The forms: pages grouped by case (and version), in page order.
-      const groups = new Map<string, Found[]>();
+      const groups = new Map<string, ScannedPage[]>();
       for (const f of found)
-        if (f.code && f.t) {
+        if (f.code && f.t && !f.problem) {
           const k = `${f.code.caseId}|${f.code.versionId}|${f.code.lang}`;
           groups.set(k, [...(groups.get(k) ?? []), f]);
         }
-      const pageRows = new Map<Found, string | null>();
+      // Whoever uploaded reads forms of the cases they hold, or of any case if they may see
+      // them all (as they could key them): never one of someone else's otherwise.
+      const seesAll = batch.uploadedBy
+        ? await tx.seesAllCases(batch.projectId, batch.uploadedBy)
+        : false;
+      const formOf = new Map<ScannedPage, string>();
       for (const [key, pages] of groups) {
         const [caseId, versionId, lang] = key.split('|') as [string, string, string];
         const c = await tx.caseInProject(batch.projectId, caseId);
-        const v = await tx.versionRow(versionId);
-        if (!c || !v) {
-          for (const p of pages) p.problem = c ? 'unknown_version' : 'unknown_case';
+        const holds = !!c && !!batch.uploadedBy && c.assignedTo === batch.uploadedBy;
+        // Forms printed before codes were signed are trusted only from the case's holder,
+        // who could key that case by hand anyway; anyone else needs a signed code.
+        const unsigned = pages.some((p) => !p.signed);
+        let problem: string | null =
+          unsigned && !holds
+            ? 'bad_code'
+            : !c
+              ? 'unknown_case'
+              : !holds && !seesAll
+                ? 'not_held'
+                : null;
+        // The version as CAPI takes it: published (not retired), of a questionnaire of the
+        // project (the case's own, if it has one), open, and fielded on paper.
+        const v = problem ? null : await tx.publishedVersion(batch.projectId, versionId);
+        if (!problem && (!v || (c!.questionnaireId && c!.questionnaireId !== v.questionnaireId)))
+          problem = 'unknown_version';
+        if (
+          !problem &&
+          (closedCode(v!.state) || !fieldedIn(v!.compiled as CompiledQuestionnaire, 'PAPI'))
+        )
+          problem = 'version_closed';
+        const layout = layouts.get(`${versionId}|${lang}`);
+        if (!problem && !layout) problem = 'unknown_version';
+        if (problem) {
+          for (const p of pages) p.problem = problem;
           continue;
         }
-        const formId = await this.readForm(tx, batch, c, v, lang, pages);
-        for (const p of pages) pageRows.set(p, formId);
+        const formId = await this.readForm(tx, batch, c!, v!, lang, layout!, pages);
+        for (const p of pages) formOf.set(p, formId);
       }
-      await tx.insertPages(
-        found.map((f) => ({
-          batchId,
-          formId: pageRows.get(f) ?? null,
-          pageNo: f.n,
-          formPage: f.code?.page ?? null,
-          problem: f.problem,
-          transform: f.t,
-          width: f.img.width,
-          height: f.img.height,
-          image: f.img.png,
-        })),
+      await tx.linkPages(
+        found.map((f) => ({ id: f.id, formId: formOf.get(f) ?? null, problem: f.problem })),
       );
-      await tx.finishBatch(batchId, images.length);
+      await tx.finishBatch(batchId, found.length);
     });
+  }
+
+  /** The layout of a page's form, when its version is one this project fields on paper. */
+  private async paperLayout(
+    tenantId: string,
+    projectId: string,
+    code: { versionId: string; lang: string },
+    layouts: Map<string, FormLayout | null>,
+  ) {
+    const key = `${code.versionId}|${code.lang}`;
+    if (!layouts.has(key)) {
+      const v = await this.repo.inTenant(tenantId, (tx) =>
+        tx.publishedVersion(projectId, code.versionId),
+      );
+      layouts.set(
+        key,
+        v ? await this.layout(v.id, v.compiled as CompiledQuestionnaire, code.lang) : null,
+      );
+    }
+    return layouts.get(key) ?? null;
   }
 
   /**
@@ -234,10 +350,10 @@ export class ScansService implements OnModuleInit {
     c: CaseFull,
     v: { id: string; version: number; compiled: unknown },
     lang: string,
-    pages: { img: PageImage; t: Affine | null; code: ReturnType<typeof parsePageCode> }[],
+    layout: FormLayout,
+    pages: ScannedPage[],
   ) {
     const compiled = v.compiled as CompiledQuestionnaire;
-    const layout = await this.layout(v.id, compiled, lang);
     const byPage = new Map(pages.map((p) => [p.code!.page, p]));
     const formId = uuidv7();
     const issues: ScanIssue[] = [];
@@ -249,10 +365,7 @@ export class ScansService implements OnModuleInit {
         continue;
       }
       const fills = new Map<Bubble, number>();
-      for (const b of q.bubbles) {
-        const p = byPage.get(b.page)!;
-        fills.set(b, fill(p.img, p.t!, b));
-      }
+      for (const b of q.bubbles) fills.set(b, byPage.get(b.page)!.fills.get(b) ?? 0);
       const r = interpret(q, fills);
       if (r.value !== undefined) answers.set(q.name, r.value);
       else if (r.issue)
@@ -404,14 +517,19 @@ export class ScansService implements OnModuleInit {
 
   // ------------------------------------------------------------------------------------------
 
-  /** The batches of a project, newest first, with their forms. */
-  async list(tx: PapiTx, projectId: string) {
-    const batches = await tx.batches(projectId);
+  /**
+   * The batches of a project, newest first, with their forms. Whoever may see every case sees
+   * them all; anyone else, the forms of the cases they hold and the unread pages of what they
+   * uploaded themselves.
+   */
+  async list(tx: PapiTx, ctx: AuthContext, projectId: string) {
+    const viewer = can(ctx.memberships, 'cases.read_all', projectId) ? null : ctx.userId;
+    const batches = await tx.batches(projectId, viewer);
     if (!batches.length) return [];
     const ids = batches.map((b) => b.id);
-    const forms = await tx.scanForms(ids);
-    const stray = await tx.strayPages(ids);
-    return batches.map((b) => ({
+    const forms = await tx.scanForms(ids, viewer);
+    const stray = await tx.strayPages(batches.filter((b) => !viewer || b.mine).map((b) => b.id));
+    return batches.map(({ mine: _m, ...b }) => ({
       ...b,
       forms: forms
         .filter((f) => f.batchId === b.id)
@@ -487,9 +605,15 @@ export class ScansService implements OnModuleInit {
     };
   }
 
-  /** A scanned page's image. */
-  async pageImage(tx: PapiTx, projectId: string, pageId: string) {
-    const image = await tx.pageImage(projectId, pageId);
+  /**
+   * A scanned page's image: any page of the project for whoever sees every case or reviews
+   * interviews; for anyone else, pages of forms they hold or key, and unread ones they uploaded.
+   */
+  async pageImage(tx: PapiTx, ctx: AuthContext, projectId: string, pageId: string) {
+    const any =
+      can(ctx.memberships, 'cases.read_all', projectId) ||
+      can(ctx.memberships, 'interviews.review', projectId);
+    const image = await tx.pageImage(projectId, pageId, any ? null : ctx.userId);
     if (!image) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Page not found' });
     return image;
   }
@@ -500,7 +624,14 @@ export class ScansService implements OnModuleInit {
    */
   async claim(tx: PapiTx, ctx: AuthContext, projectId: string, formId: string) {
     const form = await tx.formOf(projectId, formId);
-    if (!form?.interviewId)
+    // Only the case's holder, or someone who may see every case, takes its form: taking it
+    // makes them the case's holder.
+    const mine = async () =>
+      (await tx.caseInProject(projectId, form!.caseId))?.assignedTo === ctx.userId;
+    if (
+      !form?.interviewId ||
+      !(can(ctx.memberships, 'cases.read_all', projectId) || (await mine()))
+    )
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Form not found' });
     const id = await tx.claimInterview(form.interviewId, ctx.userId);
     if (!id)

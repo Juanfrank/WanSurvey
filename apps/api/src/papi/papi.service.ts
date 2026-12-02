@@ -149,18 +149,36 @@ export class PapiService implements OnModuleInit {
     return 2;
   }
 
-  /** Finds a case by the id on the form (typed or scanned from the QR code). */
+  /**
+   * Finds a case by the id on the form (typed or scanned from the QR code). Only a case the
+   * person may key is found: one they hold (or a free one, when cases are taken from a pool),
+   * any for whoever may see every case, and otherwise only a case waiting for its second
+   * keying (done by someone who does not hold it) or their own entry in progress.
+   */
   async lookup(tx: PapiTx, ctx: AuthContext, projectId: string, externalId: string) {
+    const notFound = () =>
+      new NotFoundException({ code: 'NOT_FOUND', message: 'No case with this id' });
     const c = await tx.caseByExternalId(projectId, externalId.trim());
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No case with this id' });
+    if (!c) throw notFound();
+    const holds =
+      c.assignedTo === ctx.userId ||
+      can(ctx.memberships, 'cases.read_all', projectId) ||
+      (!c.assignedTo && (await this.cases.settings(tx, projectId)).assignmentMode === 'pool');
     const open = (await tx.paperInterviews(c.id)).find((i) => i.status === 'in_progress');
-    if (open)
+    if (open) {
+      if (!holds && open.interviewerId !== ctx.userId) throw notFound();
       return {
         caseId: c.id,
         externalId: c.externalId,
         pass: open.entryPass,
         resume: open.interviewerId === ctx.userId ? open.id : null,
       };
+    }
+    if (!holds) {
+      const pass = await this.nextPass(tx, ctx, projectId, c.id).catch(() => 0);
+      if (pass !== 2 || c.status === 'withdrawn') throw notFound();
+      return { caseId: c.id, externalId: c.externalId, pass, resume: null };
+    }
     if (c.status === 'withdrawn')
       throw new ConflictException({ code: 'CASE_CLOSED', message: 'This case is withdrawn' });
     const pass = await this.nextPass(tx, ctx, projectId, c.id);

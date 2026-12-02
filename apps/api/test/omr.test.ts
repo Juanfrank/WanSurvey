@@ -4,9 +4,9 @@ import { Questionnaire } from '@wansurvey/schema';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { interpret } from '../src/papi/omr/interpret.js';
-import { layoutForm, parsePageCode, type Bubble } from '../src/papi/omr/layout.js';
+import { layoutForm, pageCode, parsePageCode, type Bubble } from '../src/papi/omr/layout.js';
 import { measurer, scanFormsPdf } from '../src/papi/omr/pdf.js';
-import { fill, findCode, locate, rasterize } from '../src/papi/omr/read.js';
+import { fill, findCode, locate, MAX_SCAN_PIXELS, rasterize } from '../src/papi/omr/read.js';
 import { fillAndScan } from './support/scan.js';
 
 const WORDS = {
@@ -94,5 +94,26 @@ describe('machine-readable paper forms', () => {
       [1240, 1755],
       [1755, 2480],
     ]);
+  });
+  it('carries a signature in the page code, and still reads codes printed without one', () => {
+    const c = '00000000-0000-4000-8000-0000000000a1';
+    const v = '00000000-0000-4000-8000-000000000001';
+    const signed = pageCode(c, v, 'es', 1, 3, () => 'abcdefghijklmnop');
+    const p = parsePageCode(signed)!;
+    expect(p).toMatchObject({ caseId: c, versionId: v, lang: 'es', page: 1, pages: 3 });
+    expect(p.mac).toBe('abcdefghijklmnop');
+    // What was signed is the code without its signature.
+    expect(signed).toBe(`${p.text}.${p.mac}`);
+    const old = parsePageCode(pageCode(c, v, 'es', 1, 3))!;
+    expect(old).toMatchObject({ caseId: c, mac: null, text: p.text });
+    // A signature of the wrong length is not a code.
+    expect(parsePageCode(`${p.text}.abc`)).toBeNull();
+  });
+  it('refuses a PDF whose pages add up to too many pixels, before drawing any (M8)', async () => {
+    const doc = await PDFDocument.create();
+    // 300 A3 pages at 150 dpi: about 1.3 billion pixels.
+    for (let i = 0; i < 300; i++) doc.addPage([842, 1190]);
+    expect(1755 * 2480 * 300).toBeGreaterThan(MAX_SCAN_PIXELS);
+    await expect(rasterize(Buffer.from(await doc.save()))).rejects.toThrow(/too large/);
   });
 });

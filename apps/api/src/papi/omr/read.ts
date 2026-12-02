@@ -24,18 +24,26 @@ export interface PageImage {
   png: Buffer;
 }
 
-/** The most pages read from one PDF: each is kept in memory while the batch is read. */
+/** The most pages read from one PDF. */
 export const MAX_SCAN_PAGES = 300;
+
+/**
+ * The most pixels drawn from one PDF, all pages together: about 300 A4 pages at 150 dpi.
+ * Only one page is in memory at a time, but this bounds the time a batch takes (a PDF of
+ * 300 A3 pages is refused; split it).
+ */
+export const MAX_SCAN_PIXELS = 700_000_000;
 
 /** The longest side of a scanned page, in points: A3 and a little more. */
 const MAX_PAGE_PTS = 1200;
 
 /**
  * The pages of a PDF as grey images, drawn in this process (pdf.js on a native canvas: no
- * system tools, so it runs wherever Node does, App Service from a zip included). Page by page:
- * one canvas at a time is alive.
+ * system tools, so it runs wherever Node does, App Service from a zip included). One page at a
+ * time: each image is handed over before the next is drawn, so a caller that keeps only what it
+ * needs from a page (its code, its marks) holds one page in memory, whatever the PDF's length.
  */
-export async function rasterize(pdf: Buffer, dpi = DPI): Promise<PageImage[]> {
+export async function* scanPages(pdf: Buffer, dpi = DPI): AsyncGenerator<PageImage> {
   const task = getDocument({
     data: new Uint8Array(pdf),
     standardFontDataUrl: FONTS,
@@ -50,15 +58,21 @@ export async function rasterize(pdf: Buffer, dpi = DPI): Promise<PageImage[]> {
     const pages = doc.numPages;
     if (pages > MAX_SCAN_PAGES)
       throw new Error(`The PDF has ${pages} pages; upload at most ${MAX_SCAN_PAGES} per file`);
+    // Never more pixels than an A3 page, whatever the page says.
+    const most = Math.ceil((MAX_PAGE_PTS / 72) * dpi);
     // Every page, not only the first, is at most A3: anything bigger is not a scanned form.
+    let pixels = 0;
     for (let n = 1; n <= pages; n++) {
       const [x0, y0, x1, y1] = (await doc.getPage(n)).view as [number, number, number, number];
-      if (Math.abs(x1 - x0) > MAX_PAGE_PTS || Math.abs(y1 - y0) > MAX_PAGE_PTS)
+      const w = Math.abs(x1 - x0);
+      const h = Math.abs(y1 - y0);
+      if (w > MAX_PAGE_PTS || h > MAX_PAGE_PTS)
         throw new Error('The PDF pages are larger than A3; scan the forms at their own size');
+      pixels +=
+        Math.min(most, Math.ceil((w / 72) * dpi)) * Math.min(most, Math.ceil((h / 72) * dpi));
     }
-    // And never more pixels than that, whatever the page says.
-    const most = Math.ceil((MAX_PAGE_PTS / 72) * dpi);
-    const out: PageImage[] = [];
+    if (pixels > MAX_SCAN_PIXELS)
+      throw new Error('The PDF is too large to read at once; split it into smaller files');
     for (let n = 1; n <= pages; n++) {
       const page = await doc.getPage(n);
       const viewport = page.getViewport({ scale: dpi / 72 });
@@ -84,13 +98,19 @@ export async function rasterize(pdf: Buffer, dpi = DPI): Promise<PageImage[]> {
         { width, height, data: Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length) } as PNG,
         { colorType: 0 },
       );
-      out.push({ width, height, grey, png });
       page.cleanup();
+      yield { width, height, grey, png };
     }
-    return out;
   } finally {
     await task.destroy();
   }
+}
+
+/** Every page of a PDF at once (tests and small files; reading batches uses `scanPages`). */
+export async function rasterize(pdf: Buffer, dpi = DPI): Promise<PageImage[]> {
+  const out: PageImage[] = [];
+  for await (const p of scanPages(pdf, dpi)) out.push(p);
+  return out;
 }
 
 type Pt = { x: number; y: number };

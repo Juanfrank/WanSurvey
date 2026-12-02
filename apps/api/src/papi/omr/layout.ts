@@ -441,26 +441,48 @@ const uuidOf = (b: Buffer) => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 };
 
+/** Signs the text of a page code (an HMAC with the server's key, short and URL-safe). */
+export type CodeSigner = (text: string) => string;
+
 /**
  * What each page's code says, kept short so the code stays large and easy to read:
- * `WSP1.<case and version ids, base64url>.<lang>.<page>.<pages>`.
+ * `WSP1.<case and version ids, base64url>.<lang>.<page>.<pages>.<signature>`. The signature
+ * (when a signer is given) is what lets the reader trust the case named: without it, anyone
+ * could print a code for a case of someone else's and have their marks read into it.
  */
-export function pageCode(caseId: string, versionId: string, lang: string, n: number, of: number) {
+export function pageCode(
+  caseId: string,
+  versionId: string,
+  lang: string,
+  n: number,
+  of: number,
+  sign?: CodeSigner,
+) {
   const ids = Buffer.from(caseId.replace(/-/g, '') + versionId.replace(/-/g, ''), 'hex');
-  return `WSP${LAYOUT_VERSION}.${ids.toString('base64url')}.${lang}.${n}.${of}`;
+  const text = `WSP${LAYOUT_VERSION}.${ids.toString('base64url')}.${lang}.${n}.${of}`;
+  return sign ? `${text}.${sign(text)}` : text;
 }
 
+/**
+ * A page code read back. `text` is what was signed and `mac` the signature, null on codes
+ * printed before forms were signed (the caller decides whether to trust those).
+ */
 export function parsePageCode(s: string) {
-  const m = /^WSP(\d+)\.([A-Za-z0-9_-]{43})\.([A-Za-z-]{2,16})\.(\d+)\.(\d+)$/.exec(s);
-  if (!m || Number(m[1]) !== LAYOUT_VERSION) return null;
-  const ids = Buffer.from(m[2]!, 'base64url');
+  const m =
+    /^(WSP(\d+)\.([A-Za-z0-9_-]{43})\.([A-Za-z-]{2,16})\.(\d+)\.(\d+))(?:\.([A-Za-z0-9_-]{16}))?$/.exec(
+      s,
+    );
+  if (!m || Number(m[2]) !== LAYOUT_VERSION) return null;
+  const ids = Buffer.from(m[3]!, 'base64url');
   if (ids.length !== 32) return null;
   return {
     caseId: uuidOf(ids.subarray(0, 16)),
     versionId: uuidOf(ids.subarray(16)),
-    lang: m[3]!,
-    page: Number(m[4]),
-    pages: Number(m[5]),
+    lang: m[4]!,
+    page: Number(m[5]),
+    pages: Number(m[6]),
+    text: m[1]!,
+    mac: m[7] ?? null,
   };
 }
 
