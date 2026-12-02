@@ -136,11 +136,11 @@ Secrets (TOTP seeds, SSO client secrets, webhook secrets, respondent and share t
 
 ## V12 Files and resources
 
-| Item          | Status | Notes                                                                 |
-| ------------- | ------ | --------------------------------------------------------------------- |
-| 12.1 Upload   | ✅     | Size and row limits; CSV/XLSX parsed in memory, never stored as files |
-| 12.5 Download | ✅     | `Content-Disposition: attachment`, fixed content types, `nosniff`     |
-| 12.6 SSRF     | ✅     | Only configured hosts are called (geocoder, Microsoft, SMTP)          |
+| Item          | Status | Notes                                                                                                               |
+| ------------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
+| 12.1 Upload   | ✅     | Size, row, column (500) and cell (2,000,000) limits for CSV and XLSX alike; parsed in memory, never stored as files |
+| 12.5 Download | ✅     | `Content-Disposition: attachment`, fixed content types, `nosniff`                                                   |
+| 12.6 SSRF     | ✅     | Only configured hosts are called (geocoder, Microsoft, SMTP)                                                        |
 
 ## V13 API
 
