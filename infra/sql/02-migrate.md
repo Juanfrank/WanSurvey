@@ -6,12 +6,12 @@ in their own schema beside whatever is there), the application makes the **schem
 the security policy, the grants, the **application user** and, if you ask for one, a **read-only
 user**, with the owner login. Everything you name is in settings:
 
-| Setting                 | What it is                                                                                                                   | Default  |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `DATABASE_ADMIN_URL`    | the owner of step 1 (used only to migrate and to make the first administrator)                                               | none     |
-| `DATABASE_URL`          | the application: **its user name and password are the ones the migration creates**                                           | required |
-| `DATABASE_SCHEMA`       | the schema of everything: tables, views, procedures, functions and the security policy (nothing is made in any other schema) | `dbo`    |
-| `DATABASE_READONLY_URL` | optional: a user that reads only the analysis model (`bi_` tables and views), name and password in this URL                  | none     |
+| Setting                 | What it is                                                                                                                    | Default  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `DATABASE_ADMIN_URL`    | the owner of step 1 (used only to migrate and to make the first administrator)                                                | none     |
+| `DATABASE_URL`          | the application: **its user name and password are the ones the migration creates**                                            | required |
+| `DATABASE_SCHEMA`       | the schema of everything: tables, views, procedures, functions and the security policy (nothing is made in any other schema)  | `dbo`    |
+| `DATABASE_READONLY_URL` | optional: a user that reads only the analysis model without personal data (`bi_lector_` views), name and password in this URL | none     |
 
 ```
 DATABASE_ADMIN_URL="mssql://survey_owner:<OwnerPassword>@<server>:1433/survey_prod"
@@ -96,10 +96,11 @@ What the users may do, checked on SQL Server 2022:
 - **Application** (`DATABASE_URL`): no role; only what the migrations grant, table by table and procedure
   by procedure; under row-level security by organisation (without an organisation in context it sees no
   row); it cannot create or alter anything and cannot change the audit log.
-- **Reader** (`DATABASE_READONLY_URL`): `SELECT` on the analysis model (the `bi_` tables and views of the
-  schema, filled by the application on a schedule); explicit `DENY` of `SELECT` on every other table and
-  view and of `INSERT`, `UPDATE`, `DELETE`, `EXECUTE` and `ALTER` on the schema, so a later broad grant to a
-  role cannot open them. The personal questions are marked in `bi_dim_pregunta.personal` (see `docs/bi.md`).
+- **Reader** (`DATABASE_READONLY_URL`): `SELECT` on the views of the analysis model made for it
+  (`bi_lector_*`, filled by the application on a schedule, without the answers to personal questions, the
+  sample, positions or notes); explicit `DENY` of `SELECT` on every other table and view, the model's own
+  `bi_` tables included, and of `INSERT`, `UPDATE`, `DELETE`, `EXECUTE` and `ALTER` on the schema, so a later
+  broad grant to a role cannot open them (see `docs/bi.md`).
 
 ## When the DBA makes the users (`DATABASE_MANAGE_USERS=false`)
 

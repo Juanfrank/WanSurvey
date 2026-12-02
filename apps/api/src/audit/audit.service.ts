@@ -63,6 +63,7 @@ export type AuditAction =
   | 'case.subject_exported'
   | 'case.anonymised'
   | 'cases.pii_sealed'
+  | 'cases.frame_anonymised'
   | 'case.claimed'
   | 'case.released'
   | 'case.checkout_released'

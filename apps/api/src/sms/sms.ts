@@ -23,14 +23,27 @@ export interface SmsProvider {
 
 export const SMS_PROVIDER = Symbol('SMS_PROVIDER');
 
+/**
+ * Writes the message to the log instead of sending it (development). The number is always masked:
+ * the log stream and Log Analytics keep what is written, and a phone number is personal data.
+ */
 export class ConsoleSms implements SmsProvider {
   private readonly logger = new Logger('Sms');
   constructor(private readonly withText = true) {}
   async send(m: SmsMessage): Promise<void> {
+    const to = maskPhone(m.to);
     this.logger.log(
-      this.withText ? `To: ${m.to} | ${m.text}` : `To: ${m.to} (not sent: set SMS_PROVIDER)`,
+      this.withText ? `To: ${to} | ${m.text}` : `To: ${to} (not sent: set SMS_PROVIDER)`,
     );
   }
+}
+
+/**
+ * Whether SMS can really be sent: in production the `console` provider only writes to the log, so
+ * a wave would mark every invitation sent while nobody receives anything.
+ */
+export function smsSends(config: { NODE_ENV: string; SMS_PROVIDER: string }): boolean {
+  return !(config.NODE_ENV === 'production' && config.SMS_PROVIDER === 'console');
 }
 
 export class MemorySms implements SmsProvider {
@@ -134,7 +147,12 @@ export class AcsSms implements SmsProvider {
 /** E.164: a plus, a country code that does not start with 0, up to 15 digits in all. */
 export const isE164 = (v: string) => /^\+[1-9]\d{7,14}$/.test(v);
 
-export const maskPhone = (v: string | null) => (v ? `${v.slice(0, 3)}••••${v.slice(-2)}` : null);
+/** `+51987654321` → `+51••••21`: the country and the last two digits, enough to tell numbers apart. */
+export function maskPhone(v: string): string;
+export function maskPhone(v: string | null): string | null;
+export function maskPhone(v: string | null) {
+  return v ? `${v.slice(0, 3)}••••${v.slice(-2)}` : null;
+}
 
 const GSM7 =
   '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞ\u001bÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';

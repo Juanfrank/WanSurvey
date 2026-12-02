@@ -1,6 +1,16 @@
 import { createHash, createHmac } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { AcsSms, isE164, isOptOut, maskPhone, segments, smsText } from '../src/sms/sms.js';
+import { Logger } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  AcsSms,
+  ConsoleSms,
+  isE164,
+  isOptOut,
+  maskPhone,
+  segments,
+  smsSends,
+  smsText,
+} from '../src/sms/sms.js';
 
 describe('SMS helpers', () => {
   it('knows E.164 numbers', () => {
@@ -100,5 +110,26 @@ describe('Azure Communication Services adapter', () => {
     }));
     await expect(down.send({ to: '+51987654321', text: 'x' })).rejects.toThrow(/503/);
     expect(() => new AcsSms('nonsense', '+1')).toThrow(/endpoint=/);
+  });
+});
+
+describe('the console provider', () => {
+  it('never logs a whole number, with or without the text', async () => {
+    const spy = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    try {
+      await new ConsoleSms(false).send({ to: '+51987654321', text: 'Hola Rosa' });
+      await new ConsoleSms(true).send({ to: '+51987654321', text: 'Hola' });
+      const lines = spy.mock.calls.map((c) => String(c[0]));
+      expect(lines).toEqual(['To: +51••••21 (not sent: set SMS_PROVIDER)', 'To: +51••••21 | Hola']);
+      expect(lines.join(' ')).not.toContain('987654');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('does not count as sending in production, where a wave is refused', () => {
+    expect(smsSends({ NODE_ENV: 'production', SMS_PROVIDER: 'console' })).toBe(false);
+    expect(smsSends({ NODE_ENV: 'production', SMS_PROVIDER: 'acs' })).toBe(true);
+    expect(smsSends({ NODE_ENV: 'development', SMS_PROVIDER: 'console' })).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import { cleanText } from './cleaning.js';
 import { MODES } from '@wansurvey/schema';
+import { headerLooksPersonal } from '@wansurvey/schema/sampling';
 import { z } from 'zod';
 import { trimUnderscores } from '../common/text.js';
 
@@ -57,14 +58,6 @@ export function fieldNameFor(header: string): string {
   return (/^[a-z]/.test(n) ? n : `f_${n}`).slice(0, 64) || 'field';
 }
 
-const PII_HINT =
-  /(name|nombre|apellido|surname|dni|passport|pasaporte|birth|nacimiento|address|direccion|domicilio|street|calle|postcode|postal|document|cedula|national_?id|id_?number|email|correo|phone|telefono|celular|mobile)/;
-/**
- * Short identifiers that only count as whole words of the header (so `zip` but not `zipped`):
- * date of birth, national and tax numbers, postcode.
- */
-const PII_TOKEN = /(^|_)(dob|fnac|ssn|curp|rut|nif|nie|cuit|cuil|rfc|tax_?id|zip)(_|$)/;
-
 /** First guess at a mapping from header names; the person reviews it before validating. */
 export function suggestMapping(headers: string[], sample: string[][] = []): ImportMapping {
   let idTaken = false;
@@ -92,7 +85,9 @@ export function suggestMapping(headers: string[], sample: string[][] = []): Impo
         : values.length && values.every((v) => parseDate(v) !== null)
           ? 'date'
           : 'text';
-    return { kind: 'sample', field, type, pii: PII_HINT.test(n) || PII_TOKEN.test(n) };
+    // A column that looks personal starts ticked as such (sealed, masked, erased); the person
+    // reviewing the mapping can untick it. Leaving it to be ticked meant it was often not.
+    return { kind: 'sample', field, type, pii: headerLooksPersonal(h) };
   });
   return { columns, existing: 'skip', skipInvalid: false };
 }

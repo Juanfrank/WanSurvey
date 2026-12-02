@@ -111,3 +111,40 @@ export const SamplingPlanInput = z.object({
   crossChecks: z.array(CrossCheck).max(10).default([]),
 });
 export type SamplingPlanInput = z.infer<typeof SamplingPlanInput>;
+
+// ---------------------------------------------------------------------------
+// Personal columns of a sample file
+// ---------------------------------------------------------------------------
+
+/** A header as words: no accents, lower case, `_` between words (`Teléfono móvil` → `telefono_movil`). */
+function headerWords(header: string): string {
+  return header
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+/**
+ * Words that say a column holds personal data wherever they appear in the header (Spanish and
+ * English): names, contact details, identity documents, birth, address and location.
+ */
+const PERSONAL_PART =
+  /(name|nombre|apellido|surname|dni|passport|pasaporte|birth|nacimiento|address|direccion|domicilio|residencia|street|calle|postcode|postal|document|cedula|identidad|identificacion|national_?id|id_?number|email|e_mail|correo|phone|telefono|celular|mobile|movil|whatsapp|carnet|coordenada|latitud|longitud|latitude|longitude)/;
+/**
+ * Short words that count only as whole words of the header (so `zip` but not `zipped`, `ci` but not
+ * `ciudad`): date of birth, identity and tax numbers, postcode, contact and position.
+ */
+const PERSONAL_WORD =
+  /(^|_)(dob|fnac|ssn|curp|rut|run|nif|nie|cuit|cuil|rfc|nit|ruc|dpi|dui|ci|cip|tax_?id|zip|mail|tel|cel|fono|lat|lng|lon|gps)(_|$)/;
+
+/**
+ * Whether a column of a sample file looks like personal data from its header: a name, a phone, an
+ * e-mail, an identity number or an address. The import ticks "personal" for it beforehand; the
+ * person can untick it. A guess from the header only: what it misses is still ticked by hand.
+ */
+export function headerLooksPersonal(header: string): boolean {
+  const n = headerWords(header);
+  return PERSONAL_PART.test(n) || PERSONAL_WORD.test(n);
+}

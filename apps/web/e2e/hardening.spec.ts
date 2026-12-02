@@ -214,7 +214,9 @@ test("a data subject's personal data is downloaded and erased from the case", as
   await section.getByRole('button', { name: 'Download what is held (JSON)' }).click();
   expect((await download).suggestedFilename()).toBe('datos-HH0049.json');
   await section.getByRole('button', { name: 'Erase personal data…' }).click();
-  await section.getByLabel('Request reference (kept in the audit log)').fill('ARCO-2026-001');
+  await section
+    .getByLabel('Request reference (the audit log keeps only its fingerprint, not the text)')
+    .fill('ARCO-2026-001');
   await section.getByRole('button', { name: 'Erase', exact: true }).click();
   await expect(section.getByRole('status')).toHaveText('Personal data erased.');
   await expect(section).toContainText('Personal data removed on');

@@ -31,7 +31,7 @@ DECLARE @dropLogin bit = 1;
 IF USER_NAME() <> N'dbo' THROW 50001, 'Run it as the owner of the database (dbo), or as a sysadmin.', 1;
 IF @u IN (N'dbo', N'guest', N'sys', N'INFORMATION_SCHEMA') OR @u LIKE N'%[^A-Za-z0-9_]%'
   THROW 50001, 'Not a user of the application.', 1;
--- (The reader has only SELECT on the bi_ objects; the read/write user may write and run procedures.)
+-- (The reader has only SELECT on the bi_lector_ views; the read/write user may write and run procedures.)
 IF EXISTS (SELECT 1 FROM sys.database_permissions WHERE grantee_principal_id = DATABASE_PRINCIPAL_ID(@u) AND class = 1
            AND state IN ('G', 'W') AND permission_name IN ('INSERT', 'UPDATE', 'DELETE', 'EXECUTE'))
   THROW 50001, 'This user may write to tables or run procedures: it is the read/write user, which is not dropped here.', 1;

@@ -28,6 +28,7 @@ import { Auth, RequirePermission, type AuthContext } from '../common/auth-contex
 import { ZodPipe } from '../common/zod.js';
 import { CONFIG, loadConfig, type AppConfig } from '../config.js';
 import {
+  IMPORT_STAGING_HOURS,
   SAMPLE_REPO,
   type ImportView,
   type SampleRepo,
@@ -51,7 +52,6 @@ import {
 } from './sample-mapping.js';
 
 const PERM = { projectParam: 'projectId' } as const;
-const STAGING_HOURS = 24;
 const ListQuery = z.object({ questionnaireId: z.uuid().optional() });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 interface UploadedSample {
@@ -139,7 +139,7 @@ export class ImportsController {
         projectId,
         wanted || null,
       );
-      await t.abandonStale(new Date(Date.now() - STAGING_HOURS * 3600_000));
+      await t.abandonStale(new Date(Date.now() - IMPORT_STAGING_HOURS * 3600_000));
       const dup = await t.committedImport(projectId, questionnaireId, sha256);
       const id = await t.createImport({
         projectId,

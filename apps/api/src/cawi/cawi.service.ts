@@ -40,6 +40,7 @@ import {
   maskPhone,
   SMS_PROVIDER,
   segments,
+  smsSends,
   smsText,
   type SmsProvider,
 } from '../sms/sms.js';
@@ -446,6 +447,13 @@ export class CawiService implements OnModuleInit {
     waveId: string,
     confirm: boolean,
   ) {
+    // The console provider of the production template only logs: a wave would be marked sent and
+    // reach nobody, so it is refused until a real provider is set.
+    if (!smsSends(this.config))
+      throw new BadRequestException({
+        code: 'SMS_NOT_CONFIGURED',
+        message: 'No SMS provider is set up (SMS_PROVIDER=console): nothing would be sent',
+      });
     const settings = await this.cases.settings(t, projectId);
     if (!settings.cawi.lawfulBasis)
       throw new BadRequestException({

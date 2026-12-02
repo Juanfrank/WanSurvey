@@ -19,7 +19,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { FieldWork, Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { CASES_REPO, type CasesRepo } from './cases-repo.js';
-import { compileRule, ruleError } from './case-logic.js';
+import { compileRule, ruleError, ruleSummary } from './case-logic.js';
 import { CasesService } from './cases.service.js';
 
 const PERM = { projectParam: 'projectId' } as const;
@@ -147,7 +147,9 @@ export class AssignmentRulesController {
           details: {
             projectId,
             userId: body.userId,
-            filter: body.filter,
+            // The rule's fields and fingerprint, not its text: it may quote a person's data, and
+            // the audit log cannot be erased. The rule itself lives (and goes) with the project.
+            filter: ruleSummary(body.filter),
             quota: body.quota ?? null,
           },
         }),
@@ -178,7 +180,7 @@ export class AssignmentRulesController {
           action: 'assignment.updated',
           targetType: 'assignment',
           targetId: ruleId,
-          details: body,
+          details: body.filter ? { ...body, filter: ruleSummary(body.filter) } : body,
         }),
       );
       return row;

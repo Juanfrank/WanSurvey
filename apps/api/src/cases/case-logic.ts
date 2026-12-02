@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { evaluateCondition, tryParse, type Node, type Scope, type Value } from '@wansurvey/logic';
 
 export const MASK = '•••';
@@ -31,6 +32,35 @@ export function ruleError(filter: string): string | null {
   return bad.length
     ? `Rules can only use case.*, status, priority and modePreference (not ${bad.join(', ')})`
     : null;
+}
+
+/**
+ * What the audit log keeps of a rule written by hand: the fields it reads (`case.region`,
+ * `status`…), its length and a SHA-256 of its text, never the text. A rule compares fields with
+ * values (`case.name == "Rosa Quispe"`), and the audit log cannot be erased: the fingerprint still
+ * tells whether two entries used the same rule, and proves which one when its text is shown.
+ */
+export function ruleSummary(filter: string): { fields: string[]; length: number; sha256: string } {
+  const fields = new Set<string>();
+  const r = tryParse(filter);
+  const walk = (n: Node): void => {
+    if (n.type === 'member' && n.object.type === 'var' && n.object.name === 'case') {
+      fields.add(`case.${n.property}`);
+      return;
+    }
+    if (n.type === 'var') fields.add(n.name);
+    for (const [k, v] of Object.entries(n)) {
+      if (k === 'span' || !v || typeof v !== 'object') continue;
+      if (Array.isArray(v)) v.forEach((x) => walk(x as Node));
+      else if ('type' in v) walk(v as Node);
+    }
+  };
+  if (r.ok) walk(r.node);
+  return {
+    fields: [...fields].sort(),
+    length: filter.length,
+    sha256: createHash('sha256').update(filter).digest('hex'),
+  };
 }
 
 function caseScope(c: CaseLike): Scope {

@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JobsService } from '../../src/jobs/jobs.service.js';
+import { SweeperService } from '../../src/jobs/sweeper.service.js';
 import { BiService } from '../../src/stats/bi.service.js';
 import { PRIVACY_REPO, type PrivacyRepo } from '../../src/privacy/privacy-repo.js';
 import { PrivacyService } from '../../src/privacy/privacy.service.js';
@@ -223,10 +224,14 @@ describe.skipIf(!configured)('SQL Server: personal data over HTTP', () => {
       sql`SELECT action, details FROM audit_log WHERE target_id = ${caseId} ORDER BY at, id`,
     );
     expect(audit.map((a) => a.action)).toEqual(['case.subject_exported', 'case.anonymised']);
-    expect(JSON.parse(audit[1]!.details as string)).toMatchObject({
+    // The reference is free text that cannot be erased from the audit log: only its fingerprint.
+    const details = JSON.parse(audit[1]!.details as string) as Record<string, unknown>;
+    expect(details).toMatchObject({
       reason: 'request',
-      note: 'Solicitud ARCO 2026-17',
+      noteSha256: createHash('sha256').update('Solicitud ARCO 2026-17').digest('hex'),
+      noteLength: 22,
     });
+    expect(audit[1]!.details).not.toContain('ARCO');
   });
 
   it('erases the other copies too: frame unit, import report, double entry, scans, the model', async () => {
@@ -292,10 +297,24 @@ describe.skipIf(!configured)('SQL Server: personal data over HTTP', () => {
       VALUES (${randomUUID()}, ${tenant.id}, ${batch}, ${form}, 1, 10, 10, ${Buffer.from('png')})`.execute(
       t.owner,
     );
+    // Where the face-to-face interview ended: the respondent's home.
+    await sql`INSERT INTO interview_paradata (id, tenant_id, interview_id, device_id, seq, type, at, payload)
+      VALUES (${randomUUID()}, ${tenant.id}, ${iv}, 'dev-p', 2, 'gps', SYSDATETIMEOFFSET(),
+        ${json({ when: 'end', lat: -12.046374, lng: -77.042793, accuracy: 9 })})`.execute(t.owner);
+    // A frequency set in the application makes the scheduled refresh stand aside: the one asked
+    // for by the erasure still runs.
+    await sql`DELETE FROM app_settings WHERE [key] = 'bi.refreshMinutes';
+      INSERT INTO app_settings ([key], value) VALUES ('bi.refreshMinutes', '10080')`.execute(
+      t.owner,
+    );
     await t.app.get(BiService).refresh(true);
     const inModel = () =>
       rows(sql`SELECT 1 AS x FROM bi_fact_respuesta WHERE envio_id = ${iv} AND variable = 'PHONE'`);
     expect(await inModel()).toHaveLength(1);
+    const position = () =>
+      rows(sql`SELECT latitud, longitud, precision_m, momento FROM bi_fact_paradato
+               WHERE envio_id = ${iv} AND tipo = 'gps'`);
+    expect(Number((await position())[0]!.latitud)).toBeCloseTo(-12.046374);
 
     const erase = await pm.agent
       .post(`${base()}/cases/${caseId}/erase`)
@@ -324,9 +343,18 @@ describe.skipIf(!configured)('SQL Server: personal data over HTTP', () => {
     expect(
       await rows(sql`SELECT 1 AS x FROM papi_scan_pages WHERE form_id = ${form}`),
     ).toHaveLength(0);
+    // The position goes from the paradata; when it was taken stays.
+    const [gps] = await rows(
+      sql`SELECT payload FROM interview_paradata WHERE interview_id = ${iv} AND type = 'gps'`,
+    );
+    expect(JSON.parse(gps!.payload as string)).toEqual({ when: 'end' });
     // The analysis model sees the change and is refreshed.
     await t.app.get(JobsService).drain();
     expect(await inModel()).toHaveLength(0);
+    expect(await position()).toEqual([
+      { latitud: null, longitud: null, precision_m: null, momento: 'end' },
+    ]);
+    await sql`DELETE FROM app_settings WHERE [key] = 'bi.refreshMinutes'`.execute(t.owner);
 
     // Whatever the tables above did not name: no text column of any table keeps the phone
     // numbers any more. A table added later is covered without touching this test.
@@ -380,6 +408,107 @@ describe.skipIf(!configured)('SQL Server: personal data over HTTP', () => {
     expect(a!.actor_user_id).toBeNull();
     expect(JSON.parse(a!.details as string)).toMatchObject({ reason: 'retention' });
   });
+  it('counts the period from the closing for open cases and unselected frame units', async () => {
+    // A project closed 40 days ago with a 30-day period, and one closed 10 days ago.
+    const closed = async (daysAgo: number) => {
+      const p = await createProject(t.owner, tenant.id);
+      await sql`UPDATE projects SET status = 'closed', closed_at = DATEADD(day, ${-daysAgo}, SYSDATETIMEOFFSET()),
+          settings = ${json({ retention: { anonymiseAfterDays: 30 } })} WHERE id = ${p}`.execute(
+        t.owner,
+      );
+      await sql`INSERT INTO sample_fields (id, tenant_id, project_id, name, type, pii)
+                VALUES (${randomUUID()}, ${tenant.id}, ${p}, 'first_name', 'text', 1),
+                       (${randomUUID()}, ${tenant.id}, ${p}, 'region', 'text', 0)`.execute(t.owner);
+      const open = randomUUID();
+      // Changed today: as a finished case it would wait; the closing is what counts.
+      await sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status)
+                VALUES (${open}, ${tenant.id}, ${p}, ${'O' + open.slice(-6)},
+                  ${json({ first_name: 'Rosa', region: 'Norte' })}, 'assigned')`.execute(t.owner);
+      await sql`INSERT INTO contacts (id, tenant_id, case_id, type, value)
+                VALUES (${randomUUID()}, ${tenant.id}, ${open}, 'phone', '+51911222333')`.execute(
+        t.owner,
+      );
+      const imp = randomUUID();
+      await sql`INSERT INTO sample_imports (id, tenant_id, project_id, file_name, size, sha256, headers, mapping, status, report)
+        VALUES (${imp}, ${tenant.id}, ${p}, 'f.csv', 1, 'x', ${json(['id', 'Nombre'])},
+          ${json({ columns: [{ kind: 'externalId' }, { kind: 'sample', field: 'first_name', pii: true }] })}, 'committed',
+          ${json({ total: 1, valid: 0, invalid: 1, existing: 0, toCreate: 0, toUpdate: 0, issues: [{ code: 'x', count: 1, blocking: false, examples: [{ row: 2, column: 'Nombre', value: 'Rosa' }] }] })})`.execute(
+        t.owner,
+      );
+      const unit = randomUUID();
+      await sql`INSERT INTO frame_units (id, tenant_id, project_id, external_id, sample, sample_pii, contacts, import_id)
+        VALUES (${unit}, ${tenant.id}, ${p}, ${'F' + unit.slice(-6)}, ${json({ first_name: 'Rosa', region: 'Norte' })},
+          'v1.sealed', ${json([{ type: 'phone', value: '+51911222333' }])}, ${imp})`.execute(
+        t.owner,
+      );
+      return { p, open, unit, imp };
+    };
+    const old = await closed(40);
+    const recent = await closed(10);
+    await privacy.retentionAll();
+
+    const caseOf = async (id: string) =>
+      (await rows(sql`SELECT sample, anonymised_at, status FROM cases WHERE id = ${id}`))[0]!;
+    const c = await caseOf(old.open);
+    expect(c.anonymised_at).not.toBeNull();
+    expect(JSON.parse(c.sample as string)).toEqual({ region: 'Norte' });
+    expect(await rows(sql`SELECT 1 AS x FROM contacts WHERE case_id = ${old.open}`)).toHaveLength(
+      0,
+    );
+    const [u] = await rows(
+      sql`SELECT sample, sample_pii, contacts, stratum FROM frame_units WHERE id = ${old.unit}`,
+    );
+    expect(JSON.parse(u!.sample as string)).toEqual({ region: 'Norte' });
+    expect(u!.sample_pii).toBeNull();
+    expect(JSON.parse(u!.contacts as string)).toEqual([]);
+    const [r] = await rows(sql`SELECT report FROM sample_imports WHERE id = ${old.imp}`);
+    expect(r!.report).not.toContain('Rosa');
+    const [entry] = await rows(
+      sql`SELECT details FROM audit_log WHERE action = 'cases.frame_anonymised' AND target_id = ${old.p}`,
+    );
+    expect(JSON.parse(entry!.details as string)).toEqual({ units: 1, reason: 'retention' });
+
+    // Closed for less than the period: everything stays, for now.
+    expect((await caseOf(recent.open)).anonymised_at).toBeNull();
+    const [kept] = await rows(sql`SELECT sample_pii FROM frame_units WHERE id = ${recent.unit}`);
+    expect(kept!.sample_pii).toBe('v1.sealed');
+    // A second night finds nothing more to do in the old project.
+    await privacy.retentionAll();
+    expect(
+      await rows(
+        sql`SELECT 1 AS x FROM audit_log WHERE action = 'cases.frame_anonymised' AND target_id = ${old.p}`,
+      ),
+    ).toHaveLength(1);
+    // Reopened, the count stops (closed_at is cleared): open cases of an open project wait.
+    await sql`UPDATE projects SET status = 'active', closed_at = NULL WHERE id = ${recent.p}`.execute(
+      t.owner,
+    );
+    await privacy.retentionAll(new Date(Date.now() + 60 * 86_400_000));
+    expect((await caseOf(recent.open)).anonymised_at).toBeNull();
+  });
+
+  it('drops every night the rows of sample files uploaded and never imported', async () => {
+    const stage = async (hoursAgo: number) => {
+      const id = randomUUID();
+      await sql`INSERT INTO sample_imports (id, tenant_id, project_id, file_name, size, sha256, headers, created_at)
+        VALUES (${id}, ${tenant.id}, ${project}, 's.csv', 1, 'x', ${json(['Nombre'])},
+          DATEADD(hour, ${-hoursAgo}, SYSDATETIMEOFFSET()))`.execute(t.owner);
+      await sql`INSERT INTO sample_import_rows (tenant_id, import_id, row_no, data)
+        VALUES (${tenant.id}, ${id}, 1, ${json(['Rosa Quispe'])})`.execute(t.owner);
+      return id;
+    };
+    const stale = await stage(30);
+    const fresh = await stage(1);
+    // Nobody uploads again in this organisation: the nightly job does it.
+    expect(await t.app.get(SweeperService).abandonImports()).toBeGreaterThanOrEqual(1);
+    const left = async (id: string) =>
+      (await rows(sql`SELECT 1 AS x FROM sample_import_rows WHERE import_id = ${id}`)).length;
+    expect(await left(stale)).toBe(0);
+    expect(await left(fresh)).toBe(1);
+    const [s] = await rows(sql`SELECT status FROM sample_imports WHERE id = ${stale}`);
+    expect(s!.status).toBe('failed');
+  });
+
   it('previews how many cases a retention period would anonymise, before it is saved', async () => {
     const id = await newCase({ first_name: 'Prev', region: 'Norte' }, 'finalised');
     await sql`UPDATE cases SET updated_at = DATEADD(day, -100, SYSDATETIMEOFFSET()) WHERE id = ${id}`.execute(

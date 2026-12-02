@@ -1,7 +1,7 @@
 import { sampleTable, toCsv } from '@wansurvey/fixtures';
 import { ROLE_PERMISSIONS } from '@wansurvey/schema';
 import { writeXlsx } from 'hucre/xlsx';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ImportMapping } from '../../src/cases/sample-mapping.js';
@@ -287,6 +287,31 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
     ).toBe(400);
     const preview = await post(pm, `${base}/assignments/preview`, { filter: 'case.region == 3' });
     expect(preview.body.matching).toBeGreaterThan(4);
+
+    // A rule may quote a person's data, and the audit log cannot be erased: it keeps the fields the
+    // rule reads, its length and a fingerprint, not its text.
+    const quoting = 'case.region == 99 and case.first_name == "Rosa Quispe"';
+    const none = await post(pm, `${base}/cases/assign`, {
+      filter: quoting,
+      userId: interviewer2.id,
+    });
+    expect(none.status, JSON.stringify(none.body)).toBe(200);
+    const logged = await rows(
+      sql`SELECT action, details FROM audit_log WHERE tenant_id = ${tenant.id}
+            AND action IN ('cases.assigned', 'assignment.created') ORDER BY at DESC, id DESC`,
+    );
+    const assigned = logged.find((l) => l.action === 'cases.assigned')!;
+    expect(assigned.details).not.toContain('Rosa');
+    expect(JSON.parse(assigned.details as string).filter).toEqual({
+      fields: ['case.first_name', 'case.region'],
+      length: quoting.length,
+      sha256: createHash('sha256').update(quoting).digest('hex'),
+    });
+    const created = logged.find((l) => l.action === 'assignment.created')!;
+    expect(JSON.parse(created.details as string).filter).toMatchObject({
+      fields: ['case.region'],
+      length: 'case.region == 3'.length,
+    });
 
     const applied = await post(pm, `${base}/assignments/apply`, {});
     expect(applied.body.assigned).toBe(4);

@@ -24,7 +24,7 @@ fact_paradato   → fact_envio, dim_pregunta, dim_evento   (and fact_respuesta o
 | `dim_pregunta`    | A variable of a version                                                                                                                                                               | Questions in groups and rosters (`lista`, `cadena`), computed variables, personal questions flagged (`personal`), and for feedback points `_CARA` (the face) and `_COMENTARIO`                                                                                                |
 | `dim_opcion`      | A code of a question                                                                                                                                                                  | Own options, shared answer sets, yes/no, Likert and NPS points, special codes (`especial`) and faces                                                                                                                                                                          |
 | `dim_fila`        | A grid row                                                                                                                                                                            |                                                                                                                                                                                                                                                                               |
-| `dim_caso`        | A case                                                                                                                                                                                | Code, role in the sample, stratum, probability and base weight. No personal data: that stays sealed                                                                                                                                                                           |
+| `dim_caso`        | A case                                                                                                                                                                                | Code, role in the sample, stratum, probability and base weight; `muestra`, the fields of the sample not marked personal (not in `bi_lector_dim_caso`). Personal fields stay sealed                                                                                            |
 | `dim_persona`     | A person                                                                                                                                                                              | Name and teams                                                                                                                                                                                                                                                                |
 | `dim_canal`       | CATI, CAPI, CAWI, PAPI, and the feedback channels                                                                                                                                     |                                                                                                                                                                                                                                                                               |
 | `dim_evento`      | A kind of paradata event                                                                                                                                                              | Name and group (navigation, session, quality, location, paper)                                                                                                                                                                                                                |
@@ -56,7 +56,7 @@ Exports offer a **SQL query** format: a `.sql` file with one query per sheet of 
 
 ## Refresh
 
-SQL Server has no materialised views, so every table of the model is a **table**: the dimensions of the hierarchy (`dim_organizacion`, `dim_proyecto`, `dim_instrumento`, `dim_version`, `dim_caso`, `dim_persona`, `dim_fecha`) and the question, option and row dimensions, the facts and the flat table. Procedures that belong to the database owner empty and fill them; the application runs those and nothing else. A table shows the data as of the last refresh. (`dim_canal` and `dim_evento` are fixed lists and stay views. The `fuente_*` views are the sources of the dimensions: they are read by the refresh and by nobody else.)
+SQL Server has no materialised views, so every table of the model is a **table**: the dimensions of the hierarchy (`dim_organizacion`, `dim_proyecto`, `dim_instrumento`, `dim_version`, `dim_caso`, `dim_persona`, `dim_fecha`) and the question, option and row dimensions, the facts and the flat table. Procedures that belong to the database owner empty and fill them; the application runs those and nothing else. A table shows the data as of the last refresh. (`dim_canal` and `dim_evento` are fixed lists and stay views. The `fuente_*` views are the sources of the dimensions: they are read by the refresh and by nobody else. The `bi_lector_` views read the tables, so they show each refresh as soon as it commits; see [Access](#access).)
 
 The worker refreshes the model on `BI_REFRESH_CRON` (UTC cron, default `40 */6 * * *`, every 6 hours; `off` never), on the heavy queue, and only when something the model reads changed (`bi_estado_actual` gives a fingerprint of the source tables, `bi_marcar_huella` keeps the one of the last refresh). The dimensions of the hierarchy are refilled first, in one transaction, then each other table in its own, one refresh at a time (an application lock). The tables are emptied and refilled, except the flat table, which is rebuilt: on Azure SQL Database, which reads with row versioning, a reader keeps seeing the previous data of a refilled table until its refresh commits, and waits only for the moment the flat table is swapped; on a SQL Server without row versioning, a reader of a table being refreshed waits for it.
 
@@ -72,41 +72,55 @@ The tables are created empty, except the dimensions of the hierarchy, which migr
 
 ## Access
 
-The model **spans every organisation** and has no row-level security: the tables are filled by the owner, whose reads the policy lets through. The application user (`wansurvey_app`) may only run the refresh procedures and cannot read anything in `bi`. An analysis user is made apart, in the application's database, with read access to the schema only. The simplest way is to give the application `DATABASE_READONLY_URL` (the name and password of the user are those of the URL): the migrations make it and give it `SELECT` on `bi` and nothing else. By hand, the equivalent:
+The model **spans every organisation** and has no row-level security: the tables are filled by the owner, whose reads the policy lets through. The application user (`wansurvey_app`) may only run the refresh procedures and cannot read anything in `bi`.
+
+**The analysis user reads views without personal data.** Migration `0038` adds, for every table and view of the model, a view named `bi_lector_…` (`bi_lector_plano_respuestas`, `bi_lector_fact_respuesta`, `bi_lector_dim_caso`…) with the same columns, except:
+
+| View                                                     | Left out                                                                                                                                     |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bi_lector_fact_respuesta`, `bi_lector_plano_respuestas` | The answers to questions marked personal (`dim_pregunta.personal`) and to their "other, specify" box; the flat view has no `personal` column |
+| `bi_lector_dim_caso`                                     | `muestra` (the case's sample fields)                                                                                                         |
+| `bi_lector_fact_paradato`                                | `latitud`, `longitud`, `precision_m` (where the interview took place), `nota` (the text of notes) and the raw `payload`                      |
+
+`dim_pregunta` keeps the personal questions (the questionnaire is not personal data, only their answers are), so a report can still say what was left out. The `fuente_*` views and the model's own tables are not readable by the analysis user. The SQL export, which reads the tables, needs a user that may read them (below).
+
+An analysis user is made apart, in the application's database. The simplest way is to give the application `DATABASE_READONLY_URL` (the name and password of the user are those of the URL): the migrations make it, give it `SELECT` on the `bi_lector_` views and refuse it (`DENY`) every other table and view, the `bi_` tables included, and anything else on the schema. `infra/sql/03-users.sql` does the same for a user made by the DBA, and `infra/sql/04-check-permissions.sql` checks it. By hand, the equivalent:
 
 ```sql
 -- SQL Server: a login at the server, and a user in the database.
 create login wansurvey_bi with password = '…';
 create user wansurvey_bi for login wansurvey_bi;
--- the bi_ tables and views only (everything lives in one schema, so one grant per object, or run
+-- the bi_lector_ views only (everything lives in one schema, so one grant per view, or run
 -- infra/sql/03-users.sql, which does it for the read-only user):
-grant select on <schema>.bi_plano_respuestas to wansurvey_bi;  -- and the other bi_ tables and views
+grant select on <schema>.bi_lector_plano_respuestas to wansurvey_bi;  -- and the other bi_lector_ views
 
 -- Azure SQL Database: a user of the database, with a password or a Microsoft Entra account.
 create user wansurvey_bi with password = '…';
 -- create user [analyst@institution.org] from external provider;
--- the bi_ tables and views only (everything lives in one schema, so one grant per object, or run
--- infra/sql/03-users.sql, which does it for the read-only user):
-grant select on <schema>.bi_plano_respuestas to wansurvey_bi;  -- and the other bi_ tables and views
+grant select on <schema>.bi_lector_plano_respuestas to wansurvey_bi;  -- and the other bi_lector_ views
 ```
 
-Do not grant anything on the application's other tables: the model needs none, and they are under row-level security. For one organisation's own analysts, put views filtered on `organizacion_id` in front of these tables and grant only those. Personal questions (`dim_pregunta.personal`) are in the model; filter them out for users who may not see personal data, as the exports do.
+Reports made before `0038` on `bi_plano_respuestas` and the other tables read the same columns from the `bi_lector_` view of the same name.
+
+**Personal data, when an analyst may see it.** The owner can grant the tables themselves (`bi_plano_respuestas`, `bi_fact_respuesta`, `bi_dim_caso`, `bi_fact_paradato`…) to **another** user, made for people allowed to see personal data, never to the `DATABASE_READONLY_URL` user (its `DENY` wins, and the migrations set it again). That user also runs the SQL export. Do not grant anything on the application's other tables: the model needs none, and they are under row-level security.
+
+**One organisation's analysts.** The views cover every organisation. For an organisation's own analysts, make views over the `bi_lector_` views filtered on `organizacion_id` (or `organizacion` in the flat view) and grant only those to their user; WanSurvey does not make them.
 
 ## Examples
 
 ```sql
 -- Share of each answer to A3_SEX per project, complete interviews only.
 select proyecto, respuesta, count(*) * 100.0 / sum(count(*)) over (partition by proyecto) as pct
-from bi_plano_respuestas
+from bi_lector_plano_respuestas
 where variable = 'A3_SEX' and completa = 1
 group by proyecto, respuesta;
 
 -- Mean age, without the special codes; and how many did not know.
 select avg(valor_numero), sum(case when respuesta_especial = 1 then 1 else 0 end)
-from bi_plano_respuestas where variable = 'A2_AGE';
+from bi_lector_plano_respuestas where variable = 'A2_AGE';
 
 -- Faces by month and channel.
 select anio_mes, canal_nombre, respuesta, count(*)
-from bi_plano_respuestas where variable = '_CARA'
+from bi_lector_plano_respuestas where variable = '_CARA'
 group by anio_mes, canal_nombre, respuesta order by anio_mes;
 ```

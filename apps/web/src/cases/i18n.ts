@@ -42,7 +42,7 @@ export const casesEn = {
     erase: 'Erase personal data…',
     eraseHelp:
       'Removes the personal sample fields, contacts, answers marked personal, notes and e-mail addresses of this case. Answers that are not personal stay for statistics. This cannot be undone.',
-    note: 'Request reference (kept in the audit log)',
+    note: 'Request reference (the audit log keeps only its fingerprint, not the text)',
     confirm: 'Erase',
     cancel: 'Cancel',
     erased: 'Personal data erased.',
@@ -784,7 +784,7 @@ export const casesEs: CasesCatalogue = {
     erase: 'Borrar datos personales…',
     eraseHelp:
       'Elimina los campos personales de la muestra, los contactos, las respuestas marcadas como personales, las notas y los correos de este caso. Las respuestas no personales se conservan para las estadísticas. No se puede deshacer.',
-    note: 'Referencia de la solicitud (queda en la auditoría)',
+    note: 'Referencia de la solicitud (la auditoría guarda solo su huella, no el texto)',
     confirm: 'Borrar',
     cancel: 'Cancelar',
     erased: 'Datos personales borrados.',

@@ -30,10 +30,11 @@
   row-level security by organisation) is granted by the migrations, not here, and is not widened
   here: before the first migration it can do nothing, and the migration run (also this same script
   again) leaves its grants alone. It cannot create or alter anything, nor change the audit log.
-  READ-ONLY user (@ro): SELECT on the analysis model (the bi_ tables and views of the schema:
-  everything lives in the one schema) and nothing else; explicit DENY of SELECT on every other table
-  and view, and of INSERT, UPDATE, DELETE, EXECUTE and ALTER on the schema, which a later broad grant
-  to a role cannot override. Run it again after a migration adds tables or views.
+  READ-ONLY user (@ro): SELECT on the views of the analysis model made for it (bi_lector_*: no
+  answers to personal questions, no sample, no positions or notes; everything lives in the one
+  schema) and nothing else; explicit DENY of SELECT on every other table and view, the model's own
+  bi_ tables included, and of INSERT, UPDATE, DELETE, EXECUTE and ALTER on the schema, which a later
+  broad grant to a role cannot override. Run it again after a migration adds tables or views.
   Both use the schema as their default, so that the application writes no schema in its queries.
   The user name in DATABASE_URL / DATABASE_READONLY_URL is the login (the same name).
 
@@ -144,15 +145,15 @@ BEGIN
   SET @i += 1;
 END;
 
--- The reader: the analysis model (the bi_ objects) only.
+-- The reader: the views of the analysis model without personal data (bi_lector_*) only.
 IF @ro <> N''
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM sys.objects WHERE schema_id = SCHEMA_ID(@schema) AND name LIKE N'bi[_]%')
+  IF NOT EXISTS (SELECT 1 FROM sys.objects WHERE schema_id = SCHEMA_ID(@schema) AND name LIKE N'bi[_]lector[_]%')
     PRINT N'Note: the analysis model does not exist yet (the migrations make it); run this script again after them.';
   ELSE
   BEGIN
     SET @sql = N'DECLARE @grants nvarchar(max) = N''''; '
-      + N'SELECT @grants += CASE WHEN o.name LIKE N''bi[_]%'' THEN N''GRANT'' ELSE N''DENY'' END '
+      + N'SELECT @grants += CASE WHEN o.name LIKE N''bi[_]lector[_]%'' AND o.type = ''V'' THEN N''GRANT'' ELSE N''DENY'' END '
       + N'+ N'' SELECT ON '' + QUOTENAME(SCHEMA_NAME(o.schema_id)) + N''.'' + QUOTENAME(o.name) + N'' TO ' + QUOTENAME(@ro) + N';'' + NCHAR(10) '
       + N'FROM sys.objects o WHERE o.schema_id = SCHEMA_ID(N''' + @schema + N''') AND o.type IN (''U'', ''V'') AND o.is_ms_shipped = 0; '
       + N'SET @grants += N''DENY INSERT, UPDATE, DELETE, EXECUTE, ALTER ON SCHEMA::' + QUOTENAME(@schema) + N' TO ' + QUOTENAME(@ro) + N';''; '

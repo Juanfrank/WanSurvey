@@ -16,7 +16,7 @@
     APP     (DATABASE_URL)   the application. A server login and its user in the database, without any
                              role: it gets table by table what the migrations GRANT it, always under
                              row-level security, and the application's schema as its default.
-    READER  (optional)       reads only the analysis model (the bi_ tables and views), never the application's tables.
+    READER  (optional)       reads only the views of the analysis model without personal data (bi_lector_*), never the application's tables.
 
   The database is NOT contained and no server setting changes: nothing here or in the migrations
   needs `contained database authentication` or CONTAINMENT = PARTIAL.

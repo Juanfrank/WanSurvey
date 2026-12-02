@@ -28,7 +28,7 @@ import {
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { CASES_REPO, type CaseQuery, type CasesRepo, type CasesTx } from './cases-repo.js';
-import { compileRule, maskContact, maskSample, ruleError } from './case-logic.js';
+import { compileRule, maskContact, maskSample, ruleError, ruleSummary } from './case-logic.js';
 import { deal, fairWeights, productivity, quotas, type Output } from './distribute.js';
 import { daysBetween, windowsIn, type Frequency } from '../metrics/goal-periods.js';
 import { assertFieldOpen, CasesService } from './cases.service.js';
@@ -651,7 +651,8 @@ export class CasesController {
           details: {
             to: body.userId,
             count: n,
-            ...(body.filter !== undefined ? { filter: body.filter } : {}),
+            // The rule's fields and fingerprint, not its text: it may quote a person's data.
+            ...(body.filter !== undefined ? { filter: ruleSummary(body.filter) } : {}),
             ...(body.fromUserId
               ? { from: body.fromUserId }
               : Object.keys(from).length

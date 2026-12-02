@@ -75,19 +75,20 @@ BEGIN
   EXEC sp_executesql @kind, N'@n sysname, @ok bit OUTPUT', @n = @ro, @ok = @ok OUTPUT;
   INSERT @t SELECT N'ro: its server login, if any, is in no server role', @ok;
   INSERT @t SELECT N'ro is in no role', CASE WHEN NOT EXISTS (SELECT 1 FROM sys.database_role_members m WHERE m.member_principal_id = DATABASE_PRINCIPAL_ID(@ro)) THEN 1 ELSE 0 END;
-  -- As the reader: how many bi_ objects it can read, how many others, and whether it can write or run anything.
+  -- As the reader: how many of its views (bi_lector_*) it can read, how many others (the model's
+  -- own bi_ tables, with personal answers, included), and whether it can write or run anything.
   DECLARE @r nvarchar(max) = N'EXECUTE AS USER = ' + QUOTENAME(@ro, '''') + N';
-    SELECT @model = SUM(CASE WHEN o.name LIKE N''bi[_]%'' AND HAS_PERMS_BY_NAME(QUOTENAME(@s) + N''.'' + QUOTENAME(o.name), N''OBJECT'', N''SELECT'') = 1 THEN 1 ELSE 0 END),
-           @modelTotal = SUM(CASE WHEN o.name LIKE N''bi[_]%'' THEN 1 ELSE 0 END),
-           @others = SUM(CASE WHEN o.name NOT LIKE N''bi[_]%'' AND HAS_PERMS_BY_NAME(QUOTENAME(@s) + N''.'' + QUOTENAME(o.name), N''OBJECT'', N''SELECT'') = 1 THEN 1 ELSE 0 END)
+    SELECT @model = SUM(CASE WHEN o.name LIKE N''bi[_]lector[_]%'' AND o.type = ''V'' AND HAS_PERMS_BY_NAME(QUOTENAME(@s) + N''.'' + QUOTENAME(o.name), N''OBJECT'', N''SELECT'') = 1 THEN 1 ELSE 0 END),
+           @modelTotal = SUM(CASE WHEN o.name LIKE N''bi[_]lector[_]%'' AND o.type = ''V'' THEN 1 ELSE 0 END),
+           @others = SUM(CASE WHEN NOT (o.name LIKE N''bi[_]lector[_]%'' AND o.type = ''V'') AND HAS_PERMS_BY_NAME(QUOTENAME(@s) + N''.'' + QUOTENAME(o.name), N''OBJECT'', N''SELECT'') = 1 THEN 1 ELSE 0 END)
       FROM sys.objects o WITH (NOLOCK)
       WHERE o.schema_id = SCHEMA_ID(@s) AND o.type IN (''U'', ''V'') AND o.is_ms_shipped = 0;
     SELECT @writes = CASE WHEN HAS_PERMS_BY_NAME(@s, ''SCHEMA'', ''INSERT'') = 1 OR HAS_PERMS_BY_NAME(@s, ''SCHEMA'', ''UPDATE'') = 1 OR HAS_PERMS_BY_NAME(@s, ''SCHEMA'', ''DELETE'') = 1 OR HAS_PERMS_BY_NAME(@s, ''SCHEMA'', ''EXECUTE'') = 1 OR HAS_PERMS_BY_NAME(@s, ''SCHEMA'', ''ALTER'') = 1 THEN 1 ELSE 0 END;
     REVERT;';
   DECLARE @model int, @modelTotal int, @others int, @writes int;
   EXEC sp_executesql @r, N'@s sysname, @model int OUTPUT, @modelTotal int OUTPUT, @others int OUTPUT, @writes int OUTPUT', @s = @schema, @model = @model OUTPUT, @modelTotal = @modelTotal OUTPUT, @others = @others OUTPUT, @writes = @writes OUTPUT;
-  INSERT @t SELECT N'ro can read every bi_ table and view of the analysis model', CASE WHEN @modelTotal > 0 AND @model = @modelTotal THEN 1 ELSE 0 END;
-  INSERT @t SELECT N'ro cannot read any other table or view of schema ' + @schema, CASE WHEN ISNULL(@others, 0) = 0 THEN 1 ELSE 0 END;
+  INSERT @t SELECT N'ro can read every view of the analysis model made for it (bi_lector_*)', CASE WHEN @modelTotal > 0 AND @model = @modelTotal THEN 1 ELSE 0 END;
+  INSERT @t SELECT N'ro cannot read any other table or view of schema ' + @schema + N' (the bi_ tables with personal answers included)', CASE WHEN ISNULL(@others, 0) = 0 THEN 1 ELSE 0 END;
   INSERT @t SELECT N'ro cannot write, run or alter anything in schema ' + @schema, CASE WHEN @writes = 0 THEN 1 ELSE 0 END;
 END;
 SELECT CASE ok WHEN 1 THEN 'OK  ' ELSE 'FAIL' END AS result, item FROM @t;

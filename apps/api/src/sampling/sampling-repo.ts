@@ -261,7 +261,8 @@ export interface SampleTx extends CasesTx {
   ): Promise<void>;
   deleteStaged(importId: string): Promise<void>;
   /** Drops the staged rows of imports never committed in a day and marks them failed. */
-  abandonStale(olderThan: Date): Promise<void>;
+  /** Marks failed the imports never committed and started before `olderThan`, and drops their rows; how many. */
+  abandonStale(olderThan: Date): Promise<number>;
   upsertFields(
     projectId: string,
     columns: { field: string; type: string; pii: boolean }[],
@@ -270,6 +271,8 @@ export interface SampleTx extends CasesTx {
 
 export interface SampleRepo {
   inTenant<T>(tenantId: string, fn: (t: SampleTx) => Promise<T>): Promise<T>;
+  /** As `inTenant`, also in an organisation closed in single-tenant mode: dropping data only. */
+  inTenantForRetention<T>(tenantId: string, fn: (t: SampleTx) => Promise<T>): Promise<T>;
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
@@ -982,7 +985,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       .where('status', '<>', 'committed')
       .where('created_at', '<', instant(olderThan))
       .execute();
-    if (!stale.length) return;
+    if (!stale.length) return 0;
     const ids = stale.map((s) => s.id);
     await this.mtx.deleteFrom('sample_import_rows').where('import_id', 'in', ids).execute();
     await this.mtx
@@ -990,6 +993,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       .set({ status: 'failed' })
       .where('id', 'in', ids)
       .execute();
+    return ids.length;
   }
 
   async upsertFields(projectId: string, columns: { field: string; type: string; pii: boolean }[]) {
@@ -1034,6 +1038,18 @@ export class MssqlSampleRepo implements SampleRepo {
       fn(new MssqlSampleTx(tx, tenantId, this.store)),
     );
   }
+
+  inTenantForRetention<T>(tenantId: string, fn: (t: SampleTx) => Promise<T>) {
+    return this.engine.sql.withTenantForRetention(tenantId, (tx) =>
+      fn(new MssqlSampleTx(tx, tenantId, this.store)),
+    );
+  }
 }
 
 export const SAMPLE_REPO = Symbol('SAMPLE_REPO');
+
+/**
+ * Hours an uploaded file's rows wait in staging for the import to be committed; after that the
+ * import is abandoned and its rows, a raw copy of the file, are dropped.
+ */
+export const IMPORT_STAGING_HOURS = 24;

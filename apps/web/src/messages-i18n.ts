@@ -286,6 +286,8 @@ export const messagesEn = {
     SNAPSHOT_FAILED: 'The live figures could not be updated; they will be tried again shortly.',
     CONFIRM_REQUIRED: 'Confirm to send this outreach.',
     NOT_SMS: 'This outreach is not sent by SMS.',
+    SMS_NOT_CONFIGURED:
+      'No SMS provider is set up on this server, so nothing would be sent. Ask the administrator to set SMS_PROVIDER.',
     SURVEY_NOT_STARTED: 'The survey has not started yet.',
     UNKNOWN_PARAM: 'A link parameter does not match any question.',
     INVALID_ANSWERS: 'Check the answers.',
@@ -609,6 +611,8 @@ export const messagesEs: MessagesCatalogue = {
       'No se pudieron actualizar las cifras en vivo; se volverá a intentar en breve.',
     CONFIRM_REQUIRED: 'Confirme para enviar esta difusión.',
     NOT_SMS: 'Esta difusión no se envía por SMS.',
+    SMS_NOT_CONFIGURED:
+      'Este servidor no tiene un proveedor de SMS configurado, así que no se enviaría nada. Pida al administrador que configure SMS_PROVIDER.',
     SURVEY_NOT_STARTED: 'La encuesta todavía no ha empezado.',
     UNKNOWN_PARAM: 'Un parámetro del enlace no corresponde a ninguna pregunta.',
     INVALID_ANSWERS: 'Revise las respuestas.',

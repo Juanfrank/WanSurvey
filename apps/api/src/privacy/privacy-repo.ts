@@ -34,8 +34,22 @@ export interface PrivacyTx extends CasesTx {
     projectId: string,
     fields: string[],
   ): Promise<{ id: string; sample: Record<string, unknown>; samplePii: string | null }[]>;
-  /** Finished cases not yet anonymised and older than `before`, oldest first. */
+  /**
+   * Cases not yet anonymised whose retention period ended before `before`: finished or withdrawn
+   * ones last changed before it, and any other (fresh, assigned, in progress) once the project was
+   * closed before it. Oldest first.
+   */
   dueForRetention(projectId: string, before: Date, limit: number): Promise<string[]>;
+  /**
+   * Units of the sampling frame that never became a case, still holding personal data (sealed
+   * fields, contacts, or one of `piiFields` in plain), of a project closed before `before`.
+   */
+  framesDueForRetention(
+    projectId: string,
+    before: Date,
+    piiFields: string[],
+    limit: number,
+  ): Promise<UnitScrub[]>;
   anonymiseCase(caseId: string, plain: Record<string, unknown>, now: Date): Promise<void>;
   deleteContacts(caseId: string): Promise<number>;
   scrubCalls(caseId: string): Promise<void>;
@@ -130,17 +144,47 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async dueForRetention(projectId: string, before: Date, limit: number) {
+    const at = instant(before);
     const rows = await this.xtx
       .selectFrom('cases')
       .select('id')
       .where('project_id', '=', projectId)
-      .where('status', 'in', ['finalised', 'withdrawn'])
       .where('anonymised_at', 'is', null)
-      .where('updated_at', '<', instant(before))
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('status', 'in', ['finalised', 'withdrawn']), eb('updated_at', '<', at)]),
+          // A case still open when its project closed is never finished: the closing ends it.
+          // closed_at is cleared when the project reopens, so a reopened project's cases wait.
+          eb.exists(
+            eb
+              .selectFrom('projects as p')
+              .select('p.id')
+              .whereRef('p.id', '=', 'cases.project_id')
+              .where('p.closed_at', '<', at),
+          ),
+        ]),
+      )
       .orderBy('updated_at')
       .top(limit)
       .execute();
     return rows.map((r) => low(r.id));
+  }
+
+  async framesDueForRetention(projectId: string, before: Date, piiFields: string[], limit: number) {
+    const res = await ksql<{ id: string; sample: string; import_id: string | null }>`
+      SELECT TOP (${limit}) f.id, f.sample, f.import_id FROM frame_units f
+      WHERE f.project_id = ${projectId} AND f.case_id IS NULL
+        AND EXISTS (SELECT 1 FROM projects p WHERE p.id = f.project_id AND p.closed_at < ${instant(before)})
+        AND (f.sample_pii IS NOT NULL OR f.contacts <> N'[]'
+          OR EXISTS (SELECT 1 FROM OPENJSON(f.sample) s
+                     WHERE s.[key] COLLATE DATABASE_DEFAULT IN
+                       (SELECT k.[value] FROM OPENJSON(${JSON.stringify(piiFields)}) k)))
+      ORDER BY f.created_at, f.id`.execute(this.xtx);
+    return res.rows.map((r) => ({
+      id: low(r.id),
+      sample: parse<Record<string, unknown>>(r.sample),
+      importId: lowOrNull(r.import_id),
+    }));
   }
 
   async anonymiseCase(caseId: string, plain: Record<string, unknown>, now: Date) {
