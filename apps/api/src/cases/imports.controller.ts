@@ -42,7 +42,13 @@ import { CrossCheck } from '@wansurvey/schema/sampling';
 const CrossCheckList = z.array(CrossCheck);
 import { parseSampleFile, SampleFileError } from './sample-file.js';
 import { applyCleaning } from './cleaning.js';
-import { ImportMapping, suggestMapping, validateRows, type PreparedRow } from './sample-mapping.js';
+import {
+  ImportMapping,
+  suggestMapping,
+  validateRows,
+  type ImportReport,
+  type PreparedRow,
+} from './sample-mapping.js';
 
 const PERM = { projectParam: 'projectId' } as const;
 const STAGING_HOURS = 24;
@@ -52,6 +58,23 @@ interface UploadedSample {
   originalname: string;
   size: number;
   buffer: Buffer;
+}
+
+/**
+ * The report as kept with the import: without the names of other projects. Those were chosen
+ * for whoever validated (the projects they may see); anyone else who opens the import later
+ * must not read them.
+ */
+function storedReport<R extends ImportReport>(report: R): R {
+  const { elsewhere: _names, ...rest } = report;
+  return {
+    ...rest,
+    issues: report.issues.map((i) =>
+      i.code === 'duplicate_elsewhere'
+        ? { ...i, examples: i.examples.map((e) => ({ ...e, column: '' })) }
+        : i,
+    ),
+  } as R;
 }
 
 /**
@@ -202,13 +225,18 @@ export class ImportsController {
       this.checkMapping(mapping, headers.length);
       const { report } = await this.validate(
         t,
+        ctx,
         projectId,
         imp.questionnaireId,
         importId,
         headers,
         mapping,
       );
-      await t.updateImport(importId, { mapping, report, status: 'validated' });
+      await t.updateImport(importId, {
+        mapping,
+        report: storedReport(report),
+        status: 'validated',
+      });
       return report;
     });
   }
@@ -237,7 +265,15 @@ export class ImportsController {
       const mapping = ImportMapping.parse(imp.mapping);
       const headers = imp.headers as string[];
       const q = imp.questionnaireId;
-      const { report, prepared } = await this.validate(t, projectId, q, importId, headers, mapping);
+      const { report, prepared } = await this.validate(
+        t,
+        ctx,
+        projectId,
+        q,
+        importId,
+        headers,
+        mapping,
+      );
       if (report.invalid && !mapping.skipInvalid) {
         throw new UnprocessableEntityException({
           code: 'INVALID_ROWS',
@@ -328,7 +364,7 @@ export class ImportsController {
       await t.updateImport(importId, {
         status: 'committed',
         committedAt: new Date(),
-        report: { ...report, summary },
+        report: storedReport({ ...report, summary }),
       });
       await t.audit(
         this.audit.fromContext(ctx, {
@@ -361,6 +397,7 @@ export class ImportsController {
       const mapping = ImportMapping.parse(imp.mapping);
       const { report } = await this.validate(
         t,
+        ctx,
         projectId,
         imp.questionnaireId,
         importId,
@@ -407,6 +444,7 @@ export class ImportsController {
 
   private async validate(
     t: SampleTx,
+    ctx: AuthContext,
     projectId: string,
     q: string | null,
     importId: string,
@@ -422,7 +460,7 @@ export class ImportsController {
       (await t.casesByExternal(projectId, q, part)).forEach((f) => existing.add(f.externalId));
     const cleaning = (await this.casesService.settings(t, projectId)).cleaning;
     const result = validateRows(headers, rows, mapping, existing, maxExamples, cleaning.normalize);
-    await this.flagElsewhere(t, projectId, result, maxExamples);
+    await this.flagElsewhere(t, ctx, projectId, result, maxExamples);
     await this.flagCrossChecks(t, projectId, q, result, maxExamples);
     await this.flagRegistry(t, projectId, result, maxExamples);
     applyCleaning(result.prepared, result.report, cleaning, maxExamples);
@@ -524,9 +562,12 @@ export class ImportsController {
   /**
    * Adds a non-blocking `duplicate_elsewhere` issue for rows whose phone or e-mail is already
    * on a case of another project, with project names and counts only (no personal values).
+   * Projects where the importer does not see every case are not named: their rows get a
+   * `duplicate_elsewhere_hidden` issue with row numbers only (see `matchesElsewhere`).
    */
   private async flagElsewhere(
     t: SampleTx,
+    ctx: AuthContext,
     projectId: string,
     { report, prepared }: ReturnType<typeof validateRows>,
     maxExamples: number,
@@ -539,7 +580,16 @@ export class ImportsController {
           .map((c) => ({ key: String(r.rowNo), type: c.type, value: c.value })),
       );
     if (!items.length) return;
-    const found = await this.casesService.matchesElsewhere(t, projectId, items);
+    const { found, hidden } = await this.casesService.matchesElsewhere(t, ctx, projectId, items);
+    if (hidden.size) {
+      const rows = [...hidden].map(Number).sort((a, b) => a - b);
+      report.issues.push({
+        code: 'duplicate_elsewhere_hidden',
+        count: rows.length,
+        blocking: false,
+        examples: rows.slice(0, maxExamples).map((row) => ({ row, column: '', value: '' })),
+      });
+    }
     if (!found.size) return;
     const perProject = new Map<string, { projectId: string; name: string; rows: number }>();
     for (const projects of found.values())
@@ -575,7 +625,7 @@ export class ImportsController {
     projectId: string,
     imp: ImportView,
     mapping: ImportMapping,
-    report: { invalid: number },
+    report: ImportReport,
     prepared: PreparedRow[],
   ) {
     const q = imp.questionnaireId;
@@ -639,7 +689,7 @@ export class ImportsController {
     await t.updateImport(imp.id, {
       status: 'committed',
       committedAt: new Date(),
-      report: { ...report, summary },
+      report: storedReport({ ...report, summary }),
     });
     await t.audit(
       this.audit.fromContext(ctx, {

@@ -154,5 +154,40 @@ describe.skipIf(!configured)('SQL Server: live dashboard quotas', () => {
       await createUser(t.owner, tenant.id, [{ role: 'client_viewer', projectId: project }]),
     );
     await client.agent.get(`/api/v1/projects/${project}/live/risks`).expect(403);
+
+    // Who is interviewing now: names, user ids and cases for the team, not for the client.
+    const team = await pm.agent.get(`/api/v1/projects/${project}/live/snapshot`).expect(200);
+    expect(team.body.active).toEqual(
+      expect.arrayContaining([expect.objectContaining({ userId: ana.id, name: ana.email })]),
+    );
+    const seen = await client.agent.get(`/api/v1/projects/${project}/live/snapshot`).expect(200);
+    expect(seen.body.active).toBeNull();
+    expect(seen.body.completes).toBe(team.body.completes);
+    expect(JSON.stringify(seen.body)).not.toContain(ana.id);
+    expect(JSON.stringify(seen.body)).not.toContain(ana.email);
+
+    // The same over the live stream.
+    const events = await new Promise<string>((resolve, reject) => {
+      let text = '';
+      client.agent
+        .get(`/api/v1/projects/${project}/live`)
+        .buffer(false)
+        .parse((res, done) => {
+          res.on('data', (chunk: Buffer) => {
+            text += chunk.toString();
+            if (text.includes('event: snapshot')) {
+              (res as unknown as { destroy(): void }).destroy();
+              resolve(text);
+            }
+          });
+          res.on('error', () => done(null, text));
+          res.on('end', () => done(null, text));
+        })
+        .end((err) => {
+          if (err && !text.includes('event: snapshot')) reject(err);
+        });
+    });
+    expect(events).toContain('"active":null');
+    expect(events).not.toContain(ana.id);
   });
 });

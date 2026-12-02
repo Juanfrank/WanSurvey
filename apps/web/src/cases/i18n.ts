@@ -324,6 +324,8 @@ export const casesEn = {
     elsewhere: 'The same phone or e-mail is in: {{list}}.',
     elsewhereCases_one: '{{name}} ({{count}} case)',
     elsewhereCases_other: '{{name}} ({{count}} cases)',
+    elsewhereHidden:
+      'The same phone or e-mail is also in a project you cannot see; ask its manager before contacting this person again.',
     confidentialShort: 'Confidential data · your view is recorded',
     autoShown:
       'Shown because you hold this case; only your first view was recorded. Do not copy or photograph them; use them only for this survey.',
@@ -466,6 +468,7 @@ export const casesEn = {
       invalid_mode: 'Unknown mode (use CATI, CAPI, CAWI or PAPI)',
       empty_row: 'Empty row',
       duplicate_elsewhere: 'Phone or e-mail already in another project',
+      duplicate_elsewhere_hidden: 'Phone or e-mail already in a project you cannot see',
       cross_check: 'Answered recently (cross-case check): not created',
       no_contact: 'On the no-contact list: not created',
       recent_participation: 'Took part recently (exclusion period): not created',
@@ -1068,6 +1071,8 @@ export const casesEs: CasesCatalogue = {
     elsewhere: 'El mismo teléfono o correo está en: {{list}}.',
     elsewhereCases_one: '{{name}} ({{count}} caso)',
     elsewhereCases_other: '{{name}} ({{count}} casos)',
+    elsewhereHidden:
+      'El mismo teléfono o correo también está en un proyecto que usted no ve; consulte a su responsable antes de volver a contactar a esta persona.',
     confidentialShort: 'Datos confidenciales · su consulta queda registrada',
     autoShown:
       'Se muestran porque usted tiene este caso; solo su primera consulta quedó registrada. No los copie ni fotografíe; úselos solo para esta encuesta.',
@@ -1210,6 +1215,7 @@ export const casesEs: CasesCatalogue = {
       invalid_mode: 'Modo desconocido (use CATI, CAPI, CAWI o PAPI)',
       empty_row: 'Fila vacía',
       duplicate_elsewhere: 'Teléfono o correo ya presente en otro proyecto',
+      duplicate_elsewhere_hidden: 'Teléfono o correo ya presente en un proyecto que usted no ve',
       cross_check: 'Encuestado recientemente (verificación cruzada): no se crea',
       no_contact: 'En la lista de no contacto: no se crea',
       recent_participation: 'Participó hace poco (periodo de exclusión): no se crea',

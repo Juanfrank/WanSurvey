@@ -82,15 +82,15 @@ describe.skipIf(!configured)('SQL Server: geocoding, the case map and duplicates
     ((await q.execute(t.owner)) as { rows: Record<string, unknown>[] }).rows;
   const post = (s: Session, path: string, body: object = {}) =>
     s.agent.post(path).set('x-csrf-token', s.csrf).send(body);
-  async function importInto(project: string, table: string[][]) {
+  async function importInto(project: string, table: string[][], by: Session = pm) {
     const base = `/api/v1/projects/${project}`;
-    const up = await pm.agent
+    const up = await by.agent
       .post(`${base}/imports`)
-      .set('x-csrf-token', pm.csrf)
+      .set('x-csrf-token', by.csrf)
       .attach('file', Buffer.from(toCsv(table)), 'sample.csv');
-    const report = await pm.agent
+    const report = await by.agent
       .put(`${base}/imports/${up.body.id}/mapping`)
-      .set('x-csrf-token', pm.csrf)
+      .set('x-csrf-token', by.csrf)
       .send({ ...up.body.suggested, defaultCountryCode: '51' });
     return { id: up.body.id as string, report: report.body };
   }
@@ -131,6 +131,47 @@ describe.skipIf(!configured)('SQL Server: geocoding, the case map and duplicates
     });
     const mine = await interviewerS.agent.get(`/api/v1/projects/${projectB}/cases/${c!.id}`);
     expect(mine.body.elsewhere).toEqual([]);
+    expect(mine.body.elsewhereHidden).toBe(false);
+  });
+
+  it('does not name projects the importer cannot see, nor keep names in the stored report', async () => {
+    // A manager of project B only: project A (which has the same households) is not theirs.
+    const pmB = await login(
+      t,
+      await createUser(t.owner, tenant.id, [{ role: 'project_manager', projectId: projectB }]),
+      tenant.slug,
+    );
+    const table = sampleTable(4).map((r, i) => (i === 0 ? r : [`C${r[0]}`, ...r.slice(1)]));
+    const own = await importInto(projectB, table, pmB);
+    expect(own.report.elsewhere).toBeUndefined();
+    expect(JSON.stringify(own.report)).not.toContain('Panel A');
+    const hidden = own.report.issues.find(
+      (i: { code: string }) => i.code === 'duplicate_elsewhere_hidden',
+    );
+    // All four households are in project A.
+    expect(hidden).toMatchObject({ count: 4, blocking: false });
+    expect(hidden.examples).toEqual([1, 2, 3, 4].map((row) => ({ row, column: '', value: '' })));
+    const csv = await pmB.agent.get(`/api/v1/projects/${projectB}/imports/${own.id}/report.csv`);
+    expect(csv.text).toContain('duplicate_elsewhere_hidden');
+    expect(csv.text).not.toContain('Panel A');
+
+    // The organisation-wide manager sees the names; what is kept with the import does not.
+    const wide = await importInto(projectB, table);
+    expect(wide.report.elsewhere).toEqual([{ projectId: projectA, name: 'Panel A', rows: 4 }]);
+    const kept = await pmB.agent.get(`/api/v1/projects/${projectB}/imports/${wide.id}`);
+    expect(kept.status).toBe(200);
+    expect(JSON.stringify(kept.body)).not.toContain('Panel A');
+
+    // The case detail says only that the contact is in a project they cannot see.
+    const [c] = await rows(
+      sql`SELECT id FROM cases WHERE project_id = ${projectB} AND external_id = ${'B' + sampleTable(4)[1]![0]}`,
+    );
+    const detail = await pmB.agent.get(
+      `/api/v1/projects/${projectB}/cases/${(c!.id as string).toLowerCase()}`,
+    );
+    expect(detail.body.elsewhere).toEqual([]);
+    expect(detail.body.elsewhereHidden).toBe(true);
+    expect(JSON.stringify(detail.body)).not.toContain('Panel A');
   });
 
   it('geocodes addresses in the background and shows them as points', async () => {

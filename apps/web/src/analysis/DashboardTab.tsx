@@ -34,14 +34,17 @@ export interface LiveSnapshot {
     callbacksDue: number;
   };
   funnel: Record<'total' | 'sent' | 'opened' | 'started' | 'completed' | 'bounced', number> | null;
-  active: {
-    userId: string;
-    name: string;
-    mode: string;
-    caseId: string | null;
-    externalId: string | null;
-    lastAt: string;
-  }[];
+  /** Who is interviewing now; `null` for viewers who do not follow the team (clients). */
+  active:
+    | {
+        userId: string;
+        name: string;
+        mode: string;
+        caseId: string | null;
+        externalId: string | null;
+        lastAt: string;
+      }[]
+    | null;
 }
 
 const MODES = ['CATI', 'CAPI', 'CAWI', 'PAPI'] as const;
@@ -552,29 +555,32 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
               />
             </Card>
           ) : null}
-          {/* As tall as its list, not as the case figures beside it. */}
-          <Card className="flex flex-col gap-2 self-start">
-            <h3 className="font-medium">{t('analysis.live.active')}</h3>
-            {snap.active.length ? (
-              <ul className="divide-y divide-slate-100" data-testid="active">
-                {snap.active.map((a) => (
-                  <li key={a.userId} className="flex flex-wrap justify-between gap-2 py-1">
-                    <span className="font-medium">{a.name}</span>
-                    <span className="text-slate-600">
-                      {t(`analysis.modes.${a.mode}`)}
-                      {a.externalId
-                        ? ` · ${t('analysis.live.activeCase', { id: a.externalId })}`
-                        : ''}
-                      {' · '}
-                      {time(a.lastAt)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-slate-600">{t('analysis.live.noneActive')}</p>
-            )}
-          </Card>
+          {/* As tall as its list, not as the case figures beside it. Only for the team: a client
+              is not told who interviews, nor on which case. */}
+          {snap.active ? (
+            <Card className="flex flex-col gap-2 self-start">
+              <h3 className="font-medium">{t('analysis.live.active')}</h3>
+              {snap.active.length ? (
+                <ul className="divide-y divide-slate-100" data-testid="active">
+                  {snap.active.map((a) => (
+                    <li key={a.userId} className="flex flex-wrap justify-between gap-2 py-1">
+                      <span className="font-medium">{a.name}</span>
+                      <span className="text-slate-600">
+                        {t(`analysis.modes.${a.mode}`)}
+                        {a.externalId
+                          ? ` · ${t('analysis.live.activeCase', { id: a.externalId })}`
+                          : ''}
+                        {' · '}
+                        {time(a.lastAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-slate-600">{t('analysis.live.noneActive')}</p>
+              )}
+            </Card>
+          ) : null}
           {/* Who holds cases on a device and when it last synchronised (169). */}
           {canTeam ? <DevicesCard projectId={projectId} at={snap.at} /> : null}
         </div>

@@ -17,13 +17,13 @@ import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Observable } from 'rxjs';
 import { z } from 'zod';
-import { Auth, Public, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, can, Public, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { sha256Hex } from '../common/crypto.js';
 import { ZodPipe } from '../common/zod.js';
 import { Engine } from '../db/engine.js';
 import { METRICS_REPO, type MetricsRepo } from '../metrics/metrics-repo.js';
 import { ANALYSIS_REPO, type AnalysisRepo } from './analysis-repo.js';
-import { LiveService } from '../dashboard/live.service.js';
+import { forViewer, LiveService } from '../dashboard/live.service.js';
 import { EXPORTS_REPO, type ExportsRepo } from '../exports/exports-repo.js';
 import { ExportBody, ExportsService } from '../exports/exports.service.js';
 import { MetricsQuery, MetricsService } from '../metrics/metrics.service.js';
@@ -68,8 +68,10 @@ export class AnalysisController {
 
   @Get('live/snapshot')
   @RequirePermission('dashboards.read', PERM)
-  snapshot(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
-    return this.live.snapshotOf(ctx.tenantId, projectId);
+  async snapshot(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
+    // Who is interviewing, and on which case, only for those who follow the team.
+    const snap = await this.live.snapshotOf(ctx.tenantId, projectId);
+    return forViewer(snap, can(ctx.memberships, 'metrics.team', projectId));
   }
 
   /** Quality and deadline risks for those who follow the team (names of interviewers). */
@@ -86,7 +88,11 @@ export class AnalysisController {
     @Auth() ctx: AuthContext,
     @Param('projectId', ParseUUIDPipe) projectId: string,
   ): Observable<MessageEvent> {
-    return this.live.stream(ctx.tenantId, projectId);
+    return this.live.stream(
+      ctx.tenantId,
+      projectId,
+      can(ctx.memberships, 'metrics.team', projectId),
+    );
   }
 
   @Get('data/questionnaires')

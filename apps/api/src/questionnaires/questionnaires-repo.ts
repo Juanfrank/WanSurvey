@@ -245,6 +245,7 @@ export interface QuestionnairesTx {
     content: unknown;
     userId: string;
   }): Promise<LibraryItemView>;
+  libraryItem(id: string): Promise<LibraryItemView | null>;
   libraryUpdate(
     id: string,
     v: { name?: string; description?: string | null; tags?: string[] },
@@ -881,6 +882,10 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
           updatedAt: r.updated_at,
         }
       : null;
+  }
+
+  libraryItem(id: string) {
+    return this.libraryRow(id);
   }
 
   async libraryCreate(v: Parameters<QuestionnairesTx['libraryCreate']>[0]) {

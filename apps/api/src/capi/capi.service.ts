@@ -270,6 +270,15 @@ export class CapiService implements OnModuleInit {
     const claimed = Math.min(new Date(start.startedAt).getTime(), Date.now() + CLOCK_SKEW_MS);
     const startedAt = new Date(claimed);
     const witnessed = new Date(Math.max(claimed, c.checkedOutAt?.getTime() ?? claimed));
+    // A case given to someone else (or taken back) while it stayed on this device is no longer
+    // this person's to start: the checkout alone does not say so, since reassigning leaves it
+    // (a supervisor frees the device with a forced release). An interview the device started
+    // before the case changed hands is still taken, so fieldwork already done is not lost.
+    if (
+      c.assignedTo !== ctx.userId &&
+      !(c.assignedTo && c.assignedAt && startedAt.getTime() < c.assignedAt.getTime())
+    )
+      return 'NOT_THIS_DEVICE';
     // Downloading needed the permission; interviewing still does (it may have been taken away).
     // Once the project is closed, only an interview started on the device before the close.
     if (isClosed(ctx, c.projectId)) {

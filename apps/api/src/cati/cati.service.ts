@@ -19,7 +19,7 @@ import {
 import { z } from 'zod';
 import { CasesService } from '../cases/cases.service.js';
 import { RegistryService } from '../registry/registry.service.js';
-import { isClosed, type AuthContext } from '../common/auth-context.js';
+import { can, isClosed, lateUploadAllowed, type AuthContext } from '../common/auth-context.js';
 import type { CaseFull, InterviewRow } from '../interviews/interviews-repo.js';
 import { InterviewsService } from '../interviews/interviews.service.js';
 import { CATI_REPO, type AttemptRow, type CatiRepo, type CatiTx } from './cati-repo.js';
@@ -438,9 +438,20 @@ export class CatiService implements OnModuleInit {
     };
   }
 
-  private async ownAttempt(t: CatiTx, ctx: AuthContext, id: string) {
+  /**
+   * The caller's open call. The guard only knows they conduct in some project: recording an
+   * outcome also needs the role in the call's own project (or, once it is closed, a call
+   * started before the close by someone who held it then). Giving the case back (`giveBack`)
+   * is left to whoever holds the call even after they were taken off the project, so the case
+   * is not kept locked to them.
+   */
+  private async ownAttempt(t: CatiTx, ctx: AuthContext, id: string, giveBack = false) {
     const a = await t.attemptForUpdate(id);
-    if (!a || a.interviewerId !== ctx.userId)
+    const conducts = (p: string, startedAt: Date) =>
+      isClosed(ctx, p)
+        ? lateUploadAllowed(ctx, p, startedAt, ['interviews.conduct'])
+        : can(ctx.memberships, 'interviews.conduct', p);
+    if (!a || a.interviewerId !== ctx.userId || !(giveBack || conducts(a.projectId, a.startedAt)))
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Call not found' });
     if (a.disposition || (a.endedAt && a.outcome !== 'answered'))
       throw new ConflictException({
@@ -667,7 +678,7 @@ export class CatiService implements OnModuleInit {
 
   /** Gives a case back without calling it: the call is closed without counting as an attempt. */
   async release(t: CatiTx, ctx: AuthContext, attemptId: string) {
-    const a = await this.ownAttempt(t, ctx, attemptId);
+    const a = await this.ownAttempt(t, ctx, attemptId, true);
     if (a.outcome === 'answered')
       throw new BadRequestException({
         code: 'CALL_ANSWERED',

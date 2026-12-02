@@ -1103,6 +1103,8 @@ interface CaseDetail extends CaseRow {
     geocodeQuality?: string | null;
   }[];
   elsewhere?: { projectId: string; name: string; cases: number }[];
+  /** Also in a project the viewer may not see (not named). */
+  elsewhereHidden?: boolean;
   history: { type: string; details: Record<string, unknown>; at: string; actor: string | null }[];
   pii: { masked: boolean; canReveal: boolean; auto: boolean };
   anonymisedAt: string | null;
@@ -1544,6 +1546,14 @@ function CaseDrawer({
                   .map((p) => t('cases.detail.elsewhereCases', { name: p.name, count: p.cases }))
                   .join(', '),
               })}
+            </p>
+          ) : null}
+          {c.elsewhereHidden ? (
+            <p
+              className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2"
+              data-testid="elsewhere-hidden"
+            >
+              {t('cases.detail.elsewhereHidden')}
             </p>
           ) : null}
           {canEdit ? (

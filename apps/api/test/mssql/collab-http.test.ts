@@ -157,6 +157,32 @@ describe.skipIf(!configured)('SQL Server: comments, presence and the question li
     });
     expect(renamed.body.tags).toEqual(['demographics', 'core']);
 
+    // An editor of one project adds to the library, and changes only what they added: the
+    // library is the whole organisation's.
+    const onePm = await login(
+      t,
+      await createUser(t.owner, tenant.id, [{ role: 'project_manager', projectId: project }]),
+      tenant.slug,
+    );
+    for (const [method, body] of [
+      ['patch', { name: 'Mine now' }],
+      ['delete', undefined],
+    ] as const) {
+      const res = await send(onePm, method, `/api/v1/library/${created.body.id}`, body);
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('LIBRARY_ORG_WIDE');
+    }
+    const own = await send(onePm, 'post', '/api/v1/library', {
+      name: 'Roster (project copy)',
+      languages: ['en'],
+      content: { node: roster, answerSets: {} },
+    });
+    expect(own.status, JSON.stringify(own.body)).toBe(201);
+    expect(
+      (await send(onePm, 'patch', `/api/v1/library/${own.body.id}`, { tags: ['ethics'] })).status,
+    ).toBe(200);
+    expect((await send(onePm, 'delete', `/api/v1/library/${own.body.id}`)).status).toBe(204);
+
     // Other organisations do not see it.
     const other = await createTenant(t.owner);
     const outsider = await login(
@@ -170,6 +196,10 @@ describe.skipIf(!configured)('SQL Server: comments, presence and the question li
     const audit = await rows(
       sql`SELECT action FROM audit_log WHERE target_id = ${created.body.id} ORDER BY at, id`,
     );
-    expect(audit.map((a) => a.action)).toEqual(['library_item.created', 'library_item.deleted']);
+    expect(audit.map((a) => a.action)).toEqual([
+      'library_item.created',
+      'library_item.updated',
+      'library_item.deleted',
+    ]);
   });
 });

@@ -364,6 +364,22 @@ const Env = z.object({
    * nothing runs when no data changed); 'off' never.
    */
   BI_REFRESH_CRON: z.string().trim().min(1).default('40 */6 * * *'),
+  /**
+   * E-mails (comma-separated) of the people who run a multi-organisation installation: only they
+   * (with the right to manage their organisation) change the analysis model's refresh frequency
+   * in the application, or refresh it now, since that setting spans every organisation. Empty:
+   * nobody does from the application, and BI_REFRESH_CRON rules. Ignored with SINGLE_TENANT=true,
+   * where whoever manages the organisation does.
+   */
+  INSTALLATION_OPERATORS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    ),
   /** Days an export's file is kept before it is deleted (the request stays, as expired); 0 keeps them. */
   EXPORT_RETENTION_DAYS: z.coerce.number().int().min(0).default(7),
   /**

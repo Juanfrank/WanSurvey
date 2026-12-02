@@ -1,6 +1,9 @@
 # Single-tenant mode
 
-WanSurvey serves several organisations (tenants) from one installation by default. An installation
+WanSurvey serves several organisations (tenants) from one installation by default. Settings of the
+installation as a whole (the analysis model's refresh frequency) are changed in the application by
+the organisation's administrators only in single-tenant mode; with several organisations, by the
+people named in `INSTALLATION_OPERATORS` ([bi.md](bi.md)). An installation
 made for one organisation sets **`SINGLE_TENANT=true`** in the deployment's settings (App Service
 settings, `apps/api/.env`): what exists only because there may be several organisations is then
 hidden in the web app and refused by the API. It is a deployment setting, read when the API and the

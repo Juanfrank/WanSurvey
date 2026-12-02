@@ -69,7 +69,9 @@ export class AnalysisService {
    */
   private async table(tx: AnalysisTx, projectId: string, q: AnalysisQuery) {
     const stamp = await tx.dataStamp(projectId);
-    const key = `${projectId}|${stamp}|${JSON.stringify(q)}`;
+    // The organisation too: under its row-level security, a project id of another organisation
+    // reads as an empty project, whose stamp must never find that organisation's cached table.
+    const key = `${tx.connection().tenantId}|${projectId}|${stamp}|${JSON.stringify(q)}`;
     const hit = this.cache.get(key);
     if (hit) {
       this.cache.delete(key);

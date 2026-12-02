@@ -100,7 +100,11 @@ export const auditLogEn = {
     },
     data: { exported: 'Exported data', downloaded: 'Downloaded an export' },
     share_link: { created: 'Shared results by link', revoked: 'Revoked a shared link' },
-    library_item: { created: 'Added to the library', deleted: 'Deleted from the library' },
+    library_item: {
+      created: 'Added to the library',
+      updated: 'Changed in the library',
+      deleted: 'Deleted from the library',
+    },
     sample_field: { updated: 'Changed a sample field' },
     assignment: {
       created: 'Created an assignment rule',
@@ -190,6 +194,7 @@ export const auditLogEn = {
     fileName: 'File',
     format: 'Format',
     name: 'Name',
+    ownInterview: 'Own interview',
     email: 'E-mail',
     role: 'Role',
     roles: 'Roles',
@@ -337,7 +342,11 @@ export const auditLogEs: typeof auditLogEn = {
       created: 'Compartió resultados por enlace',
       revoked: 'Revocó un enlace compartido',
     },
-    library_item: { created: 'Añadió a la biblioteca', deleted: 'Borró de la biblioteca' },
+    library_item: {
+      created: 'Añadió a la biblioteca',
+      updated: 'Cambió en la biblioteca',
+      deleted: 'Borró de la biblioteca',
+    },
     sample_field: { updated: 'Cambió un campo de la muestra' },
     assignment: {
       created: 'Creó una regla de asignación',
@@ -426,6 +435,7 @@ export const auditLogEs: typeof auditLogEn = {
     fileName: 'Archivo',
     format: 'Formato',
     name: 'Nombre',
+    ownInterview: 'Entrevista propia',
     email: 'Correo',
     role: 'Rol',
     roles: 'Roles',

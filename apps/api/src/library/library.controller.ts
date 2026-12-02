@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   Inject,
@@ -16,11 +17,12 @@ import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { AnswerOption, ContainerItemSchema, LanguageCode } from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, can, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { DisplayName, ZodPipe } from '../common/zod.js';
 import {
   QUESTIONNAIRES_REPO,
   type QuestionnairesRepo,
+  type QuestionnairesTx,
 } from '../questionnaires/questionnaires-repo.js';
 
 const ANY = { anyProject: true } as const;
@@ -46,7 +48,9 @@ const ListQuery = z.object({
 /**
  * The organisation's question library: reusable items, blocks and rosters (demographics,
  * consent, …) with their answer sets and translations. Anyone who can read questionnaires
- * browses it; editors add to it.
+ * browses it; editors add to it. The library belongs to the whole organisation, so changing or
+ * removing an entry takes questionnaire editing across the organisation (an editor of one
+ * project changes only the entries they added themselves), and both are in the activity log.
  */
 @ApiTags('library')
 @Controller('library')
@@ -55,6 +59,18 @@ export class LibraryController {
     @Inject(QUESTIONNAIRES_REPO) private readonly repo: QuestionnairesRepo,
     private readonly audit: AuditService,
   ) {}
+
+  /** The entry, if this person may change it (see the class). */
+  private async editable(t: QuestionnairesTx, ctx: AuthContext, id: string) {
+    const row = await t.libraryItem(id);
+    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Library item not found' });
+    if (!can(ctx.memberships, 'questionnaires.edit') && row.createdBy !== ctx.userId)
+      throw new ForbiddenException({
+        code: 'LIBRARY_ORG_WIDE',
+        message: 'Only editors of the whole organisation change entries others added',
+      });
+    return row;
+  }
 
   @Get()
   @RequirePermission('questionnaires.read', ANY)
@@ -96,9 +112,18 @@ export class LibraryController {
     @Body(new ZodPipe(ItemPatch)) body: z.infer<typeof ItemPatch>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
+      await this.editable(t, ctx, id);
       const row = await t.libraryUpdate(id, body);
       if (!row)
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Library item not found' });
+      await t.audit(
+        this.audit.fromContext(ctx, {
+          action: 'library_item.updated',
+          targetType: 'library_item',
+          targetId: id,
+          details: { name: row.name, fields: Object.keys(body) },
+        }),
+      );
       return row;
     });
   }
@@ -108,6 +133,7 @@ export class LibraryController {
   @RequirePermission('questionnaires.edit', ANY)
   async remove(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
+      await this.editable(t, ctx, id);
       const row = await t.libraryDelete(id);
       if (!row)
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Library item not found' });

@@ -492,6 +492,8 @@ export const adminEn = {
         'Checked every ten minutes, so the real interval can be up to ten minutes longer.',
       last: 'Last checked: {{when}}.',
       never: 'Not checked yet under this setting.',
+      operatorsOnly:
+        'It applies to every organisation of the installation, so only the people who run the installation change it.',
       refreshNow: 'Refresh now',
       saved: 'Frequency saved.',
       refreshed: 'The model was refreshed.',
@@ -1079,6 +1081,8 @@ export const adminEs: typeof adminEn = {
         'Se revisa cada diez minutos, así que el intervalo real puede ser hasta diez minutos mayor.',
       last: 'Última revisión: {{when}}.',
       never: 'Aún no se ha revisado con este ajuste.',
+      operatorsOnly:
+        'Vale para todas las organizaciones de la instalación, así que solo quienes administran la instalación lo cambian.',
       refreshNow: 'Actualizar ahora',
       saved: 'Frecuencia guardada.',
       refreshed: 'El modelo se actualizó.',

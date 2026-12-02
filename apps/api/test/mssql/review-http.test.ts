@@ -560,6 +560,77 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
     await send();
     expect(await code()).toBeUndefined();
   });
+
+  it('nobody approves or corrects an interview they conducted, but whoever runs the project', async () => {
+    const answers: [string, unknown][] = [
+      ['AGE', 30],
+      ['WORK', 1],
+      ['HOURS', 40],
+      ['OCC', 1],
+    ];
+    const supU = await createUser(t.owner, tenant.id, [{ role: 'supervisor', projectId: project }]);
+    const s2 = await login(t, supU, tenant.slug);
+    // The supervisor did this interview themselves (on a device of their own).
+    const { id } = await interview(answers);
+    await sql`UPDATE interviews SET interviewer_id = ${supU.id} WHERE id = ${id}`.execute(t.owner);
+    const seen = await s2.agent.get(`/api/v1/review/interviews/${id}`);
+    expect(seen.status).toBe(200);
+    expect(seen.body.allowed).not.toContain('approved');
+    expect(seen.body.allowed).not.toContain('rejected');
+    expect(seen.body.canCorrect).toBe(false);
+    for (const to of ['approved', 'rejected']) {
+      const res = await post(s2, `/review/interviews/${id}/transition`, { to });
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('OWN_INTERVIEW');
+    }
+    const fix = await post(s2, `/review/interviews/${id}/correct`, {
+      variable: 'AGE',
+      value: 31,
+      reason: 'Me equivoqué',
+    });
+    expect(fix.status).toBe(403);
+    expect(fix.body.code).toBe('OWN_INTERVIEW');
+    // Someone else decides.
+    await post(sup, `/review/interviews/${id}/transition`, { to: 'approved' }).expect(200);
+
+    // Whoever runs the project and approves (here an administrator) may: a small team is not
+    // stuck. The log says it was their own.
+    const pmU = await createUser(t.owner, tenant.id, [{ role: 'admin' }]);
+    const pm = await login(t, pmU, tenant.slug);
+    const other = await interview(answers);
+    await sql`UPDATE interviews SET interviewer_id = ${pmU.id} WHERE id = ${other.id}`.execute(
+      t.owner,
+    );
+    await post(pm, `/review/interviews/${other.id}/transition`, { to: 'approved' }).expect(200);
+    const [logged] = await rows(
+      sql`SELECT details FROM audit_log WHERE target_id = ${other.id} AND action = 'interview.approved'`,
+    );
+    expect(j(logged!.details)).toMatchObject({ ownInterview: true });
+  });
+
+  it('an interviewer taken off the project no longer reads or comments their interviews', async () => {
+    const { id } = await interview([
+      ['AGE', 30],
+      ['WORK', 2],
+    ]);
+    await post(sup, `/review/interviews/${id}/transition`, {
+      to: 'returned',
+      comment: 'Revise la edad.',
+    }).expect(200);
+    expect((await me.agent.get(`/api/v1/review/interviews/${id}`)).status).toBe(200);
+    // Still an interviewer elsewhere, so the guard lets the requests in.
+    const elsewhere = await createProject(t.owner, tenant.id);
+    await sql`UPDATE memberships SET project_id = ${elsewhere}
+      WHERE user_id = ${iUser.id} AND project_id = ${project}`.execute(t.owner);
+    try {
+      expect((await me.agent.get(`/api/v1/review/interviews/${id}`)).status).toBe(404);
+      const said = await post(me, `/review/interviews/${id}/comments`, { body: 'Ya está.' });
+      expect(said.status).toBe(404);
+    } finally {
+      await sql`UPDATE memberships SET project_id = ${project}
+        WHERE user_id = ${iUser.id} AND project_id = ${elsewhere}`.execute(t.owner);
+    }
+  });
 });
 
 /** Fraud-risk score (ADR 0001): the nightly recompute and the queue ordered by risk. */

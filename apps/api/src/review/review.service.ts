@@ -116,6 +116,9 @@ const TRANSITIONS: Record<string, Partial<Record<To, Permission>>> = {
   approved: { in_review: MANAGE_PROJECT },
 };
 
+/** Decisions nobody takes on an interview they conducted themselves (see `ownWork`). */
+const SELF_DECIDED: ReadonlySet<To> = new Set<To>(['approved', 'rejected']);
+
 const AUDIT: Record<To, AuditAction> = {
   in_review: 'interview.reviewed',
   approved: 'interview.approved',
@@ -312,6 +315,16 @@ export class ReviewService implements OnModuleInit {
     return { flags: withRisk, sampled: inSample(row.id, settings.samplePercent) };
   }
 
+  /**
+   * Whether this is the caller deciding on, or correcting, an interview they conducted: refused
+   * (four eyes), except for whoever runs the project, so a small team with one manager is not
+   * stuck; their decision is marked in the activity log.
+   */
+  private ownWork(ctx: AuthContext, row: { interviewerId: string | null; projectId: string }) {
+    if (row.interviewerId !== ctx.userId) return false;
+    return can(ctx.memberships, MANAGE_PROJECT, row.projectId) ? 'manager' : 'refused';
+  }
+
   private reviewer(ctx: AuthContext, projectId: string) {
     return (
       can(ctx.memberships, 'interviews.review', projectId) ||
@@ -351,7 +364,13 @@ export class ReviewService implements OnModuleInit {
     const row = await this.load(t, id, lock);
     const reviewer = this.reviewer(ctx, row.projectId);
     const manager = !!opts.manager && can(ctx.memberships, MANAGE_PROJECT, row.projectId);
-    if (!reviewer && !manager && row.interviewerId !== ctx.userId)
+    // The interviewer's own, while they still conduct or key in its project: the guard only
+    // knows they do somewhere, and someone taken off the project keeps no access to it.
+    const own =
+      row.interviewerId === ctx.userId &&
+      (can(ctx.memberships, 'interviews.conduct', row.projectId) ||
+        can(ctx.memberships, 'dataentry.key', row.projectId));
+    if (!reviewer && !manager && !own)
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
     return { row, reviewer, manager };
   }
@@ -409,6 +428,7 @@ export class ReviewService implements OnModuleInit {
             // An approved interview is not reopened once the project is closed.
             .filter((to) => !(row.status === 'approved' && to === 'in_review' && closed))
             .filter((to) => to !== 'approved' || !openDifferences)
+            .filter((to) => !SELF_DECIDED.has(to) || this.ownWork(ctx, row) !== 'refused')
         : [];
     return {
       interview: {
@@ -459,7 +479,8 @@ export class ReviewService implements OnModuleInit {
       allowed,
       canCorrect:
         REVIEWABLE.includes(row.status) &&
-        can(ctx.memberships, 'interviews.correct', row.projectId),
+        can(ctx.memberships, 'interviews.correct', row.projectId) &&
+        this.ownWork(ctx, row) !== 'refused',
       canComment: reviewer || row.status === 'returned',
     };
   }
@@ -509,6 +530,12 @@ export class ReviewService implements OnModuleInit {
       });
     if (!can(ctx.memberships, perm, row.projectId))
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You may not do this' });
+    const own = SELF_DECIDED.has(body.to) ? this.ownWork(ctx, row) : false;
+    if (own === 'refused')
+      throw new ForbiddenException({
+        code: 'OWN_INTERVIEW',
+        message: 'Someone else must approve or reject an interview you conducted',
+      });
     // Reopening an approved interview sends it back to reviewers: not once the project closed.
     if (row.status === 'approved' && isClosed(ctx, row.projectId))
       throw new ConflictException({
@@ -565,6 +592,8 @@ export class ReviewService implements OnModuleInit {
           projectId: row.projectId,
           caseId: row.caseId,
           externalId: row.caseId ? await t.externalIdOf(row.caseId) : null,
+          // The manager decided on an interview they conducted themselves.
+          ...(own === 'manager' ? { ownInterview: true } : {}),
         },
       }),
     );
@@ -637,6 +666,12 @@ export class ReviewService implements OnModuleInit {
     const row = await this.load(t, id, true);
     if (!can(ctx.memberships, 'interviews.correct', row.projectId))
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You may not correct answers' });
+    const own = this.ownWork(ctx, row);
+    if (own === 'refused')
+      throw new ForbiddenException({
+        code: 'OWN_INTERVIEW',
+        message: 'Someone else must correct an interview you conducted',
+      });
     if (!REVIEWABLE.includes(row.status))
       throw new ConflictException({
         code: 'NOT_IN_REVIEW',
@@ -718,6 +753,7 @@ export class ReviewService implements OnModuleInit {
           projectId: row.projectId,
           caseId: row.caseId,
           externalId: row.caseId ? await t.externalIdOf(row.caseId) : null,
+          ...(own === 'manager' ? { ownInterview: true } : {}),
         },
       }),
     );

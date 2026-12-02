@@ -161,6 +161,10 @@ export const messagesEn = {
     UNKNOWN_CODE: 'That code does not exist; save it first.',
     SAME_CLERK: 'The second entry must be keyed by another person.',
     ENTRIES_DIFFER: 'Resolve the differences between the two paper entries first.',
+    OWN_INTERVIEW: 'Someone else must approve, reject or correct an interview you conducted.',
+    INSTALLATION_OPERATOR: 'Only the people who run the installation change this setting.',
+    LIBRARY_ORG_WIDE:
+      'Only editors of the whole organisation change library entries that others added.',
     CASE_CLOSED: 'This case is finished or withdrawn.',
     PROJECT_CLOSED:
       'This project is closed: fieldwork is over. Whoever runs the project can reopen it.',
@@ -474,6 +478,11 @@ export const messagesEs: MessagesCatalogue = {
     UNKNOWN_CODE: 'Ese código no existe; guárdelo primero.',
     SAME_CLERK: 'La segunda digitación debe hacerla otra persona.',
     ENTRIES_DIFFER: 'Primero resuelva las diferencias entre las dos digitaciones.',
+    OWN_INTERVIEW:
+      'Otra persona debe aprobar, rechazar o corregir una entrevista que usted realizó.',
+    INSTALLATION_OPERATOR: 'Solo quienes administran la instalación cambian este ajuste.',
+    LIBRARY_ORG_WIDE:
+      'Solo quienes editan en toda la organización cambian entradas de la biblioteca que añadieron otros.',
     CASE_CLOSED: 'Este caso terminó o fue retirado.',
     PROJECT_CLOSED:
       'Este proyecto está cerrado: el trabajo de campo terminó. Quien administra el proyecto puede reabrirlo.',

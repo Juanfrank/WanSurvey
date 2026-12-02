@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { AfterClose, Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { AudioService, MAX_SEGMENT_BYTES } from './audio.service.js';
 
 /**
@@ -51,6 +51,8 @@ export class AudioController {
   /** One segment of a recording (idempotent per interview and segment number). */
   @Put('interviews/:id/audio/:segment')
   @HttpCode(204)
+  // Segments recorded before the project closed still come in (the service checks the dates).
+  @AfterClose()
   @RequirePermission('interviews.conduct', { anyProject: true })
   async upload(
     @Auth() ctx: AuthContext,

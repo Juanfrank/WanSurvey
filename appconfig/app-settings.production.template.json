@@ -300,6 +300,11 @@
     "slotSetting": false
   },
   {
+    "name": "INSTALLATION_OPERATORS",
+    "value": "",
+    "slotSetting": false
+  },
+  {
     "name": "JOB_CONCURRENCY",
     "value": "4",
     "slotSetting": false

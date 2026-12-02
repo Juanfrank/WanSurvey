@@ -492,9 +492,11 @@ export function ImportTab({
                       </td>
                       <td className="pr-3 tabular-nums">{i.count}</td>
                       <td className="text-slate-600 [overflow-wrap:anywhere]">
-                        {i.code === 'duplicate_elsewhere'
-                          ? i.examples.map((e) => `${e.row}: ${e.column}`).join(' · ')
-                          : i.examples.map((e) => `${e.row}: ${e.value || '∅'}`).join(' · ')}
+                        {i.code === 'duplicate_elsewhere_hidden'
+                          ? i.examples.map((e) => e.row).join(' · ')
+                          : i.code === 'duplicate_elsewhere'
+                            ? i.examples.map((e) => `${e.row}: ${e.column}`).join(' · ')
+                            : i.examples.map((e) => `${e.row}: ${e.value || '∅'}`).join(' · ')}
                       </td>
                     </tr>
                   ))}

@@ -319,4 +319,33 @@ describe.skipIf(!configured)('SQL Server: interview audio', () => {
       await rows(sql`SELECT 1 AS x FROM interview_audio WHERE interview_id = ${iv.id}`),
     ).toHaveLength(0);
   });
+
+  it('takes no audio for a decided interview, nor from someone taken off the project', async () => {
+    await settings({ enabled: true, samplePercent: 100, consentText: TEXT, retentionDays: 90 });
+    const iv = await start('dev-audio-8');
+    await consent(iv.id, iv.device, true);
+    const b = Buffer.from('first-words');
+    await put(me, `/interviews/${iv.id}/audio/0`, b, headers(b)).expect(204);
+
+    // Once approved, what the reviewer heard is what is kept.
+    await sql`UPDATE interviews SET status = 'approved' WHERE id = ${iv.id}`.execute(t.owner);
+    const late = Buffer.from('after-the-decision');
+    const decided = await put(me, `/interviews/${iv.id}/audio/1`, late, headers(late));
+    expect(decided.status).toBe(409);
+    expect(decided.body.code).toBe('INTERVIEW_DECIDED');
+    await sql`UPDATE interviews SET status = 'submitted' WHERE id = ${iv.id}`.execute(t.owner);
+
+    // Still an interviewer in another project, but no longer in this one: nothing more is taken.
+    const elsewhere = await createProject(t.owner, tenant.id);
+    // (The same membership row, moved to the other project.)
+    await sql`UPDATE memberships SET project_id = ${elsewhere}
+      WHERE user_id = ${iUser.id} AND project_id = ${project}`.execute(t.owner);
+    const gone = await put(me, `/interviews/${iv.id}/audio/1`, late, headers(late));
+    expect(gone.status).toBe(404);
+    expect(
+      await rows(sql`SELECT 1 AS x FROM interview_audio WHERE interview_id = ${iv.id}`),
+    ).toHaveLength(1);
+    await sql`UPDATE memberships SET project_id = ${project}
+      WHERE user_id = ${iUser.id} AND project_id = ${elsewhere}`.execute(t.owner);
+  });
 });
