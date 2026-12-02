@@ -18,7 +18,7 @@ import { Engine } from '../db/engine.js';
 import { FieldSealing } from './field-sealing.js';
 import { PRIVACY_REPO, type PrivacyRepo, type PrivacyTx } from './privacy-repo.js';
 import { ImportMapping, type ImportReport } from '../cases/sample-mapping.js';
-import { JobsService, PROCESS_ROLE, type ProcessRole } from '../jobs/jobs.service.js';
+import { JobsService } from '../jobs/jobs.service.js';
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -68,7 +68,6 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     private readonly audit: AuditService,
     private readonly jobs: JobsService,
     private readonly audio: AudioService,
-    @Inject(PROCESS_ROLE) private readonly role: ProcessRole,
   ) {}
 
   onModuleInit() {
@@ -82,12 +81,11 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
 
   async onApplicationBootstrap() {
     // Plain personal fields (written before encryption, or by a field newly marked personal)
-    // are sealed when the worker starts, then every hour.
-    if (this.role === 'worker' && !this.jobs.inline) {
-      await this.jobs.offer('pii.encrypt', {}, { delayMs: 5000 });
-      // Values in the former format, or under a previous key (a rotation), sealed again.
-      await this.jobs.offer('crypto.rekey', {}, { delayMs: 60_000 });
-    }
+    // are sealed when the background work starts (the worker, or the API without Redis), then
+    // every hour.
+    await this.jobs.atStart('pii.encrypt', 5000);
+    // Values in the former format, or under a previous key (a rotation), sealed again.
+    await this.jobs.atStart('crypto.rekey', 60_000);
   }
 
   private get sealing() {

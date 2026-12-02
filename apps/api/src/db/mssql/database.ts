@@ -491,6 +491,40 @@ export class MssqlDatabase {
     return this.open(res.rows.map(ssoPublic), (t) => t.tenantId);
   }
 
+  /**
+   * Runs `fn` only if no other session holds the application lock `resource` (`sp_getapplock`,
+   * exclusive, without waiting), so two processes on the same database (a second instance, a
+   * staging slot) never run it at the same time. The lock belongs to a transaction of its own,
+   * held open on one pooled connection for the whole run: it ends with the commit, and also when
+   * the connection drops, so a lock is never left behind. `fn` does its work on other
+   * connections; the transaction itself only holds the lock. `ran: false`: someone else holds it.
+   */
+  async withAppLock<T>(
+    resource: string,
+    fn: () => Promise<T>,
+  ): Promise<{ ran: true; value: T } | { ran: false }> {
+    let original: unknown;
+    try {
+      return await this.db.transaction().execute(async (tx) => {
+        const got = await sql<{ r: number }>`
+          DECLARE @r int;
+          EXEC @r = sp_getapplock @Resource = ${resource}, @LockMode = 'Exclusive',
+            @LockOwner = 'Transaction', @LockTimeout = 0;
+          SELECT @r AS r;`.execute(tx);
+        if ((got.rows[0]?.r ?? -1) < 0) return { ran: false as const };
+        try {
+          return { ran: true as const, value: await fn() };
+        } catch (e) {
+          original = e;
+          throw e;
+        }
+      });
+    } catch (caught) {
+      // The rollback of a transaction SQL Server already ended would hide the real error.
+      throw original !== undefined ? original : caught;
+    }
+  }
+
   /** Whether the database answers. */
   async probe(): Promise<boolean> {
     try {

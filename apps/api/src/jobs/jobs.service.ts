@@ -8,6 +8,7 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { Queue, Worker, type Job } from 'bullmq';
+import { CronExpressionParser } from 'cron-parser';
 import { Redis } from 'ioredis';
 import { closeThrottleStorage } from '../common/throttle.js';
 import { CONFIG, type AppConfig } from '../config.js';
@@ -71,10 +72,24 @@ interface Schedule {
   cron?: string;
 }
 
+/** The longest delay `setTimeout` takes (about 24.8 days); longer waits are chained. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** The first time a cron pattern (UTC) fires strictly after `from`. */
+export function nextCronRun(pattern: string, from: Date): Date {
+  return CronExpressionParser.parse(pattern, { tz: 'UTC', currentDate: from }).next().toDate();
+}
+
+/** The application lock (`sp_getapplock`) a scheduled run of a job takes in inline mode. */
+export const jobLockName = (name: string) => `wansurvey-job:${name}`;
+
 /**
  * Background jobs (M1). With `REDIS_URL` the API only enqueues to BullMQ and the worker process
- * runs the jobs and the schedules. Without Redis (development, API tests) jobs run in this
- * process after a short delay, and the schedules run on timers outside tests.
+ * runs the jobs and the schedules. Without Redis (App Service from a zip, development, API tests)
+ * jobs run in this process after a short delay, and the schedules (every N ms, and cron patterns
+ * in UTC) run on timers outside tests. In that mode each scheduled run takes the SQL Server
+ * application lock `wansurvey-job:<name>` without waiting, so a second instance or a staging slot
+ * on the same database skips the run instead of doing it twice.
  *
  * A job id makes enqueueing idempotent while the job waits: several submissions on the same
  * day refresh that day's figures once (`delayMs` is the debounce window).
@@ -90,6 +105,12 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
   private connection: Redis | null = null;
   private producer: Redis | null = null;
   private readonly intervals = new Set<ReturnType<typeof setInterval>>();
+  /** Inline mode: timers of the cron schedules and of the start runs, and whether they stop. */
+  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private stopped = false;
+  private armed = false;
+  /** Inline mode: scheduled jobs running in this process (a run never overlaps the last one). */
+  private readonly ticking = new Set<string>();
   /** Inline mode: jobs waiting for their delay (by key) and jobs running. */
   private readonly waiting = new Map<string, () => void>();
   private readonly running = new Set<Promise<unknown>>();
@@ -151,6 +172,20 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
   /** A job repeated every `everyMs`, or on a cron pattern (UTC). */
   schedule(name: string, when: { everyMs: number } | { cron: string }): void {
     this.schedules.push({ name, ...when });
+  }
+
+  /**
+   * A job to run once when the background work starts, after `delayMs`: on the worker with
+   * Redis, or in this process without Redis (under the job's application lock, as a scheduled
+   * run). Never in tests.
+   */
+  async atStart(name: string, delayMs: number): Promise<void> {
+    if (!this.inline) {
+      if (this.role === 'worker') await this.offer(name, {}, { delayMs });
+      return;
+    }
+    if (this.config.NODE_ENV === 'test') return;
+    this.later(delayMs, () => this.tick(name));
   }
 
   async enqueue(
@@ -219,12 +254,20 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
    * Inline mode (one process, no Redis): as BullMQ would run it, within the concurrency of
    * its kind (one heavy job at a time) and tried up to ATTEMPTS times, waiting longer each
    * time. A job lost to a restart is picked up by the sweeper or the nightly recompute.
+   * `locked` (a scheduled run): each try takes the job's application lock once it has its turn,
+   * so the connection holding the lock counts within the same concurrency.
    */
-  private async runInline(name: string, data: Record<string, unknown>): Promise<unknown> {
+  private async runInline(
+    name: string,
+    data: Record<string, unknown>,
+    locked = false,
+  ): Promise<unknown> {
     const lanes = HEAVY.has(name) ? this.heavy : this.light;
     for (let attempt = 1; ; attempt++) {
       try {
-        return await lanes.run(() => this.attempt(name, data));
+        return await lanes.run(() =>
+          locked ? this.attemptLocked(name, data) : this.attempt(name, data),
+        );
       } catch (e) {
         if (attempt >= ATTEMPTS) {
           this.logger.error(`Job ${name} failed for good: ${(e as Error).message}`);
@@ -242,6 +285,15 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!handler) throw new Error(`No handler for job ${name}`);
     if (await this.closed(name, data)) return undefined;
     return handler(data);
+  }
+
+  /** One try under the job's application lock; skipped while another process holds it. */
+  private async attemptLocked(name: string, data: Record<string, unknown>): Promise<unknown> {
+    if (!this.engine) return this.attempt(name, data);
+    const got = await this.engine.withAppLock(jobLockName(name), () => this.attempt(name, data));
+    if (got.ran) return got.value;
+    this.logger.debug(`Job ${name} skipped: another process is running it`);
+    return undefined;
   }
 
   /** Inline mode: runs waiting jobs now and waits until every job has finished. */
@@ -281,16 +333,80 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     // Inline: schedules run on timers, except in tests (which call `run` directly).
     if (this.config.NODE_ENV === 'test') return;
+    this.startSchedules();
+  }
+
+  /** Inline mode: arms every schedule, once (also called by tests, which skip the bootstrap). */
+  startSchedules(): void {
+    if (this.armed) return;
+    this.armed = true;
     for (const s of this.schedules) {
-      if (!s.everyMs) continue; // Nightly jobs need the worker.
-      const t = setInterval(() => void this.run(s.name, {}), s.everyMs);
+      if (s.cron) {
+        try {
+          this.armCron(s.name, s.cron, new Date());
+        } catch (e) {
+          // A pattern that does not parse (BI_REFRESH_CRON) stops that schedule, not the start.
+          this.logger.error(`Job ${s.name} not scheduled: cron ${s.cron}: ${(e as Error).message}`);
+        }
+        continue;
+      }
+      const t = setInterval(() => this.tick(s.name), s.everyMs);
       t.unref();
       this.intervals.add(t);
     }
   }
 
+  /** Waits for the next time the pattern fires after `from`, runs the job and waits again. */
+  private armCron(name: string, cron: string, from: Date): void {
+    const at = nextCronRun(cron, from).getTime();
+    const wait = () => {
+      const left = at - Date.now();
+      // A wait longer than a timer takes is done in steps.
+      if (left > MAX_TIMER_MS) return this.later(MAX_TIMER_MS, wait);
+      this.later(left, () => {
+        // From `at` at least: a timer that fires a moment early does not run twice.
+        this.armCron(name, cron, new Date(Math.max(Date.now(), at)));
+        this.tick(name);
+      });
+    };
+    wait();
+  }
+
+  /** An unref'd timer (it never keeps the process alive), forgotten once it fires. */
+  private later(ms: number, fn: () => void): void {
+    if (this.stopped) return;
+    const t = setTimeout(
+      () => {
+        this.timers.delete(t);
+        if (!this.stopped) fn();
+      },
+      Math.max(0, ms),
+    );
+    t.unref();
+    this.timers.add(t);
+  }
+
+  /**
+   * Inline mode: one scheduled run. Skipped while the last run of the same job is still going in
+   * this process, or while another process on the database holds the job's application lock.
+   */
+  private tick(name: string): void {
+    if (this.stopped) return;
+    if (this.ticking.has(name)) {
+      this.logger.debug(`Job ${name} skipped: its last run has not finished`);
+      return;
+    }
+    this.ticking.add(name);
+    // Within the concurrency of its kind and tried again on failure, as any inline job.
+    const run = this.runInline(name, {}, true).finally(() => this.ticking.delete(name));
+    this.running.add(run);
+    void run.finally(() => this.running.delete(run));
+  }
+
   async onModuleDestroy() {
+    this.stopped = true;
     for (const t of this.intervals) clearInterval(t);
+    for (const t of this.timers) clearTimeout(t);
     await this.drain();
     await Promise.all(this.workers.map((w) => w.close()));
     await this.queue?.close();

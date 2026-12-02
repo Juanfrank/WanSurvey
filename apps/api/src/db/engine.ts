@@ -71,6 +71,14 @@ export class Engine implements OnModuleDestroy {
     return this.sql.tenantsWithMailDue();
   }
 
+  /** Runs `fn` unless another process holds the application lock; see `MssqlDatabase`. */
+  withAppLock<T>(
+    resource: string,
+    fn: () => Promise<T>,
+  ): Promise<{ ran: true; value: T } | { ran: false }> {
+    return this.sql.withAppLock(resource, fn);
+  }
+
   /** Whether the database answers. */
   probe(): Promise<boolean> {
     return this.sql.probe();

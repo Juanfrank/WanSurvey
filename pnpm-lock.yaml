@@ -97,6 +97,9 @@ importers:
       cookie-parser:
         specifier: ^1.4.7
         version: 1.4.7
+      cron-parser:
+        specifier: 5.10.2
+        version: 5.10.2
       csv-parse:
         specifier: 7.0.3
         version: 7.0.3

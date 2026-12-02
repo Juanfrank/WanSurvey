@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { caseExpiryOf } from '@wansurvey/schema';
 import { Engine } from '../db/engine.js';
-import { JobsService, PROCESS_ROLE, type ProcessRole } from '../jobs/jobs.service.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { CASES_REPO, type CasesRepo, type CasesTx } from './cases-repo.js';
 import { CasesService } from './cases.service.js';
 
@@ -28,7 +28,6 @@ export class ExpiryService implements OnModuleInit, OnApplicationBootstrap {
     @Inject(CASES_REPO) private readonly repo: CasesRepo,
     private readonly cases: CasesService,
     private readonly jobs: JobsService,
-    @Inject(PROCESS_ROLE) private readonly role: ProcessRole,
   ) {}
 
   onModuleInit() {
@@ -37,9 +36,9 @@ export class ExpiryService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   async onApplicationBootstrap() {
-    // Once when the worker starts: deadlines of cases written before they were kept.
-    if (this.role === 'worker' && !this.jobs.inline)
-      await this.jobs.offer('cases.expiry', {}, { delayMs: 5000 });
+    // Once when the background work starts (the worker, or the API without Redis): deadlines
+    // of cases written before they were kept.
+    await this.jobs.atStart('cases.expiry', 5000);
   }
 
   async expireAll(now = new Date()): Promise<number> {

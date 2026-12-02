@@ -3,13 +3,13 @@
 The way to deploy where there is no Azure CLI and no containers: App Service on Linux runs a zip of
 the built app on its own Node runtime. Everything runs in one Node process on one instance:
 
-| What                | How                                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| API and web app     | The API serves the built web app itself (`WEB_DIST`): caching, security headers and gzip as nginx did                          |
-| Background jobs     | In the same process, no Redis: light jobs `JOB_CONCURRENCY` at a time, heavy ones (exports, scans) one at a time, 3 tries each |
-| Scanned paper forms | Drawn with pdf.js on a native canvas inside the zip (no Poppler to install)                                                    |
-| Migrations          | A separate step before each release (recommended), or applied when the app starts if it has `DATABASE_ADMIN_URL`               |
-| Export files        | Azure Blob Storage, through the app's managed identity                                                                         |
+| What                | How                                                                                                                                                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API and web app     | The API serves the built web app itself (`WEB_DIST`): caching, security headers and gzip as nginx did                                                                                                                                   |
+| Background jobs     | In the same process, no Redis: light jobs `JOB_CONCURRENCY` at a time, heavy ones (exports, scans) one at a time, 3 tries each; every schedule (sweeper, nightly and hourly jobs) runs on timers, one process at a time per job (below) |
+| Scanned paper forms | Drawn with pdf.js on a native canvas inside the zip (no Poppler to install)                                                                                                                                                             |
+| Migrations          | A separate step before each release (recommended), or applied when the app starts if it has `DATABASE_ADMIN_URL`                                                                                                                        |
+| Export files        | Azure Blob Storage, through the app's managed identity                                                                                                                                                                                  |
 
 `infra/azure/main.bicep` creates this deployment (the app, Azure SQL, storage, Key Vault, the
 identity and the logs): see [`docs/azure.md`](azure.md). What follows is the same by hand in the
@@ -172,12 +172,25 @@ a profile secret.
 
 - **CPU**: one vCPU for requests and jobs. Heavy jobs run one at a time and yield between pages, but
   a large export or a batch of scanned forms still takes CPU from requests while it runs.
+- **Schedules** run in this process on timers, the same as on the worker (the table in
+  `docs/operations.md`, "Background jobs"; cron patterns in UTC): the sweeper, the nightly recompute,
+  retention, sealing and re-sealing of personal data, case expiry and the analysis model.
+  `pii.encrypt` and `cases.expiry` also run 5 seconds after the start, and `crypto.rekey` a minute
+  after it. Each run first takes the SQL Server application lock `wansurvey-job:<job>`
+  (`sp_getapplock`, without waiting, owned by a transaction held open for the run on one pooled
+  connection): a staging slot or a second process on the same database skips that run instead of
+  doing it twice, and the lock goes with the transaction if the process or its connection dies.
+  Scheduled runs share the job concurrency above (the connection holding the lock counts within
+  it) and are tried three times. They run with the API's statement limit
+  (`DB_STATEMENT_TIMEOUT_MS`, 30 s), not the worker's 10 minutes: with a large database, watch the
+  log for a nightly job that fails on a timeout.
 - **A restart** (deploy, platform maintenance) drops jobs waiting in memory: the sweeper requeues
   exports and scanned batches every 5 minutes and the nightly recompute rebuilds the figures; e-mail
   dispatch picks up where it was.
 - **Rate limits** are counted in memory: correct with one instance, and reset on restart.
 - **No slots swap without care**: a staging slot is a second process on the same database; it may
-  run, but do not start two production instances (scale-out needs Redis and the worker again).
+  run (the application lock keeps its scheduled jobs from running twice), but do not start two
+  production instances (scale-out needs Redis and the worker again).
 
 ## Setting names
 
