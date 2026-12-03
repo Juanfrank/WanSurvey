@@ -18,6 +18,7 @@ import {
   type LocalStore,
   type NewOp,
 } from '../interview/store.js';
+import { useOneTab } from '../interview/one-tab.js';
 import { RESPONDENT_BATCH, Syncer, type SyncResult } from '../interview/sync.js';
 import { forgetOpenLinkToken } from './open-link-store.js';
 import { respondentText } from './text.js';
@@ -118,6 +119,19 @@ const linkClosed = (e: unknown): ClosedReason | null =>
     : null;
 
 export function RespondentPage({ token }: { token: string }) {
+  // Open in another tab of this browser: one tab at a time answers it (I6).
+  const turn = useOneTab(`respondent:${token}`);
+  if (turn === 'held') return <RespondentSurvey key={token} token={token} />;
+  // The survey's language is known once it opens: until then, the browser's.
+  const t = respondentText(navigator.language || 'es');
+  return (
+    <Shell title="" bare>
+      {turn === 'waiting' ? <p role="status">{t.otherTab}</p> : <p aria-busy="true">{t.loading}</p>}
+    </Shell>
+  );
+}
+
+function RespondentSurvey({ token }: { token: string }) {
   const [payload, setPayload] = useState<RespondentPayload | null>(null);
   const [session, setSession] = useState<InterviewSession | null>(null);
   const [error, setError] = useState<ClosedReason | null>(null);
