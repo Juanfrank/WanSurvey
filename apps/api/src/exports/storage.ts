@@ -3,7 +3,12 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { PassThrough, type Readable } from 'node:stream';
 import { once } from 'node:events';
-import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
+import {
+  BlobServiceClient,
+  newPipeline,
+  type ContainerClient,
+  type RequestPolicyFactory,
+} from '@azure/storage-blob';
 import type { AppConfig } from '../config.js';
 import { external } from '../common/log.js';
 
@@ -28,6 +33,43 @@ export const EXPORT_STORAGE = Symbol('EXPORT_STORAGE');
 /** Blocks of 4 MiB, 4 in flight: at most ~16 MiB of a file in memory while uploading. */
 const BLOCK = 4 * 1024 * 1024;
 const IN_FLIGHT = 4;
+
+/**
+ * One try of a Blob request (a 4 MiB block, a delete, the start of a download). The SDK's own
+ * `tryTimeoutInMs` only asks the service to give up (the `timeout` query parameter); a
+ * connection that hangs is ended by the client too, through the request's own timeout. For a
+ * download that is the time to the first byte: the stream itself is not cut short.
+ */
+export const BLOB_TRY_TIMEOUT_MS = 60_000;
+/** Tries of one request, the first included, with the SDK's backoff between them. */
+export const BLOB_MAX_TRIES = 3;
+/** Whole operations outside an upload (create the container, delete a file), retries included. */
+export const BLOB_OP_TIMEOUT_MS = 4 * BLOB_TRY_TIMEOUT_MS;
+
+/** Sets the client-side timeout of every try (core-rest-pipeline's `request.timeout`). */
+function tryTimeout(ms: number): RequestPolicyFactory {
+  return {
+    create: (next) => ({
+      sendRequest: (request) => {
+        if (!request.timeout) request.timeout = ms;
+        return next.sendRequest(request);
+      },
+    }),
+  };
+}
+
+/** A Blob service client whose requests all have a time limit per try and a bounded retry. */
+export function blobServiceClient(
+  url: string,
+  credential?: BlobServiceClient['credential'],
+  tryTimeoutMs = BLOB_TRY_TIMEOUT_MS,
+) {
+  const pipeline = newPipeline(credential, {
+    retryOptions: { tryTimeoutInMs: tryTimeoutMs, maxTries: BLOB_MAX_TRIES },
+  });
+  pipeline.factories.push(tryTimeout(tryTimeoutMs));
+  return new BlobServiceClient(url, pipeline);
+}
 
 /**
  * The app's managed identity, as a token credential for the Storage SDK: tokens from App
@@ -78,14 +120,16 @@ export class BlobStorage implements ExportStorage {
 
   static fromConfig(c: AppConfig, container?: string) {
     const name = container ?? c.AZURE_STORAGE_CONTAINER ?? 'exports';
-    if (c.AZURE_STORAGE_CONNECTION_STRING)
+    if (c.AZURE_STORAGE_CONNECTION_STRING) {
+      // Parsed by the SDK (account key, SAS or Azurite), then rebuilt with the time limits (a
+      // DevelopmentStorageProxyUri in the string is not carried over).
+      const parsed = BlobServiceClient.fromConnectionString(c.AZURE_STORAGE_CONNECTION_STRING);
       return new BlobStorage(
-        BlobServiceClient.fromConnectionString(
-          c.AZURE_STORAGE_CONNECTION_STRING,
-        ).getContainerClient(name),
+        blobServiceClient(parsed.url, parsed.credential).getContainerClient(name),
       );
+    }
     // AZURE_CLIENT_ID picks a user-assigned identity.
-    const service = new BlobServiceClient(
+    const service = blobServiceClient(
       `https://${c.AZURE_STORAGE_ACCOUNT_NAME}.blob.core.windows.net`,
       new ManagedIdentity(c.AZURE_CLIENT_ID),
     );
@@ -94,7 +138,9 @@ export class BlobStorage implements ExportStorage {
 
   /** The container exists in Azure (Bicep makes it); created here for Azurite. */
   private ensure() {
-    return (this.ready ??= this.container.createIfNotExists().catch(() => undefined));
+    return (this.ready ??= this.container
+      .createIfNotExists({ abortSignal: AbortSignal.timeout(BLOB_OP_TIMEOUT_MS) })
+      .catch(() => undefined));
   }
 
   create(key: string, contentType: string): StorageWriter {
@@ -147,7 +193,9 @@ export class BlobStorage implements ExportStorage {
         pass.end();
         await upload.catch(() => undefined);
         // Blocks never committed are not a blob; one that was is deleted.
-        await blob.deleteIfExists().catch(() => undefined);
+        await blob
+          .deleteIfExists({ abortSignal: AbortSignal.timeout(BLOB_OP_TIMEOUT_MS) })
+          .catch(() => undefined);
       },
     };
   }
@@ -159,7 +207,9 @@ export class BlobStorage implements ExportStorage {
   }
 
   async remove(key: string) {
-    await this.container.getBlobClient(key).deleteIfExists();
+    await this.container
+      .getBlobClient(key)
+      .deleteIfExists({ abortSignal: AbortSignal.timeout(BLOB_OP_TIMEOUT_MS) });
   }
 }
 

@@ -135,7 +135,9 @@ removed), so a client cannot pass as another by sending that header. A refused c
 - `SINGLE_TENANT`: `true` for an installation of one organisation; with several in the database it
   serves one and closes the others, and `SINGLE_TENANT_ORG` (slug or id) chooses which, else the
   oldest (`docs/single-tenant.md`).
-- `MAILER`, `SMTP_URL`, `MAIL_FROM`: e-mail; `console` writes it to the log instead.
+- `MAILER`, `SMTP_URL`, `MAIL_FROM`: e-mail; `console` writes it to the log instead. SMTP keeps a
+  pool of up to 3 connections (10 s to connect and greet, 30 s of silence); parameters in the
+  URL, such as `?pool=false` or `?socketTimeout=60000`, take precedence.
 - `EXPORT_STORAGE`, `AZURE_STORAGE_ACCOUNT_NAME`, `AZURE_STORAGE_CONTAINER`, `AZURE_CLIENT_ID`: export
   files in Blob Storage (account and container come together), reached with the managed identity
   whose client id this is. Without Blob Storage, `DATA_DIR` is a local directory.

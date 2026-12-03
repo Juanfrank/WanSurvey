@@ -43,6 +43,10 @@ describe.skipIf(!configured)('SQL Server: outgoing webhooks', () => {
   let url: string;
   const hits: Hit[] = [];
   let answer = 200;
+  /** How long the receiver takes to answer, and how many deliveries it has had at once. */
+  let holdMs = 0;
+  let inFlight = 0;
+  let maxInFlight = 0;
 
   const rows = async (q: ReturnType<typeof sql>) =>
     ((await q.execute(t.owner)) as { rows: Record<string, unknown>[] }).rows;
@@ -92,12 +96,16 @@ describe.skipIf(!configured)('SQL Server: outgoing webhooks', () => {
 
   beforeAll(async () => {
     receiver = createServer((req, res) => {
+      maxInFlight = Math.max(maxInFlight, ++inFlight);
       let body = '';
       req.on('data', (c) => (body += c));
       req.on('end', () => {
         hits.push({ path: req.url ?? '', headers: req.headers, body });
-        res.statusCode = answer;
-        res.end('ok');
+        setTimeout(() => {
+          inFlight--;
+          res.statusCode = answer;
+          res.end('ok');
+        }, holdMs);
       });
     });
     await new Promise<void>((ok) => receiver.listen(0, '127.0.0.1', ok));
@@ -347,6 +355,27 @@ describe.skipIf(!configured)('SQL Server: outgoing webhooks', () => {
     expect(JSON.parse(hitsOf(ep.id).at(-1)!.body).type).toBe('ping');
     const log = await owner.agent.get(`/api/v1/webhooks/${ep.id}/deliveries`);
     expect(log.body[0]).toMatchObject({ event: 'ping', status: 'delivered', statusCode: 200 });
+  });
+
+  it('sends at most 5 deliveries at a time', async () => {
+    const { body: ep } = (await create()) as { body: { id: string } };
+    await t.app.get(JobsService).drain();
+    for (let k = 0; k < 12; k++)
+      await sql`INSERT INTO webhook_deliveries (id, tenant_id, endpoint_id, event_id, event, payload)
+        VALUES (NEWID(), ${tenant.id}, ${ep.id}, NEWID(), 'ping', '{"type":"ping"}')`.execute(
+        t.owner,
+      );
+    holdMs = 150;
+    maxInFlight = 0;
+    try {
+      await deliver();
+    } finally {
+      holdMs = 0;
+    }
+    expect(hitsOf(ep.id)).toHaveLength(12);
+    expect(maxInFlight).toBe(5);
+    const done = await deliveriesOf(ep.id);
+    expect(done.every((d) => d.status === 'delivered')).toBe(true);
   });
 
   it('never reaches another organisation', async () => {

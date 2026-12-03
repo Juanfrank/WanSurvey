@@ -1,6 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { CASES_REPO, type CasesRepo } from '../cases/cases-repo.js';
-import { GEOCODER, type Geocoder } from './geocoder.js';
+import { GEOCODER, GeocoderBusyError, type Geocoder } from './geocoder.js';
+
+/** How long a job waits before asking again when the geocoder's queue is full. */
+const BUSY_WAIT_MS = 5_000;
 
 export interface GeocodeJob {
   running: boolean;
@@ -67,7 +70,17 @@ export class GeoService {
     const geocoder = this.geocoder!;
     for (const c of todo) {
       try {
-        const point = await geocoder.geocode(c.value);
+        let point;
+        // A full queue is a reason to wait, not a failure of this address.
+        for (;;) {
+          try {
+            point = await geocoder.geocode(c.value);
+            break;
+          } catch (e) {
+            if (!(e instanceof GeocoderBusyError)) throw e;
+            await new Promise((r) => setTimeout(r, BUSY_WAIT_MS));
+          }
+        }
         await this.repo.inTenant(tenantId, (t) => t.setGeocode(c.id, point));
         if (point) job.found++;
         else job.notFound++;

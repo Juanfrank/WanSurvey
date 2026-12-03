@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { external } from '../common/log.js';
 /** A point found for an address, with how precise the match is. */
 export interface GeoPoint {
@@ -31,14 +32,36 @@ export function normaliseAddress(address: string): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** One request to the service, answer included; a hung service would hold the queue for 300 s. */
+export const GEOCODER_TIMEOUT_MS = 10_000;
+/** Addresses remembered (least recently used dropped first): a few MB at most. */
+export const GEOCODER_CACHE_MAX = 10_000;
+/**
+ * Lookups waiting their turn. At one per second this is ~17 minutes of work already queued;
+ * beyond it a lookup is refused at once (GeocoderBusyError) instead of growing the queue, and
+ * the geocoding job waits and asks again.
+ */
+export const GEOCODER_QUEUE_MAX = 1000;
+
+/** Thrown when the queue is full: try again later. */
+export class GeocoderBusyError extends Error {
+  constructor() {
+    super('The geocoder is busy: too many addresses waiting, try again later');
+  }
+}
+
 /**
  * Nominatim, following its usage policy: an identifying User-Agent with a contact e-mail, at
  * most one request per second, and results cached so an address is never asked twice.
  */
 export class NominatimGeocoder implements Geocoder {
   readonly name = 'nominatim';
+  private readonly logger = new Logger('Geocoder');
+  /** In insertion order; a hit is moved to the end, so the first key is the least recently used. */
   private readonly cache = new Map<string, GeoPoint | null>();
   private queue: Promise<unknown> = Promise.resolve();
+  private waiting = 0;
+  private warnedAt = 0;
   private last = 0;
 
   constructor(
@@ -46,15 +69,48 @@ export class NominatimGeocoder implements Geocoder {
     private readonly email: string,
     private readonly minIntervalMs = 1000,
     private readonly fetchImpl: typeof fetch = fetch,
+    private readonly limits: { cacheMax?: number; queueMax?: number; timeoutMs?: number } = {},
   ) {}
+
+  /** How many addresses are cached (tests). */
+  get cached() {
+    return this.cache.size;
+  }
+
+  private hit(key: string): { point: GeoPoint | null } | undefined {
+    if (!this.cache.has(key)) return undefined;
+    const point = this.cache.get(key)!;
+    this.cache.delete(key);
+    this.cache.set(key, point);
+    return { point };
+  }
+
+  private remember(key: string, point: GeoPoint | null) {
+    this.cache.delete(key);
+    this.cache.set(key, point);
+    const max = this.limits.cacheMax ?? GEOCODER_CACHE_MAX;
+    while (this.cache.size > max) this.cache.delete(this.cache.keys().next().value!);
+  }
 
   geocode(address: string): Promise<GeoPoint | null> {
     const key = normaliseAddress(address);
     if (!key) return Promise.resolve(null);
-    if (this.cache.has(key)) return Promise.resolve(this.cache.get(key)!);
+    const cached = this.hit(key);
+    if (cached) return Promise.resolve(cached.point);
+    if (this.waiting >= (this.limits.queueMax ?? GEOCODER_QUEUE_MAX)) {
+      // Once a minute at most: the callers try again.
+      if (Date.now() - this.warnedAt > 60_000) {
+        this.warnedAt = Date.now();
+        this.logger.warn(`Geocoder queue full (${this.waiting} waiting): lookups refused`);
+      }
+      return Promise.reject(new GeocoderBusyError());
+    }
+    this.waiting++;
     // Requests run one after another, spaced by the minimum interval.
     const run = this.queue.then(async () => {
-      if (this.cache.has(key)) return this.cache.get(key)!;
+      this.waiting--;
+      const again = this.hit(key);
+      if (again) return again.point;
       const wait = this.last + this.minIntervalMs - Date.now();
       if (wait > 0) await sleep(wait);
       this.last = Date.now();
@@ -67,6 +123,7 @@ export class NominatimGeocoder implements Geocoder {
       const done = external('geocoder', 'search');
       const res = await this.fetchImpl(url, {
         headers: { 'User-Agent': `WanSurvey/0.1 (${this.email})`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(this.limits.timeoutMs ?? GEOCODER_TIMEOUT_MS),
       }).catch((e: unknown) => {
         done('error', e);
         throw e;
@@ -87,7 +144,7 @@ export class NominatimGeocoder implements Geocoder {
             quality: hit.addresstype ?? hit.type ?? 'unknown',
           }
         : null;
-      this.cache.set(key, point);
+      this.remember(key, point);
       return point;
     });
     this.queue = run.catch(() => undefined);

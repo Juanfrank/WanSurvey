@@ -27,9 +27,21 @@ import { external } from '../common/log.js';
 export const RETRY_MINUTES = [1, 5, 30, 120, 720, 1440];
 /** Deliveries that fail in a row before the endpoint is switched off. */
 export const DISABLE_AFTER = 10;
+/** Silence on the socket that ends a delivery (connecting, or between two packets). */
 const TIMEOUT_MS = 10_000;
+/**
+ * The whole delivery, answer included, ends within this time: a receiver that drips a byte every
+ * few seconds would otherwise keep a job lane for as long as it likes.
+ */
+export const DEADLINE_MS = 15_000;
 const MAX_RESPONSE = 4096;
-const BATCH = 20;
+/**
+ * Deliveries claimed, and so sent in parallel, per round. Each takes two short transactions,
+ * so 5 leaves room in the worker's pool; a round lasts at most one DEADLINE_MS plus the
+ * database work, well inside the claim.
+ */
+export const PARALLEL = 5;
+const BATCH = PARALLEL;
 const CLAIM_MS = 60_000;
 /** The old secret keeps signing for this long after a rotation. */
 const ROTATION_MS = 24 * 3_600_000;
@@ -333,17 +345,23 @@ export class WebhooksService implements OnModuleInit {
   /** Delivers what is due in every organisation that has something due. */
   async deliverDue(): Promise<number> {
     let sent = 0;
-    for (const tenantId of await this.engine.sql.tenantsWithWebhooksDue()) {
-      try {
-        for (;;) {
+    // One round per organisation in turn, so one with a slow receiver and many deliveries
+    // delays the others by a round at a time, not by all of its own.
+    let tenants = await this.engine.sql.tenantsWithWebhooksDue();
+    while (tenants.length) {
+      const more: string[] = [];
+      for (const tenantId of tenants) {
+        try {
           const due = await this.engine.sql.withTenant(tenantId, (tx) => this.claim(tx));
-          if (!due.length) break;
+          if (!due.length) continue;
           const results = await Promise.all(due.map((d) => this.attempt(tenantId, d)));
           sent += results.length;
+          more.push(tenantId);
+        } catch (e) {
+          this.logger.error(`Webhooks of ${tenantId}: ${(e as Error).message}`);
         }
-      } catch (e) {
-        this.logger.error(`Webhooks of ${tenantId}: ${(e as Error).message}`);
       }
+      tenants = more;
     }
     return sent;
   }
@@ -450,14 +468,19 @@ export class WebhooksService implements OnModuleInit {
   }
 }
 
-/** One POST to the address already checked: no redirect followed, a time limit, a capped read. */
+/**
+ * One POST to the address already checked: no redirect followed, a capped read, and two time
+ * limits: silence on the socket (TIMEOUT_MS) and the whole exchange (`deadlineMs`). A receiver
+ * that answered before the deadline counts by its status code, even if its body was still coming.
+ */
 export function post(
   target: { url: URL; address: string; family: 4 | 6 },
   body: string | Buffer,
   headers: Record<string, string>,
+  deadlineMs = DEADLINE_MS,
 ): Promise<number> {
   const done = external('webhook', 'post');
-  return postTo(target, body, headers).then(
+  return postTo(target, body, headers, deadlineMs).then(
     (status) => {
       done(status);
       return status;
@@ -473,10 +496,20 @@ function postTo(
   target: { url: URL; address: string; family: 4 | 6 },
   body: string | Buffer,
   headers: Record<string, string>,
+  deadlineMs: number,
 ): Promise<number> {
   const { url, address, family } = target;
   const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
-  return new Promise((resolve, reject) => {
+  return new Promise((resolveOnce, rejectOnce) => {
+    let status: number | undefined;
+    const resolve = (code: number) => {
+      clearTimeout(deadline);
+      resolveOnce(code);
+    };
+    const reject = (e: Error) => {
+      clearTimeout(deadline);
+      rejectOnce(e);
+    };
     const req = send(
       {
         host: url.hostname,
@@ -503,6 +536,7 @@ function postTo(
         timeout: TIMEOUT_MS,
       },
       (res) => {
+        status = res.statusCode ?? 0;
         let read = 0;
         res.on('data', (c: Buffer) => {
           read += c.length;
@@ -513,6 +547,13 @@ function postTo(
         res.on('error', () => resolve(res.statusCode ?? 0));
       },
     );
+    // Armed once the request exists (building it can throw, which rejects with no timer left);
+    // resolve and reject, which clear it, only run later, from the request's events.
+    const deadline = setTimeout(() => {
+      if (status !== undefined) resolve(status);
+      else reject(new Error(`Timed out after ${deadlineMs / 1000} s`));
+      req.destroy();
+    }, deadlineMs);
     req.on('timeout', () => req.destroy(new Error('Timed out')));
     req.on('error', reject);
     req.end(body);

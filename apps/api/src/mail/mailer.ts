@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import nodemailer, { type Transporter } from 'nodemailer';
@@ -71,20 +71,48 @@ export class FileMailer implements Mailer {
   }
 }
 
-export class SmtpMailer implements Mailer {
+/**
+ * How the SMTP connection is used. A pool keeps up to 3 connections open and reuses each for up
+ * to 100 messages (instead of TCP + TLS + AUTH for every e-mail), and short timeouts stop a hung
+ * server holding a job lane for nodemailer's defaults (2 min to connect, 10 min of silence).
+ * Parameters in SMTP_URL (`?pool=false`, `?socketTimeout=…`) take precedence over these.
+ */
+export const SMTP_OPTIONS = {
+  pool: true,
+  maxConnections: 3,
+  maxMessages: 100,
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 30_000,
+} as const;
+
+export class SmtpMailer implements Mailer, OnApplicationShutdown {
   private readonly transport: Transporter;
+  private closed = false;
   constructor(
-    url: string,
+    private readonly url: string,
     private readonly from: string,
+    private readonly create: typeof nodemailer.createTransport = nodemailer.createTransport,
   ) {
-    this.transport = nodemailer.createTransport(url);
+    this.transport = create({ url, ...SMTP_OPTIONS });
   }
+
+  /** After the jobs have drained (their onModuleDestroy): the pooled connections are closed. */
+  onApplicationShutdown() {
+    this.closed = true;
+    this.transport.close();
+  }
+
   async send(message: MailMessage): Promise<void> {
     const open = this.from.indexOf('<');
     const close = open < 0 ? -1 : this.from.indexOf('>', open + 1);
     const address = close > open + 1 ? this.from.slice(open + 1, close) : this.from;
     const done = external('smtp', 'send');
-    await this.transport
+    // A request still running while the server shuts down sends through a transport of its own.
+    const transport = this.closed
+      ? this.create({ url: this.url, ...SMTP_OPTIONS })
+      : this.transport;
+    await transport
       .sendMail({
         from: message.fromName ? { name: message.fromName, address } : this.from,
         to: message.to,
@@ -102,6 +130,9 @@ export class SmtpMailer implements Mailer {
           done('error', e);
           throw e;
         },
-      );
+      )
+      .finally(() => {
+        if (transport !== this.transport) transport.close();
+      });
   }
 }

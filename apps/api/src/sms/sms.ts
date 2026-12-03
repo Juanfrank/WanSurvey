@@ -71,9 +71,15 @@ export class FileSms implements SmsProvider {
   }
 }
 
+/**
+ * The whole request to the provider, answer included, must end within this time: a hung provider
+ * otherwise holds a job lane (or an invitation request) for undici's 300 s.
+ */
+export const SMS_TIMEOUT_MS = 10_000;
+
 type Fetch = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body: string },
+  init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal },
 ) => Promise<{
   ok: boolean;
   status: number;
@@ -128,6 +134,7 @@ export class AcsSms implements SmsProvider {
         authorization: `HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature=${signature}`,
       },
       body,
+      signal: AbortSignal.timeout(SMS_TIMEOUT_MS),
     }).catch((e: unknown) => {
       done('error', e);
       throw e;
