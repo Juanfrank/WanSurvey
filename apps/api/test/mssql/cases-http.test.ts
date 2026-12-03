@@ -144,6 +144,39 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
     expect(again.body.duplicateOf).toBe(up.body.id);
   });
 
+  it('keeps a case edit made while an import updates the same case', async () => {
+    const table = sampleTable(3);
+    for (const r of table.slice(1)) r[4] = 'Cusco';
+    const up = await upload(pm, Buffer.from(toCsv(table)), 'race.csv');
+    await put(pm, `${base}/imports/${up.body.id}/mapping`, {
+      ...up.body.suggested,
+      existing: 'update',
+    });
+    const ids = await Promise.all(['HH0001', 'HH0002', 'HH0003'].map(caseId));
+    // The import (city) and edits of another field of the same cases run at once: each case is
+    // locked before it is read, so neither writes over the other from a stale read.
+    const [done, ...edits] = await Promise.all([
+      post(pm, `${base}/imports/${up.body.id}/commit`),
+      ...[0, 1, 2, 3, 4, 5].map((i) =>
+        pm.agent
+          .patch(`${base}/cases/${ids[i % 3]}`)
+          .set('x-csrf-token', pm.csrf)
+          .send({ sample: { [`race_${i}`]: `r${i}` } }),
+      ),
+    ]);
+    expect(done!.status, JSON.stringify(done!.body)).toBe(200);
+    expect(done!.body).toMatchObject({ created: 0, updated: 3 });
+    expect(edits.map((e) => e.status)).toEqual([200, 200, 200, 200, 200, 200]);
+    for (const [k, id] of ids.entries()) {
+      const [c] = await rows(sql`SELECT sample FROM cases WHERE id = ${id}`);
+      expect(JSON.parse(c!.sample as string)).toMatchObject({
+        city: 'Cusco',
+        [`race_${k}`]: `r${k}`,
+        [`race_${k + 3}`]: `r${k + 3}`,
+      });
+    }
+  });
+
   it('lists cases with counts, search and filters; masks personal data', async () => {
     const list = await pm.agent.get(`${base}/cases`).query({ limit: 10 });
     expect(list.status).toBe(200);

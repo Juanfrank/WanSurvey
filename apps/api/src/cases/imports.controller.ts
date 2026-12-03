@@ -26,6 +26,7 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
+import { compareIds } from '../db/mssql/order.js';
 import { uploadLimits } from '../common/body-limits.js';
 import { CONFIG, loadConfig, type AppConfig } from '../config.js';
 import {
@@ -313,31 +314,41 @@ export class ImportsController {
         await this.insertContacts(t, part, byExt);
         created.push(...ins.map((x) => x.id));
       }
-      const updated: string[] = [];
+      // The cases to update, then each locked and read again before it is merged and written
+      // (I7): a case edit made meanwhile is kept, not overwritten from the read above. Locked in
+      // the order SQL Server sorts ids in, as the statements that lock several cases at once.
+      const targets: { id: string; row: PreparedRow }[] = [];
       for (const part of chunks(updates)) {
         const existing = await t.casesByExternal(
           projectId,
           q,
           part.map((r) => r.externalId),
         );
-        const byExt = new Map(existing.map((x) => [x.externalId, x]));
+        const byExt = new Map(existing.map((x) => [x.externalId, x.id]));
         for (const r of part) {
-          const old = byExt.get(r.externalId)!;
-          const id = old.id;
-          await t.updateFromImport(id, {
-            ...this.casesService.pii.seal({ ...this.casesService.pii.read(old), ...r.sample }, pii),
-            ...(r.priority !== undefined ? { priority: r.priority } : {}),
-            ...(r.modePreference ? { modePreference: r.modePreference } : {}),
-          });
-          if (r.contacts.length) await t.deleteContactsOf(id);
+          const id = byExt.get(r.externalId);
+          if (id) targets.push({ id, row: r });
         }
-        await this.insertContacts(
-          t,
-          part.filter((r) => r.contacts.length),
-          new Map([...byExt].map(([k, v]) => [k, v.id])),
-        );
-        updated.push(...existing.map((x) => x.id));
       }
+      targets.sort((a, b) => compareIds(a.id, b.id));
+      const updated: string[] = [];
+      const newContacts: PreparedRow[] = [];
+      for (const { id, row: r } of targets) {
+        const old = await t.lockSample(projectId, id);
+        if (!old) continue;
+        await t.updateFromImport(id, {
+          ...this.casesService.pii.seal({ ...this.casesService.pii.read(old), ...r.sample }, pii),
+          ...(r.priority !== undefined ? { priority: r.priority } : {}),
+          ...(r.modePreference ? { modePreference: r.modePreference } : {}),
+        });
+        if (r.contacts.length) {
+          await t.deleteContactsOf(id);
+          newContacts.push(r);
+        }
+        updated.push(id);
+      }
+      const idOf = new Map(targets.map((x) => [x.row.externalId, x.id]));
+      for (const part of chunks(newContacts)) await this.insertContacts(t, part, idOf);
       await this.casesService.events(t, ctx.userId, [
         ...created.map((caseId) => ({ caseId, type: 'imported', details: { importId } })),
         ...updated.map((caseId) => ({ caseId, type: 'updated_by_import', details: { importId } })),
