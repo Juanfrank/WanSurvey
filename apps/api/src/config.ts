@@ -477,6 +477,12 @@ const Env = z.object({
    * serves it (App Service from a zip, without nginx).
    */
   WEB_DIST: optionalText(1000),
+  /**
+   * Memory, in MB, the analysis cache (toplines, crosstabs, summaries and share links) may hold
+   * in each API process: least recently used datasets go first. 0 keeps nothing (every request
+   * reads the data again). A dataset larger than this is still computed, just not kept.
+   */
+  ANALYSIS_CACHE_MB: z.coerce.number().int().min(0).max(65_536).default(256),
   /** Largest export file in bytes, counted as it is written (under ZIP's 4 GiB). */
   EXPORT_MAX_BYTES: z.coerce.number().int().min(1).max(2_147_483_647).default(2_000_000_000),
   /**

@@ -4,6 +4,9 @@ import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import { z } from 'zod';
 import { type AnalysisTx } from './analysis-repo.js';
 
+/** Interviews read per query when a whole dataset is loaded. */
+export const LOAD_PAGE = 1000;
+
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 /**
@@ -57,6 +60,9 @@ export interface Dataset {
  */
 @Injectable()
 export class DatasetService {
+  /** Interviews per query in `load` (tests lower it to read in many pages). */
+  loadPage = LOAD_PAGE;
+
   /** The project's questionnaires that have a published version, newest first. */
   async questionnaires(tx: AnalysisTx, projectId: string) {
     return tx.questionnairesWithVersions(projectId);
@@ -78,6 +84,11 @@ export class DatasetService {
     return { questionnaireId: qid, versionId: v.id, name: v.name, compiled: v.compiled, tz: v.tz };
   }
 
+  /**
+   * All the interviews of a read, in submission order. Read a page at a time (keyset on the
+   * submission time and id, as exports are), so the driver never buffers the whole result of
+   * one query next to the rows being built from it.
+   */
   async load(
     tx: AnalysisTx,
     projectId: string,
@@ -85,7 +96,23 @@ export class DatasetService {
     opts: { paradata?: boolean; completesOnly?: boolean } = {},
   ): Promise<Dataset> {
     const { tz, ...src } = await this.source(tx, projectId, f);
-    const { interviews } = await tx.readInterviews(projectId, { ...src, tz }, f, opts, null);
+    const interviews: ExportInterview[] = [];
+    // Pages are separate statements: an interview submitted again between two of them moves
+    // past the cursor and comes back. It counts once, as last read, in its first place.
+    const at = new Map<string, number>();
+    let after: PageKey | null = null;
+    do {
+      const page = await tx.readInterviews(projectId, { ...src, tz }, f, opts, {
+        after,
+        size: this.loadPage,
+      });
+      for (const i of page.interviews) {
+        const k = at.get(i.id);
+        if (k === undefined) at.set(i.id, interviews.push(i) - 1);
+        else interviews[k] = i;
+      }
+      after = page.after;
+    } while (after);
     return { ...src, interviews };
   }
 

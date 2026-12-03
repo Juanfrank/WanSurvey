@@ -310,6 +310,11 @@
     "slotSetting": false
   },
   {
+    "name": "ANALYSIS_CACHE_MB",
+    "value": "256",
+    "slotSetting": false
+  },
+  {
     "name": "EXPORT_MAX_BYTES",
     "value": "2000000000",
     "slotSetting": false

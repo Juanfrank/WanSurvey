@@ -11,6 +11,7 @@ import {
   Query,
   Sse,
   StreamableFile,
+  type ExecutionContext,
   type MessageEvent,
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
@@ -19,6 +20,7 @@ import type { Observable } from 'rxjs';
 import { z } from 'zod';
 import { Auth, can, Public, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { sha256Hex } from '../common/crypto.js';
+import { sessionOrIp } from '../common/throttle.js';
 import { ZodPipe } from '../common/zod.js';
 import { Engine } from '../db/engine.js';
 import { METRICS_REPO, type MetricsRepo } from '../metrics/metrics-repo.js';
@@ -37,6 +39,13 @@ import { DatasetService } from './dataset.service.js';
 import { ShareBody, ShareService } from './share.service.js';
 
 const PERM = { projectParam: 'projectId' } as const;
+
+/**
+ * Toplines, crosstabs and the summary may read a project's whole data: 30 a minute per
+ * session and route (rate limiting runs before sign-in is read, so a session stands for its
+ * user), against 600 for ordinary routes.
+ */
+const analysisLimit = { default: { limit: 30, ttl: 60_000 } };
 
 /** Metrics, the live dashboard, toplines, the summary, exports and share links (slice 12). */
 @ApiTags('analysis')
@@ -102,6 +111,7 @@ export class AnalysisController {
   }
 
   @Get('topline')
+  @Throttle(analysisLimit)
   @RequirePermission('dashboards.read', PERM)
   topline(
     @Auth() ctx: AuthContext,
@@ -112,6 +122,7 @@ export class AnalysisController {
   }
 
   @Get('crosstab')
+  @Throttle(analysisLimit)
   @RequirePermission('dashboards.read', PERM)
   crosstab(
     @Auth() ctx: AuthContext,
@@ -123,6 +134,7 @@ export class AnalysisController {
 
   /** The printable summary: the results, and how fieldwork is going (a progress report). */
   @Get('summary')
+  @Throttle(analysisLimit)
   @RequirePermission('dashboards.read', PERM)
   async summary(
     @Auth() ctx: AuthContext,
@@ -206,6 +218,16 @@ export class AnalysisController {
 
 const Token = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/);
 
+/**
+ * Who a share link's view counts against: the client address (as every public route) and the
+ * link, so one client's colleagues on another link do not use up its allowance. Made-up tokens
+ * answer 404 before reading anything.
+ */
+function shareTracker(req: Record<string, unknown>, context: ExecutionContext) {
+  const token = String((req.params as Record<string, string> | undefined)?.token ?? '');
+  return `${sessionOrIp(req, context)}|${sha256Hex(token).slice(0, 16)}`;
+}
+
 /** A client's read-only summary through a share link (M7): no account, nothing else. */
 @ApiTags('analysis')
 @Controller('public/share')
@@ -219,7 +241,12 @@ export class PublicShareController {
   ) {}
 
   @Public()
-  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  // Each view may read the project's data: 10 a minute per client address and link, and 60
+  // over all links (made-up tokens included, which cost a lookup each).
+  @Throttle({
+    default: { limit: 10, ttl: 60_000, getTracker: shareTracker },
+    ip: { limit: 60, ttl: 60_000 },
+  })
   @Get(':token')
   async summary(
     @Param('token') token: string,
