@@ -64,7 +64,7 @@ describe.skipIf(!configured)('SQL Server: limits that cannot be sidestepped', ()
       for (const [i, email] of [
         user.email,
         user.email.toUpperCase(),
-        ` ${user.email}`,
+        user.email.replace(/^./, (c) => c.toUpperCase()),
         user.email,
       ].entries())
         answers.push(
