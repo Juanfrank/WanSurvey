@@ -375,7 +375,7 @@ var settings = union(
     DB_STATEMENT_TIMEOUT_MS: '30000'
     DB_WORKER_STATEMENT_TIMEOUT_MS: '600000'
     DB_LOCK_TIMEOUT_MS: '5000'
-    MAX_CONCURRENT_REQUESTS: '50'
+    MAX_CONCURRENT_REQUESTS: '60'
     HTTP_KEEPALIVE_MS: '65000'
     PUBLIC_URL: publicUrl
     // Microsoft sign-in only: production has no local accounts.

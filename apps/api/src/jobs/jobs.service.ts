@@ -12,6 +12,7 @@ import { Redis } from 'ioredis';
 import { closeThrottleStorage } from '../common/throttle.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
+import { outsideTransaction } from '../db/mssql/tx-scope.js';
 import { PROCESS_ROLE, type ProcessRole } from './role.js';
 
 /** Which part of the system this process is (M1). */
@@ -179,7 +180,10 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     const fire = () => {
       clearTimeout(timer);
       this.waiting.delete(key);
-      const run = this.runInline(name, data).finally(() => this.running.delete(run));
+      // A job is work of its own, even when a transaction that is still open queued it.
+      const run = outsideTransaction(() => this.runInline(name, data)).finally(() =>
+        this.running.delete(run),
+      );
       this.running.add(run);
     };
     const timer = setTimeout(fire, opts.delayMs ?? 0);

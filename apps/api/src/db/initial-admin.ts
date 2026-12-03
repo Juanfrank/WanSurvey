@@ -37,7 +37,11 @@ export async function ensureInitialAdmin(
   const T = (name: string) => sql.raw(`${sqlName('The schema', schema)}.${name}`);
   const email = upn.trim().toLowerCase();
   const org = organisationFor(email);
-  const db = createMssqlDb<Record<string, never>>(adminUrl, { max: 1, requestTimeoutMs: 0 });
+  const db = createMssqlDb<Record<string, never>>(adminUrl, {
+    max: 1,
+    requestTimeoutMs: 0,
+    appName: 'wansurvey-migrate',
+  });
   try {
     return await db.transaction().execute(async (tx) => {
       // Two instances starting together: one at a time, and the second finds it done.

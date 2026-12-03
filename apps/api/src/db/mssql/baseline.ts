@@ -310,7 +310,11 @@ async function permissions(db: Db, user: string): Promise<string[]> {
 
 /** The baseline, from a database the migrations made with the default names (schema dbo). */
 export async function baselineOf(adminUrl: string): Promise<string> {
-  const db = createMssqlDb<Record<string, never>>(adminUrl, { max: 1, requestTimeoutMs: 0 });
+  const db = createMssqlDb<Record<string, never>>(adminUrl, {
+    max: 1,
+    requestTimeoutMs: 0,
+    appName: 'wansurvey-migrate',
+  });
   try {
     const [collation] = await rows<{ c: string }>(
       db,

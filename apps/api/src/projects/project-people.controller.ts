@@ -76,9 +76,9 @@ export class ProjectPeopleController {
 
   @Get()
   @RequirePermission(['users.read', 'projects.update'], { projectParam: 'projectId' })
-  list(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
+  async list(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
+    const overrides = await this.rolePermissions(projectId, ctx);
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      await this.project(projectId, ctx);
       const people = (await t.members()).filter((m) => m.status !== 'deactivated');
       const grants = await t.grants();
       const members = people
@@ -95,7 +95,6 @@ export class ProjectPeopleController {
         })
         .filter((m) => m.role);
       const grantable = this.grantable(ctx, projectId);
-      const overrides = (await this.org.inTenant(ctx.tenantId, (o) => o.tenant()))?.rolePermissions;
       return {
         members,
         candidates: people.map(({ id, name, email }) => ({
@@ -115,7 +114,7 @@ export class ProjectPeopleController {
   @Put(':userId')
   @RequirePermission(['users.manage', 'projects.update'], { projectParam: 'projectId' })
   @ApiBody({ schema: z.toJSONSchema(PeopleBody) as object })
-  set(
+  async set(
     @Auth() ctx: AuthContext,
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Param('userId', ParseUUIDPipe) userId: string,
@@ -134,8 +133,8 @@ export class ProjectPeopleController {
         message: `You cannot grant the ${role} role`,
       });
     const admin = can(ctx.memberships, 'users.manage');
+    const overrides = await this.rolePermissions(projectId, ctx);
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      await this.project(projectId, ctx);
       if (!(await t.isMember(userId)))
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found' });
       const all = await t.grants(userId);
@@ -161,7 +160,6 @@ export class ProjectPeopleController {
       // Someone of the client organisation (nothing above client in the organisation) who is
       // given access to interviews, recordings or personal data: knowingly, and with a reason.
       const external = isExternalClient(held);
-      const overrides = (await this.org.inTenant(ctx.tenantId, (o) => o.tenant()))?.rolePermissions;
       // A customised role may not carry a permission the actor does not hold in the project.
       const beyond = role
         ? permissionsBeyondActor(ctx, roleMatrix(overrides), role, projectId)
@@ -195,8 +193,16 @@ export class ProjectPeopleController {
     });
   }
 
-  private async project(projectId: string, ctx: AuthContext) {
-    const p = await this.org.inTenant(ctx.tenantId, (o) => o.project(projectId));
-    if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+  /**
+   * Checks that the project exists and reads the organisation's customised role matrix, in a
+   * transaction of their own before the people's: one connection at a time per request (one held
+   * while waiting for another deadlocks the pool when enough such requests arrive together).
+   */
+  private rolePermissions(projectId: string, ctx: AuthContext) {
+    return this.org.inTenant(ctx.tenantId, async (o) => {
+      if (!(await o.project(projectId)))
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+      return (await o.tenant())?.rolePermissions;
+    });
   }
 }

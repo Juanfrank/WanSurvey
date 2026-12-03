@@ -3,6 +3,11 @@ import { PROCESS_ROLE, type ProcessRole } from '../jobs/role.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { MssqlDatabase, type TenantFence } from './mssql/database.js';
 
+/** How long a request waits for a free database connection before 503 BUSY (ms). */
+export const API_ACQUIRE_TIMEOUT_MS = 8_000;
+/** How long a job waits for one (ms). */
+export const WORKER_ACQUIRE_TIMEOUT_MS = 60_000;
+
 /** The database of a process: SQL Server. */
 @Injectable()
 export class Engine implements OnModuleDestroy {
@@ -20,6 +25,10 @@ export class Engine implements OnModuleDestroy {
       requestTimeoutMs: worker
         ? config.DB_WORKER_STATEMENT_TIMEOUT_MS
         : config.DB_STATEMENT_TIMEOUT_MS,
+      // A request that finds no free connection soon answers 503 BUSY (try again) rather than
+      // queueing for long; a job can wait its turn.
+      acquireTimeoutMs: worker ? WORKER_ACQUIRE_TIMEOUT_MS : API_ACQUIRE_TIMEOUT_MS,
+      appName: worker ? 'wansurvey-worker' : 'wansurvey-api',
     });
   }
 
@@ -32,8 +41,8 @@ export class Engine implements OnModuleDestroy {
   }
 
   /** Closes the organisations `opens` refuses (single-tenant mode); see `MssqlDatabase.fence`. */
-  fence(opens: TenantFence | null): void {
-    this.sql.fence(opens);
+  fence(opens: TenantFence | null, ready?: () => Promise<unknown>): void {
+    this.sql.fence(opens, ready);
   }
 
   /** Whether the organisation may be opened by this process. */

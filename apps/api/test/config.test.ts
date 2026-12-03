@@ -29,6 +29,15 @@ describe('configuration names', () => {
   it('an empty setting counts as not set', () => {
     expect(loadConfig({ ...base, GEOCODER_EMAIL: '', SMTP_URL: '', PORT: '' }).PORT).toBe(3000);
   });
+
+  it('admits five requests at once per database connection unless told otherwise', () => {
+    expect(loadConfig(base).MAX_CONCURRENT_REQUESTS).toBe(50);
+    expect(loadConfig({ ...base, DB_POOL_MAX: '12' }).MAX_CONCURRENT_REQUESTS).toBe(60);
+    expect(loadConfig({ ...base, DB_POOL_MAX: '12', MAX_CONCURRENT_REQUESTS: '0' })).toMatchObject({
+      MAX_CONCURRENT_REQUESTS: 0,
+    });
+    expect(loadConfig({ ...base, MAX_CONCURRENT_REQUESTS: '' }).MAX_CONCURRENT_REQUESTS).toBe(50);
+  });
 });
 
 describe('startup checks', () => {
