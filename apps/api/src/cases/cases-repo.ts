@@ -199,6 +199,15 @@ export interface CasesTx {
       };
     },
   ): Promise<{ id: string; status: string; priority: number } | null>;
+  /**
+   * Locks the case's row until the transaction ends (UPDLOCK) and returns its sample as stored:
+   * an edit read after this sees no other edit, interview start or sealing slip in before it
+   * writes. Null when there is no such case.
+   */
+  lockSample(
+    projectId: string,
+    id: string,
+  ): Promise<{ sample: Record<string, unknown>; samplePii: string | null } | null>;
   contacts(caseId: string): Promise<ContactView[]>;
   history(
     caseId: string,
@@ -767,6 +776,14 @@ export class MssqlCasesTx implements CasesTx {
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
     return { id: low(r.id), status: r.status, priority: r.priority };
+  }
+
+  async lockSample(projectId: string, id: string) {
+    const res = await ksql<{ sample: string; sample_pii: string | null }>`
+      SELECT sample, sample_pii FROM cases WITH (UPDLOCK, ROWLOCK)
+      WHERE id = ${id} AND project_id = ${projectId}`.execute(this.tx);
+    const r = res.rows[0];
+    return r ? { sample: parse<Record<string, unknown>>(r.sample), samplePii: r.sample_pii } : null;
   }
 
   async contacts(caseId: string) {

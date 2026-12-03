@@ -159,8 +159,13 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     if (!pii.length) return { sealed: 0, next: null };
     const rows = await t.unsealed(projectId, pii, SEAL_BATCH, after);
     const fields = new Set(pii);
+    let sealedCount = 0;
     for (const r of rows) {
-      const sealed = this.cases.pii.seal(this.cases.pii.read(r), fields);
+      // Read again under a lock: an edit made since the page was read is sealed, not undone (I7).
+      const current = await t.lockSample(projectId, r.id);
+      if (!current) continue;
+      sealedCount++;
+      const sealed = this.cases.pii.seal(this.cases.pii.read(current), fields);
       await t.updateCase(r.id, {
         sample: {
           sample: sealed.sample,
@@ -169,15 +174,15 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
         },
       });
     }
-    if (rows.length)
+    if (sealedCount)
       await t.audit({
         action: 'cases.pii_sealed',
         targetType: 'project',
         targetId: projectId,
-        details: { cases: rows.length, fields: pii },
+        details: { cases: sealedCount, fields: pii },
       });
     return {
-      sealed: rows.length,
+      sealed: sealedCount,
       next: rows.length === SEAL_BATCH ? rows[rows.length - 1]!.id : null,
     };
   }

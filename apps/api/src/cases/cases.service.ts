@@ -391,7 +391,8 @@ export class CasesService {
 
   /**
    * Pool mode: the caller takes an unassigned fresh case. The conditional update makes two
-   * simultaneous claims safe: only one finds the case still free.
+   * simultaneous claims safe: only one finds the case still free. Null when the case is already
+   * the caller's (a retried claim): nothing changed.
    */
   async claim(tx: CasesTx, ctx: AuthContext, projectId: string, caseId: string) {
     assertFieldOpen(ctx, projectId);
@@ -405,8 +406,14 @@ export class CasesService {
     const t = tx;
     const row = await t.claim(projectId, caseId, ctx.userId);
     if (!row) {
-      if (!(await t.caseHolder(projectId, caseId)))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+      const holder = await t.caseHolder(projectId, caseId);
+      if (!holder) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+      // Already theirs (a retry whose first answer was lost): nothing to do, nothing to record.
+      if (
+        holder.assignedTo === ctx.userId &&
+        (holder.status === 'assigned' || holder.status === 'in_progress')
+      )
+        return null;
       throw new ConflictException({
         code: 'ALREADY_TAKEN',
         message: 'Someone else has taken this case',

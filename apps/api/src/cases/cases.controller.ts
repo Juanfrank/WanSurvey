@@ -402,6 +402,9 @@ export class CasesController {
     @Body(new ZodPipe(CasePatch)) body: z.infer<typeof CasePatch>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
+      // Locked first (I7): two edits of the sample, or an edit and an interview starting, take
+      // turns, so neither writes over what the other did from a stale read.
+      await t.lockSample(projectId, caseId);
       const before = await this.loadCase(t, ctx, projectId, caseId);
       // An expired case, or one closed with its questionnaire, is reopened as a fresh one.
       const reopen =
@@ -532,7 +535,10 @@ export class CasesController {
     });
   }
 
-  /** Pool mode: take an unassigned case. 409 `ALREADY_TAKEN` when someone was quicker. */
+  /**
+   * Pool mode: take an unassigned case. 409 `ALREADY_TAKEN` when someone was quicker; a case the
+   * caller already holds answers as claimed (a retry).
+   */
   @Post('cases/:caseId/claim')
   @FieldWork()
   @HttpCode(200)
@@ -544,6 +550,7 @@ export class CasesController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const row = await this.svc.claim(t, ctx, projectId, caseId);
+      if (!row) return { claimed: true };
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'case.claimed',
