@@ -120,7 +120,15 @@ describe.skipIf(!configured)('SQL Server: the database under concurrent use', ()
     const server = t.app.getHttpServer() as import('node:http').Server;
     const config = loadConfig();
     expect(server.keepAliveTimeout).toBe(config.HTTP_KEEPALIVE_MS);
-    expect(server.headersTimeout).toBeGreaterThan(server.keepAliveTimeout);
+    // Headers a little longer than keep-alive, but within the request's time (L17): with
+    // App Service's 245 s of keep-alive and 200 s per request, 200 s.
+    expect(server.headersTimeout).toBe(
+      Math.min(config.HTTP_KEEPALIVE_MS + 1_000, config.HTTP_REQUEST_TIMEOUT_MS),
+    );
+    // A whole request within HTTP_REQUEST_TIMEOUT_MS (200 s on App Service, L17); headers
+    // within it, or Node ignores it.
+    expect(server.requestTimeout).toBe(config.HTTP_REQUEST_TIMEOUT_MS);
+    expect(server.headersTimeout).toBeLessThanOrEqual(server.requestTimeout);
   });
 
   it('does not mix up organisations when many transactions run at once', async () => {

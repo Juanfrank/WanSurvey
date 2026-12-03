@@ -1,4 +1,6 @@
 import {
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -10,6 +12,7 @@ import { evaluate, truthy, type Scope, type Value } from '@wansurvey/logic';
 import { caseExpiryOf, projectSettings } from '@wansurvey/schema';
 import { Observable, type Subscriber } from 'rxjs';
 import { LIVE_REPO, type LiveRepo, type LiveTx } from './live-repo.js';
+import { loadConfig } from '../config.js';
 import { BUS, projectChannel, type Bus } from '../jobs/bus.js';
 import { localDay } from '../stats/zoned-day.js';
 
@@ -22,6 +25,16 @@ const HEARTBEAT_MS = 15_000;
  * restart or a deploy.
  */
 export const RECONNECT_MS = 10_000;
+/**
+ * A stream ends after this long and the browser's EventSource opens it again: a dashboard left
+ * open for days does not hold its connection, or its place under the limits, for ever. Each one
+ * ends somewhere in the last `STREAM_JITTER_MS` of it, so dashboards that opened together (after a
+ * restart) do not all reconnect at the same second again.
+ */
+export const STREAM_MAX_MS = 30 * 60_000;
+export const STREAM_JITTER_MS = 5 * 60_000;
+/** A place taken by a stream that Nest never subscribed to (its client left first) comes back. */
+const UNSUBSCRIBED_MS = 30_000;
 /** Figures that are not announced (case outcomes, invitations) are re-read this often. */
 const REFRESH_MS = 60_000;
 /** Bursts of changes produce one snapshot. */
@@ -123,6 +136,13 @@ export class LiveService implements BeforeApplicationShutdown {
   private readonly logger = new Logger('Live');
   /** The open streams, ended at shutdown (an open stream would keep the server from closing). */
   private readonly streams = new Set<Subscriber<MessageEvent>>();
+  /**
+   * Places taken under the limits, in all (`LIVE_STREAMS_MAX`) and per person
+   * (`LIVE_STREAMS_PER_USER`): taken when a stream is granted, before it is subscribed to, so
+   * requests arriving together cannot all get past the check.
+   */
+  private taken = 0;
+  private readonly perUser = new Map<string, number>();
 
   constructor(
     @Inject(LIVE_REPO) private readonly repo: LiveRepo,
@@ -256,9 +276,42 @@ export class LiveService implements BeforeApplicationShutdown {
     return p;
   }
 
-  /** The SSE stream: a snapshot now, after each announced change, and every minute. */
-  stream(tenantId: string, projectId: string, team: boolean): Observable<MessageEvent> {
+  /**
+   * The SSE stream: a snapshot now, after each announced change, and every minute; it ends after
+   * `STREAM_MAX_MS`. 429 TOO_MANY_STREAMS when `userId` already has `LIVE_STREAMS_PER_USER` open in
+   * this process, or the process `LIVE_STREAMS_MAX` (these streams are not counted by load
+   * shedding, so without a limit they could take every file descriptor).
+   */
+  stream(
+    tenantId: string,
+    projectId: string,
+    team: boolean,
+    userId: string,
+  ): Observable<MessageEvent> {
+    const { LIVE_STREAMS_PER_USER, LIVE_STREAMS_MAX } = loadConfig();
+    if (this.taken >= LIVE_STREAMS_MAX || (this.perUser.get(userId) ?? 0) >= LIVE_STREAMS_PER_USER)
+      throw new HttpException(
+        {
+          code: 'TOO_MANY_STREAMS',
+          message: 'Too many live dashboards are open; close some of them and try again',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    this.taken++;
+    this.perUser.set(userId, (this.perUser.get(userId) ?? 0) + 1);
+    let held = true;
+    const release = () => {
+      if (!held) return;
+      held = false;
+      this.taken--;
+      const left = (this.perUser.get(userId) ?? 1) - 1;
+      if (left > 0) this.perUser.set(userId, left);
+      else this.perUser.delete(userId);
+    };
+    const unclaimed = setTimeout(release, UNSUBSCRIBED_MS);
+    unclaimed.unref();
     return new Observable<MessageEvent>((sub) => {
+      clearTimeout(unclaimed);
       let timer: ReturnType<typeof setTimeout> | null = null;
       let closed = false;
       this.streams.add(sub);
@@ -290,9 +343,16 @@ export class LiveService implements BeforeApplicationShutdown {
           }),
         HEARTBEAT_MS,
       );
+      // Completing ends the response; the browser reconnects (to any instance) on its own.
+      const expiry = setTimeout(
+        () => sub.complete(),
+        STREAM_MAX_MS - Math.random() * STREAM_JITTER_MS,
+      );
       return () => {
         closed = true;
         this.streams.delete(sub);
+        release();
+        clearTimeout(expiry);
         off();
         clearInterval(refresh);
         clearInterval(beat);

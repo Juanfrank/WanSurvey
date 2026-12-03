@@ -82,9 +82,16 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   });
   // Keep-alive longer than the load balancer's idle timeout (and headers a little longer
   // still), so the balancer never sends a request down a connection the API just closed.
+  // A whole request within HTTP_REQUEST_TIMEOUT_MS (below App Service's 230 s). Node counts both
+  // from a request's first byte, not from the idle time before it, and ignores requestTimeout
+  // when headersTimeout is longer: hence headers within the request's time.
   const server = app.getHttpServer() as Server;
   server.keepAliveTimeout = config.HTTP_KEEPALIVE_MS;
-  server.headersTimeout = config.HTTP_KEEPALIVE_MS + 1_000;
+  server.requestTimeout = config.HTTP_REQUEST_TIMEOUT_MS;
+  server.headersTimeout = Math.min(
+    config.HTTP_KEEPALIVE_MS + 1_000,
+    config.HTTP_REQUEST_TIMEOUT_MS,
+  );
   app.use(compress());
   // The web app, when the API is its only server (App Service from a zip); before load
   // shedding, so the app shell always loads.

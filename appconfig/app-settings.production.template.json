@@ -51,7 +51,22 @@
   },
   {
     "name": "HTTP_KEEPALIVE_MS",
-    "value": "65000",
+    "value": "245000",
+    "slotSetting": false
+  },
+  {
+    "name": "HTTP_REQUEST_TIMEOUT_MS",
+    "value": "200000",
+    "slotSetting": false
+  },
+  {
+    "name": "LIVE_STREAMS_PER_USER",
+    "value": "5",
+    "slotSetting": false
+  },
+  {
+    "name": "LIVE_STREAMS_MAX",
+    "value": "500",
     "slotSetting": false
   },
   {
