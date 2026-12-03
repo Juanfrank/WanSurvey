@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { controlCls } from '../designer/fields.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, Drawer, ErrorText, type MenuEntry } from '../routes/ui.js';
@@ -96,7 +96,13 @@ export function ExportsTab({ projectId }: { projectId: string }) {
       setMessage({ key: 'analysis.exports.requested' });
       await qc.invalidateQueries({ queryKey: ['exports', projectId] });
     },
-    onError: (e) => setError({ error: e }),
+    // The rate limit of export requests answers 429 without a code of its own.
+    onError: (e) =>
+      setError(
+        e instanceof ApiError && e.status === 429 && !e.code
+          ? { key: 'analysis.exports.tooOften' }
+          : { error: e },
+      ),
   });
   const dateOnly = (iso: string) => new Date(iso).toLocaleDateString(locale(i18n.language));
   const when = (iso: string) =>

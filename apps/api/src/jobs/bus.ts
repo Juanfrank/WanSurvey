@@ -1,3 +1,4 @@
+import { AsyncResource } from 'node:async_hooks';
 import { EventEmitter } from 'node:events';
 import { Logger } from '@nestjs/common';
 import { Redis } from 'ioredis';
@@ -24,8 +25,12 @@ export class LocalBus implements Bus {
   }
 
   subscribe(channel: string, fn: (message: Record<string, unknown>) => void) {
-    this.emitter.on(channel, fn);
-    return () => void this.emitter.off(channel, fn);
+    // A listener runs in its subscriber's context, not the publisher's: what a live dashboard
+    // reads after a job announced a change is the request's work, on the API's pool, not the
+    // job's (`db/job-context.ts`).
+    const listener = AsyncResource.bind(fn);
+    this.emitter.on(channel, listener);
+    return () => void this.emitter.off(channel, listener);
   }
 
   async close() {

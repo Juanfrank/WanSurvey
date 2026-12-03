@@ -5,7 +5,7 @@ import { AnalysisTx } from '../analysis/analysis-repo.js';
 import { MssqlAnalysisTx } from '../analysis/analysis-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
-import type { MssqlTx } from '../db/mssql/database.js';
+import { busy, type MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import { holdsClaim, staleSince } from '../jobs/claim.mssql.js';
 import { MAX_JOB_ATTEMPTS, STUCK_AFTER_MS } from '../jobs/claims.js';
@@ -88,6 +88,16 @@ export interface ExportsTx extends AnalysisTx {
     token: string,
     v: { fileName: string; contentType: string; storageKey: string; size: number; rows: number },
   ): Promise<boolean>;
+  /**
+   * Exports not finished yet (queued or running): the requester's in the project, and the whole
+   * organisation's. Takes a lock of the organisation's exports until the transaction ends, so a
+   * request that counts and then creates one is never interleaved with another (503 BUSY when the
+   * lock is not had within the lock time limit).
+   */
+  pendingExports(
+    projectId: string,
+    userId: string,
+  ): Promise<{ mine: number; organisation: number }>;
   /** Back to the queue (the database was busy). */
   requeueExport(id: string, token: string): Promise<boolean>;
   failExport(id: string, token: string, error: string): Promise<boolean>;
@@ -272,6 +282,25 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
       .where('status', '=', 'running')
       .executeTakeFirst();
     return Number(res.numUpdatedRows) > 0;
+  }
+
+  async pendingExports(projectId: string, userId: string) {
+    // One request of the organisation at a time from here to the end of its transaction, so two
+    // at once cannot both find room for one more. Without waiting longer than the lock limit.
+    const got = await ksql<{ r: number }>`
+      DECLARE @r int;
+      EXEC @r = sp_getapplock @Resource = ${`wansurvey-exports:${this.met}`},
+        @LockMode = 'Exclusive', @LockOwner = 'Transaction';
+      SELECT @r AS r;`.execute(this.metx);
+    if ((got.rows[0]?.r ?? -1) < 0) throw busy();
+    // The literal statuses match the filtered index `exports_pending_idx`.
+    const res = await ksql<{ mine: number; organisation: number }>`
+      SELECT
+        COUNT(CASE WHEN project_id = ${projectId} AND requested_by = ${userId} THEN 1 END) AS mine,
+        COUNT(*) AS organisation
+      FROM exports
+      WHERE tenant_id = ${this.met} AND status IN ('queued', 'running')`.execute(this.metx);
+    return { mine: res.rows[0]?.mine ?? 0, organisation: res.rows[0]?.organisation ?? 0 };
   }
 
   finishExport(id: string, token: string, v: Parameters<ExportsTx['finishExport']>[2]) {

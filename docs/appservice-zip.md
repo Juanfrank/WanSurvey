@@ -142,7 +142,9 @@ removed), so a client cannot pass as another by sending that header. A refused c
   files in Blob Storage (account and container come together), reached with the managed identity
   whose client id this is. Without Blob Storage, `DATA_DIR` is a local directory.
 - `NODE_OPTIONS`, `DB_POOL_MAX`, `JOB_CONCURRENCY`, `HEAVY_JOB_CONCURRENCY`,
-  `MAX_CONCURRENT_REQUESTS`: memory and concurrency of the one process.
+  `MAX_CONCURRENT_REQUESTS`: memory and concurrency of the one process. The jobs have a database
+  pool of their own (2 × (`JOB_CONCURRENCY` + `HEAVY_JOB_CONCURRENCY`) connections, statements up
+  to `DB_WORKER_STATEMENT_TIMEOUT_MS`), so `DB_POOL_MAX` is all for requests.
 - `SHUTDOWN_TIMEOUT_MS` (25 000) and `WEBSITES_CONTAINER_STOP_TIME_LIMIT` (60, in seconds): on a
   restart, deploy or slot swap App Service sends SIGTERM, and kills the process if it is still
   running after `WEBSITES_CONTAINER_STOP_TIME_LIMIT` (a short default when unset). In that time the

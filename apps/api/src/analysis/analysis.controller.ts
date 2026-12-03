@@ -22,6 +22,7 @@ import { Auth, can, Public, RequirePermission, type AuthContext } from '../commo
 import { sha256Hex } from '../common/crypto.js';
 import { sessionOrIp } from '../common/throttle.js';
 import { ZodPipe } from '../common/zod.js';
+import { loadConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import { METRICS_REPO, type MetricsRepo } from '../metrics/metrics-repo.js';
 import { ANALYSIS_REPO, type AnalysisRepo } from './analysis-repo.js';
@@ -46,6 +47,8 @@ const PERM = { projectParam: 'projectId' } as const;
  * user), against 600 for ordinary routes.
  */
 const analysisLimit = { default: { limit: 30, ttl: 60_000 } };
+/** Export requests per minute and session (`EXPORT_RATE_LIMIT`, read when asked). */
+const exportLimit = { default: { limit: () => loadConfig().EXPORT_RATE_LIMIT, ttl: 60_000 } };
 
 /** Metrics, the live dashboard, toplines, the summary, exports and share links (slice 12). */
 @ApiTags('analysis')
@@ -152,7 +155,12 @@ export class AnalysisController {
     return this.exportsRepo.inTenant(ctx.tenantId, (t) => this.exportsService.list(t, projectId));
   }
 
+  /**
+   * At most EXPORT_RATE_LIMIT a minute per session (429), and a limited number of exports
+   * waiting to be built (429 TOO_MANY_EXPORTS, see `ExportsService.request`).
+   */
   @Post('exports')
+  @Throttle(exportLimit)
   @RequirePermission('exports.run', PERM)
   @ApiBody({ schema: z.toJSONSchema(ExportBody, { io: 'input' }) as object })
   async requestExport(

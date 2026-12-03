@@ -296,6 +296,8 @@ export const messagesEn = {
     UNKNOWN_VARIABLE: 'That variable does not exist.',
     NO_DATA: 'Nothing has been published yet.',
     NOT_READY: 'This export is not ready yet.',
+    TOO_MANY_EXPORTS:
+      'Too many exports are waiting to be built (yours in this project, or your organisation’s). Try again once one has finished.',
     PERSONAL_DATA_FORBIDDEN: 'Exporting personal data needs the permission to see personal data.',
     SNAPSHOT_FAILED: 'The live figures could not be updated; they will be tried again shortly.',
     CONFIRM_REQUIRED: 'Confirm to send this outreach.',
@@ -635,6 +637,8 @@ export const messagesEs: MessagesCatalogue = {
     UNKNOWN_VARIABLE: 'Esa variable no existe.',
     NO_DATA: 'Todavía no hay nada publicado.',
     NOT_READY: 'Esta exportación todavía no está lista.',
+    TOO_MANY_EXPORTS:
+      'Hay demasiadas exportaciones esperando a generarse (suyas en este proyecto, o de su organización). Inténtelo de nuevo cuando termine alguna.',
     PERSONAL_DATA_FORBIDDEN:
       'Para exportar datos personales hace falta el permiso de ver datos personales.',
     SNAPSHOT_FAILED:
