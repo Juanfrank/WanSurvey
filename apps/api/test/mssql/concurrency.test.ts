@@ -5,6 +5,7 @@ import { loadConfig } from '../../src/config.js';
 import { mssqlNumber } from '../../src/db/mssql/connection.js';
 import { Engine } from '../../src/db/engine.js';
 import { MssqlDatabase } from '../../src/db/mssql/database.js';
+import { compareIds } from '../../src/db/mssql/order.js';
 import {
   bootstrap,
   configured,
@@ -47,6 +48,21 @@ describe.skipIf(!configured)('SQL Server: the database under concurrent use', ()
     ).rejects.toThrow('deadlock victim');
     expect(runs).toBeGreaterThan(1);
     expect(runs).toBeLessThanOrEqual(4);
+  });
+
+  it('sorts ids in code as SQL Server orders them (one lock order for cases)', async () => {
+    // Each byte 00, 0f, f0 or ff: many ids share their first compared bytes, so every byte's
+    // place in the order is exercised.
+    const byte = () => ['00', '0f', 'f0', 'ff'][Math.floor(Math.random() * 4)]!;
+    const ids = Array.from({ length: 400 }, () => {
+      const h = Array.from({ length: 16 }, byte).join('');
+      return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    });
+    const res = await sql<{ id: string }>`
+      SELECT CAST(CAST(j.[value] AS uniqueidentifier) AS char(36)) AS id
+      FROM OPENJSON(${JSON.stringify(ids)}) j
+      ORDER BY CAST(j.[value] AS uniqueidentifier)`.execute(t.owner);
+    expect([...ids].sort(compareIds)).toEqual(res.rows.map((r) => r.id.toLowerCase()));
   });
 
   it('answers 503 BUSY instead of waiting on a lock held too long', async () => {
