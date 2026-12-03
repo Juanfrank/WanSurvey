@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { ApiKeysService } from './api-keys.service.js';
+import { Idempotent } from '../common/idempotency.js';
 
 /** Keys of the integration API, for the people who manage them (not for the keys themselves). */
 @ApiTags('api-keys')
@@ -30,6 +31,7 @@ export class ApiKeysController {
 
   /** The key itself is in the answer of this call only. */
   @Post()
+  @Idempotent()
   @RequirePermission('apikeys.manage')
   @ApiBody({ schema: z.toJSONSchema(ApiKeyBody, { unrepresentable: 'any' }) as object })
   create(@Auth() ctx: AuthContext, @Body(new ZodPipe(ApiKeyBody)) body: ApiKeyBody) {

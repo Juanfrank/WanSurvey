@@ -38,6 +38,7 @@ import {
 } from './analysis.service.js';
 import { DatasetService } from './dataset.service.js';
 import { ShareBody, ShareService } from './share.service.js';
+import { Idempotent } from '../common/idempotency.js';
 
 const PERM = { projectParam: 'projectId' } as const;
 
@@ -160,6 +161,7 @@ export class AnalysisController {
    * waiting to be built (429 TOO_MANY_EXPORTS, see `ExportsService.request`).
    */
   @Post('exports')
+  @Idempotent()
   @Throttle(exportLimit)
   @RequirePermission('exports.run', PERM)
   @ApiBody({ schema: z.toJSONSchema(ExportBody, { io: 'input' }) as object })
@@ -202,6 +204,7 @@ export class AnalysisController {
   }
 
   @Post('share-links')
+  @Idempotent()
   @RequirePermission('projects.update', PERM)
   @ApiBody({ schema: z.toJSONSchema(ShareBody, { io: 'input' }) as object })
   createLink(

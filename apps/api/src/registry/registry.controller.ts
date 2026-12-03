@@ -26,6 +26,7 @@ import { parseSampleFile, SampleFileError } from '../cases/sample-file.js';
 import { Engine } from '../db/engine.js';
 import { REASONS, RegistryService, parseContact } from './registry.service.js';
 import type { NoContactInput, ParticipationInput } from './registry-store.mssql.js';
+import { Idempotent } from '../common/idempotency.js';
 
 const DAY = 86_400_000;
 const Channels = z.array(z.enum(CONTACT_CHANNELS)).min(1).max(4).nullable().default(null);
@@ -221,6 +222,7 @@ export class RegistryController {
 
   /** Loads who took part in what (the history); rows that cannot be read are reported. */
   @Post('participations/import')
+  @Idempotent()
   @HttpCode(200)
   @RequirePermission('registry.manage')
   @ApiBody({ schema: z.toJSONSchema(HistoryImport) as object })

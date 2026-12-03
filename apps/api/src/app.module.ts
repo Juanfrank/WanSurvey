@@ -85,6 +85,7 @@ import { RegistryService } from './registry/registry.service.js';
 import { AppSettingsController } from './settings/app-settings.controller.js';
 import { AppSettingsService } from './settings/app-settings.service.js';
 import { SweeperService } from './jobs/sweeper.service.js';
+import { IdempotencyInterceptor, IdempotencyStore } from './common/idempotency.js';
 import { StatsService } from './stats/stats.service.js';
 import { PrivacyController, RetentionController } from './privacy/privacy.controller.js';
 import { ExpiryService } from './cases/expiry.service.js';
@@ -341,6 +342,8 @@ export class AppModule {
         AppSettingsService,
         RegistryService,
         SweeperService,
+        IdempotencyStore,
+        IdempotencyInterceptor,
         MetricsService,
         LiveService,
         DatasetService,

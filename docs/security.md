@@ -130,9 +130,10 @@ Secrets (TOTP seeds, SSO client secrets, webhook secrets, respondent and share t
 
 ## V11 Business logic
 
-| Item | Status | Notes                                                                                                                                    |
-| ---- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| 11.1 | ✅     | Interviews are re-run by the server's engine on submit; corrections must leave a complete interview; status changes follow a fixed table |
+| Item | Status | Notes                                                                                                                                                                                                                                                                                                              |
+| ---- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 11.1 | ✅     | Interviews are re-run by the server's engine on submit; corrections must leave a complete interview; status changes follow a fixed table                                                                                                                                                                           |
+| 11.2 | ✅     | Creation requests take an `Idempotency-Key` (docs/concurrency.md): a retried request is answered once, not done twice. Keys belong to the organisation (row-level policy) and the person; the kept answer, which may hold a secret shown once (a new API key, a webhook secret), is sealed and deleted after a day |
 
 ## V12 Files and resources
 

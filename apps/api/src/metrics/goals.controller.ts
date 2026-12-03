@@ -18,6 +18,7 @@ import { ZodPipe } from '../common/zod.js';
 import { CasesService } from '../cases/cases.service.js';
 import { METRICS_REPO, type MetricsRepo, type MetricsTx } from './metrics-repo.js';
 import { daysBetween, FREQUENCIES, windowOf, windowsIn, type Frequency } from './goal-periods.js';
+import { Idempotent } from '../common/idempotency.js';
 
 const PERM = { projectParam: 'projectId' } as const;
 const Day = z.iso.date();
@@ -122,6 +123,7 @@ export class GoalsController {
   }
 
   @Post()
+  @Idempotent()
   @RequirePermission('cases.assign', PERM)
   @ApiBody({ schema: z.toJSONSchema(GoalBody, { io: 'input' }) as object })
   create(

@@ -42,7 +42,7 @@ export function BatchForm({
     mutationFn: () =>
       api<{ added: number; withdrawn?: number }>(
         scoped(`/projects/${projectId}/sampling/${mode === 'replace' ? 'replace' : 'batch'}`),
-        { method: 'POST', body: { count, confidence, margin, reason } },
+        { method: 'POST', body: { count, confidence, margin, reason }, idempotent: true },
       ),
     onSuccess: async (r) => {
       setStatus(
@@ -164,6 +164,7 @@ export function ReleaseForm({
       api<{ released: number }>(scoped(`/projects/${projectId}/sampling/release`), {
         method: 'POST',
         body: { count, stratum: stratum || null, reason },
+        idempotent: true,
       }),
     onSuccess: async (r) => {
       setStatus({ key: 'cases.sampling.releaseDone', vars: { count: r.released } });
@@ -242,6 +243,7 @@ export function FieldForm({ projectId, onDone }: { projectId: string; onDone(): 
       api<{ created: number }>(scoped(`/projects/${projectId}/sampling/field-cases`), {
         method: 'POST',
         body: { count, prefix, ...(cell.trim() ? { cell: cell.trim() } : {}) },
+        idempotent: true,
       }),
     onSuccess: async (r) => {
       setStatus({ key: 'cases.sampling.fieldDone', vars: { count: r.created } });

@@ -98,6 +98,7 @@ export function GoalsSection({
     mutationFn: () =>
       api(`/projects/${projectId}/goals`, {
         method: 'POST',
+        idempotent: true,
         body: {
           ...form,
           // "team" in the picker: the whole team.

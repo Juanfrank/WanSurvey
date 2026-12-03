@@ -401,6 +401,7 @@ function WavesSection({
     mutationFn: () =>
       api<Wave>(`/projects/${projectId}/waves`, {
         method: 'POST',
+        idempotent: true,
         body: {
           name: name.trim(),
           questionnaireId,

@@ -189,7 +189,11 @@ export function RegistryPage() {
           .map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined)));
         const r = await api<LoadResult>(
           kind === 'list' ? '/registry/no-contact/import' : '/registry/participations/import',
-          { method: 'POST', body: { rows: part, defaultCountryCode: cc.trim() || undefined } },
+          {
+            method: 'POST',
+            body: { rows: part, defaultCountryCode: cc.trim() || undefined },
+            idempotent: kind !== 'list',
+          },
         );
         total.added! += r.added ?? 0;
         total.updated! += r.updated ?? 0;
