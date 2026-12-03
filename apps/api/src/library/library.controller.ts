@@ -24,6 +24,7 @@ import {
   type QuestionnairesRepo,
   type QuestionnairesTx,
 } from '../questionnaires/questionnaires-repo.js';
+import { Idempotent } from '../common/idempotency.js';
 
 const ANY = { anyProject: true } as const;
 
@@ -79,6 +80,7 @@ export class LibraryController {
   }
 
   @Post()
+  @Idempotent()
   @RequirePermission('questionnaires.edit', ANY)
   @ApiBody({ schema: z.toJSONSchema(ItemBody, { io: 'input' }) as object })
   create(@Auth() ctx: AuthContext, @Body(new ZodPipe(ItemBody)) body: z.infer<typeof ItemBody>) {

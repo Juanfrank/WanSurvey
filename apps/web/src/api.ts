@@ -25,7 +25,36 @@ type ApiInit = {
   body?: unknown;
   /** Lets the request finish while the page is closing (autosave on leave). */
   keepalive?: boolean;
+  /**
+   * A creation the server must not do twice (waves, exports, keys, sample batches...): sent with
+   * an `Idempotency-Key` made for this call, so one user action has one key. Its automatic tries
+   * reuse it (a lost connection, 503 busy, and 409 while the first try is still running): the
+   * server then answers what the first did instead of creating it again.
+   */
+  idempotent?: boolean;
 };
+
+/** A new key for one action: a UUID (also where `randomUUID` is missing: plain http). */
+export function newIdempotencyKey(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** Waits about `seconds` (the server's Retry-After, at most 5 s), with a little jitter. */
+const pause = (seconds: number) =>
+  new Promise((ok) => setTimeout(ok, Math.min(seconds, 5) * 1000 + Math.random() * 300));
+
+/** The error code of an answer, without using up its body. */
+const codeOf = (res: Response): Promise<string | undefined> =>
+  res
+    .clone()
+    .json()
+    .then((b: { code?: string } | null) => b?.code)
+    .catch(() => undefined);
 
 /** A request with its status and headers (for answers such as 204 with a reason header). */
 export async function apiFull<T = unknown>(
@@ -37,6 +66,7 @@ export async function apiFull<T = unknown>(
   if (init.body !== undefined) headers['content-type'] = 'application/json';
   const csrf = readCookie('ws_csrf');
   if (method !== 'GET' && csrf) headers['x-csrf-token'] = csrf;
+  if (init.idempotent) headers['idempotency-key'] = newIdempotencyKey();
   const send = () =>
     fetch(`/api/v1${path}`, {
       method,
@@ -45,13 +75,35 @@ export async function apiFull<T = unknown>(
       ...(init.keepalive ? { keepalive: true } : {}),
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     });
-  let res = await send();
-  // A busy server (503) asks to come back shortly: reads are tried again, twice at most, after
-  // the time it gives (capped, with a little jitter). Writes are left to the caller.
-  for (let i = 0; i < 2 && res.status === 503 && method === 'GET'; i++) {
-    const after = Math.min(Number(res.headers.get('retry-after')) || 1, 5);
-    await new Promise((ok) => setTimeout(ok, after * 1000 + Math.random() * 300));
-    res = await send();
+  // A busy server (503) asks to come back shortly: reads, and writes sent with a key
+  // (`idempotent`), are tried again, twice at most, after the time it gives (capped, with a
+  // little jitter). A keyed write is also sent again when the connection failed (it may or may
+  // not have arrived), and while the server says its first try still runs (409). Other writes
+  // are left to the caller.
+  const retryAfter = (r: Response) => Number(r.headers.get('retry-after')) || 1;
+  let res!: Response;
+  for (let busy = 0, lost = 0, running = 0; ;) {
+    try {
+      res = await send();
+    } catch (e) {
+      if (!init.idempotent || lost++ >= 2) throw e;
+      await pause(1);
+      continue;
+    }
+    if (res.status === 503 && (method === 'GET' || init.idempotent) && busy++ < 2) {
+      await pause(retryAfter(res));
+      continue;
+    }
+    if (
+      res.status === 409 &&
+      init.idempotent &&
+      running++ < 20 &&
+      (await codeOf(res)) === 'IDEMPOTENCY_KEY_IN_FLIGHT'
+    ) {
+      await pause(retryAfter(res));
+      continue;
+    }
+    break;
   }
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;

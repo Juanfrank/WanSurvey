@@ -651,6 +651,7 @@ function ShareLinks({ projectId }: { projectId: string }) {
       api(`/projects/${projectId}/share-links`, {
         method: 'POST',
         body: { days: Math.min(90, Math.max(1, Number(days) || 30)), approvedOnly },
+        idempotent: true,
       }),
     onSuccess: refresh,
     onError: (e) => setError({ error: e }),

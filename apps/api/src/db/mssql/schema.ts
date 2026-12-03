@@ -457,6 +457,15 @@ export interface MssqlSchema {
     revoked_at: Instant;
     wiped_at: Instant | null;
   };
+  idempotency_keys: {
+    tenant_id: string;
+    user_id: string;
+    idempotency_key: string;
+    fingerprint: string;
+    response: string | null;
+    created_at: Instant;
+    expires_at: Instant;
+  };
   interview_answer_events: {
     id: string;
     tenant_id: string;

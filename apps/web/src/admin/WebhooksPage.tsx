@@ -299,6 +299,7 @@ function NewDialog({
       api<{ secret: string }>('/webhooks', {
         method: 'POST',
         body: { url, events, projectId: projectId || null },
+        idempotent: true,
       }),
     onSuccess: (r) => onCreated(r.secret),
   });

@@ -89,7 +89,7 @@ export function ExportsTab({ projectId }: { projectId: string }) {
   });
   const request = useMutation({
     mutationFn: (body: ExportOptions) =>
-      api(`/projects/${projectId}/exports`, { method: 'POST', body }),
+      api(`/projects/${projectId}/exports`, { method: 'POST', body, idempotent: true }),
     onSuccess: async () => {
       setError(null);
       setCreating(false);

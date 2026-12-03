@@ -22,6 +22,7 @@ import {
   SamplingService,
   SubstituteBody,
 } from './sampling.service.js';
+import { Idempotent } from '../common/idempotency.js';
 
 const PERM = { projectParam: 'projectId' } as const;
 
@@ -81,6 +82,7 @@ export class SamplingController {
   }
 
   @Post('release')
+  @Idempotent()
   @HttpCode(200)
   @RequirePermission('cases.import', PERM)
   @ApiBody({ schema: z.toJSONSchema(ReleaseBody) as object })
@@ -94,6 +96,7 @@ export class SamplingController {
   }
 
   @Post('batch')
+  @Idempotent()
   @HttpCode(200)
   @RequirePermission('cases.import', PERM)
   @ApiBody({ schema: z.toJSONSchema(BatchBody) as object })
@@ -108,6 +111,7 @@ export class SamplingController {
 
   /** Replaces the list: withdraws what nobody has worked and brings a new batch. */
   @Post('replace')
+  @Idempotent()
   @HttpCode(200)
   @RequirePermission('cases.import', PERM)
   @ApiBody({ schema: z.toJSONSchema(BatchBody) as object })
@@ -134,6 +138,7 @@ export class SamplingController {
   }
 
   @Post('field-cases')
+  @Idempotent()
   @HttpCode(200)
   @RequirePermission('cases.import', PERM)
   @ApiBody({ schema: z.toJSONSchema(FieldCasesBody) as object })

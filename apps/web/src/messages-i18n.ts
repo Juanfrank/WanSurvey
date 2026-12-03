@@ -122,6 +122,8 @@ export const messagesEn = {
   },
   apiError: {
     BUSY: 'The server is busy right now. Please try again in a moment.',
+    IDEMPOTENCY_KEY_IN_FLIGHT:
+      'Your previous request is still being processed. Wait a moment and refresh the page before trying again.',
     TOO_MANY_REQUESTS:
       'Too many requests from this network in a short time. Wait a minute and try again.',
     PAYLOAD_TOO_LARGE: 'What you are sending is too large for the server.',
@@ -457,6 +459,8 @@ export const messagesEs: MessagesCatalogue = {
   },
   apiError: {
     BUSY: 'El servidor está ocupado en este momento. Inténtelo de nuevo en unos segundos.',
+    IDEMPOTENCY_KEY_IN_FLIGHT:
+      'Su solicitud anterior aún se está procesando. Espere un momento y actualice la página antes de repetirla.',
     TOO_MANY_REQUESTS:
       'Demasiadas solicitudes desde esta red en poco tiempo. Espere un minuto e inténtelo de nuevo.',
     PAYLOAD_TOO_LARGE: 'Lo que está enviando es demasiado grande para el servidor.',

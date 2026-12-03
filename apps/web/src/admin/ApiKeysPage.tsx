@@ -295,6 +295,7 @@ function NewKeyDialog({
     mutationFn: () =>
       api<{ key: string }>('/api-keys', {
         method: 'POST',
+        idempotent: true,
         body: {
           name,
           scopes,

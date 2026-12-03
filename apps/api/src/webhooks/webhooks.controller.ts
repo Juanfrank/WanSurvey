@@ -15,6 +15,7 @@ import { Auth, RequirePermission, type AuthContext } from '../common/auth-contex
 import { ZodPipe } from '../common/zod.js';
 import { WEBHOOK_EVENTS } from './outbox.js';
 import { WebhooksService } from './webhooks.service.js';
+import { Idempotent } from '../common/idempotency.js';
 
 const Events = z.array(z.enum(WEBHOOK_EVENTS)).min(1);
 const Create = z.strictObject({
@@ -45,6 +46,7 @@ export class WebhooksController {
 
   /** The signing secret is in the answer of this call only. */
   @Post()
+  @Idempotent()
   @RequirePermission('apikeys.manage')
   create(@Auth() ctx: AuthContext, @Body(new ZodPipe(Create)) body: z.infer<typeof Create>) {
     return this.svc.create(ctx, body);

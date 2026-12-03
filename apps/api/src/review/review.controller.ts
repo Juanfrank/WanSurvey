@@ -26,6 +26,7 @@ import {
   ReviewService,
   TransitionBody,
 } from './review.service.js';
+import { Idempotent } from '../common/idempotency.js';
 
 const PERM = { projectParam: 'projectId' } as const;
 const REVIEW = ['interviews.review', 'interviews.approve'] as const;
@@ -125,6 +126,7 @@ export class ReviewController {
   }
 
   @Post('review/interviews/:id/comments')
+  @Idempotent()
   @RequirePermission(REVIEW_OR_OWN, { anyProject: true })
   @ApiBody({ schema: z.toJSONSchema(CommentBody) as object })
   comment(

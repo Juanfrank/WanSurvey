@@ -25,6 +25,7 @@ import {
   TemplateBody,
   WaveBody,
 } from './cawi.service.js';
+import { Idempotent } from '../common/idempotency.js';
 
 const PERM = { projectParam: 'projectId' } as const;
 const TEMPLATES = ['email.templates', 'cawi.waves'] as const;
@@ -84,6 +85,7 @@ export class CawiController {
   }
 
   @Post('waves')
+  @Idempotent()
   @RequirePermission('cawi.waves', PERM)
   @ApiBody({ schema: z.toJSONSchema(WaveBody, { io: 'input' }) as object })
   createWave(

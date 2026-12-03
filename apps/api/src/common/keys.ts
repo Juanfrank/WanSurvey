@@ -39,6 +39,8 @@ export const SEALED = {
   webhookSecret: (tenantId: string) => fieldContext('webhook_endpoints.secret', tenantId),
   invitationToken: (tenantId: string) => fieldContext('invitations.token_enc', tenantId),
   shareToken: (tenantId: string) => fieldContext('share_links.token_enc', tenantId),
+  /** The answer kept for an Idempotency-Key, for a day (it may hold a secret shown once). */
+  idempotentResponse: (tenantId: string) => fieldContext('idempotency_keys.response', tenantId),
   /** The state of a Microsoft sign-in, in a cookie for its few minutes. */
   ssoState: 'sso.state',
 };

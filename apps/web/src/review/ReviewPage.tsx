@@ -575,6 +575,7 @@ export function CommentDialog({
           api(`/review/interviews/${interviewId}/comments`, {
             method: 'POST',
             body: { variable, body: body.trim() },
+            idempotent: true,
           }).then(onDone, (err: unknown) => setError({ error: err }));
         }}
       >

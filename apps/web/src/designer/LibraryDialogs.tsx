@@ -78,6 +78,7 @@ export function SaveToLibraryDialog({
     mutationFn: () =>
       api('/library', {
         method: 'POST',
+        idempotent: true,
         body: {
           name,
           description: description || null,
