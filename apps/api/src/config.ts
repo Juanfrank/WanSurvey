@@ -114,6 +114,9 @@ export function requireNodeEnv(env: NodeJS.ProcessEnv = process.env): void {
     throw new Error(`Invalid configuration:\n  NODE_ENV: ${NODE_ENV_MESSAGE}`);
 }
 
+/** MAX_CONCURRENT_REQUESTS when not set: this many per connection of the API's pool. */
+export const REQUESTS_PER_CONNECTION = 5;
+
 const Env = z.object({
   /**
    * Required, no default: a missing one used to mean development, so an App Service without it
@@ -166,9 +169,15 @@ const Env = z.object({
   DB_LOCK_TIMEOUT_MS: z.coerce.number().int().min(0).default(5_000),
   /**
    * Requests handled at once per API process; beyond it the API answers 503 with Retry-After
-   * instead of queueing without limit (load shedding). 0 turns it off.
+   * instead of queueing without limit (load shedding). 0 turns it off. Not set: five per database
+   * connection (5 × DB_POOL_MAX; 50 with the default pool), as more would only queue for a
+   * connection (docs/operations.md, "Pool size and concurrency").
    */
-  MAX_CONCURRENT_REQUESTS: z.coerce.number().int().min(0).default(200),
+  MAX_CONCURRENT_REQUESTS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(REQUESTS_PER_CONNECTION * 10),
   /**
    * HTTP keep-alive (ms): longer than the load balancer's idle timeout in front of the API, so
    * the balancer never reuses a connection the API has just closed (sporadic 502s).
@@ -676,6 +685,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       `Invalid configuration:\n${parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n')}`,
     );
   }
+  // Not set: from the pool, so a bigger pool admits more requests (see the setting).
+  if (set.MAX_CONCURRENT_REQUESTS === undefined)
+    parsed.data.MAX_CONCURRENT_REQUESTS = REQUESTS_PER_CONNECTION * parsed.data.DB_POOL_MAX;
   if (env === process.env) cached = parsed.data;
   return parsed.data;
 }

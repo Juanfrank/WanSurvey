@@ -46,7 +46,7 @@
   },
   {
     "name": "MAX_CONCURRENT_REQUESTS",
-    "value": "50",
+    "value": "60",
     "slotSetting": false
   },
   {

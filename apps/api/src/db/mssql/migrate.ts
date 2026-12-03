@@ -330,7 +330,11 @@ export async function runMssqlMigrations(
   const files = migrationFiles();
   const tables = tablesOf(files);
 
-  const db = createMssqlDb<Record<string, never>>(adminUrl, { max: 1, requestTimeoutMs: 0 });
+  const db = createMssqlDb<Record<string, never>>(adminUrl, {
+    max: 1,
+    requestTimeoutMs: 0,
+    appName: 'wansurvey-migrate',
+  });
   try {
     // One at a time: a second process starting together waits, and finds nothing left to do.
     // The lock belongs to this transaction.

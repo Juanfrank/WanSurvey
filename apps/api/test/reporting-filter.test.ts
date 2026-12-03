@@ -12,6 +12,9 @@ import {
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import * as Tarn from 'tarn';
+import { PoolBusyError } from '../src/db/mssql/connection.js';
+import { busy } from '../src/db/mssql/database.js';
 import { telemetry } from '../src/observability/app-insights.js';
 import { ReportingFilter } from '../src/observability/reporting-filter.js';
 
@@ -28,6 +31,21 @@ class BoomController {
   @Get('unavailable')
   unavailable(): never {
     throw new ServiceUnavailableException('Database down');
+  }
+  @Get('pool-busy')
+  poolBusy(): never {
+    throw new PoolBusyError(new Tarn.TimeoutError('operation timed out for an unknown reason'));
+  }
+  @Get('tarn-timeout')
+  tarnTimeout(): never {
+    // As a library that wraps the pool's error would give it.
+    throw new Error('Query failed', {
+      cause: new Tarn.TimeoutError('operation timed out for an unknown reason'),
+    });
+  }
+  @Get('lock-busy')
+  lockBusy(): never {
+    throw busy();
   }
 }
 
@@ -90,5 +108,19 @@ describe('the server-side failures go to the error reporting', () => {
     expect(props[0]).toEqual({ method: 'GET', route: '/boom/:id', status: '500' });
     expect(props[1]).toMatchObject({ route: '/unavailable', status: '503' });
     expect(JSON.stringify(sent)).not.toMatch(/ana@x\.org|8095550123|phone=/);
+  });
+
+  it('answers a pool that gave no connection in time, and a lock waited for too long, as 503 BUSY with Retry-After, not reported', async () => {
+    const http = app.getHttpServer();
+    await telemetry.flush();
+    const before = sent.length;
+    for (const path of ['/pool-busy', '/tarn-timeout', '/lock-busy']) {
+      const res = await request(http).get(path);
+      expect(res.status, path).toBe(503);
+      expect(res.headers['retry-after'], path).toBe('2');
+      expect(res.body, path).toMatchObject({ code: 'BUSY' });
+    }
+    await telemetry.flush();
+    expect(sent.length).toBe(before);
   });
 });

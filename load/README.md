@@ -45,7 +45,7 @@ virtual users all come from one machine:
 - `RATE_LIMIT_PER_IP_TOTAL`: requests a minute from one address over all routes together (1200 by
   default); raise it or set `0` the same way.
 - `LOGIN_RATE_LIMIT`: per address too; the default (10 a minute) is enough with the header above.
-- `MAX_CONCURRENT_REQUESTS`: leave it at 200 to see load shedding (503 with `Retry-After`) or set
+- `MAX_CONCURRENT_REQUESTS`: leave it unset (5 × `DB_POOL_MAX`) to see load shedding (503 with `Retry-After`) or set
   `0` to measure the database alone.
 
 Jobs (e-mail, dashboards, exports) need the worker, or run in the API process without Redis.

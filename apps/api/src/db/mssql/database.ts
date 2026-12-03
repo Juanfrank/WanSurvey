@@ -2,7 +2,9 @@ import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { contactSeal } from '../../common/keys.js';
 import { isUuid } from '../common.js';
-import { createMssqlDb, mssqlNumber, type MssqlOptions } from './connection.js';
+import { createMssqlDb, DEFAULT_APP_NAME, mssqlNumber, type MssqlOptions } from './connection.js';
+import { MssqlProbe } from './probe.js';
+import { inTransactionScope, outsideTransaction } from './tx-scope.js';
 import type { MssqlSchema } from './schema.js';
 
 export type MssqlTx = Transaction<MssqlSchema>;
@@ -70,22 +72,39 @@ export class TenantClosedError extends NotFoundException {
   }
 }
 
+/** The answer when the database cannot take more work right now (a lock, or a connection). */
+export function busy(): ServiceUnavailableException {
+  return new ServiceUnavailableException({
+    code: 'BUSY',
+    message: 'The server is busy; please try again in a moment',
+  });
+}
+
 export class MssqlDatabase {
   readonly db: Kysely<MssqlSchema>;
   private gate: TenantFence | null = null;
+  private gateReady: (() => Promise<unknown>) | null = null;
+  /** The health check's own connection (see `probe`). */
+  private readonly prober: MssqlProbe;
 
   constructor(url: string, opts: MssqlOptions & Partial<MssqlLimits> = {}, limits?: MssqlLimits) {
     const lockTimeoutMs = limits?.lockTimeoutMs ?? opts.lockTimeoutMs ?? 5_000;
-    this.db = createMssqlDb<MssqlSchema>(url, { ...opts, lockTimeoutMs });
+    // `scope`: a connection asked of this pool inside one of its own transactions is reported
+    // (`tx-scope.ts`).
+    this.db = createMssqlDb<MssqlSchema>(url, { ...opts, lockTimeoutMs, scope: this });
+    this.prober = new MssqlProbe(url, `${opts.appName ?? DEFAULT_APP_NAME}-health`);
   }
 
   /**
    * Closes every organisation `opens` refuses (single-tenant mode): `withTenant` answers as not
    * found, a public link of one finds nothing, and the lookups and lists that work across
    * organisations (jobs, sign-in, keys, links) leave them out. Null opens every organisation.
+   * `ready`, when the fence may have to read the database to answer: called before a transaction
+   * that asks the fence inside it (`withTenantOf`), so that the read does not happen there.
    */
-  fence(opens: TenantFence | null): void {
+  fence(opens: TenantFence | null, ready?: () => Promise<unknown>): void {
     this.gate = opens;
+    this.gateReady = opens ? (ready ?? null) : null;
   }
 
   /** Whether the organisation may be opened here (always, without a fence). */
@@ -173,6 +192,9 @@ export class MssqlDatabase {
     fn: (tx: MssqlTx, found: { id: string; tenantId: string } | null) => Promise<T>,
   ): Promise<T> {
     let found: { id: string; tenantId: string } | null = null;
+    // Before the transaction: the fence answers from what it knows, without a connection of its
+    // own while this one is held.
+    await this.gateReady?.();
     return this.run(
       async (tx) => {
         const res = await sql<{
@@ -184,7 +206,11 @@ export class MssqlDatabase {
         const r = res.rows[0];
         found = r ? { id: r.id.toLowerCase(), tenantId: r.tenant_id.toLowerCase() } : null;
         // A closed organisation's link is no link at all (the same answer as an unknown one).
-        if (found && !(await this.opens(found.tenantId))) found = null;
+        // The fence was made ready before the transaction; it reads the database here only if
+        // the first organisation appeared in between (single-tenant mode, `Tenancy.tenantId`):
+        // that one read is let through rather than failing the request.
+        const tenantId = found?.tenantId;
+        if (tenantId && !(await outsideTransaction(() => this.opens(tenantId)))) found = null;
         return found?.tenantId ?? null;
       },
       (tx) => fn(tx, found),
@@ -203,32 +229,36 @@ export class MssqlDatabase {
       // real error. Keep the first error and report it.
       let original: unknown;
       try {
-        return await this.db.transaction().execute(async (tx) => {
-          const tenantId = await prepare(tx);
-          if (tenantId)
-            await sql`EXEC sp_set_session_context @key = N'tenant_id', @value = ${tenantId}`.execute(
-              tx,
-            );
-          if (userId)
-            await sql`EXEC sp_set_session_context @key = N'user_id', @value = ${userId}`.execute(
-              tx,
-            );
-          try {
-            return await fn(tx);
-          } catch (e) {
-            original = e;
-            throw e;
-          } finally {
-            // Before the commit or rollback, on the same connection.
-            await sql`EXEC sp_set_session_context @key = N'tenant_id', @value = NULL`
-              .execute(tx)
-              .catch(() => undefined);
+        // The body runs in the pool's transaction scope: asking the pool for another connection
+        // meanwhile is reported (`checkNotNested`).
+        return await this.db.transaction().execute((tx) =>
+          inTransactionScope(this, async () => {
+            const tenantId = await prepare(tx);
+            if (tenantId)
+              await sql`EXEC sp_set_session_context @key = N'tenant_id', @value = ${tenantId}`.execute(
+                tx,
+              );
             if (userId)
-              await sql`EXEC sp_set_session_context @key = N'user_id', @value = NULL`
+              await sql`EXEC sp_set_session_context @key = N'user_id', @value = ${userId}`.execute(
+                tx,
+              );
+            try {
+              return await fn(tx);
+            } catch (e) {
+              original = e;
+              throw e;
+            } finally {
+              // Before the commit or rollback, on the same connection.
+              await sql`EXEC sp_set_session_context @key = N'tenant_id', @value = NULL`
                 .execute(tx)
                 .catch(() => undefined);
-          }
-        });
+              if (userId)
+                await sql`EXEC sp_set_session_context @key = N'user_id', @value = NULL`
+                  .execute(tx)
+                  .catch(() => undefined);
+            }
+          }),
+        );
       } catch (caught) {
         const e =
           original !== undefined && mssqlNumber(caught) === NO_TRANSACTION ? original : caught;
@@ -237,11 +267,7 @@ export class MssqlDatabase {
           await new Promise((ok) => setTimeout(ok, 20 * attempt + Math.random() * 50));
           continue;
         }
-        if (n === LOCK_TIMEOUT)
-          throw new ServiceUnavailableException({
-            code: 'BUSY',
-            message: 'The server is busy; please try again in a moment',
-          });
+        if (n === LOCK_TIMEOUT) throw busy();
         throw e;
       }
     }
@@ -525,17 +551,16 @@ export class MssqlDatabase {
     }
   }
 
-  /** Whether the database answers. */
-  async probe(): Promise<boolean> {
-    try {
-      await sql`SELECT 1 AS ok`.execute(this.db);
-      return true;
-    } catch {
-      return false;
-    }
+  /**
+   * Whether the database answers, within 3 s, on a connection of its own: a health check never
+   * waits behind the requests in the pool (`MssqlProbe`).
+   */
+  probe(): Promise<boolean> {
+    return this.prober.probe();
   }
 
   async destroy(): Promise<void> {
+    await this.prober.close();
     await this.db.destroy();
   }
 }

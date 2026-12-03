@@ -90,12 +90,16 @@ export class Tenancy implements OnApplicationBootstrap {
     // It fails closed: when the organisation cannot be told, nothing is opened (the reason is
     // logged, and the routes that ask `tenantId` themselves answer 503 with it).
     // A database that cannot be reached still fails as such (503, tried again later).
+    // `ready` looks for the served organisation ahead of a transaction that asks the fence (a
+    // failure there is the fence's to answer, inside).
     if (this.single)
-      engine.fence((tenantId) =>
-        this.allows(tenantId).catch((e: unknown) => {
-          if (e instanceof SingleTenantError || isUnresolvable(e)) return false;
-          throw e;
-        }),
+      engine.fence(
+        (tenantId) =>
+          this.allows(tenantId).catch((e: unknown) => {
+            if (e instanceof SingleTenantError || isUnresolvable(e)) return false;
+            throw e;
+          }),
+        () => this.tenantId().catch(() => null),
       );
   }
 

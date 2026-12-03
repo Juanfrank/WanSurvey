@@ -309,10 +309,6 @@ export class UsersService {
           message: 'This person has already accepted their invitation',
         });
       await t.voidInvitations(userId);
-      // Whether the account is still only this organisation's invitee (see `linkShown`).
-      const onlyHere =
-        member!.userStatus === 'pending' &&
-        (await this.authRepo.userTenants(userId, true, true)).every((x) => x.id === ctx.tenantId);
       const token = await t.issueInvitation(userId, INVITATION_TTL_HOURS);
       await t.audit(
         this.audit.fromContext(ctx, {
@@ -321,15 +317,20 @@ export class UsersService {
           targetId: userId,
         }),
       );
-      return { member: member!, token, org: await t.slug(), onlyHere };
+      return { member: member!, token, org: await t.slug() };
     });
+    // Whether the account is still only this organisation's invitee (see `linkShown`); read after
+    // the transaction, which must not wait for a second connection while it holds one.
+    const onlyHere =
+      result.member.userStatus === 'pending' &&
+      (await this.authRepo.userTenants(userId, true, true)).every((x) => x.id === ctx.tenantId);
     const invitationLink = await this.sendInvitation(
       result.member,
       result.token,
       result.member.userStatus !== 'pending',
       result.org,
     );
-    return this.linkShown(invitationLink, result.onlyHere) ? { invitationLink } : {};
+    return this.linkShown(invitationLink, onlyHere) ? { invitationLink } : {};
   }
 
   /** Gives a deactivated member their access back (still invited if they never accepted). */
