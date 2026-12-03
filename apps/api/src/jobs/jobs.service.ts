@@ -1,16 +1,9 @@
 import { telemetry } from '../observability/app-insights.js';
-import {
-  Inject,
-  Injectable,
-  Logger,
-  Optional,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, type OnApplicationBootstrap } from '@nestjs/common';
 import { Queue, Worker, type Job } from 'bullmq';
 import { CronExpressionParser } from 'cron-parser';
 import { Redis } from 'ioredis';
-import { closeThrottleStorage } from '../common/throttle.js';
+import { within } from '../common/shutdown.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import { outsideTransaction } from '../db/mssql/tx-scope.js';
@@ -96,7 +89,7 @@ export const jobLockName = (name: string) => `wansurvey-job:${name}`;
  * day refresh that day's figures once (`delayMs` is the debounce window).
  */
 @Injectable()
-export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
+export class JobsService implements OnApplicationBootstrap {
   private readonly logger = new Logger('Jobs');
   private readonly handlers = new Map<string, JobHandler>();
   private readonly schedules: Schedule[] = [];
@@ -109,6 +102,8 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
   /** Inline mode: timers of the cron schedules and of the start runs, and whether they stop. */
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private stopped = false;
+  /** Shut down: the jobs have stopped and the queues are closing; nothing more is queued. */
+  private shut = false;
   private armed = false;
   /** Inline mode: scheduled jobs running in this process (a run never overlaps the last one). */
   private readonly ticking = new Set<string>();
@@ -194,6 +189,12 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     data: Record<string, unknown> = {},
     opts: { jobId?: string; delayMs?: number } = {},
   ): Promise<void> {
+    if (this.shut) {
+      // A request or job that outlived the shutdown's waits: the database and Redis are closing.
+      // What it was for is rebuilt from the database (the sweeper, the nightly recompute).
+      this.logger.warn(`Job ${name} not queued: the process is shutting down`);
+      return;
+    }
     if (this.queue) {
       const queue = HEAVY.has(name) ? this.heavyQueue! : this.queue;
       await withTimeout(
@@ -407,16 +408,33 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     void run.finally(() => this.running.delete(run));
   }
 
-  async onModuleDestroy() {
+  /**
+   * Shutdown (`ShutdownSequence`, once HTTP is closed): takes no new jobs, lets those running (and,
+   * inline, those waiting for their delay) finish for up to `timeoutMs`, then closes the queues
+   * and Redis. A job still running after that is left: BullMQ hands it to another worker once
+   * its lock expires; an inline one is picked up again by the sweeper where it has state.
+   */
+  async close(timeoutMs = Infinity): Promise<void> {
     this.stopped = true;
     for (const t of this.intervals) clearInterval(t);
     for (const t of this.timers) clearTimeout(t);
-    await this.drain();
-    await Promise.all(this.workers.map((w) => w.close()));
+    const inline = this.running.size + this.waiting.size;
+    if (inline) this.logger.log(`Shutdown: waiting for ${inline} jobs (at most ${timeoutMs} ms)`);
+    if (this.workers.length)
+      this.logger.log(`Shutdown: taking no new jobs; those running get at most ${timeoutMs} ms`);
+    const finished = Promise.all([this.drain(), ...this.workers.map((w) => w.close())]).catch(
+      (e: Error) => this.logger.warn(`Shutdown: stopping the jobs failed: ${e.message}`),
+    );
+    let done = true;
+    if (Number.isFinite(timeoutMs)) done = await within(finished, timeoutMs);
+    else await finished;
+    if (!done)
+      this.logger.warn(`Shutdown: jobs still running after ${timeoutMs} ms are left unfinished`);
+    else if (inline || this.workers.length) this.logger.log('Shutdown: jobs stopped');
+    this.shut = true;
     await this.queue?.close();
     await this.heavyQueue?.close();
     this.connection?.disconnect();
     this.producer?.disconnect();
-    await closeThrottleStorage();
   }
 }

@@ -55,6 +55,16 @@
     "slotSetting": false
   },
   {
+    "name": "SHUTDOWN_TIMEOUT_MS",
+    "value": "25000",
+    "slotSetting": false
+  },
+  {
+    "name": "WEBSITES_CONTAINER_STOP_TIME_LIMIT",
+    "value": "60",
+    "slotSetting": false
+  },
+  {
     "name": "ENCRYPTION_KEY",
     "value": "<REQUIRED — encrypts stored secrets; do not change it once there is data; @Microsoft.KeyVault(SecretUri=https://<vault>.vault.azure.net/secrets/encryption-key/) — 32 bytes, base64>",
     "slotSetting": false

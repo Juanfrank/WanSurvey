@@ -1,7 +1,14 @@
-import { Inject, Injectable, Logger, NotFoundException, type MessageEvent } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  type BeforeApplicationShutdown,
+  type MessageEvent,
+} from '@nestjs/common';
 import { evaluate, truthy, type Scope, type Value } from '@wansurvey/logic';
 import { caseExpiryOf, projectSettings } from '@wansurvey/schema';
-import { Observable } from 'rxjs';
+import { Observable, type Subscriber } from 'rxjs';
 import { LIVE_REPO, type LiveRepo, type LiveTx } from './live-repo.js';
 import { BUS, projectChannel, type Bus } from '../jobs/bus.js';
 import { localDay } from '../stats/zoned-day.js';
@@ -106,8 +113,10 @@ export function forViewer(snap: LiveSnapshot, team: boolean): LiveSnapshot {
  * from closing the connection.
  */
 @Injectable()
-export class LiveService {
+export class LiveService implements BeforeApplicationShutdown {
   private readonly logger = new Logger('Live');
+  /** The open streams, ended at shutdown (an open stream would keep the server from closing). */
+  private readonly streams = new Set<Subscriber<MessageEvent>>();
 
   constructor(
     @Inject(LIVE_REPO) private readonly repo: LiveRepo,
@@ -246,6 +255,7 @@ export class LiveService {
     return new Observable<MessageEvent>((sub) => {
       let timer: ReturnType<typeof setTimeout> | null = null;
       let closed = false;
+      this.streams.add(sub);
       const send = async () => {
         timer = null;
         try {
@@ -269,11 +279,22 @@ export class LiveService {
       );
       return () => {
         closed = true;
+        this.streams.delete(sub);
         off();
         clearInterval(refresh);
         clearInterval(beat);
         if (timer) clearTimeout(timer);
       };
     });
+  }
+
+  /**
+   * Shutdown: every open stream ends (its response is completed), so closing the HTTP server does
+   * not wait for them. The dashboards' EventSource reconnects on its own, to a running instance.
+   */
+  beforeApplicationShutdown() {
+    const n = this.streams.size;
+    for (const sub of [...this.streams]) sub.complete();
+    if (n) this.logger.log(`Shutdown: ${n} live dashboard streams ended`);
   }
 }

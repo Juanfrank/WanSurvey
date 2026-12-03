@@ -51,10 +51,13 @@ services:
       DATABASE_ADMIN_URL: mssql://sa:Wansurvey_Dev1%21@mssql:1433/wansurvey?trustServerCertificate=true
       REDIS_URL: redis://redis:6379
     ports: ['3000:3000']
+    # Longer than SHUTDOWN_TIMEOUT_MS (25 s): the graceful shutdown finishes before Docker kills it.
+    stop_grace_period: 30s
   worker:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     profiles: ['full']
     command: ['node', 'dist/worker.js']
+    stop_grace_period: 30s
     # No HTTP port: the image's /health check is for the API.
     healthcheck: { disable: true }
     depends_on:

@@ -87,7 +87,7 @@ describe.skipIf(!configured)('SQL Server: the application lock of a scheduled jo
       return jobs;
     });
     await sleep(1500);
-    for (const jobs of instances) await jobs.onModuleDestroy();
+    for (const jobs of instances) await jobs.close();
     expect(most).toBe(1);
     expect(runs).toBeGreaterThan(1);
   });
