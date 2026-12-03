@@ -108,6 +108,13 @@ interface Risks {
 }
 
 /**
+ * After the stream is refused (an error answer, which EventSource does not retry): 30 s, doubled
+ * on each refusal up to 10 minutes (a signed-out tab left open does not knock every 30 s).
+ */
+const RETRY_STREAM_MS = 30_000;
+const RETRY_STREAM_MAX_MS = 10 * 60_000;
+
+/**
  * The live dashboard (M2): Server-Sent Events, reconnecting on its own. `onGoals` opens where
  * the goals are set (the project settings), from the goals card.
  */
@@ -117,14 +124,36 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
   const [live, setLive] = useState(false);
 
   useEffect(() => {
-    const es = new EventSource(`/api/v1/projects/${projectId}/live`, { withCredentials: true });
-    es.onopen = () => setLive(true);
-    es.onerror = () => setLive(false);
-    es.addEventListener('snapshot', (e) => {
-      setSnap(JSON.parse((e as MessageEvent<string>).data) as LiveSnapshot);
-      setLive(true);
-    });
-    return () => es.close();
+    let es: EventSource | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let wait = RETRY_STREAM_MS;
+    const open = () => {
+      const source = new EventSource(`/api/v1/projects/${projectId}/live`, {
+        withCredentials: true,
+      });
+      es = source;
+      source.onopen = () => {
+        setLive(true);
+        wait = RETRY_STREAM_MS;
+      };
+      source.onerror = () => {
+        setLive(false);
+        // EventSource reconnects by itself after a dropped stream, but not after an error answer
+        // (429 TOO_MANY_STREAMS with too many dashboards open, a 503 while busy): try again later.
+        if (source.readyState !== EventSource.CLOSED) return;
+        retry = setTimeout(open, wait);
+        wait = Math.min(wait * 2, RETRY_STREAM_MAX_MS);
+      };
+      source.addEventListener('snapshot', (e) => {
+        setSnap(JSON.parse((e as MessageEvent<string>).data) as LiveSnapshot);
+        setLive(true);
+      });
+    };
+    open();
+    return () => {
+      clearTimeout(retry);
+      es?.close();
+    };
   }, [projectId]);
 
   // Goals and risks name interviewers: for those who follow the team, not for clients.

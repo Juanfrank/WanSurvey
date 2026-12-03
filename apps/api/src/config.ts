@@ -184,6 +184,20 @@ const Env = z.object({
    */
   HTTP_KEEPALIVE_MS: z.coerce.number().int().min(1000).default(65_000),
   /**
+   * Longest time (ms) to receive a whole request, headers and body: a client that sends slower is
+   * answered 408. Node's own 300 s by default, as large uploads of scanned forms (100 MB) reach the
+   * API at the client's speed; 200 s on App Service, so the API lets go of a request before the
+   * front end gives up on it at 230 s (Node checks every 30 s). Does not limit the time to answer.
+   */
+  HTTP_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(10_000).default(300_000),
+  /**
+   * Live dashboard streams (Server-Sent Events) open at once in one API process: per person, and
+   * in all. Past either, 429 `TOO_MANY_STREAMS`. Each stream also ends after 25-30 minutes and the
+   * browser opens it again (docs/concurrency.md).
+   */
+  LIVE_STREAMS_PER_USER: z.coerce.number().int().min(1).max(1000).default(5),
+  LIVE_STREAMS_MAX: z.coerce.number().int().min(1).max(100_000).default(500),
+  /**
    * Graceful shutdown (ms): on SIGTERM the process stops taking requests, lets those under way
    * finish (up to 40 % of this), then the inline jobs (up to 40 %; the worker's jobs up to 80 %),
    * then closes its database pool and Redis. Past this it exits anyway. Keep it below App
@@ -457,7 +471,12 @@ const Env = z.object({
   WORKER_HEALTH_PORT: z.coerce.number().int().positive().optional(),
   /** IPs and CIDR ranges allowed to call /health (404 for the rest); empty: everyone. */
   HEALTH_ALLOWED_IPS: ipList,
-  /** Proxies in front of the API (load balancer, nginx…), for the client address. */
+  /**
+   * Proxies in front of the API (load balancer, nginx, App Service's front end…), for the client
+   * address: one per proxy that adds to X-Forwarded-For (docs/operations.md, "Proxies and
+   * timeouts"). Too few and every user counts as the nearest proxy; too many and a client can
+   * write its own address.
+   */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
   /**
    * Jobs a worker process runs at once: light ones (e-mail, figures, privacy) and heavy ones

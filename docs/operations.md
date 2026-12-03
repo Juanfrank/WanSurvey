@@ -14,7 +14,33 @@ How to run WanSurvey in production: what runs, how it is configured, and the rou
 
 TLS terminates at the load balancer, which sends `/` to the web containers. nginx serves the app with its security headers and proxies `/api/` to the API, so the session cookie stays first-party. Server-Sent Events (`/api/v1/projects/:id/live`) need proxy buffering off and a long read timeout; `infra/nginx/templates/default.conf.template` sets both, and a load balancer in front needs an idle timeout above 30 s.
 
-On Azure App Service, see [`azure.md`](azure.md). `docker compose --profile full up` runs the whole stack locally (SQL Server, Redis, API, worker, web on http://localhost:8080).
+On Azure App Service, see [`azure.md`](azure.md). `docker compose --profile full up` runs the whole stack locally (SQL Server, Redis, API, worker, web on http://localhost:8080; the API's port 3000 only on this machine).
+
+### Proxies and timeouts
+
+Every limit per address (sign-in, respondents, open links) reads the client's address from `X-Forwarded-For`, trusting as many proxies as `TRUST_PROXY_HOPS` says. Count each proxy that adds to that header between the client and the API: with too few, every user counts as the nearest proxy and the whole installation shares one allowance (429 for everyone in the field); with too many, a client can write the address it likes. Only the proxies may reach the API's port: one that clients reach directly lets them write their own address whatever the setting.
+
+| Deployment                                                          | Proxies in front of the API               | `TRUST_PROXY_HOPS` |
+| ------------------------------------------------------------------- | ----------------------------------------- | ------------------ |
+| App Service from the zip (`main.bicep`, docs/appservice-zip.md)     | App Service's front end                   | 1                  |
+| `docker compose --profile full`                                     | nginx (the web container)                 | 1                  |
+| Load balancer → nginx → API (the table above)                       | load balancer, nginx                      | 2                  |
+| nginx and the API in one App Service (sidecar, `localhost:3000`)    | App Service's front end, nginx            | 2                  |
+| nginx in one App Service, proxying to an API App Service of its own | front end, nginx, the API app's front end | 3                  |
+
+To check, sign in from outside and look at the latest sign-in in the audit log: the address must be your own public one, not a private address (10.x, 172.16-31.x, 192.168.x, 169.254.x) of a proxy.
+
+The timeouts along the way, shortest first, so that the API, not a proxy, decides how a slow request ends:
+
+| Where                                                      | Value                                                                          |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| API: whole request received (`HTTP_REQUEST_TIMEOUT_MS`)    | 300 s; 200 s on App Service (checked every 30 s), then 408                     |
+| nginx: waiting for the API's answer (`proxy_read_timeout`) | 220 s (live dashboards: 1 h; they send a heartbeat every 15 s)                 |
+| App Service's front end                                    | 230 s per request; about 240 s for an idle connection                          |
+| API keep-alive (`HTTP_KEEPALIVE_MS`)                       | 65 s by default; 245 s on App Service: above the idle time of what is in front |
+| nginx keep-alive with clients (`keepalive_timeout`)        | 245 s, for the same reason when a load balancer or front end is in front       |
+
+A load balancer of your own in front of nginx or the API: keep its idle timeout below these keep-alives (Azure Load Balancer: 4 minutes by default; AWS ALB: 60 s) and above 30 s (the live dashboards).
 
 ## Configuration
 

@@ -55,6 +55,7 @@ const NEVER_ON_SCREEN: Record<string, string> = {
   BAD_TYPE: 'background upload of recordings',
   SEGMENT_EXISTS: 'background upload of recordings',
   INTERVIEW_DECIDED: 'background upload of recordings',
+  TOO_MANY_STREAMS: 'the live dashboard’s stream: EventSource reads no body, and tries again later',
   NO_CONTACT: 'a case refused in a download: device.refused words',
   ON_THE_PHONE: 'a case refused in a download: device.refused words',
 };

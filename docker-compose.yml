@@ -50,7 +50,9 @@ services:
       DATABASE_URL: mssql://wansurvey_app:Wansurvey-App1%21@mssql:1433/wansurvey?trustServerCertificate=true
       DATABASE_ADMIN_URL: mssql://sa:Wansurvey_Dev1%21@mssql:1433/wansurvey?trustServerCertificate=true
       REDIS_URL: redis://redis:6379
-    ports: ['3000:3000']
+    # Only this machine: clients go through nginx (web, port 8080), the one proxy the API trusts
+    # (TRUST_PROXY_HOPS=1); one reaching 3000 directly could write its own X-Forwarded-For.
+    ports: ['127.0.0.1:3000:3000']
     # Longer than SHUTDOWN_TIMEOUT_MS (25 s): the graceful shutdown finishes before Docker kills it.
     stop_grace_period: 30s
   worker:

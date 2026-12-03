@@ -93,7 +93,10 @@ export class AnalysisController {
     return this.live.risks(ctx.tenantId, projectId);
   }
 
-  /** Server-Sent Events: `snapshot` on change, `heartbeat` every 15 s (M2). */
+  /**
+   * Server-Sent Events: `snapshot` on change, `heartbeat` every 15 s (M2); 429 TOO_MANY_STREAMS
+   * past the open streams allowed (`LiveService.stream`).
+   */
   @Sse('live')
   @RequirePermission('dashboards.read', PERM)
   stream(
@@ -104,6 +107,7 @@ export class AnalysisController {
       ctx.tenantId,
       projectId,
       can(ctx.memberships, 'metrics.team', projectId),
+      ctx.userId,
     );
   }
 

@@ -376,7 +376,12 @@ var settings = union(
     DB_WORKER_STATEMENT_TIMEOUT_MS: '600000'
     DB_LOCK_TIMEOUT_MS: '5000'
     MAX_CONCURRENT_REQUESTS: '60'
-    HTTP_KEEPALIVE_MS: '65000'
+    // Above the idle time of App Service's front end (about 240 s) before it drops a connection
+    // to the app: the front end never reuses one the API has just closed (sporadic 502s).
+    HTTP_KEEPALIVE_MS: '245000'
+    // A whole request within 200 s (Node checks every 30 s): the API lets go before the front
+    // end's 230 s.
+    HTTP_REQUEST_TIMEOUT_MS: '200000'
     SHUTDOWN_TIMEOUT_MS: '25000'
     // How long App Service waits after SIGTERM before it kills the process (s): longer than
     // SHUTDOWN_TIMEOUT_MS, so the graceful shutdown finishes (docs/azure.md).

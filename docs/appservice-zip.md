@@ -152,6 +152,14 @@ removed), so a client cannot pass as another by sending that header. A refused c
   lets jobs in memory finish (about 10 s), closes the database pool and exits; at
   `SHUTDOWN_TIMEOUT_MS` it exits whatever is left. Keep the stop limit 30-60 s, and longer than
   `SHUTDOWN_TIMEOUT_MS`. The log shows each step (`"context":"Shutdown"`).
+- `HTTP_KEEPALIVE_MS` (245 000) and `HTTP_REQUEST_TIMEOUT_MS` (200 000): App Service's front end
+  gives up on a request after 230 s and keeps idle connections to the app for about 240 s. The API
+  keeps them a little longer, so the front end never reuses one the API has just closed (a
+  sporadic 502), and lets go of a request that is still arriving before the front end does (Node
+  checks every 30 s, hence 200 s and not 229).
+- `LIVE_STREAMS_PER_USER` (5) and `LIVE_STREAMS_MAX` (500): live dashboard streams per person and
+  in all, per instance; past them 429 `TOO_MANY_STREAMS` and the dashboard tries again
+  30 s later, then less often.
 - `WEB_DIST`, `TRUST_PROXY_HOPS=1`, `WEBSITE_RUN_FROM_PACKAGE=1`,
   `SCM_DO_BUILD_DURING_DEPLOYMENT=false`: how the zip runs (the web app's folder, App Service's
   front end as the one proxy, the zip mounted read-only, no rebuild by Oryx).
