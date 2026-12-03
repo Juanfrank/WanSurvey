@@ -485,7 +485,7 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
       ['WORK', 2],
     ]);
     const both = await Promise.all(
-      ['a', 'b'].map((note) =>
+      ['Era el vecino', 'Era la prima'].map((note) =>
         post(sup, `/projects/${project}/cases/${second.caseId}/misidentified`, { note }),
       ),
     );
