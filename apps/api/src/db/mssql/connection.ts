@@ -92,6 +92,33 @@ export function parseMssqlUrl(url: string): Tedious.ConnectionConfiguration {
   };
 }
 
+/**
+ * Pooled connections that must never serve again: their session may carry state the next user
+ * must not see (SESSION_CONTEXT the end of a transaction failed to clear), or a transaction whose
+ * end failed. The pool closes one when it comes back, and its check before handing a connection
+ * out refuses it, so tarn throws it away and opens a new one (`LoggingPool`).
+ */
+const discarded = new WeakSet<object>();
+
+/**
+ * Marks the connection of the transaction `tx` to be closed instead of going back to the pool
+ * (see `discarded`). Only for a transaction that is still open (before its commit or rollback).
+ */
+export async function discardConnection(tx: Pick<Kysely<unknown>, 'getExecutor'>): Promise<void> {
+  // The transaction's executor hands out its one connection (no new one is asked of the pool).
+  await tx.getExecutor().provideConnection(async (c) => {
+    discarded.add(c);
+  });
+}
+
+/** Whether the connection was discarded (`discardConnection`); for the tests. */
+export function isDiscarded(connection: object): boolean {
+  return discarded.has(connection);
+}
+
+/** ROLLBACK without a transaction: SQL Server had already ended it. */
+const NO_TRANSACTION = 3903;
+
 /** How often a failure to open a connection is written, at most (the pool retries every second). */
 const CREATE_FAIL_LOG_MS = 30_000;
 
@@ -101,8 +128,17 @@ const CREATE_FAIL_LOG_MS = 30_000;
  * 30 s, with how many more failures there were meanwhile.
  */
 class LoggingPool<T> extends Tarn.Pool<T> {
+  private readonly close: (resource: T) => unknown;
+
   constructor(opts: ConstructorParameters<typeof Tarn.Pool<T>>[0]) {
-    super(opts);
+    // A discarded connection fails the check before it is handed out: tarn destroys it and
+    // opens another. Kysely's own check (`select 1`, and whether the socket broke) runs otherwise.
+    const validate = opts.validate;
+    super({
+      ...opts,
+      validate: (r: T) => (discarded.has(r as object) ? false : validate ? validate(r) : true),
+    });
+    this.close = opts.destroy ?? (() => undefined);
     let last = 0;
     let quiet = 0;
     this.on('createFail', (_id, err) => {
@@ -119,6 +155,21 @@ class LoggingPool<T> extends Tarn.Pool<T> {
         `Cannot open a database connection: ${err.message}${more}`,
       );
     });
+  }
+
+  /**
+   * A discarded connection is closed as it comes back (its session ends on the server at once);
+   * it still goes back to tarn, whose check refuses it before anyone gets it (see `validate`).
+   */
+  override release(resource: T): boolean {
+    if (discarded.has(resource as object)) {
+      Promise.resolve()
+        .then(() => this.close(resource))
+        .catch((err: unknown) =>
+          log().warn({ context: 'Database', err }, 'Could not close a discarded connection'),
+        );
+    }
+    return super.release(resource);
   }
 }
 
@@ -145,6 +196,34 @@ class PoolDialect extends MssqlDialect {
         : null;
     const acquire = driver.acquireConnection.bind(driver);
     const patched = new WeakSet<DatabaseConnection>();
+    // A connection whose commit or rollback failed may still hold the transaction (or its
+    // SESSION_CONTEXT): it is not handed out again. Kysely answers a failed commit with a
+    // rollback, whose own failure (nothing left to roll back, or the same lost connection) would
+    // hide why the commit failed: that one is reported.
+    const commitFailed = new WeakMap<DatabaseConnection, unknown>();
+    const commit = driver.commitTransaction.bind(driver);
+    const rollback = driver.rollbackTransaction.bind(driver);
+    driver.commitTransaction = async (connection) => {
+      try {
+        await commit(connection);
+      } catch (e) {
+        discarded.add(connection);
+        commitFailed.set(connection, e);
+        throw e;
+      }
+    };
+    driver.rollbackTransaction = async (connection) => {
+      const after = commitFailed.get(connection);
+      commitFailed.delete(connection);
+      try {
+        await rollback(connection);
+      } catch (e) {
+        // 3903: SQL Server had already ended the transaction (a deadlock victim, an error raised
+        // by a trigger); the connection is sound and serves again.
+        if (after !== undefined || mssqlNumber(e) !== NO_TRANSACTION) discarded.add(connection);
+        throw after ?? e;
+      }
+    };
     // The pooled connection itself is changed, not wrapped: the pool gets back the very object it
     // handed out (a wrapper would never be released, and the pool would run dry).
     driver.acquireConnection = async () => {
@@ -217,6 +296,51 @@ export function createMssqlDb<DB>(url: string, opts: MssqlOptions = {}): Kysely<
       opts,
     ),
   });
+}
+
+/**
+ * SQL Server errors that say the database is briefly unavailable and the work may be tried again
+ * (Azure SQL's list, plus 4221: a readable secondary not ready yet): cannot open the database
+ * (4060), resource limits (10928, 10929), a failover or reconfiguration under way (40197, 40501,
+ * 40613), and the server too busy to take the request (49918, 49919, 49920).
+ */
+const TRANSIENT_NUMBERS = new Set([
+  4060, 4221, 10928, 10929, 40197, 40501, 40613, 49918, 49919, 49920,
+]);
+/**
+ * Codes of the driver's own errors (tedious's `ConnectionError` and `RequestError`, never another
+ * library's: an HTTP call that loses its socket inside a transaction is not a database failure)
+ * when a connection is lost: the socket broke or was reset, or the connection closed (tedious
+ * answers ECLOSE for the request it was running, and EINVALIDSTATE for any request sent
+ * afterwards; ECONNCLOSED is the `mssql` package's name for it). A timeout counts only when the
+ * connection itself timed out (a `ConnectionError`): a statement that ran past its time limit is
+ * not tried again, as it would most likely run as long again.
+ */
+const TRANSIENT_CODES = new Set(['ESOCKET', 'ECONNRESET', 'ECONNCLOSED', 'ECLOSE']);
+
+/**
+ * Whether an error (possibly wrapped, or one of several the driver reports together) is
+ * transient: the database or the connection failed for a moment, and the same work may succeed
+ * if tried again on another connection.
+ */
+export function isTransient(e: unknown): boolean {
+  const seen = new Set<unknown>();
+  const visit = (x: unknown, depth: number): boolean => {
+    if (!x || typeof x !== 'object' || depth > 4 || seen.has(x)) return false;
+    seen.add(x);
+    if (Array.isArray(x)) return x.some((y) => visit(y, depth + 1));
+    const o = x as { number?: unknown; code?: unknown; message?: unknown };
+    if (typeof o.number === 'number' && TRANSIENT_NUMBERS.has(o.number)) return true;
+    const lost = x instanceof Tedious.ConnectionError;
+    if ((lost || x instanceof Tedious.RequestError) && typeof o.code === 'string') {
+      if (TRANSIENT_CODES.has(o.code)) return true;
+      if (o.code === 'ETIMEOUT' && lost) return true;
+      if (o.code === 'EINVALIDSTATE' && /Final state/.test(String(o.message))) return true;
+    }
+    const inner = x as { cause?: unknown; errors?: unknown };
+    return visit(inner.cause, depth + 1) || visit(inner.errors, depth + 1);
+  };
+  return visit(e, 0);
 }
 
 /** The SQL Server error number of a (possibly wrapped) driver error. */
