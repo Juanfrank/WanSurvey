@@ -8,6 +8,7 @@ import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { CaseFull } from '../interviews/interviews-repo.js';
+import type { RecordingFile } from '../audio/audio.service.js';
 
 /**
  * The database side of personal-data handling (sealing, retention, erasure and access requests),
@@ -30,10 +31,15 @@ export interface MismatchRow {
 
 export interface PrivacyTx extends CasesTx {
   caseRow(projectId: string, caseId: string): Promise<CaseFull | null>;
-  /** Cases with a plain value in one of these personal fields. */
+  /**
+   * Cases with a plain value in one of these personal fields: at most `limit`, in id order, after
+   * the case `after` (a page; null for the first).
+   */
   unsealed(
     projectId: string,
     fields: string[],
+    limit: number,
+    after: string | null,
   ): Promise<{ id: string; sample: Record<string, unknown>; samplePii: string | null }[]>;
   /**
    * Cases not yet anonymised whose retention period ended before `before`: finished or withdrawn
@@ -68,8 +74,12 @@ export interface PrivacyTx extends CasesTx {
   ): Promise<{ id: string; answers: unknown; state: unknown; compiled: unknown }[]>;
   scrubInterview(id: string, answers: unknown, state: unknown, now: Date): Promise<void>;
   eraseHistory(interviewId: string, names: string[]): Promise<void>;
-  /** Deletes the recordings of the interviews: each file through `remove`, then its row. */
-  eraseAudio(interviewIds: string[], remove: (key: string) => Promise<void>): Promise<number>;
+  /**
+   * The recordings of the interviews. Nothing is deleted here: the files go after the transaction
+   * commits, then their rows (`AudioService.removeRecordings`), so no lock is held while Blob
+   * Storage answers.
+   */
+  recordingsOf(interviewIds: string[]): Promise<RecordingFile[]>;
   mismatches(caseId: string): Promise<MismatchRow[]>;
   setMismatch(
     id: string,
@@ -128,15 +138,15 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
     } as unknown as CaseFull;
   }
 
-  async unsealed(projectId: string, fields: string[]) {
+  async unsealed(projectId: string, fields: string[], limit: number, after: string | null) {
     const res = await ksql<{ id: string; sample: string; sample_pii: string | null }>`
-      SELECT c.id, c.sample, c.sample_pii FROM cases c
+      SELECT TOP (${limit}) c.id, c.sample, c.sample_pii FROM cases c
       WHERE c.project_id = ${projectId}
+        ${after ? ksql`AND c.id > CAST(${after} AS uniqueidentifier)` : ksql``}
         AND EXISTS (SELECT 1 FROM OPENJSON(c.sample) s
                     WHERE s.[key] COLLATE DATABASE_DEFAULT IN
-                      (SELECT f.[value] FROM OPENJSON(${JSON.stringify(fields)}) f))`.execute(
-      this.xtx,
-    );
+                      (SELECT f.[value] FROM OPENJSON(${JSON.stringify(fields)}) f))
+      ORDER BY c.id`.execute(this.xtx);
     return res.rows.map((r) => ({
       id: low(r.id),
       sample: parse<Record<string, unknown>>(r.sample),
@@ -318,25 +328,14 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       .execute();
   }
 
-  async eraseAudio(interviewIds: string[], remove: (key: string) => Promise<void>) {
-    if (!interviewIds.length) return 0;
+  async recordingsOf(interviewIds: string[]) {
+    if (!interviewIds.length) return [];
     const rows = await this.xtx
       .selectFrom('interview_audio')
       .select(['id', 'storage_key'])
       .where('interview_id', 'in', interviewIds)
       .execute();
-    // The files first: a failure leaves the rows, so the erasure can be repeated.
-    for (const r of rows) await remove(r.storage_key);
-    if (rows.length)
-      await this.xtx
-        .deleteFrom('interview_audio')
-        .where(
-          'id',
-          'in',
-          rows.map((r) => r.id),
-        )
-        .execute();
-    return rows.length;
+    return rows.map((r) => ({ id: low(r.id), key: r.storage_key }));
   }
 
   async eraseHistory(interviewId: string, names: string[]) {

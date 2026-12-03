@@ -70,6 +70,12 @@ BEGIN
   SET @sql = N'CREATE DATABASE ' + QUOTENAME(@DbName);
   EXEC (@sql);
 END;
+-- Reads see the last committed version instead of waiting for writers (07-read-committed-snapshot.sql).
+IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @DbName AND is_read_committed_snapshot_on = 0)
+BEGIN
+  SET @sql = N'ALTER DATABASE ' + QUOTENAME(@DbName) + N' SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE';
+  EXEC (@sql);
+END;
 -- The owner of the database is `dbo` in it: the migrations, and the owner procedures that the
 -- application runs (EXECUTE AS OWNER), act as dbo, which the row-level security lets through.
 SET @sql = N'ALTER AUTHORIZATION ON DATABASE::' + QUOTENAME(@DbName) + N' TO ' + QUOTENAME(@OwnerLogin);

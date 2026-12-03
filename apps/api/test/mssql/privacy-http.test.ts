@@ -108,7 +108,46 @@ describe.skipIf(!configured)('SQL Server: personal data over HTTP', () => {
   const seal = () =>
     t.app
       .get<PrivacyRepo>(PRIVACY_REPO)
-      .inTenant(tenant.id, (tx) => privacy.sealProject(tx, project));
+      .inTenant(tenant.id, async (tx) => (await privacy.sealProject(tx, project)).sealed);
+
+  it('reads the cases to seal a page at a time, and the hourly job seals every page', async () => {
+    const p = await createProject(t.owner, tenant.id);
+    await sql`INSERT INTO sample_fields (id, tenant_id, project_id, name, type, pii)
+              VALUES (${randomUUID()}, ${tenant.id}, ${p}, 'first_name', 'text', 1)`.execute(
+      t.owner,
+    );
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const id = randomUUID();
+      ids.push(id);
+      await sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status)
+                VALUES (${id}, ${tenant.id}, ${p}, ${'S' + id.slice(-6)},
+                  ${json({ first_name: `Ana ${i}` })}, 'fresh')`.execute(t.owner);
+    }
+    const page = (after: string | null) =>
+      t.app
+        .get<PrivacyRepo>(PRIVACY_REPO)
+        .inTenant(tenant.id, (tx) => tx.unsealed(p, ['first_name'], 2, after));
+    const seen: string[] = [];
+    let after: string | null = null;
+    const sizes: number[] = [];
+    for (;;) {
+      const rowsOf = await page(after);
+      sizes.push(rowsOf.length);
+      seen.push(...rowsOf.map((r) => r.id));
+      if (rowsOf.length < 2) break;
+      after = rowsOf[rowsOf.length - 1]!.id;
+    }
+    expect(sizes).toEqual([2, 2, 1]);
+    expect(seen.sort()).toEqual(ids.sort());
+
+    expect(await privacy.sealAll()).toBeGreaterThanOrEqual(5);
+    expect(await page(null)).toEqual([]);
+    const [a] = await rows(
+      sql`SELECT details FROM audit_log WHERE action = 'cases.pii_sealed' AND target_id = ${p}`,
+    );
+    expect(JSON.parse(a!.details as string)).toEqual({ cases: 5, fields: ['first_name'] });
+  });
 
   it('seals personal sample fields, still shown on reveal and found by name', async () => {
     const id = await newCase({ first_name: 'Rosa María', last_name: 'Quispe', region: 2 });

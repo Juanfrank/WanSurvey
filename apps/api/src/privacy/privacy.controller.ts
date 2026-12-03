@@ -50,7 +50,7 @@ export class PrivacyController {
   @HttpCode(200)
   @RequirePermission('cases.edit', PERM)
   @ApiBody({ schema: z.toJSONSchema(EraseBody) as object })
-  async erase(
+  erase(
     @Auth() ctx: AuthContext,
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Param('caseId', ParseUUIDPipe) caseId: string,
@@ -58,11 +58,7 @@ export class PrivacyController {
   ) {
     if (!can(ctx.memberships, 'pii.view', projectId))
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You may not do this' });
-    const out = await this.repo.inTenant(ctx.tenantId, (t) =>
-      this.privacy.anonymise(t, ctx, projectId, caseId, 'request', body.note),
-    );
-    await this.privacy.refreshAnalysis();
-    return out;
+    return this.privacy.erase(ctx, projectId, caseId, body.note);
   }
 }
 

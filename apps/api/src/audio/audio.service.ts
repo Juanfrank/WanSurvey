@@ -14,7 +14,9 @@ import { sql } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import { AuditService } from '../audit/audit.service.js';
 import { can, isClosed, lateUploadAllowed, type AuthContext } from '../common/auth-context.js';
+import { isUniqueViolation } from '../db/common.js';
 import { Engine } from '../db/engine.js';
+import type { MssqlTx } from '../db/mssql/database.js';
 import { BlobStorage, LocalStorage, type ExportStorage } from '../exports/storage.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { inSample } from '../review/flags.js';
@@ -56,6 +58,15 @@ export function drawFor(interviewId: string, a: AudioSettings, mode: string): Dr
     return { record: false };
   return { record: true, consentText: a.consentText, consentVersion: a.consentVersion };
 }
+
+/** A recording to delete: its row and its file. */
+export interface RecordingFile {
+  id: string;
+  key: string;
+}
+
+/** Recordings read and deleted per transaction by the nightly jobs. */
+const RECORDING_BATCH = 500;
 
 export interface SegmentRow {
   segment: number;
@@ -103,7 +114,9 @@ export class AudioService implements OnModuleInit {
     if (sha !== meta.sha256.toLowerCase())
       throw new BadRequestException({ code: 'BAD_HASH', message: 'The checksum does not match' });
 
-    return this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
+    // Checked in one short transaction, the file written with none open (Blob Storage may take
+    // seconds), the row added in another: no connection is held while the file goes up.
+    const target = await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
       const iv = await tx
         .selectFrom('interviews')
         .select(['id', 'project_id', 'interviewer_id', 'mode', 'status', 'started_at'])
@@ -121,13 +134,7 @@ export class AudioService implements OnModuleInit {
         : can(ctx.memberships, 'interviews.conduct', projectId);
       if (!allowed)
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
-      // A decided interview's evidence is settled: the retention period already runs from the
-      // decision, and what the reviewer heard must stay what is kept.
-      if (iv.status === 'approved' || iv.status === 'rejected')
-        throw new ConflictException({
-          code: 'INTERVIEW_DECIDED',
-          message: 'This interview has been decided; no more audio is taken',
-        });
+      await this.stillTaking(tx, interviewId);
       const project = await tx
         .selectFrom('projects')
         .select('settings')
@@ -152,46 +159,98 @@ export class AudioService implements OnModuleInit {
           code: 'CONSENT_REQUIRED',
           message: 'No consent recorded yet',
         });
+      const existing = await this.segmentSha(tx, interviewId, segment);
+      return { projectId: iv.project_id, existing };
+    });
+    if (target.existing !== null) return this.sameSegment(target.existing, sha);
 
-      const existing = await tx
-        .selectFrom('interview_audio')
-        .select(['sha256'])
-        .where('interview_id', '=', interviewId)
-        .where('segment', '=', segment)
-        .executeTakeFirst();
-      if (existing) {
-        if (existing.sha256 === sha) return { stored: false };
-        throw new ConflictException({
-          code: 'SEGMENT_EXISTS',
-          message: 'That segment holds other audio',
-        });
-      }
-      const key = `${ctx.tenantId}/${iv.project_id.toLowerCase()}/${interviewId}/${segment}`;
-      const w = this.storage.create(key, meta.contentType);
-      try {
-        await w.write(body);
-        await w.done();
-      } catch (e) {
-        await w.abort();
-        throw e;
-      }
-      await tx
-        .insertInto('interview_audio')
-        .values({
-          id: uuidv7(),
-          tenant_id: ctx.tenantId,
-          project_id: iv.project_id,
-          interview_id: interviewId,
-          segment,
-          storage_key: key,
-          content_type: meta.contentType,
-          bytes: body.length,
-          duration_ms: Math.max(0, Math.round(meta.durationMs)),
-          sha256: sha,
-          uploaded_at: new Date(),
-        })
-        .execute();
+    // A file of its own for each upload, named after the row it is for: two uploads of one
+    // segment at once (a retry while the first is still going up) never write, abort or delete
+    // each other's file. Earlier files are named by the segment alone; each row keeps its key.
+    const id = uuidv7();
+    const key = `${ctx.tenantId}/${target.projectId.toLowerCase()}/${interviewId}/${segment}-${id}`;
+    const w = this.storage.create(key, meta.contentType);
+    try {
+      await w.write(body);
+      await w.done();
+    } catch (e) {
+      await w.abort();
+      throw e;
+    }
+    try {
+      await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
+        // Decided or erased while the file went up: it is not kept.
+        await this.stillTaking(tx, interviewId);
+        await tx
+          .insertInto('interview_audio')
+          .values({
+            id,
+            tenant_id: ctx.tenantId,
+            project_id: target.projectId,
+            interview_id: interviewId,
+            segment,
+            storage_key: key,
+            content_type: meta.contentType,
+            bytes: body.length,
+            duration_ms: Math.max(0, Math.round(meta.durationMs)),
+            sha256: sha,
+            uploaded_at: new Date(),
+          })
+          .execute();
+      });
       return { stored: true };
+    } catch (e) {
+      // No row for this file: it is nobody's.
+      await this.storage.remove(key).catch(() => undefined);
+      if (!isUniqueViolation(e)) throw e;
+      // Another upload of this segment got in first, meanwhile: the same audio is the duplicate
+      // it looks like, other audio is refused.
+      const won = await this.engine.sql.withTenant(ctx.tenantId, (tx) =>
+        this.segmentSha(tx, interviewId, segment),
+      );
+      // (Its row gone again since, by an erasure: an error, and the device tries later.)
+      if (won === null) throw e;
+      return this.sameSegment(won, sha);
+    }
+  }
+
+  /**
+   * Refuses audio for an interview that is decided (its evidence is settled: the retention period
+   * already runs from the decision, and what the reviewer heard must stay what is kept), or whose
+   * case was erased (the voice is the person's data).
+   */
+  private async stillTaking(tx: MssqlTx, interviewId: string) {
+    const r = await sql<{ status: string; erased: number }>`
+      SELECT i.status, CASE WHEN c.anonymised_at IS NULL THEN 0 ELSE 1 END AS erased
+      FROM interviews i LEFT JOIN cases c ON c.id = i.case_id
+      WHERE i.id = ${interviewId}`.execute(tx);
+    const iv = r.rows[0];
+    if (!iv || iv.erased)
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+    if (iv.status === 'approved' || iv.status === 'rejected')
+      throw new ConflictException({
+        code: 'INTERVIEW_DECIDED',
+        message: 'This interview has been decided; no more audio is taken',
+      });
+  }
+
+  /** The hash of a segment already kept, or null. */
+  private async segmentSha(tx: MssqlTx, interviewId: string, segment: number) {
+    const r = await tx
+      .selectFrom('interview_audio')
+      .select(['sha256'])
+      .where('interview_id', '=', interviewId)
+      .where('segment', '=', segment)
+      .executeTakeFirst();
+    return r ? r.sha256 : null;
+  }
+
+  /** A segment sent again: harmless with the same audio, refused with other audio. */
+  private sameSegment(kept: string, sha: string): { stored: boolean } {
+    if (kept === sha) return { stored: false };
+    throw new ConflictException({
+      code: 'SEGMENT_EXISTS',
+      message: 'That segment holds other audio',
     });
   }
 
@@ -280,62 +339,106 @@ export class AudioService implements OnModuleInit {
 
   // Life of the files
 
-  /** Removes one file from the container (an erasure goes through here). */
-  removeFile(key: string): Promise<void> {
-    return this.storage.remove(key);
-  }
-
-  /** Deletes recordings and their rows; the files first, so a failure leaves rows to retry. */
-  async eraseInterviews(
-    tx: Parameters<AuditService['recordIn']>[0],
-    interviewIds: string[],
+  /**
+   * Deletes recordings: the files first, with no transaction open (Blob Storage may be slow), then
+   * the rows of the files that went, in one short transaction, with `audit` written in it. A file
+   * that cannot be deleted is logged and keeps its row, so it is tried again (the nightly jobs).
+   * `retention`: the nightly jobs, which also reach an organisation closed in single-tenant mode;
+   * otherwise a request of the organisation. Returns how many went.
+   */
+  async removeRecordings(
+    tenantId: string,
+    files: RecordingFile[],
+    opts: { retention: boolean; audit?: (tx: MssqlTx, n: number) => Promise<unknown> },
   ): Promise<number> {
-    if (!interviewIds.length) return 0;
-    const rows = await tx
-      .selectFrom('interview_audio')
-      .select(['id', 'storage_key'])
-      .where('interview_id', 'in', interviewIds)
-      .execute();
-    for (const r of rows) await this.storage.remove(r.storage_key);
-    if (rows.length)
-      await tx
-        .deleteFrom('interview_audio')
-        .where(
-          'id',
-          'in',
-          rows.map((r) => r.id),
-        )
-        .execute();
-    return rows.length;
+    const gone: string[] = [];
+    for (const f of files) {
+      try {
+        await this.storage.remove(f.key);
+        gone.push(f.id);
+      } catch (e) {
+        this.logger.error(
+          `Recording ${f.id} of ${tenantId} not deleted, tried again tonight: ${(e as Error).message}`,
+        );
+      }
+    }
+    if (!gone.length) return 0;
+    const work = async (tx: MssqlTx) => {
+      const r = await tx.deleteFrom('interview_audio').where('id', 'in', gone).executeTakeFirst();
+      const n = Number(r.numDeletedRows);
+      if (n && opts.audit) await opts.audit(tx, n);
+      return n;
+    };
+    return opts.retention
+      ? this.engine.sql.withTenantForRetention(tenantId, work)
+      : this.engine.sql.withTenant(tenantId, work);
   }
 
-  /** Nightly: recordings kept longer than their project says, after the interview was decided. */
+  /**
+   * Recordings of erased (anonymised) cases still there because deleting their file failed:
+   * nightly, with the personal-data retention. Returns how many went.
+   */
+  async eraseLeftovers(tenantId: string): Promise<number> {
+    let n = 0;
+    for (;;) {
+      const files = await this.engine.sql.withTenantForRetention(tenantId, async (tx) =>
+        recordings(
+          await sql<{ id: string; storage_key: string }>`
+            SELECT TOP (${RECORDING_BATCH}) a.id, a.storage_key FROM interview_audio a
+            JOIN interviews i ON i.id = a.interview_id
+            JOIN cases c ON c.id = i.case_id
+            WHERE c.anonymised_at IS NOT NULL
+            ORDER BY a.id`.execute(tx),
+        ),
+      );
+      if (!files.length) return n;
+      const gone = await this.removeRecordings(tenantId, files, { retention: true });
+      n += gone;
+      // Files that would not go wait for the next night.
+      if (gone < files.length || files.length < RECORDING_BATCH) return n;
+    }
+  }
+
+  /**
+   * Nightly: recordings kept longer than their project says, after the interview was decided. A
+   * batch of rows is read in one short transaction, its files deleted with none open, and the rows
+   * deleted (and logged) in another.
+   */
   async retentionAll(now = new Date()): Promise<number> {
     let n = 0;
     for (const tenantId of await this.engine.allTenantIdsForRetention()) {
       try {
-        n += await this.engine.sql.withTenantForRetention(tenantId, async (tx) => {
-          const projects = await tx.selectFrom('projects').select(['id', 'settings']).execute();
-          let m = 0;
-          for (const p of projects) {
-            const days = projectSettings(JSON.parse(p.settings)).audio.retentionDays;
-            const cutoff = new Date(now.getTime() - days * 86_400_000);
-            const due = await sql<{ id: string }>`
-              SELECT DISTINCT a.interview_id AS id FROM interview_audio a
-              JOIN interviews i ON i.id = a.interview_id
-              WHERE a.project_id = ${p.id} AND i.status IN ('approved', 'rejected')
-                AND COALESCE(i.reviewed_at, i.submitted_at) < ${cutoff.toISOString()}`.execute(tx);
-            const ids = due.rows.map((r) => r.id.toLowerCase());
-            const gone = await this.eraseInterviews(tx, ids);
-            if (gone)
-              await this.audit.recordIn(tx, { tenantId } as AuthContext, {
-                action: 'audio.deleted',
-                details: { projectId: p.id.toLowerCase(), reason: 'retention', segments: gone },
-              });
-            m += gone;
+        const projects = await this.engine.sql.withTenantForRetention(tenantId, (tx) =>
+          tx.selectFrom('projects').select(['id', 'settings']).execute(),
+        );
+        for (const p of projects) {
+          const days = projectSettings(JSON.parse(p.settings)).audio.retentionDays;
+          const cutoff = new Date(now.getTime() - days * 86_400_000);
+          const projectId = p.id.toLowerCase();
+          for (;;) {
+            const files = await this.engine.sql.withTenantForRetention(tenantId, async (tx) =>
+              recordings(
+                await sql<{ id: string; storage_key: string }>`
+                  SELECT TOP (${RECORDING_BATCH}) a.id, a.storage_key FROM interview_audio a
+                  JOIN interviews i ON i.id = a.interview_id
+                  WHERE a.project_id = ${p.id} AND i.status IN ('approved', 'rejected')
+                    AND COALESCE(i.reviewed_at, i.submitted_at) < ${cutoff.toISOString()}
+                  ORDER BY a.id`.execute(tx),
+              ),
+            );
+            if (!files.length) break;
+            const gone = await this.removeRecordings(tenantId, files, {
+              retention: true,
+              audit: (tx, segments) =>
+                this.audit.recordIn(tx, { tenantId } as AuthContext, {
+                  action: 'audio.deleted',
+                  details: { projectId, reason: 'retention', segments },
+                }),
+            });
+            n += gone;
+            if (gone < files.length || files.length < RECORDING_BATCH) break;
           }
-          return m;
-        });
+        }
       } catch (e) {
         this.logger.error(`Audio retention failed for ${tenantId}: ${(e as Error).message}`);
       }
@@ -343,6 +446,9 @@ export class AudioService implements OnModuleInit {
     return n;
   }
 }
+
+const recordings = (r: { rows: { id: string; storage_key: string }[] }): RecordingFile[] =>
+  r.rows.map((x) => ({ id: x.id.toLowerCase(), key: x.storage_key }));
 
 /** Passes on bytes `start..end` (inclusive) of a stream. */
 function sliceStream(source: Readable, start: number, end: number): Readable {

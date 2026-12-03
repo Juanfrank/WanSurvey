@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AudioService } from '../../src/audio/audio.service.js';
-import { LocalStorage } from '../../src/exports/storage.js';
+import { LocalStorage, type StorageWriter } from '../../src/exports/storage.js';
+import { PrivacyService } from '../../src/privacy/privacy.service.js';
 import {
   auditActions,
   bootstrap,
@@ -35,6 +36,48 @@ const definition = {
     },
   ],
 };
+/**
+ * Local files, with two test controls: files whose key contains one of `failing` cannot be
+ * deleted (Blob Storage down), and `hold(n)` makes the next `n` uploads wait for each other
+ * before their file is made visible, so their rows race.
+ */
+class TestStorage extends LocalStorage {
+  readonly failing = new Set<string>();
+  private gate: { left: number; open: () => void; opened: Promise<void> } | null = null;
+
+  hold(n: number) {
+    let open!: () => void;
+    const opened = new Promise<void>((r) => (open = r));
+    this.gate = { left: n, open, opened };
+  }
+
+  override create(key: string): StorageWriter {
+    const w = super.create(key);
+    const g = this.gate;
+    if (!g) return w;
+    return {
+      get size() {
+        return w.size;
+      },
+      write: (c) => w.write(c),
+      abort: () => w.abort(),
+      done: async () => {
+        if (--g.left <= 0) {
+          this.gate = null;
+          g.open();
+        }
+        await g.opened;
+        await w.done();
+      },
+    };
+  }
+
+  override async remove(key: string) {
+    if ([...this.failing].some((f) => key.includes(f))) throw new Error('Storage unavailable');
+    await super.remove(key);
+  }
+}
+
 const TEXT = 'Vamos a grabar esta entrevista para controlar su calidad. ¿Está de acuerdo?';
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
@@ -42,6 +85,7 @@ const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 describe.skipIf(!configured)('SQL Server: interview audio', () => {
   let t: MssqlTestApp;
   let dir: string;
+  let storage: TestStorage;
   let tenant: { id: string; slug: string };
   let project: string;
   let qid: string;
@@ -60,7 +104,8 @@ describe.skipIf(!configured)('SQL Server: interview audio', () => {
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'ws-audio-'));
-    t = await bootstrap({ audioStorage: new LocalStorage(dir) });
+    storage = new TestStorage(dir);
+    t = await bootstrap({ audioStorage: storage });
     tenant = await createTenant(t.owner);
     project = await createProject(t.owner, tenant.id);
     qid = await createQuestionnaire(t.owner, tenant.id, project, { definition, publish: true });
@@ -125,6 +170,13 @@ describe.skipIf(!configured)('SQL Server: interview audio', () => {
         },
       ],
     });
+  /** Where a segment's file is, from its row. */
+  const fileOf = async (interviewId: string, segment = 0) => {
+    const [r] = await rows(
+      sql`SELECT storage_key FROM interview_audio WHERE interview_id = ${interviewId} AND segment = ${segment}`,
+    );
+    return join(dir, r!.storage_key as string);
+  };
   const settings = (audio: object) => patch(pm, `/projects/${project}`, { settings: { audio } });
   const headers = (b: Buffer, extra: Record<string, string> = {}) => ({
     'content-type': 'audio/webm;codecs=opus',
@@ -163,7 +215,11 @@ describe.skipIf(!configured)('SQL Server: interview audio', () => {
     expect((await consent(iv.id, iv.device, true, 2)).status).toBe(200);
     res = await put(me, `/interviews/${iv.id}/audio/0`, b0, headers(b0));
     expect(res.status, JSON.stringify(res.body)).toBe(204);
-    expect(readdirSync(join(dir, tenant.id, project, iv.id))).toEqual(['0']);
+    // Named by its segment and its row.
+    const [kept] = await rows(sql`SELECT id FROM interview_audio WHERE interview_id = ${iv.id}`);
+    expect(readdirSync(join(dir, tenant.id, project, iv.id))).toEqual([
+      `0-${String(kept!.id).toLowerCase()}`,
+    ]);
   });
 
   it('takes a segment once, refuses bad ones, and is the interviewer’s own', async () => {
@@ -255,6 +311,46 @@ describe.skipIf(!configured)('SQL Server: interview audio', () => {
     expect((await api(reviewer).get(`${url}/9`)).status).toBe(404);
   });
 
+  it('takes the same segment sent twice at once once, and other audio racing for it never', async () => {
+    const iv = await start('dev-audio-race');
+    await consent(iv.id, iv.device, true);
+    const files = () => readdirSync(join(dir, tenant.id, project, iv.id));
+    const keptFile = async (segment: number) => (await fileOf(iv.id, segment)).split('/').pop();
+
+    // The same audio twice at once (a retry while the first is still going up): both are told
+    // it is kept; one row, one file.
+    const b = Buffer.from('opus-race-same');
+    storage.hold(2);
+    const same = await Promise.all([
+      put(me, `/interviews/${iv.id}/audio/0`, b, headers(b)),
+      put(me, `/interviews/${iv.id}/audio/0`, b, headers(b)),
+    ]);
+    expect(same.map((r) => r.status)).toEqual([204, 204]);
+    expect(
+      await rows(sql`SELECT 1 AS x FROM interview_audio WHERE interview_id = ${iv.id}`),
+    ).toHaveLength(1);
+    // The second upload's own file went with its row.
+    expect(files()).toEqual([await keptFile(0)]);
+
+    // Other audio for one segment at once: one is kept, the other refused, and its file removed.
+    const x = Buffer.from('opus-race-x');
+    const y = Buffer.from('opus-race-y');
+    storage.hold(2);
+    const other = await Promise.all([
+      put(me, `/interviews/${iv.id}/audio/1`, x, headers(x)),
+      put(me, `/interviews/${iv.id}/audio/1`, y, headers(y)),
+    ]);
+    expect(other.map((r) => r.status).sort()).toEqual([204, 409]);
+    expect(other.find((r) => r.status === 409)!.body.code).toBe('SEGMENT_EXISTS');
+    const [row] = await rows(
+      sql`SELECT sha256 FROM interview_audio WHERE interview_id = ${iv.id} AND segment = 1`,
+    );
+    const won = row!.sha256 as string;
+    expect([sha(x), sha(y)]).toContain(won);
+    expect(files().filter((f) => f.startsWith('1-'))).toEqual([await keptFile(1)]);
+    expect(sha(readFileSync(await fileOf(iv.id, 1)))).toBe(won);
+  });
+
   it('never reaches another organisation’s recordings', async () => {
     const iv = await start('dev-audio-5');
     await consent(iv.id, iv.device, true);
@@ -277,7 +373,7 @@ describe.skipIf(!configured)('SQL Server: interview audio', () => {
     await consent(iv.id, iv.device, true);
     const b = Buffer.from('to-expire');
     await put(me, `/interviews/${iv.id}/audio/0`, b, headers(b)).expect(204);
-    const kept = join(dir, tenant.id, project, iv.id, '0');
+    const kept = await fileOf(iv.id);
     expect(existsSync(kept)).toBe(true);
     const svc = t.app.get(AudioService);
 
@@ -306,7 +402,7 @@ describe.skipIf(!configured)('SQL Server: interview audio', () => {
     const b = Buffer.from('a-voice');
     await put(me, `/interviews/${iv.id}/audio/0`, b, headers(b)).expect(204);
     const [c] = await rows(sql`SELECT case_id FROM interviews WHERE id = ${iv.id}`);
-    const kept = join(dir, tenant.id, project, iv.id, '0');
+    const kept = await fileOf(iv.id);
     expect(existsSync(kept)).toBe(true);
     const erased = await post(
       pm,
@@ -347,5 +443,103 @@ describe.skipIf(!configured)('SQL Server: interview audio', () => {
     ).toHaveLength(1);
     await sql`UPDATE memberships SET project_id = ${project}
       WHERE user_id = ${iUser.id} AND project_id = ${elsewhere}`.execute(t.owner);
+  });
+
+  it('anonymises past one batch, deleting recordings after each commit; a file that will not go is tried again', async () => {
+    await settings({ enabled: true, samplePercent: 100, consentText: TEXT, retentionDays: 90 });
+    const privacy = t.app.get(PrivacyService);
+    const recorded = async (device: string, words: string) => {
+      const iv = await start(device);
+      await consent(iv.id, iv.device, true);
+      const b = Buffer.from(words);
+      await put(me, `/interviews/${iv.id}/audio/0`, b, headers(b)).expect(204);
+      const [c] = await rows(sql`SELECT case_id FROM interviews WHERE id = ${iv.id}`);
+      return { iv: iv.id, caseId: String(c!.case_id).toLowerCase(), file: await fileOf(iv.id) };
+    };
+    const stuck = await recorded('dev-audio-r1', 'voice-that-sticks');
+    const goes = await recorded('dev-audio-r2', 'voice-that-goes');
+    // More finished cases than one transaction takes (100).
+    const tag = randomUUID().slice(0, 8);
+    await sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status)
+      SELECT NEWID(), ${tenant.id}, ${project}, CONCAT(${'B' + tag + '-'}, n), N'{}', 'finalised'
+      FROM (SELECT TOP (150) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects) x`.execute(
+      t.owner,
+    );
+    await sql`UPDATE cases SET status = 'finalised', updated_at = DATEADD(day, -40, SYSDATETIMEOFFSET())
+      WHERE id IN (${stuck.caseId}, ${goes.caseId}) OR external_id LIKE ${'B' + tag + '-%'}`.execute(
+      t.owner,
+    );
+    await sql`UPDATE projects SET settings = JSON_MODIFY(settings, '$.retention', JSON_QUERY(N'{"anonymiseAfterDays":30}'))
+      WHERE id = ${project}`.execute(t.owner);
+    storage.failing.add(stuck.iv);
+    try {
+      expect(await privacy.retentionAll()).toBeGreaterThanOrEqual(152);
+      const [left] = await rows(
+        sql`SELECT COUNT(*) AS n FROM cases WHERE anonymised_at IS NULL
+            AND (id IN (${stuck.caseId}, ${goes.caseId}) OR external_id LIKE ${'B' + tag + '-%'})`,
+      );
+      expect(Number(left!.n)).toBe(0);
+      // One file went, with its row; the other could not, and keeps its row for the next night.
+      expect(existsSync(goes.file)).toBe(false);
+      expect(
+        await rows(sql`SELECT 1 AS x FROM interview_audio WHERE interview_id = ${goes.iv}`),
+      ).toHaveLength(0);
+      expect(existsSync(stuck.file)).toBe(true);
+      expect(
+        await rows(sql`SELECT 1 AS x FROM interview_audio WHERE interview_id = ${stuck.iv}`),
+      ).toHaveLength(1);
+      const [entry] = await rows(
+        sql`SELECT details FROM audit_log WHERE target_id = ${stuck.caseId} AND action = 'case.anonymised'`,
+      );
+      expect(JSON.parse(entry!.details as string)).toMatchObject({
+        reason: 'retention',
+        recordings: 1,
+      });
+
+      // The next night, with the storage back: it goes too.
+      storage.failing.clear();
+      await privacy.retentionAll();
+      expect(existsSync(stuck.file)).toBe(false);
+      expect(
+        await rows(sql`SELECT 1 AS x FROM interview_audio WHERE interview_id = ${stuck.iv}`),
+      ).toHaveLength(0);
+    } finally {
+      storage.failing.clear();
+      await sql`UPDATE projects SET settings = JSON_MODIFY(settings, '$.retention', NULL)
+        WHERE id = ${project}`.execute(t.owner);
+    }
+  });
+
+  it('erases a person’s data even when a recording’s file cannot be deleted yet', async () => {
+    await settings({ enabled: true, samplePercent: 100, consentText: TEXT, retentionDays: 90 });
+    const iv = await start('dev-audio-e2');
+    await consent(iv.id, iv.device, true);
+    const b = Buffer.from('a-voice-that-sticks');
+    await put(me, `/interviews/${iv.id}/audio/0`, b, headers(b)).expect(204);
+    const [c] = await rows(sql`SELECT case_id FROM interviews WHERE id = ${iv.id}`);
+    const caseId = String(c!.case_id).toLowerCase();
+    const kept = await fileOf(iv.id);
+    storage.failing.add(iv.id);
+    try {
+      const erased = await post(pm, `/projects/${project}/cases/${caseId}/erase`, {
+        note: 'ARCO 2026-2',
+      });
+      expect(erased.status, JSON.stringify(erased.body)).toBe(200);
+      expect(erased.body).toEqual({ interviews: 1, contacts: 0 });
+      const [row] = await rows(sql`SELECT anonymised_at FROM cases WHERE id = ${caseId}`);
+      expect(row!.anonymised_at).not.toBeNull();
+      expect(existsSync(kept)).toBe(true);
+      // The device's next segment is no longer taken.
+      const more = Buffer.from('more-of-the-voice');
+      expect((await put(me, `/interviews/${iv.id}/audio/1`, more, headers(more))).status).toBe(404);
+    } finally {
+      storage.failing.clear();
+    }
+    // The nightly retention deletes what was left.
+    await t.app.get(PrivacyService).retentionAll();
+    expect(existsSync(kept)).toBe(false);
+    expect(
+      await rows(sql`SELECT 1 AS x FROM interview_audio WHERE interview_id = ${iv.id}`),
+    ).toHaveLength(0);
   });
 });
