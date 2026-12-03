@@ -31,7 +31,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
-import { MAX_JOB_ATTEMPTS } from '../jobs/claims.js';
+import { heartbeat, LostClaim, MAX_JOB_ATTEMPTS } from '../jobs/claims.js';
 import { BUS, projectChannel, type Bus } from '../jobs/bus.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import {
@@ -380,11 +380,19 @@ export class ExportsService implements OnModuleInit {
     const job = await this.repo.inTenant(tenantId, async (t) => {
       // Not visible yet (its transaction still open): fail, and the queue tries again.
       if (!(await t.exportRow(exportId))) throw new Error(`Export ${exportId} not found yet`);
-      // Taken once: a queued export, or one whose worker was lost (running for too long).
+      // Taken once: a queued export, or one whose worker was lost (its heartbeat stale).
       return t.claimExport(exportId);
     });
     if (!job) return;
+    // This worker's claim: renewed every minute while the file is built (a long export is not
+    // taken by another worker), and named by every write below, which lands only while it holds.
+    const token = job.claimToken!;
+    const hb = heartbeat(`Export ${exportId}`, () =>
+      this.repo.inTenant(tenantId, (t) => t.beatExport(exportId, token)),
+    );
     let writer: StorageWriter | undefined;
+    // The file of this claim, once written and until the export points to it.
+    let stored: string | undefined;
     try {
       const opts = ExportBody.parse(job.options);
       const { src, locale } = await this.repo.inTenant(tenantId, async (t) => ({
@@ -427,10 +435,14 @@ export class ExportsService implements OnModuleInit {
       }.bind(this);
 
       const file = this.fileOf(src.name, opts, tables);
-      writer = this.storage.create(`${tenantId}/${exportId}/${file.fileName}`, file.contentType);
+      // A key of its own per claim: a worker whose export was taken again never writes over,
+      // or deletes (`abort`), the file of the worker that took it.
+      const storageKey = `${tenantId}/${exportId}/${token}/${file.fileName}`;
+      writer = this.storage.create(storageKey, file.contentType);
       const max = this.config.EXPORT_MAX_BYTES;
       const w = writer;
       const out = async (chunk: Uint8Array) => {
+        hb.check();
         if (!chunk.length) return;
         if (w.size + chunk.length > max) throw new TooLarge();
         await w.write(chunk);
@@ -496,17 +508,37 @@ export class ExportsService implements OnModuleInit {
       await writer.done();
       const size = writer.size;
       writer = undefined;
-      await this.repo.inTenant(tenantId, (t) =>
-        t.finishExport(exportId, {
+      stored = storageKey;
+      const finished = await this.repo.inTenant(tenantId, (t) =>
+        t.finishExport(exportId, token, {
           fileName: file.fileName,
           contentType: file.contentType,
-          storageKey: `${tenantId}/${exportId}/${file.fileName}`,
+          storageKey,
           size,
           rows: interviews,
         }),
       );
+      if (!finished) throw new LostClaim(`Export ${exportId}`);
+      stored = undefined;
     } catch (e) {
       await writer?.abort().catch(() => undefined);
+      // Written, but the export does not point to it: nobody else will remove it. (Unless the
+      // answer to `finishExport` was lost after its commit: when in doubt, the file stays.)
+      const file = stored;
+      if (file) {
+        const pointed = await this.repo
+          .inTenant(tenantId, (t) => t.exportRow(exportId))
+          .then(
+            (r) => r?.storageKey === file,
+            () => true,
+          );
+        if (!pointed) await this.storage.remove(file).catch(() => undefined);
+      }
+      // Taken by another worker, whose work this one leaves alone (that one ends it).
+      if (e instanceof LostClaim) {
+        this.logger.warn(`Export ${exportId}: ${e.message}; this attempt stops`);
+        return;
+      }
       const error =
         e instanceof TooLarge
           ? new Error(
@@ -517,11 +549,18 @@ export class ExportsService implements OnModuleInit {
       // the sweeper) a few times before giving up.
       if (isTransient(e) && job.attempts < MAX_JOB_ATTEMPTS) {
         this.logger.warn(`Export ${exportId} will be retried: ${error.message}`);
-        await this.repo.inTenant(tenantId, (t) => t.requeueExport(exportId)).catch(() => undefined);
+        await this.repo
+          .inTenant(tenantId, (t) => t.requeueExport(exportId, token))
+          .catch(() => undefined);
         throw e;
       }
       this.logger.error(`Export ${exportId} failed: ${error.message}`);
-      await this.repo.inTenant(tenantId, (t) => t.failExport(exportId, error.message));
+      const failed = await this.repo.inTenant(tenantId, (t) =>
+        t.failExport(exportId, token, error.message),
+      );
+      if (!failed) return;
+    } finally {
+      hb.stop();
     }
     await this.bus.publish(projectChannel(job.projectId), { type: 'export', id: exportId });
   }

@@ -2,10 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { sql as ksql } from 'kysely';
 import { Engine } from '../db/engine.js';
 import { instant } from '../db/mssql/instant.js';
+import { staleSince } from './claim.mssql.js';
 import { MAX_JOB_ATTEMPTS, STUCK_AFTER_MS } from './claims.js';
 
 /** Queued work not taken in this long is offered again (its job was never queued, or lost). */
 const WAITING_TOO_LONG_MS = 5 * 60_000;
+/**
+ * A job left behind is offered under a new job id in each window this long (every third pass):
+ * BullMQ ignores an id it still keeps (a failed job's, for a week), so a fixed id could leave the
+ * job never offered again, while a new id at every pass would pile copies up in a slow queue.
+ */
+export const SWEEP_OFFER_WINDOW_MS = 15 * 60_000;
 
 /**
  * Scanned pages that belong to no form (no readable code, not aligned, a case or version that
@@ -43,7 +50,7 @@ export class MssqlSweepRepo implements SweepRepo {
 
   sweepTenant(tenantId: string, now: Date) {
     const waited = instant(new Date(now.getTime() - WAITING_TOO_LONG_MS));
-    const stuck = instant(new Date(now.getTime() - STUCK_AFTER_MS));
+    const stale = staleSince(new Date(now.getTime() - STUCK_AFTER_MS));
     return this.engine.sql.withTenant(tenantId, async (tx) => {
       const offers: SweepOffer[] = [];
       let failed = 0;
@@ -53,13 +60,14 @@ export class MssqlSweepRepo implements SweepRepo {
           SELECT id, attempts FROM ${table}
           WHERE attempts < ${MAX_JOB_ATTEMPTS}
             AND ((status = 'queued' AND created_at < ${waited})
-              OR (status = 'running' AND started_at < ${stuck}))`.execute(tx);
+              OR (status = 'running' AND ${stale}))`.execute(tx);
         for (const r of due.rows) {
           const id = r.id.toLowerCase();
           offers.push({
             job: w.job,
             data: { tenantId, [w.key]: id },
-            id: `${id}.sweep${r.attempts}`,
+            // Several offers of the same job are harmless: its claim is taken once.
+            id: `${id}.sweep${r.attempts}.${Math.floor(now.getTime() / SWEEP_OFFER_WINDOW_MS)}`,
           });
         }
         const gaveUp = await ksql<{ id: string }>`
@@ -68,7 +76,7 @@ export class MssqlSweepRepo implements SweepRepo {
             finished_at = ${instant(now)}${ksql.raw(w.drop)}
           OUTPUT inserted.id
           WHERE attempts >= ${MAX_JOB_ATTEMPTS} AND status IN ('queued', 'running')
-            AND (status = 'queued' OR started_at < ${stuck})`.execute(tx);
+            AND (status = 'queued' OR ${stale})`.execute(tx);
         failed += gaveUp.rows.length;
       }
       const expired = await ksql<{ id: string }>`

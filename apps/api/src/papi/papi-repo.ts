@@ -7,7 +7,7 @@ import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import { MAX_JOB_ATTEMPTS, STUCK_AFTER_MS } from '../jobs/claims.js';
-import { claimJob } from '../jobs/claim.mssql.js';
+import { claimJob, fenceClaim, holdsClaim } from '../jobs/claim.mssql.js';
 import {
   MssqlInterviewsTx,
   toCase,
@@ -51,6 +51,8 @@ export interface BatchView {
   finishedAt: Date | null;
   startedAt: Date | null;
   attempts: number;
+  /** The current claim of the worker reading it (see `jobs/claims.ts`); null: never taken. */
+  claimToken: string | null;
 }
 export interface FormView {
   id: string;
@@ -181,11 +183,25 @@ export interface PapiTx extends InterviewsTx {
     fileName: string;
     pdf: Buffer;
   }): Promise<string>;
-  /** Takes the batch once: a queued one, or one whose worker was lost. */
+  /**
+   * Takes the batch once, under a new claim (`claimToken`): a queued one, or one whose worker
+   * was lost (its heartbeat stale).
+   */
   claimBatch(id: string): Promise<BatchView | null>;
-  /** Marks the batch failed and drops its PDF (nothing more will be read from it). */
-  failBatch(id: string, error: string): Promise<void>;
-  finishBatch(id: string, pages: number): Promise<void>;
+  /**
+   * Renews the claim's heartbeat while `token` holds the batch running; false once it was taken
+   * by another worker (or ended). Run before the worker's writes in the same transaction, it
+   * fences them: the batch cannot be taken again until they commit.
+   */
+  holdsBatch(id: string, token: string): Promise<boolean>;
+  /** As `holdsBatch`, throwing `LostClaim` when the batch is no longer this worker's. */
+  fenceBatch(id: string, token: string): Promise<void>;
+  /**
+   * Marks the batch failed and drops its PDF (nothing more will be read from it), while
+   * `token` holds it; false (nothing written) otherwise.
+   */
+  failBatch(id: string, token: string, error: string): Promise<boolean>;
+  finishBatch(id: string, token: string, pages: number): Promise<boolean>;
   caseInProject(projectId: string, id: string): Promise<CaseFull | null>;
   /**
    * Whether the person may see every case of the project (`cases.read_all`), by the roles
@@ -193,11 +209,16 @@ export interface PapiTx extends InterviewsTx {
    */
   seesAllCases(projectId: string, userId: string): Promise<boolean>;
   insertForm(v: NewForm): Promise<void>;
-  insertPages(rows: NewPage[]): Promise<void>;
+  /** Stores pages of the batch, while `token` holds it (`LostClaim` otherwise). */
+  insertPages(batchId: string, token: string, rows: NewPage[]): Promise<void>;
   /** After the forms are made: which form each stored page belongs to, or why none. */
   linkPages(rows: { id: string; formId: string | null; problem: string | null }[]): Promise<void>;
-  /** The pages stored by an earlier attempt at reading the batch (its worker was lost). */
-  clearPages(batchId: string): Promise<void>;
+  /**
+   * Deletes the pages stored by an earlier attempt at reading the batch (its worker was lost),
+   * while `token` holds it (`LostClaim` otherwise): a worker whose batch was taken again never
+   * deletes the new owner's pages.
+   */
+  clearPages(batchId: string, token: string): Promise<void>;
   /** An interview of the case already keyed, or being keyed. */
   hasTakenInterview(caseId: string): Promise<boolean>;
   /** `viewer`: only batches the person uploaded or with forms of cases they hold; null: all. */
@@ -311,6 +332,7 @@ function toBatch(r: Record<string, unknown>): BatchView {
     finishedAt: g('finished_at'),
     startedAt: g('started_at'),
     attempts: g('attempts'),
+    claimToken: r.claim_token ? low(r.claim_token as string) : null,
   } as unknown as BatchView;
 }
 
@@ -614,11 +636,11 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async claimBatch(id: string) {
-    const ok = await claimJob(this.pmtx, 'papi_scan_batches', id, {
+    const token = await claimJob(this.pmtx, 'papi_scan_batches', id, {
       maxAttempts: MAX_JOB_ATTEMPTS,
       stuckMs: STUCK_AFTER_MS,
     });
-    if (!ok) return null;
+    if (!token) return null;
     const r = await this.pmtx
       .selectFrom('papi_scan_batches')
       .selectAll()
@@ -627,8 +649,16 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     return r ? toBatch(r as never) : null;
   }
 
-  async failBatch(id: string, error: string) {
-    await this.pmtx
+  holdsBatch(id: string, token: string) {
+    return holdsClaim(this.pmtx, 'papi_scan_batches', id, token);
+  }
+
+  fenceBatch(id: string, token: string) {
+    return fenceClaim(this.pmtx, 'papi_scan_batches', id, token);
+  }
+
+  async failBatch(id: string, token: string, error: string) {
+    const res = await this.pmtx
       .updateTable('papi_scan_batches')
       // The upload is not kept once it cannot be read: it holds the forms' personal answers.
       .set({
@@ -638,11 +668,14 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
         finished_at: ksql<Date>`SYSDATETIMEOFFSET()`,
       })
       .where('id', '=', id)
-      .execute();
+      .where('claim_token', '=', token)
+      .where('status', '=', 'running')
+      .executeTakeFirst();
+    return Number(res.numUpdatedRows) > 0;
   }
 
-  async finishBatch(id: string, pages: number) {
-    await this.pmtx
+  async finishBatch(id: string, token: string, pages: number) {
+    const res = await this.pmtx
       .updateTable('papi_scan_batches')
       .set({
         status: 'done',
@@ -651,7 +684,10 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
         finished_at: ksql<Date>`SYSDATETIMEOFFSET()`,
       })
       .where('id', '=', id)
-      .execute();
+      .where('claim_token', '=', token)
+      .where('status', '=', 'running')
+      .executeTakeFirst();
+    return Number(res.numUpdatedRows) > 0;
   }
 
   async caseInProject(projectId: string, id: string) {
@@ -704,7 +740,8 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       .execute();
   }
 
-  async insertPages(rows: NewPage[]) {
+  async insertPages(batchId: string, token: string, rows: NewPage[]) {
+    await this.fenceBatch(batchId, token);
     // Images are large: one statement each keeps a request small.
     for (const p of rows)
       await this.pmtx
@@ -736,7 +773,8 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       ) j ON j.id = p.id`.execute(this.pmtx);
   }
 
-  async clearPages(batchId: string) {
+  async clearPages(batchId: string, token: string) {
+    await this.fenceBatch(batchId, token);
     await this.pmtx.deleteFrom('papi_scan_pages').where('batch_id', '=', batchId).execute();
   }
 

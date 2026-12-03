@@ -101,6 +101,8 @@ export class ExportsStore {
         'finished_at',
         'started_at',
         'attempts',
+        'claim_token',
+        'heartbeat_at',
       ])
       .where('id', '=', id)
       .executeTakeFirst();
