@@ -1,8 +1,16 @@
-import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { sql, type Kysely, type Transaction } from 'kysely';
+import { HttpException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { sql, type Kysely, type RawBuilder, type Transaction } from 'kysely';
 import { contactSeal } from '../../common/keys.js';
+import { log } from '../../common/log.js';
 import { isUuid } from '../common.js';
-import { createMssqlDb, DEFAULT_APP_NAME, mssqlNumber, type MssqlOptions } from './connection.js';
+import {
+  createMssqlDb,
+  DEFAULT_APP_NAME,
+  discardConnection,
+  isTransient,
+  mssqlNumber,
+  type MssqlOptions,
+} from './connection.js';
 import { MssqlProbe } from './probe.js';
 import { inTransactionScope, outsideTransaction } from './tx-scope.js';
 import type { MssqlSchema } from './schema.js';
@@ -23,9 +31,45 @@ const LOOKUP_PARAM: Record<PublicLookup, string> = {
 const DEADLOCK = 1205;
 /** The lock wait exceeded LOCK_TIMEOUT. */
 const LOCK_TIMEOUT = 1222;
-/** ROLLBACK without a transaction: SQL Server had already ended it. */
-const NO_TRANSACTION = 3903;
+/** Tries of a transaction that keeps being chosen as the deadlock victim. */
 const ATTEMPTS = 3;
+/**
+ * The waits before each new try after a transient error (`isTransient`: Azure SQL failing over or
+ * out of resources, a connection lost), each give or take a quarter at random so that the
+ * requests a failover broke do not all come back at once. Once they are spent: 503 BUSY.
+ */
+const TRANSIENT_BACKOFF_MS = [200, 800, 2_000];
+
+/**
+ * Whether a failure may be tried again: a transient database error (`isTransient`), unless it was
+ * already answered (an HTTP error, such as the 503 BUSY of a read that spent its own tries).
+ */
+const mayRetry = (e: unknown) => !(e instanceof HttpException) && isTransient(e);
+
+const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+const jitter = (ms: number) => Math.round(ms * (0.75 + Math.random() * 0.5));
+
+/** The SQL Server number or driver code of an error, for the log (never its message). */
+function errorKind(e: unknown): string {
+  const n = mssqlNumber(e);
+  if (n !== undefined) return `error ${n}`;
+  for (let x = e as { code?: unknown; cause?: unknown } | undefined, i = 0; x && i < 4; i++) {
+    if (Array.isArray(x)) x = x[0] as typeof x;
+    if (typeof x?.code === 'string') return x.code;
+    x = x?.cause as typeof x;
+  }
+  return 'unknown error';
+}
+
+/**
+ * Both keys of the context in one batch, to a value or to NULL. Sent first in every transaction,
+ * so that what a connection carries from before (a failed clean-up) can never be seen, and again
+ * at its end to clear them.
+ */
+function setContext(tx: MssqlTx, tenantId: string | null, userId: string | null) {
+  return sql`EXEC sp_set_session_context @key = N'tenant_id', @value = ${tenantId};
+    EXEC sp_set_session_context @key = N'user_id', @value = ${userId};`.execute(tx);
+}
 
 export interface MssqlLimits {
   /** How long a statement may wait for a lock (ms); -1: forever. */
@@ -36,8 +80,10 @@ export interface MssqlLimits {
  * `withTenant`: a transaction whose SESSION_CONTEXT
  * carries the organisation, which the security policy (mssql/0001) filters every row by.
  * SESSION_CONTEXT belongs to the connection, not the transaction, and pooled connections are
- * reused: it is set first thing in every transaction and cleared before it ends, so a
- * connection never carries one organisation's context into another's work.
+ * reused: both keys (organisation and person) are set first thing in every transaction, to a value
+ * or to NULL, and cleared before it ends; a connection whose clearing failed is closed rather than
+ * pooled again (`discardConnection`). So a connection never carries one organisation's context
+ * into another's work, even one that sets no organisation (`withUser`).
  */
 interface SsoRow {
   tenant_id: string;
@@ -73,11 +119,11 @@ export class TenantClosedError extends NotFoundException {
 }
 
 /** The answer when the database cannot take more work right now (a lock, or a connection). */
-export function busy(): ServiceUnavailableException {
-  return new ServiceUnavailableException({
-    code: 'BUSY',
-    message: 'The server is busy; please try again in a moment',
-  });
+export function busy(cause?: unknown): ServiceUnavailableException {
+  return new ServiceUnavailableException(
+    { code: 'BUSY', message: 'The server is busy; please try again in a moment' },
+    cause === undefined ? undefined : { cause },
+  );
 }
 
 export class MssqlDatabase {
@@ -86,6 +132,8 @@ export class MssqlDatabase {
   private gateReady: (() => Promise<unknown>) | null = null;
   /** The health check's own connection (see `probe`). */
   private readonly prober: MssqlProbe;
+  /** Set by `destroy`: connections that end now were closed here, and nothing is tried again. */
+  private closing = false;
 
   constructor(url: string, opts: MssqlOptions & Partial<MssqlLimits> = {}, limits?: MssqlLimits) {
     const lockTimeoutMs = limits?.lockTimeoutMs ?? opts.lockTimeoutMs ?? 5_000;
@@ -137,7 +185,7 @@ export class MssqlDatabase {
 
   /** Every organisation whatever the fence, for the retention jobs only (`withTenantForRetention`). */
   async allTenantIdsForRetention(): Promise<string[]> {
-    const res = await sql<{ tenant_id: string }>`EXEC all_tenant_ids`.execute(this.db);
+    const res = await this.read(sql<{ tenant_id: string }>`EXEC all_tenant_ids`);
     return res.rows.map((r) => r.tenant_id.toLowerCase());
   }
 
@@ -217,65 +265,133 @@ export class MssqlDatabase {
     );
   }
 
-  /** The shared transaction: limits, then the context `prepare` decides, cleared at the end. */
+  /**
+   * The shared transaction: limits, then the context `prepare` decides, cleared at the end.
+   *
+   * Tried again when chosen as a deadlock victim, and after a transient error (`isTransient`) with
+   * a growing wait (`TRANSIENT_BACKOFF_MS`), but only while COMMIT has not been sent: once the body
+   * is done, a failure may have come after the commit took effect, and running the work again
+   * could do it twice, so that error is reported as it is. Transient errors to the last try answer
+   * 503 BUSY (Retry-After). `fn` may run more than once: it must not act outside the database in a
+   * way that cannot be repeated (it already had to, for deadlocks).
+   */
   private async run<T>(
     prepare: (tx: MssqlTx) => Promise<string | null>,
     fn: (tx: MssqlTx) => Promise<T>,
     userId?: string,
   ): Promise<T> {
-    for (let attempt = 1; ; attempt++) {
+    let deadlocks = 0;
+    let transients = 0;
+    for (;;) {
       // SQL Server ends the transaction itself on a deadlock or an error thrown by a trigger;
       // Kysely's own rollback then fails ("no corresponding BEGIN TRANSACTION") and hides the
       // real error. Keep the first error and report it.
       let original: unknown;
+      // Set when the body is done: Kysely sends COMMIT next.
+      let committing = false;
       try {
         // The body runs in the pool's transaction scope: asking the pool for another connection
         // meanwhile is reported (`checkNotNested`).
         return await this.db.transaction().execute((tx) =>
           inTransactionScope(this, async () => {
-            const tenantId = await prepare(tx);
-            if (tenantId)
-              await sql`EXEC sp_set_session_context @key = N'tenant_id', @value = ${tenantId}`.execute(
-                tx,
-              );
-            if (userId)
-              await sql`EXEC sp_set_session_context @key = N'user_id', @value = ${userId}`.execute(
-                tx,
-              );
+            let value!: T;
             try {
-              return await fn(tx);
+              const tenantId = await prepare(tx);
+              await setContext(tx, tenantId, userId ?? null);
+              value = await fn(tx);
             } catch (e) {
               original = e;
               throw e;
             } finally {
-              // Before the commit or rollback, on the same connection.
-              await sql`EXEC sp_set_session_context @key = N'tenant_id', @value = NULL`
-                .execute(tx)
-                .catch(() => undefined);
-              if (userId)
-                await sql`EXEC sp_set_session_context @key = N'user_id', @value = NULL`
-                  .execute(tx)
-                  .catch(() => undefined);
+              // Before the commit or rollback, on the same connection. If it fails, the
+              // connection may keep this context: it is closed instead of pooled again, and the
+              // transaction fails (rolled back) unless it already had.
+              try {
+                await setContext(tx, null, null);
+              } catch (cleanup) {
+                await discardConnection(tx).catch(() => undefined);
+                // A connection lost (a failover) cannot clear anything, nor carry anything on.
+                if (!isTransient(cleanup))
+                  log().warn(
+                    { context: 'Database', err: cleanup },
+                    'Could not clear the session context; the connection is closed',
+                  );
+                // eslint-disable-next-line no-unsafe-finally
+                if (original === undefined) throw (original = cleanup);
+              }
             }
+            committing = true;
+            return value;
           }),
         );
       } catch (caught) {
-        const e =
-          original !== undefined && mssqlNumber(caught) === NO_TRANSACTION ? original : caught;
+        const e = original !== undefined ? original : caught;
         const n = mssqlNumber(e);
-        if (n === DEADLOCK && attempt < ATTEMPTS) {
-          await new Promise((ok) => setTimeout(ok, 20 * attempt + Math.random() * 50));
+        if (n === DEADLOCK && ++deadlocks < ATTEMPTS) {
+          await sleep(20 * deadlocks + Math.random() * 50);
           continue;
         }
         if (n === LOCK_TIMEOUT) throw busy();
+        if (!committing && mayRetry(e)) {
+          await this.backOff(e, ++transients, 'a transaction');
+          continue;
+        }
         throw e;
       }
     }
   }
 
+  /**
+   * One statement outside any transaction (an owner procedure that only reads, or one whose
+   * effect is the same however many times it runs), tried again after a transient error like a
+   * transaction (`run`); 503 BUSY after the last try. Never for one that counts something.
+   */
+  private async retrying<T>(what: string, statement: () => Promise<T>): Promise<T> {
+    for (let transients = 0; ;) {
+      try {
+        return await statement();
+      } catch (e) {
+        if (!mayRetry(e)) throw e;
+        await this.backOff(e, ++transients, what);
+      }
+    }
+  }
+
+  /**
+   * After a transient error: waits before try number `tries` + 1 (`TRANSIENT_BACKOFF_MS`), or
+   * answers 503 BUSY once the tries are spent, or at once while the pool closes (its own
+   * connections end then, which looks the same).
+   */
+  private async backOff(e: unknown, tries: number, what: string): Promise<void> {
+    const wait = this.closing ? undefined : TRANSIENT_BACKOFF_MS[tries - 1];
+    if (wait === undefined) {
+      log().warn(
+        { context: 'Database', err: e },
+        `Transient database error (${errorKind(e)}) in ${what}, ${this.closing ? 'while closing' : 'on every try'}; answered busy`,
+      );
+      throw busy(e);
+    }
+    const ms = jitter(wait);
+    log().warn(
+      { context: 'Database', attempt: tries },
+      `Transient database error (${errorKind(e)}) in ${what}; trying again in ${ms} ms`,
+    );
+    await sleep(ms);
+  }
+
+  /**
+   * An owner procedure that only reads (or `account_succeeded`, which sets the same values
+   * however many times it runs), tried again after a transient error (`retrying`, named in the
+   * log by the procedure). `account_attempt` and `account_failed` count, and are never repeated.
+   */
+  private read<R>(query: RawBuilder<R>) {
+    const what = /EXEC\s+(\w+)/.exec(query.compile(this.db).sql)?.[1] ?? 'a statement';
+    return this.retrying(what, () => query.execute(this.db));
+  }
+
   /** An organisation's id by slug, before any session (a procedure that runs as the owner). */
   async tenantIdBySlug(slug: string): Promise<string | null> {
-    const res = await sql<{ id: string }>`EXEC tenant_id_by_slug @slug = ${slug}`.execute(this.db);
+    const res = await this.read(sql<{ id: string }>`EXEC tenant_id_by_slug @slug = ${slug}`);
     const id = res.rows[0]?.id.toLowerCase() ?? null;
     return id && (await this.opens(id)) ? id : null;
   }
@@ -289,20 +405,22 @@ export class MssqlDatabase {
     totp_enabled: boolean;
     last_tenant_id: string | null;
   } | null> {
-    const res = await sql<{
-      id: string;
-      password_hash: string | null;
-      status: string;
-      totp_enabled: boolean;
-      last_tenant_id: string | null;
-    }>`EXEC auth_user_by_email @email = ${email}`.execute(this.db);
+    const res = await this.read(
+      sql<{
+        id: string;
+        password_hash: string | null;
+        status: string;
+        totp_enabled: boolean;
+        last_tenant_id: string | null;
+      }>`EXEC auth_user_by_email @email = ${email}`,
+    );
     return res.rows[0] ?? null;
   }
 
   /** The organisation and id of a live share link, from the hash of its token. */
   async shareLinkByHash(hash: string): Promise<{ id: string; tenantId: string } | null> {
-    const res = await sql<{ id: string; tenant_id: string }>`
-      EXEC share_link_by_hash @hash = ${hash}`.execute(this.db);
+    const res = await this.read(sql<{ id: string; tenant_id: string }>`
+      EXEC share_link_by_hash @hash = ${hash}`);
     const r = res.rows[0];
     if (!r || !(await this.opens(r.tenant_id))) return null;
     return { id: r.id.toLowerCase(), tenantId: r.tenant_id.toLowerCase() };
@@ -311,15 +429,15 @@ export class MssqlDatabase {
   /** The organisation of an invitation (a mail provider's event carries only its id). */
   async invitationTenant(id: string, opts: { evenClosed?: boolean } = {}): Promise<string | null> {
     if (!isUuid(id)) return null;
-    const res = await sql<{ tenant_id: string }>`
-      EXEC invitation_tenant @id = ${id}`.execute(this.db);
+    const res = await this.read(sql<{ tenant_id: string }>`
+      EXEC invitation_tenant @id = ${id}`);
     const t = res.rows[0]?.tenant_id.toLowerCase() ?? null;
     return t && (opts.evenClosed || (await this.opens(t))) ? t : null;
   }
 
   /** The organisations with invitations or reminders to send. */
   async tenantsWithMailDue(): Promise<string[]> {
-    const res = await sql<{ tenant_id: string }>`EXEC tenants_with_mail_due`.execute(this.db);
+    const res = await this.read(sql<{ tenant_id: string }>`EXEC tenants_with_mail_due`);
     return this.open(
       res.rows.map((r) => r.tenant_id.toLowerCase()),
       (t) => t,
@@ -328,7 +446,7 @@ export class MssqlDatabase {
 
   /** The organisations with web notifications due. */
   async tenantsWithPushDue(): Promise<string[]> {
-    const res = await sql<{ tenant_id: string }>`EXEC tenants_with_push_due`.execute(this.db);
+    const res = await this.read(sql<{ tenant_id: string }>`EXEC tenants_with_push_due`);
     return this.open(
       res.rows.map((r) => r.tenant_id.toLowerCase()),
       (t) => t,
@@ -337,17 +455,15 @@ export class MssqlDatabase {
 
   /** The organisations that invited this address (an SMS reply carries only the number). */
   async tenantsInvitedAt(address: string, opts: { evenClosed?: boolean } = {}): Promise<string[]> {
-    const res = await sql<{ tenant_id: string }>`
-      EXEC tenants_invited_at @address = ${address}, @hash = ${contactSeal.hash(address)}`.execute(
-      this.db,
-    );
+    const res = await this.read(sql<{ tenant_id: string }>`
+      EXEC tenants_invited_at @address = ${address}, @hash = ${contactSeal.hash(address)}`);
     const all = res.rows.map((r) => r.tenant_id.toLowerCase());
     return opts.evenClosed ? all : this.open(all, (t) => t);
   }
 
   /** The organisations with webhook deliveries due. */
   async tenantsWithWebhooksDue(): Promise<string[]> {
-    const res = await sql<{ tenant_id: string }>`EXEC tenants_with_webhooks_due`.execute(this.db);
+    const res = await this.read(sql<{ tenant_id: string }>`EXEC tenants_with_webhooks_due`);
     return this.open(
       res.rows.map((r) => r.tenant_id.toLowerCase()),
       (t) => t,
@@ -356,7 +472,7 @@ export class MssqlDatabase {
 
   /** Every organisation, for nightly jobs. */
   async allTenantIds(): Promise<string[]> {
-    const res = await sql<{ tenant_id: string }>`EXEC all_tenant_ids`.execute(this.db);
+    const res = await this.read(sql<{ tenant_id: string }>`EXEC all_tenant_ids`);
     return this.open(
       res.rows.map((r) => r.tenant_id.toLowerCase()),
       (t) => t,
@@ -369,7 +485,7 @@ export class MssqlDatabase {
    * (row-level security), as nothing else may read `tenants` across organisations.
    */
   async everyTenant(): Promise<{ id: string; slug: string; createdAt: Date }[]> {
-    const res = await sql<{ tenant_id: string }>`EXEC all_tenant_ids`.execute(this.db);
+    const res = await this.read(sql<{ tenant_id: string }>`EXEC all_tenant_ids`);
     const out: { id: string; slug: string; createdAt: Date }[] = [];
     for (const { tenant_id } of res.rows) {
       const id = tenant_id.toLowerCase();
@@ -391,8 +507,8 @@ export class MssqlDatabase {
 
   /** The account an external identity is linked to, in any organisation. */
   async userByIdentity(issuer: string, subject: string): Promise<string | null> {
-    const res = await sql<{ user_id: string }>`
-      EXEC user_by_identity @issuer = ${issuer}, @subject = ${subject}`.execute(this.db);
+    const res = await this.read(sql<{ user_id: string }>`
+      EXEC user_by_identity @issuer = ${issuer}, @subject = ${subject}`);
     return res.rows[0]?.user_id.toLowerCase() ?? null;
   }
 
@@ -401,8 +517,8 @@ export class MssqlDatabase {
     tokenHash: string,
     purpose: string,
   ): Promise<{ user_id: string; tenant_id: string | null } | null> {
-    const res = await sql<{ user_id: string; tenant_id: string | null }>`
-      EXEC peek_user_token @token_hash = ${tokenHash}, @purpose = ${purpose}`.execute(this.db);
+    const res = await this.read(sql<{ user_id: string; tenant_id: string | null }>`
+      EXEC peek_user_token @token_hash = ${tokenHash}, @purpose = ${purpose}`);
     const r = res.rows[0];
     // A token for a closed organisation (an invitation to it) is no token here.
     if (!r || (r.tenant_id && !(await this.opens(r.tenant_id)))) return null;
@@ -411,25 +527,27 @@ export class MssqlDatabase {
 
   /** The key a request presents, before any organisation is known (the caller checks it). */
   async apiKeyLookup(keyId: string) {
-    const res = await sql<{
-      id: string;
-      tenant_id: string;
-      secret_hash: string;
-      scopes: string;
-      project_id: string | null;
-      allowed_ips: string | null;
-      expires_at: Date;
-      created_by: string;
-      revoked_at: Date | null;
-    }>`EXEC api_key_lookup @key_id = ${keyId}`.execute(this.db);
+    const res = await this.read(
+      sql<{
+        id: string;
+        tenant_id: string;
+        secret_hash: string;
+        scopes: string;
+        project_id: string | null;
+        allowed_ips: string | null;
+        expires_at: Date;
+        created_by: string;
+        revoked_at: Date | null;
+      }>`EXEC api_key_lookup @key_id = ${keyId}`,
+    );
     const r = res.rows[0];
     return r && (await this.opens(r.tenant_id)) ? r : null;
   }
 
   /** Until when the account is locked after failed attempts; null when it is not. */
   async accountLockedUntil(userId: string): Promise<Date | null> {
-    const res = await sql<{ until: Date | null }>`
-      EXEC account_locked_until @user_id = ${userId}`.execute(this.db);
+    const res = await this.read(sql<{ until: Date | null }>`
+      EXEC account_locked_until @user_id = ${userId}`);
     return res.rows[0]?.until ? new Date(res.rows[0].until) : null;
   }
 
@@ -463,7 +581,7 @@ export class MssqlDatabase {
   }
 
   async accountSucceeded(userId: string): Promise<void> {
-    await sql`EXEC account_succeeded @user_id = ${userId}`.execute(this.db);
+    await this.read(sql`EXEC account_succeeded @user_id = ${userId}`);
   }
 
   /** Organisations the person is an active member of (or every membership). */
@@ -476,10 +594,13 @@ export class MssqlDatabase {
     includeInactive = false,
     evenClosed = false,
   ): Promise<{ id: string; slug: string; name: string; memberStatus: string }[]> {
-    const res = await sql<{ id: string; slug: string; name: string; member_status: string }>`
-      EXEC user_tenants @user_id = ${userId}, @include_inactive = ${includeInactive ? 1 : 0}`.execute(
-      this.db,
-    );
+    const res = await this.read(sql<{
+      id: string;
+      slug: string;
+      name: string;
+      member_status: string;
+    }>`
+      EXEC user_tenants @user_id = ${userId}, @include_inactive = ${includeInactive ? 1 : 0}`);
     const all = res.rows.map((r) => ({
       id: r.id.toLowerCase(),
       slug: r.slug,
@@ -494,8 +615,8 @@ export class MssqlDatabase {
     tenantIds: string[],
   ): Promise<{ tenantId: string; entraTenantId: string }[]> {
     if (tenantIds.length === 0) return [];
-    const res = await sql<{ tenant_id: string; entra_tenant_id: string }>`
-      EXEC sso_enforced_tenants @tenant_ids = ${JSON.stringify(tenantIds)}`.execute(this.db);
+    const res = await this.read(sql<{ tenant_id: string; entra_tenant_id: string }>`
+      EXEC sso_enforced_tenants @tenant_ids = ${JSON.stringify(tenantIds)}`);
     return this.open(
       res.rows.map((r) => ({
         tenantId: r.tenant_id.toLowerCase(),
@@ -507,13 +628,13 @@ export class MssqlDatabase {
 
   /** Public Microsoft settings of an organisation by slug (never the secret). */
   async ssoConfigBySlug(slug: string) {
-    const res = await sql<SsoRow>`EXEC sso_config_by_slug @slug = ${slug}`.execute(this.db);
+    const res = await this.read(sql<SsoRow>`EXEC sso_config_by_slug @slug = ${slug}`);
     const r = res.rows[0] ? ssoPublic(res.rows[0]) : null;
     return r && (await this.opens(r.tenantId)) ? r : null;
   }
 
   async ssoTenantsForDomain(domain: string) {
-    const res = await sql<SsoRow>`EXEC sso_tenants_for_domain @domain = ${domain}`.execute(this.db);
+    const res = await this.read(sql<SsoRow>`EXEC sso_tenants_for_domain @domain = ${domain}`);
     return this.open(res.rows.map(ssoPublic), (t) => t.tenantId);
   }
 
@@ -560,6 +681,7 @@ export class MssqlDatabase {
   }
 
   async destroy(): Promise<void> {
+    this.closing = true;
     await this.prober.close();
     await this.db.destroy();
   }

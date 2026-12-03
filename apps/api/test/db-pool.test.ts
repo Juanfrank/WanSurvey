@@ -1,8 +1,14 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { sql } from 'kysely';
+import * as Tedious from 'tedious';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createMssqlDb, isPoolBusy, PoolBusyError } from '../src/db/mssql/connection.js';
+import {
+  createMssqlDb,
+  isPoolBusy,
+  isTransient,
+  PoolBusyError,
+} from '../src/db/mssql/connection.js';
 import { MssqlProbe } from '../src/db/mssql/probe.js';
 import {
   checkNotNested,
@@ -122,5 +128,46 @@ describe('the health check’s own connection', () => {
     } finally {
       await probe.close();
     }
+  });
+});
+
+describe('transient database errors (tried again)', () => {
+  const err = (props: Record<string, unknown>) => Object.assign(new Error('x'), props);
+  const connection = (code: string) => new Tedious.ConnectionError('x', code);
+  const request = (code: string, message = 'x') => new Tedious.RequestError(message, code);
+
+  it('are Azure SQL’s failover and resource numbers, and a connection lost', () => {
+    for (const number of [4060, 4221, 10928, 10929, 40197, 40501, 40613, 49918, 49919, 49920])
+      expect(isTransient(err({ number }))).toBe(true);
+    for (const code of ['ESOCKET', 'ECONNRESET', 'ECONNCLOSED', 'ECLOSE'])
+      expect(isTransient(connection(code))).toBe(true);
+    expect(isTransient(request('ECLOSE'))).toBe(true);
+    // A connection that timed out, and a request sent on one already closed.
+    expect(isTransient(connection('ETIMEOUT'))).toBe(true);
+    expect(
+      isTransient(
+        request(
+          'EINVALIDSTATE',
+          'Requests can only be made in the LoggedIn state, not the Final state',
+        ),
+      ),
+    ).toBe(true);
+    // Wrapped, or among the errors the driver reports together.
+    expect(isTransient({ cause: err({ number: 40613 }) })).toBe(true);
+    expect(isTransient([err({ number: 547 }), err({ number: 40197 })])).toBe(true);
+  });
+
+  it('are not a statement past its time, a deadlock, a lock wait, or a constraint', () => {
+    expect(isTransient(request('ETIMEOUT'))).toBe(false);
+    for (const number of [1205, 1222, 547, 2627, 3903])
+      expect(isTransient(err({ number }))).toBe(false);
+    expect(isTransient(request('EREQUEST'))).toBe(false);
+    expect(isTransient(new Error('plain'))).toBe(false);
+    expect(isTransient(undefined)).toBe(false);
+  });
+
+  it('are never another library’s lost socket (an HTTP call inside a transaction)', () => {
+    expect(isTransient(err({ code: 'ECONNRESET' }))).toBe(false);
+    expect(isTransient(err({ cause: err({ code: 'ESOCKET' }) }))).toBe(false);
   });
 });
