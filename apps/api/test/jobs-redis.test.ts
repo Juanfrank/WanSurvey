@@ -17,8 +17,8 @@ describe.skipIf(!url)('jobs on Redis', () => {
   const worker = new JobsService(config, 'worker');
   const bus = new RedisBus(url!);
   afterAll(async () => {
-    await api.onModuleDestroy();
-    await worker.onModuleDestroy();
+    await api.close();
+    await worker.close();
     await bus.close();
   });
 

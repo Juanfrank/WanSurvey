@@ -143,6 +143,13 @@ removed), so a client cannot pass as another by sending that header. A refused c
   whose client id this is. Without Blob Storage, `DATA_DIR` is a local directory.
 - `NODE_OPTIONS`, `DB_POOL_MAX`, `JOB_CONCURRENCY`, `HEAVY_JOB_CONCURRENCY`,
   `MAX_CONCURRENT_REQUESTS`: memory and concurrency of the one process.
+- `SHUTDOWN_TIMEOUT_MS` (25 000) and `WEBSITES_CONTAINER_STOP_TIME_LIMIT` (60, in seconds): on a
+  restart, deploy or slot swap App Service sends SIGTERM, and kills the process if it is still
+  running after `WEBSITES_CONTAINER_STOP_TIME_LIMIT` (a short default when unset). In that time the
+  app stops taking requests, lets those under way finish (about 10 s), ends live dashboard streams,
+  lets jobs in memory finish (about 10 s), closes the database pool and exits; at
+  `SHUTDOWN_TIMEOUT_MS` it exits whatever is left. Keep the stop limit 30-60 s, and longer than
+  `SHUTDOWN_TIMEOUT_MS`. The log shows each step (`"context":"Shutdown"`).
 - `WEB_DIST`, `TRUST_PROXY_HOPS=1`, `WEBSITE_RUN_FROM_PACKAGE=1`,
   `SCM_DO_BUILD_DURING_DEPLOYMENT=false`: how the zip runs (the web app's folder, App Service's
   front end as the one proxy, the zip mounted read-only, no rebuild by Oryx).
@@ -186,7 +193,8 @@ a profile secret.
   it) and are tried three times. They run with the API's statement limit
   (`DB_STATEMENT_TIMEOUT_MS`, 30 s), not the worker's 10 minutes: with a large database, watch the
   log for a nightly job that fails on a timeout.
-- **A restart** (deploy, platform maintenance) drops jobs waiting in memory: the sweeper requeues
+- **A restart** (deploy, platform maintenance) first lets requests and jobs under way finish (the
+  graceful shutdown above, within `SHUTDOWN_TIMEOUT_MS`), then drops jobs still waiting in memory: the sweeper requeues
   exports and scanned batches every 5 minutes and the nightly recompute rebuilds the figures; e-mail
   dispatch picks up where it was.
 - **Rate limits** are counted in memory: correct with one instance, and reset on restart.

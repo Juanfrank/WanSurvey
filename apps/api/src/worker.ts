@@ -8,6 +8,7 @@ import { initObservability } from './observability.js';
 import { appUserRole, ownerAsAppUser } from './setup/diagnose.js';
 import { setupRequired } from './setup/setup.js';
 import { log } from './common/log.js';
+import { armShutdownWatchdog } from './common/shutdown.js';
 import { appLogger } from './common/nest-logger.js';
 
 /**
@@ -42,7 +43,10 @@ const app = await NestFactory.createApplicationContext(AppModule.register({ role
   bufferLogs: true,
 });
 app.useLogger(appLogger(app));
-app.enableShutdownHooks();
+// On SIGTERM: no new jobs, those running finish (up to 80 % of SHUTDOWN_TIMEOUT_MS), then Redis
+// and the database pool close (ShutdownSequence); the watchdog exits at the timeout regardless.
+app.enableShutdownHooks([], { useProcessExit: true });
+armShutdownWatchdog(config.SHUTDOWN_TIMEOUT_MS);
 try {
   await app.init();
 } catch (e) {

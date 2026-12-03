@@ -14,6 +14,6 @@ describe('resilience without Redis', () => {
     await expect(bus.publish('p', { type: 'x' })).resolves.toBeUndefined();
     expect(Date.now() - started).toBeLessThan(8000);
     await bus.close();
-    await jobs.onModuleDestroy();
+    await jobs.close();
   }, 20_000);
 });

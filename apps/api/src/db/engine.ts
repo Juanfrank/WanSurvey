@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { PROCESS_ROLE, type ProcessRole } from '../jobs/role.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { MssqlDatabase, type TenantFence } from './mssql/database.js';
@@ -10,7 +10,7 @@ export const WORKER_ACQUIRE_TIMEOUT_MS = 60_000;
 
 /** The database of a process: SQL Server. */
 @Injectable()
-export class Engine implements OnModuleDestroy {
+export class Engine {
   readonly sql: MssqlDatabase;
 
   constructor(
@@ -93,7 +93,11 @@ export class Engine implements OnModuleDestroy {
     return this.sql.probe();
   }
 
-  async onModuleDestroy() {
+  /**
+   * Closes the pool. Called by `ShutdownSequence` (app.module.ts) last, once HTTP is closed and
+   * the jobs have stopped, not from a Nest hook: `onModuleDestroy` runs while HTTP still serves.
+   */
+  async close() {
     await this.sql.destroy();
   }
 }

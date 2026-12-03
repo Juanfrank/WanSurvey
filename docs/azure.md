@@ -124,6 +124,15 @@ Each later release: migrations with the new zip (step 4), then the upload (step 
 
 Microsoft sign-in takes all of `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` and `ENTRA_REDIRECT_URI` or none (the API refuses to start otherwise); in development, delete those entries to go without. A test (`apps/api/test/appservice-settings.test.ts`) checks that each template, filled in, starts the app, and that it holds the zip's settings and none of the containers'.
 
+### Restarts and the graceful shutdown
+
+App Service stops the app with SIGTERM on every restart, deploy and slot swap, and kills it after
+`WEBSITES_CONTAINER_STOP_TIME_LIMIT` seconds. `main.bicep` sets it to 60 (the templates in
+`appconfig/` too), longer than the app's own `SHUTDOWN_TIMEOUT_MS` (25 s): the app stops taking
+requests, lets those under way and the jobs in memory finish, then closes its database pool and
+exits ([`docs/appservice-zip.md`](appservice-zip.md#what-each-setting-is)). Set it by hand on an
+app created without Bicep; keep it between 30 and 60 s and above `SHUTDOWN_TIMEOUT_MS`.
+
 ## Capacity
 
 One process on one instance: the limits (CPU, restarts, rate limits in memory, slots) are in
@@ -137,6 +146,7 @@ more than one instance needs Redis and the separate worker again (the container 
 
 - Microsoft, [run your app from a ZIP package](https://learn.microsoft.com/azure/app-service/deploy-run-package) (`WEBSITE_RUN_FROM_PACKAGE`).
 - Microsoft, [Key Vault references in App Service](https://learn.microsoft.com/azure/app-service/app-service-key-vault-references) (`keyVaultReferenceIdentity`, Key Vault Secrets User).
+- Microsoft, [environment variables and app settings reference](https://learn.microsoft.com/azure/app-service/reference-app-settings) (`WEBSITES_CONTAINER_STOP_TIME_LIMIT`).
 - Microsoft, [disable basic authentication in App Service deployments](https://learn.microsoft.com/azure/app-service/configure-basic-auth-disable).
 - Microsoft, [access restrictions](https://learn.microsoft.com/azure/app-service/app-service-ip-restrictions), including the SCM site.
 - Microsoft, [health check](https://learn.microsoft.com/azure/app-service/monitor-instances-health-check): a ping a minute, `WEBSITE_HEALTHCHECK_MAXPINGFAILURES` 2–10.

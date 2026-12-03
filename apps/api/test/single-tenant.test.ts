@@ -185,8 +185,8 @@ describe('jobs of a closed organisation', () => {
     await inline.enqueue('x', { tenantId: A });
     await inline.drain();
     expect(ran).toEqual([A, 'all', `inline:${A}`]);
-    await inline.onModuleDestroy();
-    await jobs.onModuleDestroy();
+    await inline.close();
+    await jobs.close();
   });
 
   it('without a fence (the default mode) every job runs', async () => {
@@ -197,6 +197,6 @@ describe('jobs of a closed organisation', () => {
     jobs.register('x', async () => ++n);
     await jobs.run('x', { tenantId: B });
     expect(n).toBe(1);
-    await jobs.onModuleDestroy();
+    await jobs.close();
   });
 });

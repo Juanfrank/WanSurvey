@@ -5,9 +5,10 @@ import { FeedbackService } from './feedback/feedback.service.js';
 import {
   Inject,
   Injectable,
+  Logger,
   Module,
   type DynamicModule,
-  type OnModuleDestroy,
+  type OnApplicationShutdown,
 } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -104,7 +105,7 @@ import {
 } from './auth/sso.controller.js';
 import { SsoConfigs } from './auth/sso-config.js';
 import { SsoService } from './auth/sso.service.js';
-import { CONFIG, loadConfig } from './config.js';
+import { CONFIG, loadConfig, type AppConfig } from './config.js';
 import { Engine } from './db/engine.js';
 import { MssqlOrgRepo, ORG_REPO } from './projects/org-repo.js';
 import { AUTH_REPO, MssqlAuthRepo } from './auth/auth-repo.js';
@@ -133,7 +134,8 @@ import { OrgLookController } from './tenants/org-look.controller.js';
 import { UsersController } from './users/users.controller.js';
 import { UsersService } from './users/users.service.js';
 import { requestLogOptions } from './common/logging.js';
-import { ipOf, sessionOrIp, throttleStorage } from './common/throttle.js';
+import { closeThrottleStorage, ipOf, sessionOrIp, throttleStorage } from './common/throttle.js';
+import { jobsDrainMs } from './common/shutdown.js';
 
 export interface AppModuleOptions {
   mailer?: Mailer;
@@ -153,15 +155,37 @@ export interface AppModuleOptions {
 
 const BUS_OWNED = Symbol('BUS_OWNED');
 
+/**
+ * The end of the graceful shutdown (common/shutdown.ts), in `onApplicationShutdown`, which Nest
+ * runs after closing the HTTP server: the jobs stop (within their share of SHUTDOWN_TIMEOUT_MS),
+ * then the bus, the rate-limit storage and the database pool close, in this order.
+ */
 @Injectable()
-class BusShutdown implements OnModuleDestroy {
+class ShutdownSequence implements OnApplicationShutdown {
+  private readonly logger = new Logger('Shutdown');
+
   constructor(
+    @Inject(CONFIG) private readonly config: AppConfig,
+    @Inject(PROCESS_ROLE) private readonly role: ProcessRole,
+    private readonly jobs: JobsService,
+    private readonly engine: Engine,
     @Inject(BUS) private readonly bus: Bus,
     @Inject(BUS_OWNED) private readonly owned: boolean,
   ) {}
 
-  async onModuleDestroy() {
-    if (this.owned) await this.bus.close();
+  async onApplicationShutdown() {
+    // Each step on its own: one that fails (Redis away) does not leave the others open.
+    const steps: [string, () => Promise<unknown>][] = [
+      ['jobs', () => this.jobs.close(jobsDrainMs(this.config.SHUTDOWN_TIMEOUT_MS, this.role))],
+      ['bus', async () => this.owned && (await this.bus.close())],
+      ['rate-limit storage', () => closeThrottleStorage()],
+      ['database pool', () => this.engine.close()],
+    ];
+    for (const [what, step] of steps)
+      await step().catch((e: Error) =>
+        this.logger.warn(`Closing the ${what} failed: ${e.message}`),
+      );
+    this.logger.log('Database pool and Redis connections closed');
   }
 }
 
@@ -310,7 +334,7 @@ export class AppModule {
         },
         // The bus this module made is closed with it (its Redis connections), a given one is not.
         { provide: BUS_OWNED, useValue: !opts.bus },
-        BusShutdown,
+        ShutdownSequence,
         JobsService,
         StatsService,
         BiService,

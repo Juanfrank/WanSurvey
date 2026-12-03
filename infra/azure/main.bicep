@@ -377,6 +377,10 @@ var settings = union(
     DB_LOCK_TIMEOUT_MS: '5000'
     MAX_CONCURRENT_REQUESTS: '60'
     HTTP_KEEPALIVE_MS: '65000'
+    SHUTDOWN_TIMEOUT_MS: '25000'
+    // How long App Service waits after SIGTERM before it kills the process (s): longer than
+    // SHUTDOWN_TIMEOUT_MS, so the graceful shutdown finishes (docs/azure.md).
+    WEBSITES_CONTAINER_STOP_TIME_LIMIT: '60'
     PUBLIC_URL: publicUrl
     // Microsoft sign-in only: production has no local accounts.
     LOCAL_LOGIN_ENABLED: 'false'

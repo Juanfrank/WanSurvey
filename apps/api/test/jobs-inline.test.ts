@@ -130,7 +130,7 @@ describe('schedules without Redis', () => {
     expect(locks).toEqual(['wansurvey-job:stats.nightly']);
     await vi.advanceTimersByTimeAsync(24 * 3600_000);
     expect(runs).toEqual(['2026-03-01T02:00:00.000Z', '2026-03-02T02:00:00.000Z']);
-    await jobs.onModuleDestroy();
+    await jobs.close();
   });
 
   it('waits longer than a timer takes for a far cron run', async () => {
@@ -149,7 +149,7 @@ describe('schedules without Redis', () => {
     vi.setSystemTime(new Date('2026-12-31T23:59:00Z'));
     await vi.advanceTimersByTimeAsync(2 ** 31);
     expect(runs).toBe(1);
-    await jobs.onModuleDestroy();
+    await jobs.close();
   });
 
   it('skips a run while another process holds the lock', async () => {
@@ -166,7 +166,7 @@ describe('schedules without Redis', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(locks).toHaveLength(2);
     expect(runs).toBe(0);
-    await jobs.onModuleDestroy();
+    await jobs.close();
   });
 
   it('runs the start jobs once in this process', async () => {
@@ -183,7 +183,7 @@ describe('schedules without Redis', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(runs).toBe(1);
     expect(locks).toEqual(['wansurvey-job:cases.expiry']);
-    await jobs.onModuleDestroy();
+    await jobs.close();
   });
 
   it('arms nothing in tests', async () => {

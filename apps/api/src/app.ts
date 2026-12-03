@@ -14,6 +14,7 @@ import { loadShedding } from './common/load-shed.js';
 import { compress, isApiPath, serveWeb } from './common/web.js';
 import { plainBodiesOnly } from './common/plain-body.js';
 import { throttleStorage } from './common/throttle.js';
+import { HttpShutdown, httpDrainMs } from './common/shutdown.js';
 import { loadConfig } from './config.js';
 import { telemetry } from './observability/app-insights.js';
 import { ReportingFilter } from './observability/reporting-filter.js';
@@ -26,6 +27,9 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
     // Bodies are read by bodyParsers below, each route within its own size, after the checks
     // that turn requests away unread.
     bodyParser: false,
+    // At shutdown, once requests under way have finished (common/shutdown.ts), the connections
+    // left (idle keep-alive, live streams) are destroyed so closing the server never hangs.
+    forceCloseConnections: true,
   });
   // Paths as written: /HEALTH or /API/V1/… must not reach the routes while the middleware below,
   // which compares paths as written, lets them past (the /health address list, the API headers,
@@ -38,6 +42,25 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   app.useLogger(appLogger(app));
   const config = loadConfig();
   app.set('trust proxy', config.TRUST_PROXY_HOPS);
+  // Graceful shutdown: before anything else, new requests are refused once closing, and those
+  // under way are counted. Nest awaits `beforeClose` first of all, before any shutdown hook.
+  const shutdown = new HttpShutdown(
+    app.getHttpServer() as Server,
+    httpDrainMs(config.SHUTDOWN_TIMEOUT_MS),
+  );
+  app.use(shutdown.middleware);
+  const adapter = app.getHttpAdapter();
+  const beforeClose = adapter.beforeClose?.bind(adapter);
+  adapter.beforeClose = async () => {
+    await beforeClose?.();
+    await shutdown.close();
+  };
+  // Nest's `dispose`, after `beforeApplicationShutdown` has ended the live streams.
+  const closeServer = adapter.close.bind(adapter);
+  adapter.close = async () => {
+    await shutdown.streamsEnded();
+    return closeServer();
+  };
   // Before anything reads the address (rate limits, API keys, sessions, the activity log).
   app.use(bareClientIp());
   app.use(healthAccess(config.HEALTH_ALLOWED_IPS));
@@ -102,7 +125,8 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   app.use(bodyParsers());
   // Microsoft's callback has the same address in every app (outside /api/v1).
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'api/auth/entra/callback'] });
-  app.enableShutdownHooks();
+  // Exits once the shutdown is done (Pino flushes on exit); see common/shutdown.ts for the order.
+  app.enableShutdownHooks([], { useProcessExit: true });
 
   // The API's map (Swagger UI and the OpenAPI file) is for development: in production it would show
   // every route to anyone (the paths simply do not exist there).

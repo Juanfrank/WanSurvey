@@ -112,6 +112,7 @@ describe('settings coherence', () => {
     'WEBSITE_RUN_FROM_PACKAGE',
     'SCM_DO_BUILD_DURING_DEPLOYMENT',
     'WEBSITE_HEALTHCHECK_MAXPINGFAILURES',
+    'WEBSITES_CONTAINER_STOP_TIME_LIMIT',
   ];
   // Used by the containers (Redis, the worker's own port): the zip has neither.
   const CONTAINERS_ONLY = ['REDIS_URL', 'WORKER_HEALTH_PORT'];

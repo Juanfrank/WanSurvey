@@ -100,6 +100,7 @@ function modules() {
 }
 
 let observed = false;
+let watched = false;
 let prepared = false;
 
 /** The migrations and the first administrator, with the owner. Repeatable; done once it has worked. */
@@ -173,6 +174,12 @@ async function listen(): Promise<void> {
   }
   await refuseOwnerAsAppUser(config.DATABASE_URL, config.NODE_ENV === 'production');
   const app = await m.createApp();
+  // SIGTERM (restart, deploy, slot swap): the shutdown in common/shutdown.ts, cut short at the
+  // timeout so the process never waits for the platform to kill it.
+  if (!watched) {
+    watched = true;
+    (await import('./common/shutdown.js')).armShutdownWatchdog(config.SHUTDOWN_TIMEOUT_MS);
+  }
   try {
     await app.listen(config.PORT);
   } catch (e) {

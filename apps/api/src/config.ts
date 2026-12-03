@@ -184,6 +184,13 @@ const Env = z.object({
    */
   HTTP_KEEPALIVE_MS: z.coerce.number().int().min(1000).default(65_000),
   /**
+   * Graceful shutdown (ms): on SIGTERM the process stops taking requests, lets those under way
+   * finish (up to 40 % of this), then the inline jobs (up to 40 %; the worker's jobs up to 80 %),
+   * then closes its database pool and Redis. Past this it exits anyway. Keep it below App
+   * Service's WEBSITES_CONTAINER_STOP_TIME_LIMIT, after which the platform kills the process.
+   */
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(25_000),
+  /**
    * 32-byte key (base64) for field-level encryption: secrets such as TOTP seeds, personal sample
    * fields and contacts. New values are sealed with it.
    */
