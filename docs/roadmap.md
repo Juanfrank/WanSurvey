@@ -90,6 +90,33 @@ The area wants the model readable from SQL by any tool, without anything specifi
   the hierarchy are tables a read-only user can read (migration `0022`); the refresh frequency is
   set in Administration → Organization (migration `0025`).
 
+### Creating a project: a wizard in the order of the mode
+
+Outcome: a new project is ready for fieldwork by following one guided path, with the steps in the
+order the work happens and only the steps its mode needs. Asked for directly (December 2026), not
+from the user stories. Today the "New project" dialog asks only for the name, the code and the
+modes; everything else is found afterwards on the project's tabs.
+
+- **A wizard after the name, code and modes**, with one step per screen and each step reusing the
+  page that already does it (questionnaire, sample, team, rules, waves). A step can be left and
+  taken up again; what is still missing is listed on the project's status until it is done, so a
+  skipped step is never forgotten. Nothing opens fieldwork until the steps it depends on are done.
+- **The order by mode** (to be confirmed with the area):
+  - **Telephone (CATI)**: questionnaire, sample (with the no-contact cleaning), calling rules
+    (hours, attempts, early-exit reasons), team and assignment (assigned or pool), a test call,
+    open fieldwork.
+  - **Face-to-face (CAPI)**: questionnaire, sample with addresses (and geocoding), team and
+    assignment by interviewer and area, download to devices, a test interview, open fieldwork.
+  - **Web (CAWI)**: questionnaire, contacts or an open link, invitation and reminder waves (e-mail
+    or SMS text, dates, expiry), quotas, a test of the link, send.
+  - **Paper (PAPI)**: questionnaire, sample, the printed form (QR codes), printing, data entry
+    (double keying or scanning), open data entry.
+  - **Several modes**: the steps every mode shares once, then each mode's own, in the order the
+    project moves from one mode to the next.
+- **First an ADR** with the design: what each step requires before the next, what the wizard
+  shows for roles that cannot do a step, and how it fits single-tenant mode and the organisation's
+  defaults.
+
 ### Waiting for the area
 
 Things the items above need from the area: the exclusion criteria (spreadsheet), the mapping of the
