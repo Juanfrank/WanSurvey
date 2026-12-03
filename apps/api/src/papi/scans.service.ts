@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { keysOf } from '../common/keys.js';
 import { readFile } from 'node:fs/promises';
@@ -15,6 +15,7 @@ import { can, type AuthContext } from '../common/auth-context.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import type { CaseFull } from '../interviews/interviews-repo.js';
 import { fieldedIn, InterviewsService, type Writer } from '../interviews/interviews.service.js';
+import { heartbeat, LostClaim } from '../jobs/claims.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { closedCode } from '../questionnaires/state.js';
 import { interpret, type IssueKind } from './omr/interpret.js';
@@ -30,7 +31,7 @@ import {
 } from './omr/layout.js';
 import { measurer, scanFormsPdf } from './omr/pdf.js';
 import { fill, findCode, locate, scanPages, type Affine } from './omr/read.js';
-import { PAPI_REPO, type PapiRepo, type PapiTx } from './papi-repo.js';
+import { PAPI_REPO, type BatchView, type PapiRepo, type PapiTx } from './papi-repo.js';
 import { PapiService, type FormsQuery } from './papi.service.js';
 import type { z } from 'zod';
 
@@ -89,6 +90,7 @@ export interface ScanIssue {
  */
 @Injectable()
 export class ScansService implements OnModuleInit {
+  private readonly logger = new Logger('Scans');
   private measure: Promise<Measure> | null = null;
   private layouts = new Map<string, FormLayout>();
   /** Signs page codes: derived from the server's key, used for nothing else. */
@@ -199,13 +201,32 @@ export class ScansService implements OnModuleInit {
    * length. The forms are made at the end, from what was measured.
    */
   async process(tenantId: string, batchId: string) {
-    // Taken once: a queued batch, or one whose worker was lost (running for too long).
+    // Taken once: a queued batch, or one whose worker was lost (its heartbeat stale).
     const batch = await this.repo.inTenant(tenantId, (tx) => tx.claimBatch(batchId));
     if (!batch?.pdf) return;
-    const pdf = batch.pdf;
+    // This worker's claim: renewed every minute while the batch is read (a long batch is not
+    // taken by another worker), and checked by every write, which lands only while it holds.
+    const token = batch.claimToken!;
+    const hb = heartbeat(`Scanned batch ${batchId}`, () =>
+      this.repo.inTenant(tenantId, (tx) => tx.holdsBatch(batchId, token)),
+    );
+    try {
+      await this.read(tenantId, batch, token, hb);
+    } catch (e) {
+      // Taken by another worker, whose work this one leaves alone (that one ends it).
+      if (!(e instanceof LostClaim)) throw e;
+      this.logger.warn(`${e.message}; this attempt stops`);
+    } finally {
+      hb.stop();
+    }
+  }
+
+  private async read(tenantId: string, batch: BatchView, token: string, hb: { check(): void }) {
+    const batchId = batch.id;
+    const pdf = batch.pdf!;
     batch.pdf = null;
     // The pages an earlier attempt stored are read again.
-    await this.repo.inTenant(tenantId, (tx) => tx.clearPages(batchId));
+    await this.repo.inTenant(tenantId, (tx) => tx.clearPages(batchId, token));
     const found: ScannedPage[] = [];
     // The layouts of this batch's forms, by version and language (null: not a paper version
     // of this project); kept for the whole batch, as fills are keyed by their bubbles.
@@ -213,6 +234,7 @@ export class ScansService implements OnModuleInit {
     try {
       let n = 0;
       for await (const img of scanPages(pdf)) {
+        hb.check();
         n++;
         const raw = findCode(img);
         const code = raw ? parsePageCode(raw.text) : null;
@@ -235,7 +257,7 @@ export class ScansService implements OnModuleInit {
           fills,
         };
         await this.repo.inTenant(tenantId, (tx) =>
-          tx.insertPages([
+          tx.insertPages(batchId, token, [
             {
               id: page.id,
               batchId,
@@ -253,13 +275,21 @@ export class ScansService implements OnModuleInit {
         found.push(page);
       }
     } catch (e) {
+      if (e instanceof LostClaim) throw e;
       await this.repo.inTenant(tenantId, async (tx) => {
-        await tx.clearPages(batchId);
-        await tx.failBatch(batchId, e instanceof Error ? e.message.slice(0, 500) : 'unreadable');
+        await tx.clearPages(batchId, token);
+        await tx.failBatch(
+          batchId,
+          token,
+          e instanceof Error ? e.message.slice(0, 500) : 'unreadable',
+        );
       });
       return;
     }
     await this.repo.inTenant(tenantId, async (tx) => {
+      // First: the batch stays this worker's until the forms are made (a second worker never
+      // makes the same interviews).
+      await tx.fenceBatch(batchId, token);
       // The forms: pages grouped by case (and version), in page order.
       const groups = new Map<string, ScannedPage[]>();
       for (const f of found)
@@ -310,7 +340,8 @@ export class ScansService implements OnModuleInit {
       await tx.linkPages(
         found.map((f) => ({ id: f.id, formId: formOf.get(f) ?? null, problem: f.problem })),
       );
-      await tx.finishBatch(batchId, found.length);
+      if (!(await tx.finishBatch(batchId, token, found.length)))
+        throw new LostClaim(`Scanned batch ${batchId}`);
     });
   }
 

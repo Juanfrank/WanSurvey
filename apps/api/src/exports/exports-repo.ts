@@ -7,6 +7,7 @@ import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import { holdsClaim, staleSince } from '../jobs/claim.mssql.js';
 import { MAX_JOB_ATTEMPTS, STUCK_AFTER_MS } from '../jobs/claims.js';
 
 /**
@@ -32,6 +33,8 @@ export interface ExportRowView {
   finishedAt: Date | null;
   startedAt: Date | null;
   attempts: number;
+  /** The current claim of the worker building it (see `jobs/claims.ts`); null: never taken. */
+  claimToken: string | null;
 }
 
 export interface ExportsTx extends AnalysisTx {
@@ -69,15 +72,25 @@ export interface ExportsTx extends AnalysisTx {
     options: unknown;
   } | null>;
   exportRow(id: string): Promise<ExportRowView | null>;
-  /** Takes a queued export (or one whose worker was lost) once; null when it is not takeable. */
+  /**
+   * Takes a queued export (or one whose worker was lost: its heartbeat stale) once, under a new
+   * claim (`claimToken`); null when it is not takeable.
+   */
   claimExport(id: string): Promise<ExportRowView | null>;
+  /**
+   * The writes of the worker building an export, each only while it still holds its claim
+   * (`token`): false, and nothing written, once the export was taken by another worker (or
+   * ended). `beatExport` renews the claim's heartbeat.
+   */
+  beatExport(id: string, token: string): Promise<boolean>;
   finishExport(
     id: string,
+    token: string,
     v: { fileName: string; contentType: string; storageKey: string; size: number; rows: number },
-  ): Promise<void>;
+  ): Promise<boolean>;
   /** Back to the queue (the database was busy). */
-  requeueExport(id: string): Promise<void>;
-  failExport(id: string, error: string): Promise<void>;
+  requeueExport(id: string, token: string): Promise<boolean>;
+  failExport(id: string, token: string, error: string): Promise<boolean>;
   /** Marks the finished exports older than `before` as expired and returns their stored files. */
   expireExports(before: Date): Promise<{ id: string; key: string | null }[]>;
   /** How many times each export was downloaded, and the latest download (who and when). */
@@ -118,6 +131,7 @@ function toExport(r: Record<string, unknown>): ExportRowView {
     finishedAt: g('finished_at'),
     startedAt: g('started_at'),
     attempts: g('attempts'),
+    claimToken: r.claim_token ? low(r.claim_token as string) : null,
   } as unknown as ExportRowView;
 }
 
@@ -231,48 +245,57 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
   }
 
   async claimExport(id: string) {
-    const stuck = new Date(Date.now() - STUCK_AFTER_MS);
+    const token = randomUUID();
     const res = await ksql<Record<string, unknown>>`
       UPDATE exports SET status = 'running', started_at = SYSDATETIMEOFFSET(),
-        attempts = attempts + 1
+        heartbeat_at = SYSDATETIMEOFFSET(), attempts = attempts + 1, claim_token = ${token}
       OUTPUT inserted.*
       WHERE id = ${id} AND attempts < ${MAX_JOB_ATTEMPTS}
-        AND (status = 'queued' OR (status = 'running' AND started_at < ${instant(stuck)}))`.execute(
+        AND (status = 'queued'
+          OR (status = 'running' AND ${staleSince(new Date(Date.now() - STUCK_AFTER_MS))}))`.execute(
       this.metx,
     );
     return res.rows[0] ? toExport(res.rows[0]) : null;
   }
 
-  async finishExport(id: string, v: Parameters<ExportsTx['finishExport']>[1]) {
-    await this.metx
-      .updateTable('exports')
-      .set({
-        status: 'done',
-        file_name: v.fileName,
-        content_type: v.contentType,
-        storage_key: v.storageKey,
-        size: v.size,
-        rows: v.rows,
-        finished_at: ksql<Date>`SYSDATETIMEOFFSET()`,
-      })
-      .where('id', '=', id)
-      .execute();
+  beatExport(id: string, token: string) {
+    return holdsClaim(this.metx, 'exports', id, token);
   }
 
-  async requeueExport(id: string) {
-    await this.metx.updateTable('exports').set({ status: 'queued' }).where('id', '=', id).execute();
+  /** An update of the export's row that only lands while `token` holds it running. */
+  private async whileClaimed(id: string, token: string, set: Record<string, unknown>) {
+    const res = await this.metx
+      .updateTable('exports')
+      .set(set)
+      .where('id', '=', id)
+      .where('claim_token', '=', token)
+      .where('status', '=', 'running')
+      .executeTakeFirst();
+    return Number(res.numUpdatedRows) > 0;
   }
 
-  async failExport(id: string, error: string) {
-    await this.metx
-      .updateTable('exports')
-      .set({
-        status: 'failed',
-        error: error.slice(0, 500),
-        finished_at: ksql<Date>`SYSDATETIMEOFFSET()`,
-      })
-      .where('id', '=', id)
-      .execute();
+  finishExport(id: string, token: string, v: Parameters<ExportsTx['finishExport']>[2]) {
+    return this.whileClaimed(id, token, {
+      status: 'done',
+      file_name: v.fileName,
+      content_type: v.contentType,
+      storage_key: v.storageKey,
+      size: v.size,
+      rows: v.rows,
+      finished_at: ksql<Date>`SYSDATETIMEOFFSET()`,
+    });
+  }
+
+  requeueExport(id: string, token: string) {
+    return this.whileClaimed(id, token, { status: 'queued', claim_token: null });
+  }
+
+  failExport(id: string, token: string, error: string) {
+    return this.whileClaimed(id, token, {
+      status: 'failed',
+      error: error.slice(0, 500),
+      finished_at: ksql<Date>`SYSDATETIMEOFFSET()`,
+    });
   }
 
   async expireExports(before: Date) {

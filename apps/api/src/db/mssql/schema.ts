@@ -768,6 +768,9 @@ export interface MssqlSchema {
     finished_at: InstantOrNull;
     started_at: InstantOrNull;
     attempts: Generated<number>;
+    /** The current claim of a worker (a new GUID each time it is taken); see `jobs/claims.ts`. */
+    claim_token: string | null;
+    heartbeat_at: InstantOrNull;
   };
   papi_scan_forms: {
     id: string;
@@ -830,6 +833,9 @@ export interface MssqlSchema {
     finished_at: InstantOrNull;
     started_at: InstantOrNull;
     attempts: Generated<number>;
+    /** The current claim of a worker (a new GUID each time it is taken); see `jobs/claims.ts`. */
+    claim_token: string | null;
+    heartbeat_at: InstantOrNull;
   };
   share_links: {
     id: string;

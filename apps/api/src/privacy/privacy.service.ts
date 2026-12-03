@@ -24,6 +24,13 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
 /** Cases of one project the nightly retention anonymises per run; the rest wait for the next. */
 const RETENTION_BATCH = 5000;
+/**
+ * With Redis, erasures within the same window share one refresh of the analysis model, which
+ * starts once the window has ended (plus a margin for the clocks of several instances): it reads every erasure
+ * committed in the window, and one committed later falls in a later window, so a later one.
+ */
+export const ERASURE_REFRESH_WINDOW_MS = 10_000;
+const ERASURE_REFRESH_MARGIN_MS = 2_000;
 
 /** Removes the given keys at any depth (top-level answers and roster rows). */
 export function stripKeys(value: unknown, names: Set<string>): unknown {
@@ -254,8 +261,17 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
    * cases are committed, not at its next scheduled time. Forced: a frequency set in the
    * application would otherwise make the job stand aside, and the copies stay until then.
    */
-  refreshAnalysis() {
-    return this.jobs.offer('bi.refresh', { force: true }, { jobId: 'erasure' });
+  refreshAnalysis(now = Date.now()) {
+    // An id per window, never a fixed one: BullMQ ignores an id it still keeps (a refresh
+    // running, which may have read the tables already, or one that failed, kept a week), and
+    // the erasures after it would wait for the next scheduled refresh, or for ever. Without
+    // Redis the job runs at once: this process drops a duplicate only while it waits, and a
+    // delay would be lost with the process.
+    const window = Math.floor(now / ERASURE_REFRESH_WINDOW_MS);
+    const delayMs = this.jobs.inline
+      ? 0
+      : (window + 1) * ERASURE_REFRESH_WINDOW_MS - now + ERASURE_REFRESH_MARGIN_MS;
+    return this.jobs.offer('bi.refresh', { force: true }, { jobId: `erasure.${window}`, delayMs });
   }
 
   /**
