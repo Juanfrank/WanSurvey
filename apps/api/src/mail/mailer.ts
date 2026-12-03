@@ -1,4 +1,5 @@
 import { Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import nodemailer, { type Transporter } from 'nodemailer';
@@ -13,7 +14,12 @@ export interface MailMessage {
   fromName?: string;
   /** Extra headers (List-Unsubscribe, the invitation id for provider webhooks…). */
   headers?: Record<string, string>;
-  /** Idempotency key so retries never send the same e-mail twice. */
+  /**
+   * The message's identity, the same on every retry. SMTP has no idempotency: a message whose
+   * send succeeded but was not recorded (a crash, a lost commit) goes out again (at least once).
+   * Over SMTP the key becomes a stable Message-ID, so mail servers and clients that drop
+   * duplicates by it show the message once; the in-memory test mailer drops repeats outright.
+   */
   idempotencyKey?: string;
 }
 
@@ -72,6 +78,16 @@ export class FileMailer implements Mailer {
 }
 
 /**
+ * The Message-ID of a message with an idempotency key: a hash of the key at the sender's domain,
+ * so a resend carries the same one (RFC 5322 §3.6.4) and the key itself is not shown.
+ */
+export function messageIdOf(key: string, from: string): string {
+  const at = from.lastIndexOf('@');
+  const domain = (at >= 0 ? from.slice(at + 1).trim() : '') || 'wansurvey.invalid';
+  return `<${createHash('sha256').update(key).digest('hex').slice(0, 40)}@${domain}>`;
+}
+
+/**
  * How the SMTP connection is used. A pool keeps up to 3 connections open and reuses each for up
  * to 100 messages (instead of TCP + TLS + AUTH for every e-mail), and short timeouts stop a hung
  * server holding a job lane for nodemailer's defaults (2 min to connect, 10 min of silence).
@@ -119,6 +135,9 @@ export class SmtpMailer implements Mailer, OnApplicationShutdown {
         subject: message.subject,
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
+        ...(message.idempotencyKey
+          ? { messageId: messageIdOf(message.idempotencyKey, address) }
+          : {}),
         headers: {
           ...(message.headers ?? {}),
           ...(message.idempotencyKey ? { 'X-Idempotency-Key': message.idempotencyKey } : {}),

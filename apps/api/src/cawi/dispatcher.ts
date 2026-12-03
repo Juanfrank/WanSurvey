@@ -40,9 +40,15 @@ export class WaveDispatcher implements OnModuleInit {
         // The database may be unavailable (or not migrated yet); the next run tries again.
         this.logger.warn(`Dispatch skipped: ${(e as Error).message}`);
       }
+      const started = Date.now();
       for (const tenantId of due) {
         try {
-          sent += await this.cawi.dispatch(tenantId, now);
+          // The time now, not the run's start: each organisation's batch may take minutes, and
+          // its leases are counted from this.
+          sent += await this.cawi.dispatch(
+            tenantId,
+            new Date(now.getTime() + Date.now() - started),
+          );
         } catch (e) {
           this.logger.error(`Dispatch failed for ${tenantId}: ${(e as Error).message}`);
         }

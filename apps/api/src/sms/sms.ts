@@ -8,8 +8,22 @@ export interface SmsMessage {
   /** E.164, e.g. +51987654321. */
   to: string;
   text: string;
-  /** So that a retry never sends the same message twice (where the provider supports it). */
+  /**
+   * The message's identity (the same on every retry of one attempt): with it, a provider that
+   * dedupes requests (Azure Communication Services) drops a resend of what it already accepted.
+   */
   idempotencyKey?: string;
+  /** When that attempt was first tried (stored, so a retry after a crash tells the same time). */
+  firstSentAt?: Date;
+}
+
+/** A UUID made from a key (SHA-256, laid out as version 8): the same key, the same id. */
+export function uuidFromKey(key: string): string {
+  const h = createHash('sha256').update(key).digest();
+  h[6] = (h[6]! & 0x0f) | 0x80;
+  h[8] = (h[8]! & 0x3f) | 0x80;
+  const x = h.subarray(0, 16).toString('hex');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 }
 
 /**
@@ -132,6 +146,14 @@ export class AcsSms implements SmsProvider {
         'x-ms-date': date,
         'x-ms-content-sha256': hash,
         authorization: `HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature=${signature}`,
+        // Repeatable requests: a retry with the same id and first-sent time is answered with the
+        // first one's result instead of sending the message again (I3).
+        ...(m.idempotencyKey
+          ? {
+              'repeatability-request-id': uuidFromKey(m.idempotencyKey),
+              'repeatability-first-sent': m.firstSentAt ? m.firstSentAt.toUTCString() : date,
+            }
+          : {}),
       },
       body,
       signal: AbortSignal.timeout(SMS_TIMEOUT_MS),

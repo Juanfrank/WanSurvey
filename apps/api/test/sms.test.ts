@@ -10,7 +10,9 @@ import {
   segments,
   smsSends,
   smsText,
+  uuidFromKey,
 } from '../src/sms/sms.js';
+import { messageIdOf } from '../src/mail/mailer.js';
 
 describe('SMS helpers', () => {
   it('knows E.164 numbers', () => {
@@ -94,6 +96,40 @@ describe('Azure Communication Services adapter', () => {
     );
   });
 
+  it('makes a retried message a repeatable request, so the service drops the repeat', async () => {
+    const calls: Record<string, string>[] = [];
+    const sms = new AcsSms(
+      conn,
+      '+15555550100',
+      async (_url, init) => {
+        calls.push(init.headers);
+        return { ok: true, status: 202, json: async () => ({ value: [{ successful: true }] }) };
+      },
+      () => at,
+    );
+    const first = new Date('2026-11-03T09:58:00Z');
+    const m = {
+      to: '+51987654321',
+      text: 'Hola',
+      idempotencyKey: 'inv:abc:0:0',
+      firstSentAt: first,
+    };
+    await sms.send(m);
+    await sms.send(m);
+    await sms.send({ ...m, idempotencyKey: 'inv:abc:0:1' });
+    const id = calls[0]!['repeatability-request-id']!;
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(calls[1]!['repeatability-request-id']).toBe(id);
+    expect(calls[0]!['repeatability-first-sent']).toBe('Tue, 03 Nov 2026 09:58:00 GMT');
+    expect(calls[1]!['repeatability-first-sent']).toBe(calls[0]!['repeatability-first-sent']);
+    // Another attempt (after a recorded failure) is a new request.
+    expect(calls[2]!['repeatability-request-id']).not.toBe(id);
+    expect(uuidFromKey('inv:abc:0:0')).toBe(id);
+    // Without a key (a one-off message), none.
+    await sms.send({ to: '+51987654321', text: 'x' });
+    expect(calls[3]!['repeatability-request-id']).toBeUndefined();
+  });
+
   it('fails when the service refuses the message or answers an error', async () => {
     const refused = new AcsSms(conn, '+1', async () => ({
       ok: true,
@@ -110,6 +146,17 @@ describe('Azure Communication Services adapter', () => {
     }));
     await expect(down.send({ to: '+51987654321', text: 'x' })).rejects.toThrow(/503/);
     expect(() => new AcsSms('nonsense', '+1')).toThrow(/endpoint=/);
+  });
+});
+
+describe('the SMTP Message-ID', () => {
+  it('is the same for every send of one message, and does not show the key', () => {
+    const a = messageIdOf('inv:abc:0', 'noreply@survey.example.org');
+    expect(a).toMatch(/^<[0-9a-f]{40}@survey\.example\.org>$/);
+    expect(messageIdOf('inv:abc:0', 'noreply@survey.example.org')).toBe(a);
+    expect(messageIdOf('inv:abc:1', 'noreply@survey.example.org')).not.toBe(a);
+    expect(a).not.toContain('abc');
+    expect(messageIdOf('k', 'no-domain')).toMatch(/@wansurvey\.invalid>$/);
   });
 });
 

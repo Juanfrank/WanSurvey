@@ -17,6 +17,14 @@ export type WaveRow = Omit<Selectable<MssqlSchema['waves']>, 'reminder_days'> & 
   reminder_days: number[];
 };
 
+/**
+ * How long a message's first try stays its identity (`invitations.send_started_at`): a retry
+ * within it (after a crash between the send and its record, once the 10-minute lease ran out)
+ * repeats the same request, which a provider that dedupes drops; a later one is a new request, so
+ * the provider is never told a first try older than its tracking window.
+ */
+export const SEND_IDENTITY_MS = 60 * 60_000;
+
 const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 const chunks = <T>(xs: T[], n: number): T[][] =>
   Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
@@ -296,11 +304,14 @@ export class CawiStore {
    * questionnaires that are active, never of cases already finished. Each is leased until
    * `leaseUntil`; another dispatcher skips them until then (READPAST), and takes them again if
    * this one is lost. The candidates are chosen first, without locks, and only those are locked.
+   * The lease carries `owner`, the dispatcher run's token: `claimSend` and the marks below act
+   * only while it is still that run's (I2).
    */
   async lease(
     tx: MssqlTx,
-    v: { now: Date; limit: number; leaseMs: number },
+    v: { now: Date; limit: number; leaseMs: number; owner?: string },
   ): Promise<{ invitation: InvitationRow; kind: 'invitation' | 'reminder' }[]> {
+    const owner = v.owner ?? randomUUID();
     const now = v.now.toISOString();
     const free = sql`(i.lease_until IS NULL OR i.lease_until < ${now})`;
     // Nothing goes out for a disabled questionnaire, nor for a closed or archived project.
@@ -325,7 +336,7 @@ export class CawiStore {
     const ids = [...queued.rows.map((r) => r.id), ...due.rows.map((r) => r.id)];
     if (!ids.length) return [];
     const taken = await sql<InvitationRow>`
-      UPDATE i SET lease_until = DATEADD(millisecond, ${v.leaseMs}, ${now})
+      UPDATE i SET lease_until = DATEADD(millisecond, ${v.leaseMs}, ${now}), lease_owner = ${owner}
       OUTPUT inserted.*
       FROM invitations i WITH (UPDLOCK, READPAST, ROWLOCK)
       WHERE i.id IN (${sql.join(ids)}) AND i.status IN ('queued', 'sent') AND ${free} AND ${live}`.execute(
@@ -337,31 +348,114 @@ export class CawiStore {
     }));
   }
 
-  /** The invitation went out (or a reminder did): counted, and the lease let go. */
-  async markSent(tx: MssqlTx, id: string, kind: 'invitation' | 'reminder'): Promise<void> {
-    await sql`
-      UPDATE invitations SET lease_until = NULL, last_error = NULL,
-        send_attempts = send_attempts + 1,
-        status = CASE WHEN ${kind} = 'invitation' AND status = 'queued' THEN 'sent' ELSE status END,
-        sent_at = CASE WHEN ${kind} = 'invitation' THEN SYSDATETIMEOFFSET() ELSE sent_at END,
-        reminders_sent = reminders_sent + CASE WHEN ${kind} = 'reminder' THEN 1 ELSE 0 END,
-        last_reminder_at = CASE WHEN ${kind} = 'reminder' THEN SYSDATETIMEOFFSET() ELSE last_reminder_at END
-      WHERE id = ${id}`.execute(tx);
+  /**
+   * Right before a send: the lease is checked to be still `owner`'s, unexpired at `now`, on an
+   * invitation still waiting for this kind of message, and extended by `leaseMs`; the first try of
+   * the message is stamped (kept by a retry after a crash, which repeats the same request). Null:
+   * the lease was lost (another dispatcher took it once it ran out) or the invitation moved on
+   * (bounced, suppressed, completed, revoked): nothing is sent.
+   */
+  async claimSend(
+    tx: MssqlTx,
+    v: { id: string; owner: string; kind: 'invitation' | 'reminder'; now: Date; leaseMs: number },
+  ): Promise<{ sendStartedAt: Date; sendAttempts: number; remindersSent: number } | null> {
+    const now = v.now.toISOString();
+    const waiting =
+      v.kind === 'invitation'
+        ? sql`status = 'queued'`
+        : sql`status = 'sent' AND completed_at IS NULL`;
+    // A first try older than SEND_IDENTITY_MS (the message waited for the calling hours, or for
+    // the next run) is not repeated as such: the message is tried afresh, as a new request.
+    const stale = new Date(v.now.getTime() - SEND_IDENTITY_MS).toISOString();
+    const res = await sql<{
+      send_started_at: Date;
+      send_attempts: number;
+      reminders_sent: number;
+    }>`
+      UPDATE invitations SET lease_until = DATEADD(millisecond, ${v.leaseMs}, ${now}),
+        send_started_at = CASE WHEN send_started_at IS NULL OR send_started_at < ${stale}
+          THEN ${now} ELSE send_started_at END
+      OUTPUT inserted.send_started_at, inserted.send_attempts, inserted.reminders_sent
+      WHERE id = ${v.id} AND lease_owner = ${v.owner} AND lease_until > ${now} AND ${waiting}
+        AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ${now})`.execute(tx);
+    const r = res.rows[0];
+    return r
+      ? {
+          sendStartedAt: r.send_started_at,
+          sendAttempts: r.send_attempts,
+          remindersSent: r.reminders_sent,
+        }
+      : null;
   }
 
-  /** The send failed: the attempt is counted and, after `maxAttempts`, the invitation is failed. */
-  async markFailed(tx: MssqlTx, id: string, error: string, maxAttempts: number): Promise<void> {
-    await sql`
+  /**
+   * The invitation went out (or a reminder did): recorded, and the lease let go. With `owner`,
+   * only while the lease is still that dispatcher's (whoever took it since records instead). A
+   * status reached meanwhile (bounced, suppressed, completed) stays: only 'queued' becomes 'sent'.
+   * Returns whether it was recorded.
+   */
+  async markSent(
+    tx: MssqlTx,
+    id: string,
+    kind: 'invitation' | 'reminder',
+    opts: { owner?: string; at?: Date } = {},
+  ): Promise<boolean> {
+    const at = opts.at ? sql`${opts.at.toISOString()}` : sql`SYSDATETIMEOFFSET()`;
+    const mine = opts.owner ? sql`AND lease_owner = ${opts.owner}` : sql``;
+    const res = await sql`
+      UPDATE invitations SET lease_until = NULL, lease_owner = NULL, send_started_at = NULL,
+        last_error = NULL,
+        sent_at = CASE WHEN ${kind} = 'invitation' AND status = 'queued' THEN ${at} ELSE sent_at END,
+        status = CASE WHEN ${kind} = 'invitation' AND status = 'queued' THEN 'sent' ELSE status END,
+        reminders_sent = reminders_sent + CASE WHEN ${kind} = 'reminder' THEN 1 ELSE 0 END,
+        last_reminder_at = CASE WHEN ${kind} = 'reminder' THEN ${at} ELSE last_reminder_at END
+      WHERE id = ${id} ${mine}`.execute(tx);
+    return Number(res.numAffectedRows ?? 0) > 0;
+  }
+
+  /**
+   * The send failed: the attempt is counted (in SQL, so none is lost) and, after `maxAttempts`, a
+   * queued invitation is failed; the lease is let go. With `owner`, only while the lease is still
+   * that dispatcher's. Returns whether it was recorded.
+   */
+  async markFailed(
+    tx: MssqlTx,
+    id: string,
+    error: string,
+    maxAttempts: number,
+    opts: { owner?: string } = {},
+  ): Promise<boolean> {
+    const mine = opts.owner ? sql`AND lease_owner = ${opts.owner}` : sql``;
+    const res = await sql`
       UPDATE invitations SET send_attempts = send_attempts + 1, last_error = ${error},
-        lease_until = NULL,
+        lease_until = NULL, lease_owner = NULL, send_started_at = NULL,
         status = CASE WHEN send_attempts + 1 >= ${maxAttempts} AND status = 'queued' THEN 'failed' ELSE status END
-      WHERE id = ${id}`.execute(tx);
+      WHERE id = ${id} ${mine}`.execute(tx);
+    return Number(res.numAffectedRows ?? 0) > 0;
+  }
+
+  /**
+   * Lets `owner`'s leases go without sending (outside the calling hours, or the batch ran out of
+   * time); `suppress` also marks a waiting invitation suppressed. A lease another dispatcher holds
+   * now is left alone.
+   */
+  async releaseLeases(
+    tx: MssqlTx,
+    v: { ids: string[]; owner: string; suppress?: boolean },
+  ): Promise<void> {
+    for (const ids of chunks(v.ids, 500)) {
+      if (!ids.length) continue;
+      await sql`
+        UPDATE invitations SET lease_until = NULL, lease_owner = NULL
+          ${v.suppress ? sql`, status = CASE WHEN status IN ('queued', 'sent') THEN 'suppressed' ELSE status END` : sql``}
+        WHERE id IN (${sql.join(ids)}) AND lease_owner = ${v.owner}`.execute(tx);
+    }
   }
 
   async markSuppressed(tx: MssqlTx, id: string): Promise<void> {
     await tx
       .updateTable('invitations')
-      .set({ status: 'suppressed', lease_until: null })
+      .set({ status: 'suppressed', lease_until: null, lease_owner: null })
       .where('id', '=', id)
       .execute();
   }

@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JobsService } from '../../src/jobs/jobs.service.js';
 import { AuditService } from '../../src/audit/audit.service.js';
 import type { AuthContext } from '../../src/common/auth-context.js';
+import { CONFIG } from '../../src/config.js';
+import { Engine } from '../../src/db/engine.js';
 import {
   DISABLE_AFTER,
   RETRY_MINUTES,
@@ -47,6 +49,10 @@ describe.skipIf(!configured)('SQL Server: outgoing webhooks', () => {
   let holdMs = 0;
   let inFlight = 0;
   let maxInFlight = 0;
+  let gate: Promise<void> | null = null;
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 500 && !done(); i++) await new Promise((ok) => setTimeout(ok, 10));
+  };
 
   const rows = async (q: ReturnType<typeof sql>) =>
     ((await q.execute(t.owner)) as { rows: Record<string, unknown>[] }).rows;
@@ -101,11 +107,14 @@ describe.skipIf(!configured)('SQL Server: outgoing webhooks', () => {
       req.on('data', (c) => (body += c));
       req.on('end', () => {
         hits.push({ path: req.url ?? '', headers: req.headers, body });
-        setTimeout(() => {
-          inFlight--;
-          res.statusCode = answer;
-          res.end('ok');
-        }, holdMs);
+        // A slow receiver: the answer waits for the gate (when one is set), then `holdMs`.
+        void (gate ?? Promise.resolve()).then(() =>
+          setTimeout(() => {
+            inFlight--;
+            res.statusCode = answer;
+            res.end('ok');
+          }, holdMs),
+        );
       });
     });
     await new Promise<void>((ok) => receiver.listen(0, '127.0.0.1', ok));
@@ -376,6 +385,53 @@ describe.skipIf(!configured)('SQL Server: outgoing webhooks', () => {
     expect(maxInFlight).toBe(5);
     const done = await deliveriesOf(ep.id);
     expect(done.every((d) => d.status === 'delivered')).toBe(true);
+  });
+
+  it('delivers once when runs overlap, and a run whose claim was taken over records nothing', async () => {
+    const { body: ep } = (await create({ events: ['case.status_changed'] })) as {
+      body: { id: string };
+    };
+    await deliver();
+    const id = randomUUID();
+    const eventId = randomUUID();
+    await sql`INSERT INTO webhook_deliveries (id, tenant_id, endpoint_id, event_id, event, payload, next_attempt_at)
+      VALUES (${id}, ${tenant.id}, ${ep.id}, ${eventId}, 'case.status_changed',
+        ${JSON.stringify({ id: `evt_${eventId}`, type: 'case.status_changed', data: {} })},
+        DATEADD(minute, -1, SYSDATETIMEOFFSET()))`.execute(t.owner);
+    hits.length = 0;
+    let open!: () => void;
+    gate = new Promise<void>((ok) => (open = ok));
+    // Two processes: their own services (and `running` guards), one database.
+    const make = () =>
+      new WebhooksService(
+        t.app.get(Engine),
+        t.app.get(AuditService),
+        t.app.get(JobsService),
+        t.app.get(CONFIG),
+      );
+    const a = make();
+    const b = make();
+    const slow = a.deliverDue();
+    await until(() => hitsOf(ep.id).length === 1);
+    // The same process does not start a second run; another process finds it claimed.
+    expect(await a.deliverDue()).toBe(0);
+    await b.deliverDue();
+    expect(hitsOf(ep.id)).toHaveLength(1);
+    // A is slower than its claim: it runs out, and B delivers (A's call was already out).
+    await sql`UPDATE webhook_deliveries SET claimed_until = DATEADD(second, -1, SYSDATETIMEOFFSET())
+      WHERE id = ${id}`.execute(t.owner);
+    gate = null;
+    await b.deliverDue();
+    expect(hitsOf(ep.id)).toHaveLength(2);
+    // Both carry the same webhook-id, so the receiver can drop the repeat.
+    expect(new Set(hitsOf(ep.id).map((h) => h.headers['webhook-id'])).size).toBe(1);
+    // A's answer arrives late, and an error: B's result stands.
+    answer = 500;
+    open();
+    await slow;
+    answer = 200;
+    const [row] = await rows(sql`SELECT * FROM webhook_deliveries WHERE id = ${id}`);
+    expect(row).toMatchObject({ status: 'delivered', attempt: 2, last_status_code: 200 });
   });
 
   it('never reaches another organisation', async () => {

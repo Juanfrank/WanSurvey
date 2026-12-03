@@ -93,13 +93,19 @@ export interface AccountTx {
   enableTotp(userId: string, step: number): Promise<void>;
   /** A new password; `activate` also takes a pending account to active. */
   setPassword(userId: string, passwordHash: string, activate?: boolean): Promise<void>;
-  /** A single-use token; only its hash is stored. Returns the token to send. */
+  /**
+   * A single-use token; only its hash is stored. Returns the token to send: `raw` when given
+   * (one derived from a request, so a retry finds it again), otherwise a random one.
+   */
   issueToken(v: {
     tenantId: string | null;
     userId: string;
     purpose: TokenPurpose;
     ttlHours: number;
+    raw?: string;
   }): Promise<string>;
+  /** Whether a token was issued: null if not; 'live' while it works; 'spent' once used, voided or expired. */
+  tokenState(raw: string): Promise<'live' | 'spent' | null>;
   /** Uses a live token once: true for the one call that gets it, even when two race. */
   useToken(raw: string): Promise<boolean>;
   /** Makes the person's unused tokens of the purpose stop working. */
@@ -282,8 +288,12 @@ class MssqlAuthTx implements AuthTx {
     });
   }
 
+  tokenState(raw: string) {
+    return this.stores.sessions.tokenState(this.tx, sha256Hex(raw));
+  }
+
   async issueToken(v: Parameters<AccountTx['issueToken']>[0]) {
-    const raw = randomToken();
+    const raw = v.raw ?? randomToken();
     await this.stores.sessions.issueToken(this.tx, {
       tenantId: v.tenantId,
       userId: v.userId,

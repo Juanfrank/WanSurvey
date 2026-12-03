@@ -5,7 +5,8 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditService } from '../../src/audit/audit.service.js';
 import type { AuthContext } from '../../src/common/auth-context.js';
-import { resetConfigCache } from '../../src/config.js';
+import { CONFIG, resetConfigCache } from '../../src/config.js';
+import { Engine } from '../../src/db/engine.js';
 import { JobsService } from '../../src/jobs/jobs.service.js';
 import { PushService } from '../../src/push/push.service.js';
 import { generateVapidKeys } from '../../src/push/webpush.js';
@@ -75,6 +76,7 @@ describe.skipIf(!configured)('SQL Server: web notifications', () => {
   let service: Server;
   let base: string;
   let answer = 201;
+  let gate: Promise<void> | null = null;
   const hits: Hit[] = [];
   let seq = 0;
   const vapid = generateVapidKeys();
@@ -99,6 +101,9 @@ describe.skipIf(!configured)('SQL Server: web notifications', () => {
     return { b, endpoint, path: `/push/${seq}` };
   }
   const hitsOf = (path: string) => hits.filter((h) => h.path === path);
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 500 && !done(); i++) await new Promise((ok) => setTimeout(ok, 10));
+  };
   const deliver = async () => {
     await t.app.get(JobsService).drain();
     return t.app.get(PushService).deliverDue();
@@ -114,8 +119,11 @@ describe.skipIf(!configured)('SQL Server: web notifications', () => {
       req.on('data', (c) => chunks.push(c));
       req.on('end', () => {
         hits.push({ path: req.url ?? '', headers: req.headers, body: Buffer.concat(chunks) });
-        res.statusCode = answer;
-        res.end();
+        // A slow push service: the answer waits for the gate (when one is set).
+        void (gate ?? Promise.resolve()).then(() => {
+          res.statusCode = answer;
+          res.end();
+        });
       });
     });
     await new Promise<void>((ok) => service.listen(0, '127.0.0.1', ok));
@@ -351,6 +359,48 @@ describe.skipIf(!configured)('SQL Server: web notifications', () => {
     answer = 201;
     await deliver();
     expect(hitsOf(s.path)).toHaveLength(0);
+  });
+
+  it('sends each notification once when runs overlap, even after a claim is taken over', async () => {
+    const u = await createUser(t.owner, tenant.id, [{ role: 'interviewer', projectId: project }]);
+    const s = await subscribe(await login(t, u, tenant.slug), ['assignments']);
+    await deliver();
+    const ids = [randomUUID(), randomUUID()];
+    for (const id of ids)
+      await sql`INSERT INTO push_outbox (id, tenant_id, user_id, category, payload, next_attempt_at)
+        VALUES (${id}, ${tenant.id}, ${u.id}, 'test', ${JSON.stringify({ url: '/' })},
+          DATEADD(minute, -1, SYSDATETIMEOFFSET()))`.execute(t.owner);
+    hits.length = 0;
+    let open!: () => void;
+    gate = new Promise<void>((ok) => (open = ok));
+    // Two processes: their own services (and `running` guards), one database.
+    const a = new PushService(t.app.get(Engine), t.app.get(JobsService), t.app.get(CONFIG));
+    const b = new PushService(t.app.get(Engine), t.app.get(JobsService), t.app.get(CONFIG));
+    const slow = a.deliverDue();
+    await until(() => hitsOf(s.path).length === 1);
+    // The same process does not start a second run; another process finds both claimed.
+    expect(await a.deliverDue()).toBe(0);
+    await b.deliverDue();
+    expect(hitsOf(s.path)).toHaveLength(1);
+    // A is slower than its claims: they run out and B takes both notifications over.
+    await sql`UPDATE push_outbox SET claimed_until = DATEADD(second, -1, SYSDATETIMEOFFSET())
+      WHERE id IN (${sql.join(ids)})`.execute(t.owner);
+    gate = null;
+    await b.deliverDue();
+    // A's answer arrives (an error): A records nothing, and does not send its second one.
+    answer = 500;
+    open();
+    await slow;
+    answer = 201;
+    // The one in flight when the claim was lost went twice; the other once.
+    expect(hitsOf(s.path)).toHaveLength(3);
+    const out = await rows(
+      sql`SELECT status, attempt, last_error FROM push_outbox WHERE id IN (${sql.join(ids)})`,
+    );
+    expect(out).toEqual([
+      { status: 'delivered', attempt: 2, last_error: null },
+      { status: 'delivered', attempt: 2, last_error: null },
+    ]);
   });
 
   it('never shows another organisation’s subscriptions', async () => {

@@ -211,6 +211,63 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
     expect(again.filter((l) => l.invitation.wave_id?.toLowerCase() === wave)).toHaveLength(6);
   });
 
+  it('fences a lease by its owner: the old owner neither sends nor records once it is taken', async () => {
+    await quiet();
+    const wave = await newWave();
+    const [c] = await makeCases(1, 'fence');
+    await invite(wave, [c!]);
+    const now = new Date();
+    const A = randomUUID();
+    const [mine] = (
+      await app.withTenant(a.id, (tx) =>
+        cawi.lease(tx, { now, limit: 10, leaseMs: 60_000, owner: A }),
+      )
+    ).filter((l) => l.invitation.wave_id?.toLowerCase() === wave);
+    const id = mine!.invitation.id;
+    expect(mine!.invitation.lease_owner!.toLowerCase()).toBe(A);
+    const claim = (owner: string, at: Date) =>
+      app.withTenant(a.id, (tx) =>
+        cawi.claimSend(tx, { id, owner, kind: 'invitation', now: at, leaseMs: 60_000 }),
+      );
+    // While the lease holds, its owner may send (and the first try is stamped), nobody else.
+    const first = await claim(A, now);
+    expect(first).toMatchObject({ sendAttempts: 0, remindersSent: 0 });
+    expect(first!.sendStartedAt).toBeInstanceOf(Date);
+    expect(await claim(randomUUID(), now)).toBeNull();
+    // A retry of the same message keeps its first time.
+    const again = await claim(A, new Date(now.getTime() + 1000));
+    expect(again!.sendStartedAt.getTime()).toBe(first!.sendStartedAt.getTime());
+    // The lease runs out and B takes it: A can neither send nor record.
+    const later = new Date(now.getTime() + 5 * 60_000);
+    const B = randomUUID();
+    const taken = await app.withTenant(a.id, (tx) =>
+      cawi.lease(tx, { now: later, limit: 100, leaseMs: 60_000, owner: B }),
+    );
+    expect(taken.some((l) => l.invitation.id === id)).toBe(true);
+    expect(await claim(A, later)).toBeNull();
+    expect(
+      await app.withTenant(a.id, (tx) => cawi.markSent(tx, id, 'invitation', { owner: A })),
+    ).toBe(false);
+    expect(
+      await app.withTenant(a.id, (tx) => cawi.markFailed(tx, id, 'late', 5, { owner: A })),
+    ).toBe(false);
+    expect((await app.withTenant(a.id, (tx) => cawi.invitation(tx, id)))!.status).toBe('queued');
+    // B records; a bounce meanwhile is kept.
+    await owner((db) =>
+      sql`UPDATE invitations SET status = 'bounced' WHERE id = ${id}`.execute(db),
+    );
+    expect(
+      await app.withTenant(a.id, (tx) => cawi.markSent(tx, id, 'invitation', { owner: B })),
+    ).toBe(true);
+    expect(await app.withTenant(a.id, (tx) => cawi.invitation(tx, id))).toMatchObject({
+      status: 'bounced',
+      sent_at: null,
+      lease_until: null,
+      lease_owner: null,
+      send_started_at: null,
+    });
+  });
+
   it('gives simultaneous dispatchers different invitations', async () => {
     await quiet();
     const wave = await newWave();

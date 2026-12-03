@@ -175,6 +175,14 @@ describe.skipIf(!configured)('SQL Server: web surveys by SMS over HTTP', () => {
     expect(first.text).toMatch(/http:\/\/survey\.test\/api\/v1\/t\/c\/[\w-]+/);
     expect(first.text).toContain('BAJA');
     expect(first.text).toContain('Rosa');
+    // The provider is told the message's identity (invitation, message, attempt) and when it was
+    // first tried, so it drops a resend (I3); the time is cleared once the send is recorded.
+    expect(first.idempotencyKey).toMatch(/^inv:[0-9a-f-]{36}:0:0:\d+$/);
+    expect(first.firstSentAt).toBeInstanceOf(Date);
+    const [stamped] = await rows(
+      sql`SELECT send_started_at, lease_owner FROM invitations WHERE id = ${first.idempotencyKey!.split(':')[1]}`,
+    );
+    expect(stamped).toEqual({ send_started_at: null, lease_owner: null });
     // Not sent twice.
     expect(await drain()).toBe(0);
     // The link opens the survey like an e-mailed one.

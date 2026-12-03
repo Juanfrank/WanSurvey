@@ -18,7 +18,7 @@ import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { JobsService } from '../jobs/jobs.service.js';
-import { WEBHOOK_EVENTS, type WebhookEvent } from './outbox.js';
+import { renewClaim, WEBHOOK_EVENTS, type WebhookEvent } from './outbox.js';
 import { newSecret, signedHeaders } from './signing.js';
 import { resolveTarget, UnsafeUrlError } from './url-guard.js';
 import { external } from '../common/log.js';
@@ -342,29 +342,42 @@ export class WebhooksService implements OnModuleInit {
 
   // Delivery
 
-  /** Delivers what is due in every organisation that has something due. */
+  /**
+   * Delivers what is due in every organisation that has something due. One run at a time in this
+   * process (a schedule firing while a slow run goes on skips); between processes, the claims
+   * keep runs apart: a delivery is claimed with its attempt number, which is the claim's token.
+   * Right before the call the claim is checked to be still this run's (and extended), and the
+   * result is recorded only while it is (I11).
+   */
   async deliverDue(): Promise<number> {
-    let sent = 0;
-    // One round per organisation in turn, so one with a slow receiver and many deliveries
-    // delays the others by a round at a time, not by all of its own.
-    let tenants = await this.engine.sql.tenantsWithWebhooksDue();
-    while (tenants.length) {
-      const more: string[] = [];
-      for (const tenantId of tenants) {
-        try {
-          const due = await this.engine.sql.withTenant(tenantId, (tx) => this.claim(tx));
-          if (!due.length) continue;
-          const results = await Promise.all(due.map((d) => this.attempt(tenantId, d)));
-          sent += results.length;
-          more.push(tenantId);
-        } catch (e) {
-          this.logger.error(`Webhooks of ${tenantId}: ${(e as Error).message}`);
+    if (this.running) return 0;
+    this.running = true;
+    try {
+      let sent = 0;
+      // One round per organisation in turn, so one with a slow receiver and many deliveries
+      // delays the others by a round at a time, not by all of its own.
+      let tenants = await this.engine.sql.tenantsWithWebhooksDue();
+      while (tenants.length) {
+        const more: string[] = [];
+        for (const tenantId of tenants) {
+          try {
+            const due = await this.engine.sql.withTenant(tenantId, (tx) => this.claim(tx));
+            if (!due.length) continue;
+            const results = await Promise.all(due.map((d) => this.attempt(tenantId, d)));
+            sent += results.filter(Boolean).length;
+            more.push(tenantId);
+          } catch (e) {
+            this.logger.error(`Webhooks of ${tenantId}: ${(e as Error).message}`);
+          }
         }
+        tenants = more;
       }
-      tenants = more;
+      return sent;
+    } finally {
+      this.running = false;
     }
-    return sent;
   }
+  private running = false;
 
   private async claim(tx: MssqlTx): Promise<Due[]> {
     const res = await sql<Due>`
@@ -376,12 +389,14 @@ export class WebhooksService implements OnModuleInit {
     return res.rows;
   }
 
-  private async attempt(tenantId: string, d: Due): Promise<void> {
+  private async attempt(tenantId: string, d: Due): Promise<boolean> {
     const started = Date.now();
     let code: number | null = null;
     let error: string | null = null;
     try {
       const target = await this.engine.sql.withTenant(tenantId, async (tx) => {
+        // Another run took the delivery once this claim ran out: it is that run's to deliver.
+        if (!(await renewClaim(tx, 'webhook_deliveries', d, CLAIM_MS))) return 'lost' as const;
         const e = await tx
           .selectFrom('webhook_endpoints')
           .select(['url', 'enabled', 'secret_enc', 'previous_secret_enc', 'previous_secret_until'])
@@ -389,6 +404,7 @@ export class WebhooksService implements OnModuleInit {
           .executeTakeFirst();
         return e;
       });
+      if (target === 'lost') return false;
       if (!target) throw new Error('The endpoint no longer exists');
       const secrets = [decryptField(target.secret_enc, this.key(), SEALED.webhookSecret(tenantId))];
       if (
@@ -409,6 +425,7 @@ export class WebhooksService implements OnModuleInit {
     const ok = code !== null && code >= 200 && code < 300;
     if (code !== null && !ok) error = `HTTP ${code}`;
     await this.finish(tenantId, d, ok, code, error, Date.now() - started);
+    return true;
   }
 
   private async finish(
@@ -422,7 +439,8 @@ export class WebhooksService implements OnModuleInit {
     await this.engine.sql.withTenant(tenantId, async (tx) => {
       const retryIn = RETRY_MINUTES[d.attempt - 1];
       const status = ok ? 'delivered' : retryIn === undefined ? 'failed' : 'pending';
-      await tx
+      // Only while the claim is still this run's: a run that took the delivery since records it.
+      const recorded = await tx
         .updateTable('webhook_deliveries')
         .set({
           status,
@@ -436,7 +454,13 @@ export class WebhooksService implements OnModuleInit {
             : {}),
         })
         .where('id', '=', d.id)
-        .execute();
+        .where('attempt', '=', d.attempt)
+        .where('status', '=', 'pending')
+        .executeTakeFirst();
+      if (!Number(recorded.numUpdatedRows)) {
+        this.logger.warn(`Webhook delivery ${d.id}: its claim was taken over; result not recorded`);
+        return;
+      }
       if (ok) {
         await tx
           .updateTable('webhook_endpoints')

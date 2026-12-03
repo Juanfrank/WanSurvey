@@ -13,9 +13,14 @@ import {
 } from '@nestjs/common';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
-import { projectSettings, withinHours, type CawiTheme } from '@wansurvey/schema';
+import {
+  projectSettings,
+  withinHours,
+  type CawiTheme,
+  type ProjectSettings,
+} from '@wansurvey/schema';
 import { z } from 'zod';
 import { DisplayName } from '../common/zod.js';
 import { compileRule, ruleError } from '../cases/case-logic.js';
@@ -55,6 +60,7 @@ import {
   defaultTemplate,
   renderTemplate,
   templateProblems,
+  type Template,
   type TemplateKind,
 } from './templates.js';
 
@@ -141,8 +147,18 @@ type LinkPurpose = 'open' | 'unsubscribe';
 const DERIVED_ID = /^([0-9a-f]{32})([A-Za-z0-9_-]{22})$/;
 /** E-mails per organisation and run of the dispatcher. */
 export const DISPATCH_BATCH = 200;
-/** How long a dispatcher keeps the invitations it took; after that another run may take them. */
+/**
+ * How long a dispatcher keeps the invitations it took; after that another run may take them. Each
+ * send extends it from the moment the send starts, so it must stay well above the time one send
+ * may take (the mailer's and the SMS provider's time limits).
+ */
 const DISPATCH_LEASE_MS = 10 * 60_000;
+/**
+ * A batch starts no send after this long; what is left goes back to the queue. Half the lease: a
+ * batch that is slow (a mail server answering at its time limit) yields to the next run long
+ * before the leases it has not reached could run out under it.
+ */
+export const DISPATCH_BUDGET_MS = DISPATCH_LEASE_MS / 2;
 
 type InvitationRow = InvitationView;
 type TargetRow = TargetView;
@@ -770,23 +786,44 @@ export class CawiService implements OnModuleInit {
 
   /**
    * Sends queued invitations and due reminders of one organisation. Returns how many went out.
-   * A batch is taken under a lease in one short transaction; then each message is prepared,
-   * sent and recorded on its own, so a lost worker or a failed commit resends at most the one
-   * message in flight, and no row stays locked while the mail server answers.
+   * A batch is taken under a lease in one short transaction, stamped with a token of this run;
+   * then each message is prepared, sent and recorded on its own, so a lost worker or a failed
+   * commit resends at most the one message in flight, and no row stays locked while the mail
+   * server answers. Right before each send the lease is checked to be still this run's (and
+   * extended): a batch that outlived its lease sends nothing another dispatcher has taken since,
+   * and what it records is conditional on the same token (I2). A batch starts no send after
+   * `DISPATCH_BUDGET_MS`; what is left goes back to the queue for the next run.
    */
   async dispatch(tenantId: string, now = new Date(), limit = DISPATCH_BATCH) {
-    const lease = new Date(now.getTime() + DISPATCH_LEASE_MS);
-    const batch = await this.repo.inTenant(tenantId, (t) => t.leaseBatch(now, limit, lease));
+    const owner = randomUUID();
+    const started = Date.now();
+    // The run's clock: `now` (tests pass their own) plus the time the batch has taken.
+    const clock = () => new Date(now.getTime() + (Date.now() - started));
+    const batch = await this.repo.inTenant(tenantId, (t) =>
+      t.leaseBatch(now, limit, new Date(now.getTime() + DISPATCH_LEASE_MS), owner),
+    );
 
     let sent = 0;
+    let done = 0;
     const memo = new Map<string, Promise<unknown>>();
     for (const { inv, kind } of batch) {
+      if (Date.now() - started > DISPATCH_BUDGET_MS) break;
+      done++;
       try {
-        if (await this.sendOne(tenantId, inv, kind, now, memo)) sent++;
+        if (await this.sendOne(tenantId, inv, kind, owner, clock(), memo)) sent++;
       } catch (e) {
         // The lease runs out and a later run tries again.
         this.logger.error(`Invitation ${inv.id} not sent: ${(e as Error).message}`);
       }
+    }
+    if (done < batch.length) {
+      const left = batch.slice(done).map((b) => b.inv.id);
+      await this.repo
+        .inTenant(tenantId, (t) => t.releaseLeases(left, owner))
+        .catch((e: unknown) =>
+          // Their leases run out instead.
+          this.logger.warn(`Leases not released: ${(e as Error).message}`),
+        );
     }
 
     // Waves whose invitations have all left are sent.
@@ -794,11 +831,16 @@ export class CawiService implements OnModuleInit {
     return sent;
   }
 
-  /** Prepares one message (short transaction), sends it (none), records the result (short). */
+  /**
+   * Prepares one message and claims its send (short transaction), sends it (none), records the
+   * result (short). False: not sent (suppressed, outside the calling hours, the lease lost, or
+   * the send failed).
+   */
   private async sendOne(
     tenantId: string,
     inv: InvitationRow,
     kind: TemplateKind,
+    owner: string,
     now: Date,
     memo: Map<string, Promise<unknown>>,
   ) {
@@ -807,132 +849,156 @@ export class CawiService implements OnModuleInit {
       return memo.get(key) as Promise<T>;
     };
     const prepared = await this.repo.inTenant(tenantId, async (t) => {
-      if (await t.isSuppressed(inv.email!)) {
-        await t.patchInvitation(inv.id, { status: 'suppressed', leaseUntil: null });
+      const message = await this.prepare(t, inv, kind, owner, now, once);
+      if (!message) return null;
+      const claim = await t.claimSend(
+        inv.id,
+        owner,
+        kind,
+        now,
+        new Date(now.getTime() + DISPATCH_LEASE_MS),
+      );
+      if (!claim) {
+        this.logger.warn(`Invitation ${inv.id} skipped: its lease ran out or it changed meanwhile`);
         return null;
       }
-      // The no-contact list (ADR 0002): the address, or any contact of the case, for the web channel.
-      const { tx, tenantId: tid } = t.handle();
-      const known = inv.caseId ? await this.registry.store.contactsOfCase(tx, inv.caseId) : [];
-      const mail = parseContact(inv.email ?? '');
-      const asked = [...known, ...(mail ? [mail] : [])];
-      if (asked.length && (await this.registry.blocked(tx, tid, asked, ['CAWI'])).size) {
-        await t.patchInvitation(inv.id, { status: 'suppressed', leaseUntil: null });
-        return null;
-      }
-      const channel =
-        inv.waveId &&
-        (await once(`channel:${inv.waveId}`, () => t.waveChannel(inv.projectId, inv.waveId!)));
-      const c = inv.caseId ? await t.caseSample(inv.caseId) : null;
-      if (channel === 'sms') {
-        // Only inside the calling hours of the respondent's time zone; otherwise it waits.
-        const settings = await once(`settings:${inv.projectId}`, () =>
-          this.cases.settings(t, inv.projectId),
-        );
-        const project = await once(`project:${inv.projectId}`, () =>
-          this.cases.project(t, inv.projectId),
-        );
-        const sample = c ? this.cases.pii.read(c) : {};
-        const tz = caseTimezone((sample as Record<string, unknown>).timezone, project.timezone);
-        if (!withinHours(now, tz, settings.cati.callingHours)) {
-          await t.patchInvitation(inv.id, { leaseUntil: null });
-          return null;
-        }
-        return { sms: true as const, case: sample };
-      }
-      const settings = await once(`settings:${inv.projectId}`, () =>
-        this.cases.settings(t, inv.projectId),
-      );
-      const template = await once(`template:${inv.projectId}:${kind}:${inv.language}`, () =>
-        this.templateFor(t, inv.projectId, kind, inv.language),
-      );
-      return { case: c ? this.cases.pii.read(c) : {}, settings, template };
+      return { ...message, claim };
     });
     if (!prepared) return false;
     const token = decryptField(inv.tokenEnc, keysOf(this.config), SEALED.invitationToken(tenantId));
-    if ('sms' in prepared) return this.sendSms(tenantId, inv, kind, now, prepared.case, token);
-    const t = renderTemplate(prepared.template, {
-      case: prepared.case,
-      link: this.clickUrl(token),
-      unsubscribe: this.unsubscribeUrl(inv.id),
-    });
-    const n = kind === 'invitation' ? 0 : inv.remindersSent + 1;
+    // Which message this is: the invitation (0) or the reminder's number.
+    const n = kind === 'invitation' ? 0 : prepared.claim.remindersSent + 1;
     try {
-      await this.mailer.send({
-        to: inv.email!,
-        subject: t.subject,
-        text: t.body,
-        html: htmlBody(t.body, prepared.settings.cawi.trackOpens ? this.pixelUrl(inv.id) : null),
-        ...(prepared.settings.cawi.senderName
-          ? { fromName: prepared.settings.cawi.senderName }
-          : {}),
-        headers: {
-          'List-Unsubscribe': `<${this.unsubscribeUrl(inv.id)}>`,
-          'X-WanSurvey-Invitation': inv.id,
-        },
-        idempotencyKey: `inv:${inv.id}:${n}`,
-      });
+      if ('sms' in prepared) {
+        const firstName =
+          typeof prepared.case.first_name === 'string' ? prepared.case.first_name : undefined;
+        await this.sms.send({
+          to: inv.email!,
+          text: smsText(kind, inv.language, { link: this.clickUrl(token), firstName }),
+          // Per message, attempt and first try: a resend after a crash repeats the request (the
+          // provider drops it); one after a recorded failure, or long after, is a new request (I3).
+          idempotencyKey: `inv:${inv.id}:${n}:${prepared.claim.sendAttempts}:${prepared.claim.sendStartedAt.getTime()}`,
+          firstSentAt: prepared.claim.sendStartedAt,
+        });
+      } else {
+        const t = renderTemplate(prepared.template, {
+          case: prepared.case,
+          link: this.clickUrl(token),
+          unsubscribe: this.unsubscribeUrl(inv.id),
+        });
+        await this.mailer.send({
+          to: inv.email!,
+          subject: t.subject,
+          text: t.body,
+          html: htmlBody(t.body, prepared.settings.cawi.trackOpens ? this.pixelUrl(inv.id) : null),
+          ...(prepared.settings.cawi.senderName
+            ? { fromName: prepared.settings.cawi.senderName }
+            : {}),
+          headers: {
+            'List-Unsubscribe': `<${this.unsubscribeUrl(inv.id)}>`,
+            'X-WanSurvey-Invitation': inv.id,
+          },
+          // SMTP sends at least once; the Message-ID made from this key is the same on a resend,
+          // so mail servers and clients that dedupe by it show one (I3).
+          idempotencyKey: `inv:${inv.id}:${n}`,
+        });
+      }
     } catch (e) {
-      const attempts = inv.sendAttempts + 1;
-      await this.repo.inTenant(tenantId, (t) =>
-        t.patchInvitation(inv.id, {
-          sendAttempts: attempts,
-          lastError: (e as Error).message.slice(0, 500),
-          leaseUntil: null,
-          ...(attempts >= MAX_SEND_ATTEMPTS && kind === 'invitation' ? { status: 'failed' } : {}),
-        }),
-      );
+      await this.record(tenantId, inv.id, owner, kind, now, (e as Error).message.slice(0, 500));
       return false;
     }
-    await this.repo.inTenant(tenantId, (t) =>
-      t.patchInvitation(
-        inv.id,
-        kind === 'invitation'
-          ? { status: 'sent', sentAt: now, lastError: null, leaseUntil: null }
-          : { remindersSent: inv.remindersSent + 1, lastReminderAt: now, leaseUntil: null },
-      ),
-    );
+    await this.record(tenantId, inv.id, owner, kind, now, null);
     return true;
   }
 
-  /** One SMS: sent, and recorded the way an e-mail is. */
-  private async sendSms(
-    tenantId: string,
+  /**
+   * What one message needs, read in the claim's transaction; null when it is not to be sent now
+   * (suppressed, on the no-contact list, or an SMS outside the respondent's calling hours), with
+   * the lease let go.
+   */
+  private async prepare(
+    t: CawiTx,
     inv: InvitationRow,
     kind: TemplateKind,
+    owner: string,
     now: Date,
-    sample: Record<string, unknown>,
-    token: string,
-  ) {
-    const n = kind === 'invitation' ? 0 : inv.remindersSent + 1;
-    const firstName = typeof sample.first_name === 'string' ? sample.first_name : undefined;
-    try {
-      await this.sms.send({
-        to: inv.email!,
-        text: smsText(kind, inv.language, { link: this.clickUrl(token), firstName }),
-        idempotencyKey: `inv:${inv.id}:${n}`,
-      });
-    } catch (e) {
-      const attempts = inv.sendAttempts + 1;
-      await this.repo.inTenant(tenantId, (t) =>
-        t.patchInvitation(inv.id, {
-          sendAttempts: attempts,
-          lastError: (e as Error).message.slice(0, 500),
-          leaseUntil: null,
-          ...(attempts >= MAX_SEND_ATTEMPTS && kind === 'invitation' ? { status: 'failed' } : {}),
-        }),
-      );
-      return false;
+    once: <T>(key: string, load: () => Promise<T>) => Promise<T>,
+  ): Promise<
+    | { sms: true; case: Record<string, unknown> }
+    | {
+        case: Record<string, unknown>;
+        settings: ProjectSettings;
+        template: Template;
+      }
+    | null
+  > {
+    if (await t.isSuppressed(inv.email!)) {
+      await t.releaseLeases([inv.id], owner, true);
+      return null;
     }
-    await this.repo.inTenant(tenantId, (t) =>
-      t.patchInvitation(
-        inv.id,
-        kind === 'invitation'
-          ? { status: 'sent', sentAt: now, lastError: null, leaseUntil: null }
-          : { remindersSent: inv.remindersSent + 1, lastReminderAt: now, leaseUntil: null },
-      ),
+    // The no-contact list (ADR 0002): the address, or any contact of the case, for the web channel.
+    const { tx, tenantId: tid } = t.handle();
+    const known = inv.caseId ? await this.registry.store.contactsOfCase(tx, inv.caseId) : [];
+    const mail = parseContact(inv.email ?? '');
+    const asked = [...known, ...(mail ? [mail] : [])];
+    if (asked.length && (await this.registry.blocked(tx, tid, asked, ['CAWI'])).size) {
+      await t.releaseLeases([inv.id], owner, true);
+      return null;
+    }
+    const channel =
+      inv.waveId &&
+      (await once(`channel:${inv.waveId}`, () => t.waveChannel(inv.projectId, inv.waveId!)));
+    const c = inv.caseId ? await t.caseSample(inv.caseId) : null;
+    if (channel === 'sms') {
+      // Only inside the calling hours of the respondent's time zone; otherwise it waits.
+      const settings = await once(`settings:${inv.projectId}`, () =>
+        this.cases.settings(t, inv.projectId),
+      );
+      const project = await once(`project:${inv.projectId}`, () =>
+        this.cases.project(t, inv.projectId),
+      );
+      const sample = (c ? this.cases.pii.read(c) : {}) as Record<string, unknown>;
+      const tz = caseTimezone(sample.timezone, project.timezone);
+      if (!withinHours(now, tz, settings.cati.callingHours)) {
+        await t.releaseLeases([inv.id], owner);
+        return null;
+      }
+      return { sms: true as const, case: sample };
+    }
+    const settings = await once(`settings:${inv.projectId}`, () =>
+      this.cases.settings(t, inv.projectId),
     );
-    return true;
+    const template = await once(`template:${inv.projectId}:${kind}:${inv.language}`, () =>
+      this.templateFor(t, inv.projectId, kind, inv.language),
+    );
+    return {
+      case: (c ? this.cases.pii.read(c) : {}) as Record<string, unknown>,
+      settings,
+      template,
+    };
+  }
+
+  /**
+   * The send's result, recorded only while this run still holds the lease: the attempt counted in
+   * SQL, and a status reached meanwhile (a bounce, a suppression) left as it is. `error` null: sent.
+   */
+  private async record(
+    tenantId: string,
+    id: string,
+    owner: string,
+    kind: TemplateKind,
+    at: Date,
+    error: string | null,
+  ) {
+    const recorded = await this.repo.inTenant(tenantId, (t) =>
+      error === null
+        ? t.markSent(id, owner, kind, at)
+        : t.markFailed(id, owner, error, MAX_SEND_ATTEMPTS),
+    );
+    if (!recorded)
+      this.logger.warn(
+        `Invitation ${id}: the lease ran out during the send; its result is left to the run that holds it now`,
+      );
   }
 
   // -------------------------------------------------------------------------

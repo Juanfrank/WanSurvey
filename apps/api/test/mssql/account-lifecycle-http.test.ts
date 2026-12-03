@@ -1,7 +1,8 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { JobsService } from '../../src/jobs/jobs.service.js';
 import {
   PASSWORD,
   bootstrap,
@@ -504,6 +505,47 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
           .send({ token, password: PASSWORD });
         expect(locked.status).toBe(429);
         expect(locked.body.code).toBe('ACCOUNT_LOCKED');
+      });
+
+      it('a retried reset job sends the link it made already, not a new one', async () => {
+        const user = await createUser(t.owner, tenant.id, [{ role: 'interviewer' }]);
+        const jobs = t.app.get(JobsService);
+        const data = { email: user.email, ip: null, userAgent: null, request: randomUUID() };
+        // The first try stores the token, then the mail server fails: the job is tried again.
+        const texts: string[] = [];
+        const original = t.mailer.send;
+        t.mailer.send = async (m) => {
+          texts.push(m.text);
+          if (texts.length === 1) throw new Error('421 try later');
+        };
+        try {
+          await jobs.run('auth.password_reset_mail', data);
+          await jobs.run('auth.password_reset_mail', data);
+        } finally {
+          t.mailer.send = original;
+        }
+        expect(texts).toHaveLength(2);
+        expect(texts[1]).toBe(texts[0]);
+        const token = decodeURIComponent(/token=([^\s&]+)/.exec(texts[1]!)![1]!);
+        const live = await rows(
+          sql`SELECT token_hash FROM user_tokens WHERE user_id = ${user.id} AND purpose = 'password_reset' AND used_at IS NULL`,
+        );
+        expect(live).toEqual([{ token_hash: createHash('sha256').update(token).digest('hex') }]);
+        // Requested once, as far as the activity log goes.
+        expect(
+          (await auditActions(user.id)).filter((a) => a === 'auth.password_reset_requested'),
+        ).toHaveLength(1);
+        expect(
+          (
+            await http()
+              .post('/api/v1/auth/password/reset')
+              .send({ token, password: 'a retried new passphrase' })
+          ).status,
+        ).toBe(204);
+        // Once used, a late retry of the same request sends nothing.
+        const before = t.mailer.sent.length;
+        await jobs.run('auth.password_reset_mail', data);
+        expect(t.mailer.sent.length).toBe(before);
       });
 
       it('a password reset link voids the others, when issued and when used', async () => {

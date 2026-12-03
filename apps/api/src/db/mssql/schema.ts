@@ -586,6 +586,10 @@ export interface MssqlSchema {
     reminders_sent: Generated<number>;
     last_reminder_at: InstantOrNull;
     lease_until: InstantOrNull;
+    /** The dispatcher run holding the lease (0044). */
+    lease_owner: string | null;
+    /** When the message being sent was first tried (0044); null between messages. */
+    send_started_at: InstantOrNull;
     last_error: string | null;
     interview_id: string | null;
     expires_at: InstantOrNull;
