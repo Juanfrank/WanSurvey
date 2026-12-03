@@ -2,11 +2,12 @@ import { createServer, type Server, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { sql } from 'kysely';
 import * as Tedious from 'tedious';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createMssqlDb,
   isPoolBusy,
   isTransient,
+  loggingErrors,
   PoolBusyError,
 } from '../src/db/mssql/connection.js';
 import { MssqlProbe } from '../src/db/mssql/probe.js';
@@ -169,5 +170,30 @@ describe('transient database errors (tried again)', () => {
   it('are never another library’s lost socket (an HTTP call inside a transaction)', () => {
     expect(isTransient(err({ code: 'ECONNRESET' }))).toBe(false);
     expect(isTransient(err({ cause: err({ code: 'ESOCKET' }) }))).toBe(false);
+  });
+});
+
+describe('errors of a pooled connection', () => {
+  it('reach the listeners (the driver’s own) without being printed to stderr', () => {
+    const c = loggingErrors(new Tedious.Connection({ server: '127.0.0.1' }));
+    const printed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const seen: unknown[] = [];
+      // As Kysely's listener does: note the error, and print it (however it was added).
+      c.on('error', (e) => {
+        seen.push(e);
+        console.error(e);
+      });
+      c.once('error', (e) => console.error(e));
+      const err = new Tedious.ConnectionError('Connection lost - read ECONNRESET', 'ESOCKET');
+      c.emit('error', err);
+      expect(seen).toEqual([err]);
+      expect(printed).not.toHaveBeenCalled();
+      // Silenced only while the listener runs.
+      console.error('after');
+      expect(printed).toHaveBeenCalledWith('after');
+    } finally {
+      printed.mockRestore();
+    }
   });
 });

@@ -116,6 +116,43 @@ export function isDiscarded(connection: object): boolean {
   return discarded.has(connection);
 }
 
+/**
+ * A connection handed back this recently (ms), by work none of whose statements failed, and whose
+ * driver connection is still open and has reported no error (`broken`), is handed out again
+ * without Kysely's check before it (`select 1`: one more round trip for every transaction). One
+ * that sat idle longer, whose last use failed (`faulted`), or whose driver connection is not known
+ * (`driverOf`) is checked.
+ */
+const FRESH_MS = 10_000;
+
+/** The driver's connection under each pooled one (see `LoggingPool`'s `create`). */
+const driverOf = new WeakMap<object, Tedious.Connection>();
+
+/** Driver connections that reported an error or ended (`loggingErrors`). */
+const broken = new WeakSet<Tedious.Connection>();
+
+/** The driver connection made last (`loggingErrors`), taken by `LoggingPool`'s `create`. */
+let made: Tedious.Connection | undefined;
+
+/** When each pooled connection came back (`LoggingPool.release`), if its last use raised no error. */
+const returnedAt = new WeakMap<object, number>();
+
+/** Connections a statement or a BEGIN failed on since they were handed out (see `FRESH_MS`). */
+const faulted = new WeakSet<object>();
+
+/** Whether a pooled connection may be handed out again without Kysely's check (`FRESH_MS`). */
+export function isFresh(connection: object, now = Date.now()): boolean {
+  const at = returnedAt.get(connection);
+  const driver = driverOf.get(connection);
+  return (
+    at !== undefined &&
+    now - at < FRESH_MS &&
+    driver !== undefined &&
+    !broken.has(driver) &&
+    !(driver as { closed?: boolean }).closed
+  );
+}
+
 /** ROLLBACK without a transaction: SQL Server had already ended it. */
 const NO_TRANSACTION = 3903;
 
@@ -132,11 +169,30 @@ class LoggingPool<T> extends Tarn.Pool<T> {
 
   constructor(opts: ConstructorParameters<typeof Tarn.Pool<T>>[0]) {
     // A discarded connection fails the check before it is handed out: tarn destroys it and
-    // opens another. Kysely's own check (`select 1`, and whether the socket broke) runs otherwise.
+    // opens another. Kysely's own check (`select 1`, and whether the socket broke) runs otherwise,
+    // unless the connection came back moments ago from work that went well (`FRESH_MS`).
     const validate = opts.validate;
+    const create = opts.create;
     super({
       ...opts,
-      validate: (r: T) => (discarded.has(r as object) ? false : validate ? validate(r) : true),
+      // Kysely's `create` asks for the driver connection (`loggingErrors`) before its first await:
+      // the one made then is the one under this pooled connection. If that ever changes, none is
+      // known and every connection is checked as before.
+      create: (...args: Parameters<typeof create>) => {
+        made = undefined;
+        const pending = create(...args);
+        const driver = made as Tedious.Connection | undefined;
+        made = undefined;
+        return Promise.resolve(pending).then((r) => {
+          if (driver) driverOf.set(r as object, driver);
+          return r;
+        });
+      },
+      validate: (r: T) => {
+        if (discarded.has(r as object)) return false;
+        if (!validate || isFresh(r as object)) return true;
+        return validate(r);
+      },
     });
     this.close = opts.destroy ?? (() => undefined);
     let last = 0;
@@ -162,7 +218,11 @@ class LoggingPool<T> extends Tarn.Pool<T> {
    * it still goes back to tarn, whose check refuses it before anyone gets it (see `validate`).
    */
   override release(resource: T): boolean {
-    if (discarded.has(resource as object)) {
+    const r = resource as object;
+    if (faulted.has(r)) returnedAt.delete(r);
+    else returnedAt.set(r, Date.now());
+    faulted.delete(r);
+    if (discarded.has(r)) {
       Promise.resolve()
         .then(() => this.close(resource))
         .catch((err: unknown) =>
@@ -226,6 +286,15 @@ class PoolDialect extends MssqlDialect {
     };
     // The pooled connection itself is changed, not wrapped: the pool gets back the very object it
     // handed out (a wrapper would never be released, and the pool would run dry).
+    const begin = driver.beginTransaction.bind(driver);
+    driver.beginTransaction = async (connection, settings) => {
+      try {
+        await begin(connection, settings);
+      } catch (e) {
+        faulted.add(connection);
+        throw e;
+      }
+    };
     driver.acquireConnection = async () => {
       if (scope) checkNotNested(scope);
       let connection: DatabaseConnection;
@@ -234,15 +303,63 @@ class PoolDialect extends MssqlDialect {
       } catch (e) {
         throw isPoolBusy(e) ? new PoolBusyError(e) : e;
       }
-      if (prefix && !patched.has(connection)) {
+      if (!patched.has(connection)) {
         patched.add(connection);
-        const execute = connection.executeQuery.bind(connection);
-        connection.executeQuery = (q) => execute({ ...q, sql: prefix + q.sql });
+        // A failed statement has the connection checked before its next use (`FRESH_MS`).
+        const c = connection;
+        const execute = c.executeQuery.bind(c);
+        c.executeQuery = async (q) => {
+          try {
+            return await execute(prefix ? { ...q, sql: prefix + q.sql } : q);
+          } catch (e) {
+            faulted.add(c);
+            throw e;
+          }
+        };
+        const stream = c.streamQuery.bind(c);
+        c.streamQuery = async function* (q, chunkSize) {
+          try {
+            yield* stream(prefix ? { ...q, sql: prefix + q.sql } : q, chunkSize);
+          } catch (e) {
+            faulted.add(c);
+            throw e;
+          }
+        };
       }
       return connection;
     };
     return driver;
   }
+}
+
+/**
+ * A driver connection whose errors (a broken socket) go to the log, with context, rather than to
+ * stderr: Kysely's own listener writes them with `console.error`. The listeners still run (Kysely's
+ * marks the connection broken for its check, and fails the login under way), with `console.error`
+ * silenced while they do (they are synchronous). An error or the end of the connection also marks
+ * it `broken`, so the pool checks it before handing it out again.
+ */
+export function loggingErrors(c: Tedious.Connection): Tedious.Connection {
+  made = c;
+  c.once('end', () => broken.add(c));
+  const emit = c.emit.bind(c) as (event: string | symbol, ...args: unknown[]) => boolean;
+  c.emit = ((event: string | symbol, ...args: unknown[]) => {
+    if (event !== 'error') return emit(event, ...args);
+    broken.add(c);
+    const err = args[0];
+    log().warn(
+      { context: 'Database', err },
+      `Database connection error: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    const print = console.error;
+    console.error = () => undefined;
+    try {
+      return emit(event, ...args);
+    } finally {
+      console.error = print;
+    }
+  }) as typeof c.emit;
+  return c;
 }
 
 /** A Kysely instance on SQL Server (tedious), pooled with tarn. */
@@ -282,15 +399,17 @@ export function createMssqlDb<DB>(url: string, opts: MssqlOptions = {}): Kysely<
         tedious: {
           ...Tedious,
           connectionFactory: () =>
-            new Tedious.Connection({
-              ...base,
-              options: {
-                ...base.options,
-                appName: opts.appName ?? DEFAULT_APP_NAME,
-                requestTimeout: opts.requestTimeoutMs ?? 30_000,
-                connectTimeout: opts.connectTimeoutMs ?? 10_000,
-              },
-            }),
+            loggingErrors(
+              new Tedious.Connection({
+                ...base,
+                options: {
+                  ...base.options,
+                  appName: opts.appName ?? DEFAULT_APP_NAME,
+                  requestTimeout: opts.requestTimeoutMs ?? 30_000,
+                  connectTimeout: opts.connectTimeoutMs ?? 10_000,
+                },
+              }),
+            ),
         },
       },
       opts,

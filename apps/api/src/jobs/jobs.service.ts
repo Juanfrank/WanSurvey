@@ -108,7 +108,8 @@ export class JobsService implements OnApplicationBootstrap {
   private queue: Queue | null = null;
   private heavyQueue: Queue | null = null;
   private readonly workers: Worker[] = [];
-  private connection: Redis | null = null;
+  /** The worker's connections to Redis, one per BullMQ worker (none in the API). */
+  private readonly connections: Redis[] = [];
   private producer: Redis | null = null;
   private readonly intervals = new Set<ReturnType<typeof setInterval>>();
   /** Inline mode: timers of the cron schedules and of the start runs, and whether they stop. */
@@ -135,18 +136,19 @@ export class JobsService implements OnApplicationBootstrap {
     this.light = new Lanes(config.JOB_CONCURRENCY);
     this.heavy = new Lanes(config.HEAVY_JOB_CONCURRENCY);
     if (config.REDIS_URL) {
-      // Workers block on Redis and wait for it to come back; producers fail fast instead, so a
-      // request never hangs on an unreachable Redis (BullMQ's advice for queues).
-      this.connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+      // Producers fail fast, so a request never hangs on an unreachable Redis (BullMQ's advice
+      // for queues); the workers' connections (`onApplicationBootstrap`) wait for it instead.
       this.producer = new Redis(config.REDIS_URL, {
         enableOfflineQueue: false,
         maxRetriesPerRequest: 1,
         connectTimeout: 5000,
       });
-      for (const c of [this.connection, this.producer])
-        c.on('error', (e: Error) => this.logger.warn(`Redis: ${e.message}`));
+      this.producer.on('error', (e: Error) => this.logger.warn(`Redis: ${e.message}`));
       this.queue = new Queue(QUEUE, { connection: this.producer });
       this.heavyQueue = new Queue(HEAVY_QUEUE, { connection: this.producer });
+      // BullMQ's own errors (a script that failed, a lost connection) go to the log, not stderr.
+      for (const q of [this.queue, this.heavyQueue])
+        q.on('error', (e: Error) => this.logger.warn(`Queue ${q.name}: ${e.message}`));
     }
   }
 
@@ -357,10 +359,15 @@ export class JobsService implements OnApplicationBootstrap {
         [QUEUE, this.config.JOB_CONCURRENCY],
         [HEAVY_QUEUE, this.config.HEAVY_JOB_CONCURRENCY],
       ] as const) {
+        // Workers block on Redis and wait for it to come back.
+        const connection = new Redis(this.config.REDIS_URL!, { maxRetriesPerRequest: null });
+        connection.on('error', (e: Error) => this.logger.warn(`Redis: ${e.message}`));
+        this.connections.push(connection);
         const worker = new Worker(queue, (job: Job) => this.run(job.name, job.data), {
-          connection: this.connection!.duplicate({ maxRetriesPerRequest: null }),
+          connection,
           concurrency,
         });
+        worker.on('error', (e: Error) => this.logger.warn(`Worker ${queue}: ${e.message}`));
         worker.on('failed', (job, err) =>
           this.logger.warn(`Job ${job?.name} attempt ${job?.attemptsMade} failed: ${err.message}`),
         );
@@ -472,7 +479,7 @@ export class JobsService implements OnApplicationBootstrap {
     this.shut = true;
     await this.queue?.close();
     await this.heavyQueue?.close();
-    this.connection?.disconnect();
+    for (const c of this.connections) c.disconnect();
     this.producer?.disconnect();
   }
 }

@@ -7,6 +7,9 @@ import { SESSION_COOKIE } from './cookies.js';
 import { ipKey, SlidingCounter } from './ip-limit.js';
 import { credentialHash, isKnownAnywhere, shareCredentialsThrough } from './known-credentials.js';
 
+/** How long the first request waits for Redis to connect (ioredis's default is 10 s). */
+const REDIS_CONNECT_TIMEOUT_MS = 3_000;
+
 /**
  * Rate-limit counters in Redis, so every API instance counts the same requests (in memory,
  * N instances would allow N times the limit). A fixed window per key; blocking when asked.
@@ -26,6 +29,9 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
+      // The first request connects: a Redis that does not answer holds it at most this long
+      // before it falls back to the local counters.
+      connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
       connectionName: 'wansurvey-throttle',
     });
     this.redis.on('error', () => {

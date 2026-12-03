@@ -16,6 +16,9 @@ export interface Bus {
 
 export const BUS = Symbol('BUS');
 
+/** How long the first publish waits for Redis to connect (ioredis's default is 10 s). */
+const REDIS_CONNECT_TIMEOUT_MS = 3_000;
+
 /** One process (development and tests). */
 export class LocalBus implements Bus {
   private readonly emitter = new EventEmitter().setMaxListeners(0);
@@ -49,11 +52,13 @@ export class RedisBus implements Bus {
 
   constructor(private readonly url: string) {
     // Notifications are best effort (dashboards also refresh on their own): publishing never
-    // waits for an unreachable Redis, and its errors are logged, never thrown.
+    // waits for an unreachable Redis, and its errors are logged, never thrown. The first publish
+    // connects, and waits at most 3 s for a Redis that does not answer.
     this.pub = new Redis(url, {
       lazyConnect: true,
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
+      connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
     });
     this.pub.on('error', (e: Error) => this.logger.warn(`Redis (publish): ${e.message}`));
   }

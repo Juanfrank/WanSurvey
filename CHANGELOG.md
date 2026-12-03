@@ -17,6 +17,11 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Less overhead per transaction, and connection errors in the log** (`out/auditoria-idempotencia-limites-pool.md`, P9, P12 and P16):
+  - **A pooled connection is checked (`select 1`) before it is handed out only when it sat idle more than 10 s, or a statement or its socket failed**: under load each transaction saves a round trip to the database. A connection the server closed is still replaced before anyone gets it.
+  - **Errors of pooled database connections, and of BullMQ's queues and workers, go to the log** (`warn`, with context) instead of being printed to stderr.
+  - **The API no longer opens a Redis connection it never used** (only the worker needs one per BullMQ worker), and the first request that connects to Redis for the rate limits or the live notices waits at most 3 s for one that does not answer (10 s before), then counts locally or skips the notice as before.
+  - **Upgrade:** nothing to do.
 - **Every call to an outside service has a total time limit** (`out/auditoria-idempotencia-limites-pool.md`, L11, P13 and P14), so a slow or hung service ends the call instead of holding one of the job lanes (and, without Redis, the e-mails and resets of every organisation behind it):
   - **SMS** (Azure Communication Services) and the **geocoder** (Nominatim) give up after 10 s; until now they waited for the HTTP client's 300 s. The geocoder keeps at most 10 000 addresses in memory (the least recently used are dropped) and refuses a lookup when 1 000 are already waiting (the geocoding job counts it as failed, with a warning in the log).
   - **SMTP** keeps a pool of up to 3 connections, each reused for up to 100 messages, instead of a new connection (TCP, TLS, sign-in) per e-mail; 10 s to connect and to greet and 30 s of silence end a call (nodemailer's defaults were 2 and 10 minutes). The pool is closed on shutdown, after the jobs finish.
