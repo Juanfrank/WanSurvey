@@ -55,6 +55,12 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
     await beforeClose?.();
     await shutdown.close();
   };
+  // Nest's `dispose`, after `beforeApplicationShutdown` has ended the live streams.
+  const closeServer = adapter.close.bind(adapter);
+  adapter.close = async () => {
+    await shutdown.streamsEnded();
+    return closeServer();
+  };
   // Before anything reads the address (rate limits, API keys, sessions, the activity log).
   app.use(bareClientIp());
   app.use(healthAccess(config.HEALTH_ALLOWED_IPS));

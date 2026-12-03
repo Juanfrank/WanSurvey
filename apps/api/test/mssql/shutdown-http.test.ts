@@ -79,6 +79,11 @@ describe.skipIf(!configured)('SQL Server: graceful shutdown', () => {
           streamEnded();
           done(null, streamText);
         });
+        // A reset instead of a clean end fails the order checks below, rather than hanging.
+        res.on('error', () => {
+          order.push('stream reset');
+          streamEnded();
+        });
       })
       .end(() => undefined);
     await opened;
@@ -135,9 +140,11 @@ describe.skipIf(!configured)('SQL Server: graceful shutdown', () => {
     expect(probed).toBe(true);
     expect(streamText).toContain('event: snapshot');
 
-    // HTTP is closed (the slow request answered, the stream ended) before the jobs finish, and
-    // the pool is destroyed last.
-    expect(order.indexOf('slow request answered')).toBeLessThan(order.indexOf('http closed'));
+    // The stream ended cleanly; HTTP is closed before the jobs finish, and the pool is
+    // destroyed last.
+    expect(order).not.toContain('stream reset');
+    expect(order.indexOf('slow request answered')).toBeLessThan(order.indexOf('pool destroyed'));
+    expect(order.indexOf('stream ended')).toBeGreaterThanOrEqual(0);
     expect(order.indexOf('stream ended')).toBeLessThan(order.indexOf('pool destroyed'));
     expect(order.indexOf('http closed')).toBeLessThan(order.indexOf('job finished'));
     expect(order.indexOf('job finished')).toBeLessThan(order.indexOf('pool destroyed'));

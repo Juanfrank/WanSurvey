@@ -10,8 +10,9 @@ import { isLiveStream } from './web.js';
  *    `Connection: close` (`HttpShutdown`, from Nest's `beforeClose`, before any hook).
  * 2. Requests under way finish, within their share of SHUTDOWN_TIMEOUT_MS (live dashboard streams
  *    are not waited for: they are ended next).
- * 3. The live dashboard streams end (`LiveService.beforeApplicationShutdown`), and Nest closes the
- *    server, destroying what is left of its connections (`forceCloseConnections`).
+ * 3. The live dashboard streams end (`LiveService.beforeApplicationShutdown`; up to 2 s to send
+ *    their end), and Nest closes the server, destroying what is left of its connections
+ *    (`forceCloseConnections`).
  * 4. Inline jobs finish, within their share; the worker's jobs too (`JobsService.close`).
  * 5. The bus, the rate-limit storage, Redis and the database pool close (`ShutdownSequence`, in
  *    `onApplicationShutdown`, after HTTP is closed).
@@ -41,9 +42,10 @@ export async function within(p: Promise<unknown>, ms: number): Promise<boolean> 
 
 export class HttpShutdown {
   private closing = false;
-  /** Requests under way, live streams apart. */
+  /** Requests under way, live streams apart; and the live streams. */
   private readonly inFlight = new Set<Response>();
-  private idle: (() => void) | null = null;
+  private readonly streams = new Set<Response>();
+  private readonly waiters = new Set<() => void>();
 
   constructor(
     private readonly server: Server,
@@ -66,16 +68,29 @@ export class HttpShutdown {
       });
       return;
     }
-    if (isLiveStream(req.method, req.path)) return next();
-    this.inFlight.add(res);
+    const set = isLiveStream(req.method, req.path) ? this.streams : this.inFlight;
+    set.add(res);
     const done = () => {
-      this.inFlight.delete(res);
-      if (!this.inFlight.size) this.idle?.();
+      set.delete(res);
+      for (const w of this.waiters) w();
     };
     res.on('finish', done);
     res.on('close', done);
     next();
   };
+
+  /** Resolves when `set` is empty, or false after `ms`. */
+  private async emptied(set: Set<Response>, ms: number): Promise<boolean> {
+    if (!set.size) return true;
+    let check!: () => void;
+    const empty = new Promise<void>((ok) => (check = () => !set.size && ok()));
+    this.waiters.add(check);
+    try {
+      return await within(empty, ms);
+    } finally {
+      this.waiters.delete(check);
+    }
+  }
 
   /**
    * Stops taking requests and waits (up to the drain time) for those under way. Their answers
@@ -91,15 +106,21 @@ export class HttpShutdown {
     const n = this.inFlight.size;
     log().info(CONTEXT, `HTTP closed to new requests; ${n} under way`);
     if (!n) return;
-    const drained = new Promise<void>((ok) => (this.idle = ok));
-    const ok = await within(drained, this.drainMs);
-    this.idle = null;
-    if (ok) log().info(CONTEXT, 'Requests under way finished');
+    if (await this.emptied(this.inFlight, this.drainMs))
+      log().info(CONTEXT, 'Requests under way finished');
     else
       log().warn(
         CONTEXT,
         `${this.inFlight.size} requests still under way after ${this.drainMs} ms: their connections are closed`,
       );
+  }
+
+  /**
+   * Before the remaining connections are destroyed: the live streams, ended by their service,
+   * get a moment to send their end, so dashboards see a clean close rather than a reset.
+   */
+  async streamsEnded(ms = 2_000): Promise<void> {
+    await this.emptied(this.streams, ms);
   }
 }
 
