@@ -429,6 +429,8 @@ export const analysisEn = {
     approvedOnly: 'Approved interviews only',
     request: 'Export',
     requested: 'Export requested. It appears in the list when ready.',
+    tooOften:
+      'Too many requests in a short time (exports are limited to a few a minute). Wait a minute and try again.',
     list: 'Exports',
     none: 'No exports yet.',
     when: 'Requested',
@@ -891,6 +893,8 @@ export const analysisEs: typeof analysisEn = {
     approvedOnly: 'Solo entrevistas aprobadas',
     request: 'Exportar',
     requested: 'Exportación solicitada. Aparecerá en la lista cuando esté lista.',
+    tooOften:
+      'Demasiadas solicitudes en poco tiempo (las exportaciones están limitadas a unas pocas por minuto). Espere un minuto e inténtelo de nuevo.',
     list: 'Exportaciones',
     none: 'Aún no hay exportaciones.',
     when: 'Solicitada',

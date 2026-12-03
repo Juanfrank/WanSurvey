@@ -1,5 +1,7 @@
 import {
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -74,6 +76,24 @@ export const ExportBody = DataFilter.extend({
     .optional(),
 });
 export type ExportBody = z.infer<typeof ExportBody>;
+
+/**
+ * Exports not built yet (queued or running) a person may have in a project, and an organisation in
+ * all: one person, or one organisation, cannot fill the queue that every organisation's exports
+ * share (they are built one or two at a time).
+ */
+export const PENDING_EXPORTS_PER_PERSON = 2;
+export const PENDING_EXPORTS_PER_ORGANISATION = 10;
+
+/** 429 TOO_MANY_EXPORTS: too many exports waiting to be built (see the limits above). */
+export const tooManyExports = () =>
+  new HttpException(
+    {
+      code: 'TOO_MANY_EXPORTS',
+      message: 'Too many exports are waiting to be built; try again once one of them has finished',
+    },
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
 
 /** Interviews read at a time: the most an export holds in memory. */
 const PAGE = 500;
@@ -258,7 +278,13 @@ export class ExportsService implements OnModuleInit {
       .catch((e: Error) => this.logger.warn(`Export file ${key} not deleted: ${e.message}`));
   }
 
+  /**
+   * Records an export to build (call `queue` once committed). Refused with 503 BUSY when this
+   * process cannot queue another job (inline mode, `INLINE_QUEUE_MAX`), and with 429
+   * TOO_MANY_EXPORTS beyond the pending exports allowed (`PENDING_EXPORTS_PER_*`).
+   */
   async request(t: ExportsTx, ctx: AuthContext, projectId: string, body: ExportBody) {
+    this.jobs.assertRoom();
     // Personal answers only when asked for, and only for people allowed to see them: a request
     // for them without the permission is refused rather than answered with less than it says.
     const personal = body.personalData === 'include';
@@ -269,6 +295,12 @@ export class ExportsService implements OnModuleInit {
       });
     const qid = body.questionnaireId ?? (await this.datasets.questionnaires(t, projectId))[0]?.id;
     if (!qid) throw new NotFoundException({ code: 'NO_DATA', message: 'Nothing published yet' });
+    const pending = await t.pendingExports(projectId, ctx.userId);
+    if (
+      pending.mine >= PENDING_EXPORTS_PER_PERSON ||
+      pending.organisation >= PENDING_EXPORTS_PER_ORGANISATION
+    )
+      throw tooManyExports();
     const row = await t.createExport({
       projectId,
       questionnaireId: qid,

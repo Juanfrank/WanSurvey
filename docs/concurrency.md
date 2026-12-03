@@ -38,6 +38,8 @@ Every process holds its own pool, so the database sees at most:
 API instances × DB_POOL_MAX + worker instances × DB_WORKER_POOL_MAX (+ migrations, admin)
 ```
 
+An API without Redis (App Service from a zip) runs the jobs itself, on a pool of their own: add `2 × (JOB_CONCURRENCY + HEAVY_JOB_CONCURRENCY)` per API instance (10 with the defaults) in place of the worker's pool ([operations.md](operations.md), "Pool size and concurrency").
+
 This must stay below what the database tier allows (concurrent sessions and workers: see the limits of your Azure SQL tier or the SQL Server's `max user connections`). Start with these and measure:
 
 | Setup                                                            | Suggested settings                                                     |

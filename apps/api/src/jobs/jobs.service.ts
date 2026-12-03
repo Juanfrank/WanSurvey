@@ -13,6 +13,8 @@ import { Redis } from 'ioredis';
 import { closeThrottleStorage } from '../common/throttle.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
+import { asJob } from '../db/job-context.js';
+import { busy } from '../db/mssql/database.js';
 import { outsideTransaction } from '../db/mssql/tx-scope.js';
 import { PROCESS_ROLE, type ProcessRole } from './role.js';
 
@@ -49,6 +51,14 @@ class Lanes {
     }
   }
 }
+/**
+ * Inline mode: the most jobs this process keeps queued or running at once. Beyond it a job is
+ * refused (503 BUSY from `enqueue`, `false` from `offer`) rather than held in memory without end:
+ * a request that queues work answers BUSY, and the sweeper or the next schedule picks up what
+ * was left in the database.
+ */
+export const INLINE_QUEUE_MAX = 500;
+
 /** Longest wait for Redis to take a job. */
 const ENQUEUE_TIMEOUT_MS = 3000;
 
@@ -90,7 +100,9 @@ export const jobLockName = (name: string) => `wansurvey-job:${name}`;
  * jobs run in this process after a short delay, and the schedules (every N ms, and cron patterns
  * in UTC) run on timers outside tests. In that mode each scheduled run takes the SQL Server
  * application lock `wansurvey-job:<name>` without waiting, so a second instance or a staging slot
- * on the same database skips the run instead of doing it twice.
+ * on the same database skips the run instead of doing it twice. Inline jobs use a database pool
+ * of their own with the worker's statement time limit (`Engine`), and at most INLINE_QUEUE_MAX of
+ * them are kept queued or running.
  *
  * A job id makes enqueueing idempotent while the job waits: several submissions on the same
  * day refresh that day's figures once (`delayMs` is the debounce window).
@@ -166,6 +178,20 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     return !this.queue;
   }
 
+  /** Inline mode: jobs queued (waiting for their delay or their turn) or running here. */
+  get backlog(): number {
+    return this.waiting.size + this.running.size;
+  }
+
+  /**
+   * Inline mode: 503 BUSY (with Retry-After) when no more jobs may be queued here
+   * (`INLINE_QUEUE_MAX`). A request that is about to queue work calls it before writing anything,
+   * so it is refused whole rather than half done. With Redis there is no such limit.
+   */
+  assertRoom(): void {
+    if (this.inline && this.backlog >= INLINE_QUEUE_MAX) throw busy();
+  }
+
   register(name: string, handler: JobHandler): void {
     this.handlers.set(name, handler);
   }
@@ -212,6 +238,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     const key = opts.jobId ? `${name}.${opts.jobId}` : `${name}.${++this.seq}`;
     if (this.waiting.has(key)) return;
+    this.assertRoom();
     const fire = () => {
       clearTimeout(timer);
       this.waiting.delete(key);
@@ -239,13 +266,18 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     return true;
   }
 
-  /** Runs a job now in this process (inline mode, tests, and the worker). */
+  /**
+   * Runs a job now in this process (inline mode, tests, and the worker), as job work: without
+   * Redis on the jobs' own pool (`Engine`).
+   */
   async run(name: string, data: Record<string, unknown>): Promise<unknown> {
     const handler = this.handlers.get(name);
     if (!handler) throw new Error(`No handler for job ${name}`);
     try {
-      if (await this.closed(name, data)) return undefined;
-      return await handler(data);
+      return await asJob(async () => {
+        if (await this.closed(name, data)) return undefined;
+        return handler(data);
+      });
     } catch (e) {
       this.logger.error(`Job ${name} failed: ${(e as Error).message}`);
       telemetry.trackException(e, { job: name });
@@ -259,7 +291,8 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
    * its kind (one heavy job at a time) and tried up to ATTEMPTS times, waiting longer each
    * time. A job lost to a restart is picked up by the sweeper or the nightly recompute.
    * `locked` (a scheduled run): each try takes the job's application lock once it has its turn,
-   * so the connection holding the lock counts within the same concurrency.
+   * so the connection holding the lock counts within the same concurrency. Every try runs as job
+   * work, on the jobs' own pool (`Engine`), the lock included.
    */
   private async runInline(
     name: string,
@@ -270,7 +303,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     for (let attempt = 1; ; attempt++) {
       try {
         return await lanes.run(() =>
-          locked ? this.attemptLocked(name, data) : this.attempt(name, data),
+          asJob(() => (locked ? this.attemptLocked(name, data) : this.attempt(name, data))),
         );
       } catch (e) {
         if (attempt >= ATTEMPTS) {
@@ -398,6 +431,11 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.stopped) return;
     if (this.ticking.has(name)) {
       this.logger.debug(`Job ${name} skipped: its last run has not finished`);
+      return;
+    }
+    // A full queue (INLINE_QUEUE_MAX): this run waits for the next time instead.
+    if (this.backlog >= INLINE_QUEUE_MAX) {
+      this.logger.warn(`Job ${name} skipped: ${this.backlog} jobs are queued or running`);
       return;
     }
     this.ticking.add(name);

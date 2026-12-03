@@ -24,6 +24,7 @@ export default defineConfig({
       // Password sign-in is off unless turned on; most tests sign people in with one.
       LOCAL_LOGIN_ENABLED: 'true',
       LOGIN_RATE_LIMIT: '1000',
+      EXPORT_RATE_LIMIT: '1000',
       RATE_LIMIT_PER_IP: '100000',
       RATE_LIMIT_PER_IP_TOTAL: '0',
       LOGIN_LOCK_AFTER: '3',

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { PROCESS_ROLE, type ProcessRole } from '../jobs/role.js';
 import { CONFIG, type AppConfig } from '../config.js';
+import { inJob } from './job-context.js';
 import { MssqlDatabase, type TenantFence } from './mssql/database.js';
 
 /** How long a request waits for a free database connection before 503 BUSY (ms). */
@@ -8,10 +9,21 @@ export const API_ACQUIRE_TIMEOUT_MS = 8_000;
 /** How long a job waits for one (ms). */
 export const WORKER_ACQUIRE_TIMEOUT_MS = 60_000;
 
-/** The database of a process: SQL Server. */
+/**
+ * The database of a process: SQL Server.
+ *
+ * Without Redis the jobs run in the API process (inline mode), and they get a small pool of their
+ * own (`jobs`): 2 × (JOB_CONCURRENCY + HEAVY_JOB_CONCURRENCY) connections, the worker's statement
+ * time limit, a 60 s wait for a connection, and sessions named `wansurvey-jobs`. Code running as a
+ * job (`asJob`, entered by `JobsService`) gets that pool from `sql`; everything else the API's.
+ * Two per lane: a scheduled run holds its application lock on one connection for the whole run
+ * while it works on another, so with every lane running a schedule none waits for another's work.
+ */
 @Injectable()
 export class Engine implements OnModuleDestroy {
-  readonly sql: MssqlDatabase;
+  private readonly api: MssqlDatabase;
+  /** Inline mode only: the jobs' own pool (see above); null in the worker and with Redis. */
+  readonly jobs: MssqlDatabase | null;
 
   constructor(
     @Inject(CONFIG) config: AppConfig,
@@ -19,7 +31,17 @@ export class Engine implements OnModuleDestroy {
   ) {
     // The worker has a pool of its own, and its statements may think for a while (an export).
     const worker = role === 'worker';
-    this.sql = new MssqlDatabase(config.DATABASE_URL, {
+    this.jobs =
+      !worker && !config.REDIS_URL
+        ? new MssqlDatabase(config.DATABASE_URL, {
+            max: 2 * (config.JOB_CONCURRENCY + config.HEAVY_JOB_CONCURRENCY),
+            lockTimeoutMs: config.DB_LOCK_TIMEOUT_MS,
+            requestTimeoutMs: config.DB_WORKER_STATEMENT_TIMEOUT_MS,
+            acquireTimeoutMs: WORKER_ACQUIRE_TIMEOUT_MS,
+            appName: 'wansurvey-jobs',
+          })
+        : null;
+    this.api = new MssqlDatabase(config.DATABASE_URL, {
       max: worker ? config.DB_WORKER_POOL_MAX : config.DB_POOL_MAX,
       lockTimeoutMs: config.DB_LOCK_TIMEOUT_MS,
       requestTimeoutMs: worker
@@ -32,6 +54,11 @@ export class Engine implements OnModuleDestroy {
     });
   }
 
+  /** The database of the running code: inside a job in inline mode the jobs' pool, else the API's. */
+  get sql(): MssqlDatabase {
+    return this.jobs && inJob() ? this.jobs : this.api;
+  }
+
   /**
    * Every organisation with its slug and creation time, oldest first, whatever the fence (how
    * single-tenant mode chooses the one it serves).
@@ -42,7 +69,8 @@ export class Engine implements OnModuleDestroy {
 
   /** Closes the organisations `opens` refuses (single-tenant mode); see `MssqlDatabase.fence`. */
   fence(opens: TenantFence | null, ready?: () => Promise<unknown>): void {
-    this.sql.fence(opens, ready);
+    this.api.fence(opens, ready);
+    this.jobs?.fence(opens, ready);
   }
 
   /** Whether the organisation may be opened by this process. */
@@ -80,7 +108,10 @@ export class Engine implements OnModuleDestroy {
     return this.sql.tenantsWithMailDue();
   }
 
-  /** Runs `fn` unless another process holds the application lock; see `MssqlDatabase`. */
+  /**
+   * Runs `fn` unless another process holds the application lock; see `MssqlDatabase`. Inside a
+   * job (inline mode) the lock is held on a connection of the jobs' pool.
+   */
   withAppLock<T>(
     resource: string,
     fn: () => Promise<T>,
@@ -88,12 +119,12 @@ export class Engine implements OnModuleDestroy {
     return this.sql.withAppLock(resource, fn);
   }
 
-  /** Whether the database answers. */
+  /** Whether the database answers (on the health check's own connection). */
   probe(): Promise<boolean> {
-    return this.sql.probe();
+    return this.api.probe();
   }
 
   async onModuleDestroy() {
-    await this.sql.destroy();
+    await Promise.all([this.api.destroy(), this.jobs?.destroy()]);
   }
 }

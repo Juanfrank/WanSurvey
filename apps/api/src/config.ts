@@ -378,6 +378,8 @@ const Env = z.object({
    * invitation, so many addresses together stop there (on top of 20 a minute per address).
    */
   OPEN_LINK_DAILY_STARTS: z.coerce.number().int().positive().default(5000),
+  /** Exports one signed-in session may request per minute (429 beyond it). */
+  EXPORT_RATE_LIMIT: z.coerce.number().int().positive().default(5),
   /** Sample import limits. */
   IMPORT_MAX_MB: z.coerce.number().positive().default(20),
   IMPORT_MAX_ROWS: z.coerce.number().int().positive().default(200_000),

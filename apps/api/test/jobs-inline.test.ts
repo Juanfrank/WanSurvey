@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import type { Engine } from '../src/db/engine.js';
-import { JobsService, nextCronRun } from '../src/jobs/jobs.service.js';
+import { asJob, inJob } from '../src/db/job-context.js';
+import { LocalBus } from '../src/jobs/bus.js';
+import { INLINE_QUEUE_MAX, JobsService, nextCronRun } from '../src/jobs/jobs.service.js';
 
 /**
  * Jobs in one process, without Redis (App Service from a zip): within their kind's
@@ -66,6 +68,95 @@ describe('jobs without Redis', () => {
     await jobs.enqueue('stats.touched', {});
     await jobs.drain();
     expect(tries).toBe(2);
+  });
+
+  it('runs every job as job work (the jobs’ own pool), and nothing else', async () => {
+    const jobs = make();
+    const seen: boolean[] = [];
+    jobs.register('stats.touched', async () => {
+      await tick();
+      seen.push(inJob());
+    });
+    await jobs.enqueue('stats.touched', {});
+    await jobs.drain();
+    await jobs.run('stats.touched', {});
+    expect(seen).toEqual([true, true]);
+    expect(inJob()).toBe(false);
+  });
+
+  it('runs a listener of the bus as its subscriber’s work, not as the publishing job', async () => {
+    const bus = new LocalBus();
+    const seen: boolean[] = [];
+    bus.subscribe('project.1', () => {
+      seen.push(inJob());
+      setTimeout(() => seen.push(inJob()), 0);
+    });
+    await asJob(() => bus.publish('project.1', {}));
+    await tick();
+    expect(seen).toEqual([false, false]);
+  });
+});
+
+/** Without Redis the queue in memory is bounded (L5): beyond it a job is refused, not kept. */
+describe('the bounded queue without Redis', () => {
+  const make = () => {
+    const { REDIS_URL: _redis, ...env } = process.env;
+    return new JobsService(loadConfig({ ...env, JOB_CONCURRENCY: '2' }), 'api');
+  };
+  /** A handler that waits until `open` is called. */
+  const gate = () => {
+    let open!: () => void;
+    const until = new Promise<void>((ok) => (open = ok));
+    return { open, until };
+  };
+  const status = (e: unknown) => (e as { getStatus?: () => number }).getStatus?.();
+  const body = (e: unknown) => (e as { getResponse: () => unknown }).getResponse();
+
+  it(`keeps at most ${INLINE_QUEUE_MAX} jobs queued or running, then refuses with 503 BUSY`, async () => {
+    const jobs = make();
+    const g = gate();
+    let ran = 0;
+    jobs.register('exports.build', async () => {
+      await g.until;
+      ran++;
+    });
+    for (let k = 0; k < INLINE_QUEUE_MAX; k++) await jobs.enqueue('exports.build', { k });
+    expect(jobs.backlog).toBe(INLINE_QUEUE_MAX);
+    const refused = await jobs.enqueue('exports.build', { k: 'one more' }).catch((e: unknown) => e);
+    expect(status(refused)).toBe(503);
+    expect(body(refused)).toMatchObject({ code: 'BUSY' });
+    expect(() => jobs.assertRoom()).toThrow();
+    // `offer` never fails its caller: it says the job was not queued.
+    expect(await jobs.offer('exports.build', { k: 'offered' })).toBe(false);
+    g.open();
+    await jobs.drain();
+    expect(ran).toBe(INLINE_QUEUE_MAX);
+    expect(jobs.backlog).toBe(0);
+    // Room again once they are done.
+    expect(() => jobs.assertRoom()).not.toThrow();
+    expect(await jobs.offer('exports.build', { k: 'later' })).toBe(true);
+    await jobs.drain();
+    expect(ran).toBe(INLINE_QUEUE_MAX + 1);
+  });
+
+  it('counts running jobs and waiting ones, and takes a job already waiting again when full', async () => {
+    const jobs = make();
+    const g = gate();
+    jobs.register('stats.touched', () => g.until);
+    await jobs.enqueue('stats.touched', {}, { jobId: 'day', delayMs: 60_000 });
+    for (let k = 1; k < INLINE_QUEUE_MAX; k++) await jobs.enqueue('stats.touched', { k });
+    expect(jobs.backlog).toBe(INLINE_QUEUE_MAX);
+    // The same job id while it waits is the same job: no error, nothing more kept.
+    await expect(
+      jobs.enqueue('stats.touched', {}, { jobId: 'day', delayMs: 60_000 }),
+    ).resolves.toBeUndefined();
+    expect(jobs.backlog).toBe(INLINE_QUEUE_MAX);
+    await expect(jobs.enqueue('stats.touched', { k: 'new' })).rejects.toMatchObject({
+      response: { code: 'BUSY' },
+    });
+    g.open();
+    await jobs.drain();
+    expect(jobs.backlog).toBe(0);
   });
 });
 

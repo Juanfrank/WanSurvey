@@ -220,6 +220,11 @@
     "slotSetting": false
   },
   {
+    "name": "EXPORT_RATE_LIMIT",
+    "value": "5",
+    "slotSetting": false
+  },
+  {
     "name": "IMPORT_MAX_MB",
     "value": "20",
     "slotSetting": false

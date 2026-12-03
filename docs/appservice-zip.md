@@ -140,7 +140,9 @@ removed), so a client cannot pass as another by sending that header. A refused c
   files in Blob Storage (account and container come together), reached with the managed identity
   whose client id this is. Without Blob Storage, `DATA_DIR` is a local directory.
 - `NODE_OPTIONS`, `DB_POOL_MAX`, `JOB_CONCURRENCY`, `HEAVY_JOB_CONCURRENCY`,
-  `MAX_CONCURRENT_REQUESTS`: memory and concurrency of the one process.
+  `MAX_CONCURRENT_REQUESTS`: memory and concurrency of the one process. The jobs have a database
+  pool of their own (2 × (`JOB_CONCURRENCY` + `HEAVY_JOB_CONCURRENCY`) connections, statements up
+  to `DB_WORKER_STATEMENT_TIMEOUT_MS`), so `DB_POOL_MAX` is all for requests.
 - `WEB_DIST`, `TRUST_PROXY_HOPS=1`, `WEBSITE_RUN_FROM_PACKAGE=1`,
   `SCM_DO_BUILD_DURING_DEPLOYMENT=false`: how the zip runs (the web app's folder, App Service's
   front end as the one proxy, the zip mounted read-only, no rebuild by Oryx).
