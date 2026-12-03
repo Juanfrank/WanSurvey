@@ -1,6 +1,7 @@
 import {
   createInterview,
   respondentFromCase,
+  type ChangeEvent,
   type CompiledQuestionnaire,
   type InterviewSession,
   type InterviewState,
@@ -17,7 +18,7 @@ import {
   type LocalStore,
   type NewOp,
 } from '../interview/store.js';
-import { Syncer, type SyncResult } from '../interview/sync.js';
+import { RESPONDENT_BATCH, Syncer, type SyncResult } from '../interview/sync.js';
 import { forgetOpenLinkToken } from './open-link-store.js';
 import { respondentText } from './text.js';
 import { themeStyle, type Branding } from './theme.js';
@@ -45,6 +46,28 @@ interface RespondentPayload {
   formatLocale?: string | null;
 }
 
+type AnswerOp = Extract<NewOp, { kind: 'answer' }>;
+
+/** A pause in typing after which the text typed so far is recorded and sent. */
+const TYPING_PAUSE_MS = 600;
+
+/** A respondent typing in a text: a change of a text by them, and nothing else with it. */
+const isTyping = (e: ChangeEvent) =>
+  e.source === 'respondent' &&
+  !e.reason &&
+  typeof e.newValue === 'string' &&
+  (e.oldValue === null || typeof e.oldValue === 'string');
+
+const toOp = (e: ChangeEvent): AnswerOp => ({
+  kind: 'answer',
+  variable: e.key,
+  oldValue: e.oldValue ?? null,
+  newValue: e.newValue ?? null,
+  at: new Date().toISOString(),
+  source: e.source,
+  reason: e.reason ?? null,
+});
+
 const hasState = (s: unknown): s is Partial<InterviewState> =>
   !!s && typeof s === 'object' && Object.keys(s).length > 0;
 
@@ -61,12 +84,15 @@ export type ClosedReason =
   | 'failed'
   | 'linkExpired'
   | 'linkRevoked'
-  | 'projectClosed';
+  | 'projectClosed'
+  | 'openLinkFull';
 
 /** Why a survey cannot be opened, in the respondent's words. */
 export function closedReason(e: unknown): ClosedReason {
   if (!(e instanceof ApiError)) return 'failed';
   if (e.status === 404) return 'notFound';
+  // An open link that has started all the interviews it takes today.
+  if (e.code === 'OPEN_LINK_LIMIT') return 'openLinkFull';
   if (e.status !== 410) return 'failed';
   return e.code === 'QUESTIONNAIRE_DISABLED'
     ? 'unavailable'
@@ -95,7 +121,7 @@ export function RespondentPage({ token }: { token: string }) {
   const [payload, setPayload] = useState<RespondentPayload | null>(null);
   const [session, setSession] = useState<InterviewSession | null>(null);
   const [error, setError] = useState<ClosedReason | null>(null);
-  const [save, setSave] = useState<'saved' | 'saving' | 'offline'>('saved');
+  const [save, setSave] = useState<'saved' | 'saving' | 'offline' | 'full'>('saved');
   const [phase, setPhase] = useState<'answering' | 'sending' | 'done' | 'already'>('answering');
   const [problem, setProblem] = useState('');
   /** This device's storage failed: the answers are only in this page until sent. */
@@ -108,6 +134,18 @@ export function RespondentPage({ token }: { token: string }) {
     writes: Promise<unknown>;
     lastKey: string | null;
   } | null>(null);
+  /**
+   * The text being typed, kept as one change until a pause or another change (L3): recorded at
+   * each keystroke, a long answer would be sent and kept once per letter, in full each time.
+   */
+  const typing = useRef<{ op: AnswerOp; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const takeTyping = useCallback((): NewOp[] => {
+    const t = typing.current;
+    if (!t) return [];
+    clearTimeout(t.timer);
+    typing.current = null;
+    return [t.op];
+  }, []);
 
   /** Opens the survey for this device (which takes it over from any other). */
   const open = useCallback(
@@ -172,7 +210,7 @@ export function RespondentPage({ token }: { token: string }) {
         s.drainEvents();
         ref.current = {
           store,
-          syncer: new Syncer(store, deviceId, send),
+          syncer: respondentSyncer(store, deviceId, send),
           session: s,
           writes: Promise.resolve(),
           lastKey: s.currentKey(),
@@ -205,19 +243,26 @@ export function RespondentPage({ token }: { token: string }) {
     try {
       // A send already under way answers for what it read before a later change was written;
       // if anything is still unacknowledged, send again rather than call it offline.
+      // Each send carries at most RESPONDENT_BATCH changes: a long outbox (after a while
+      // offline) goes in several, as long as each one gets further.
       let pending = true;
-      for (let attempt = 0; attempt < 3 && pending; attempt++) {
+      let acked = -1;
+      for (let attempt = 0; pending && attempt < 100; attempt++) {
         await r.syncer.flush([payload.interview.id], { force: true });
         // Answered meanwhile on another device: show the survey as the server has it now.
         if (r.syncer.problems.get(payload.interview.id) === 'STALE_STATE')
           return window.location.reload();
         const local = await r.store.get(payload.interview.id);
         pending = !!local && local.seq > local.acked;
+        const progressed = !!local && local.acked > acked;
+        acked = local?.acked ?? acked;
+        if (attempt >= 2 && !progressed) break;
       }
       setSave(pending ? 'offline' : 'saved');
     } catch (e) {
       const closed = linkClosed(e);
       if (closed) setError(closed);
+      else if (e instanceof ApiError && e.code === 'RESPONDENT_QUOTA') setSave('full');
       else setSave('offline');
     }
   }, [payload]);
@@ -242,7 +287,7 @@ export function RespondentPage({ token }: { token: string }) {
       ...(p.interview.stateVersion !== undefined ? { base: p.interview.stateVersion } : {}),
     });
     r.store = mem;
-    r.syncer = new Syncer(mem, device, send);
+    r.syncer = respondentSyncer(mem, device, send);
   }, [open, send]);
 
   useEffect(() => {
@@ -255,21 +300,52 @@ export function RespondentPage({ token }: { token: string }) {
     };
   }, [sync]);
 
+  /** Keeps these changes on the device with the survey's snapshot now, then sends them. */
+  const record = useCallback(
+    (ops: NewOp[]) => {
+      const r = ref.current;
+      if (!r || !payload || !ops.length) return;
+      const s = r.session;
+      const snapshot = { state: s.state(), position: s.currentKey(), activeMs: 0, totalMs: 0 };
+      const id = payload.interview.id;
+      // A failed write does not stop the ones after it: the page goes on in memory (or tries
+      // again with the next change, when even that cannot be set up).
+      r.writes = r.writes
+        .then(() => r.store.record(id, ops, snapshot))
+        .catch(async () => {
+          setInMemory(true);
+          if (!(r.store instanceof MemoryStore)) await toMemory();
+          await r.store.record(id, ops, snapshot);
+        })
+        .catch(() => setSave('offline'));
+      // Sent once written (the send itself waits for the writes, so it is not chained to them).
+      void r.writes.then(() => sync());
+    },
+    [payload, sync, toMemory],
+  );
+
   const onChange = useCallback(() => {
     const r = ref.current;
     if (!r || !payload) return;
     const s = r.session;
-    const ops: NewOp[] = s.drainEvents().map((e) => ({
-      kind: 'answer',
-      variable: e.key,
-      oldValue: e.oldValue ?? null,
-      newValue: e.newValue ?? null,
-      at: new Date().toISOString(),
-      source: e.source,
-      reason: e.reason ?? null,
-    }));
-    // Moving between pages is recorded too, so the position (and the end) reaches the server.
+    const events = s.drainEvents();
     const key = s.currentKey();
+    // A keystroke in a text (on the same page) joins the typing under way.
+    const typed =
+      events.length === 1 && key === r.lastKey && isTyping(events[0]!) ? events[0]! : null;
+    const ops: NewOp[] = [];
+    if (typing.current && typed?.key !== typing.current.op.variable) ops.push(...takeTyping());
+    if (typed) {
+      const t = typing.current;
+      if (t) {
+        clearTimeout(t.timer);
+        t.op.newValue = typed.newValue ?? null;
+        t.op.at = new Date().toISOString();
+      }
+      const op = t?.op ?? toOp(typed);
+      typing.current = { op, timer: setTimeout(() => record(takeTyping()), TYPING_PAUSE_MS) };
+    } else ops.push(...events.map(toOp));
+    // Moving between pages is recorded too, so the position (and the end) reaches the server.
     if (key !== r.lastKey) {
       const at = new Date().toISOString();
       if (r.lastKey)
@@ -277,23 +353,28 @@ export function RespondentPage({ token }: { token: string }) {
       if (key) ops.push({ kind: 'paradata', type: 'enter_question', at, payload: { key } });
       r.lastKey = key;
     }
-    if (!ops.length) return setTick((n) => n + 1);
-    const snapshot = { state: s.state(), position: key, activeMs: 0, totalMs: 0 };
-    const id = payload.interview.id;
-    // A failed write does not stop the ones after it: the page goes on in memory (or tries
-    // again with the next change, when even that cannot be set up).
-    r.writes = r.writes
-      .then(() => r.store.record(id, ops, snapshot))
-      .catch(async () => {
-        setInMemory(true);
-        if (!(r.store instanceof MemoryStore)) await toMemory();
-        await r.store.record(id, ops, snapshot);
-      })
-      .catch(() => setSave('offline'));
-    // Sent once written (the send itself waits for the writes, so it is not chained to them).
-    void r.writes.then(() => sync());
+    record(ops);
     setTick((n) => n + 1);
-  }, [payload, sync, toMemory]);
+  }, [payload, record, takeTyping]);
+
+  // Leaving the page (or hiding it) keeps what was being typed.
+  useEffect(() => {
+    const keep = () => record(takeTyping());
+    const hidden = () => document.visibilityState === 'hidden' && keep();
+    window.addEventListener('pagehide', keep);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('pagehide', keep);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [record, takeTyping]);
+  // A pause that ends after the page is gone records nothing.
+  useEffect(
+    () => () => {
+      if (typing.current) clearTimeout(typing.current.timer);
+    },
+    [],
+  );
 
   const t = respondentText(payload?.interview.language ?? document.documentElement.lang ?? 'es');
 
@@ -302,6 +383,7 @@ export function RespondentPage({ token }: { token: string }) {
     setPhase('sending');
     setProblem('');
     try {
+      record(takeTyping());
       await r.writes;
       await sync();
       const local = await r.store.get(payload!.interview.id);
@@ -378,10 +460,12 @@ export function RespondentPage({ token }: { token: string }) {
           ? t.saving
           : save === 'saved'
             ? t.saved
-            : // Not on the server yet, and not on this device either.
-              inMemory
-              ? t.notKept
-              : t.offline
+            : save === 'full'
+              ? t.full
+              : // Not on the server yet, and not on this device either.
+                inMemory
+                ? t.notKept
+                : t.offline
       }
     >
       <InterviewRunner
@@ -409,6 +493,13 @@ export function RespondentPage({ token }: { token: string }) {
     </Shell>
   );
 }
+
+/** A respondent's syncer: sends of at most `RESPONDENT_BATCH` changes, as the server takes. */
+const respondentSyncer = (
+  store: LocalStore,
+  deviceId: string,
+  send: (body: unknown) => Promise<SyncResult>,
+) => new Syncer(store, deviceId, send, Date.now, RESPONDENT_BATCH);
 
 /** A plain page for respondents: the survey's title and nothing of the staff application. */
 export function Shell({

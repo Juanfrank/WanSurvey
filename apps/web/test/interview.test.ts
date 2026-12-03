@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { HIDDEN_GRACE_MS, InterviewClock } from '../src/interview/paradata.js';
 import { alignCopy, InterviewStore, MemoryStore, type NewOp } from '../src/interview/store.js';
-import { Syncer, type SyncResult } from '../src/interview/sync.js';
+import { RESPONDENT_BATCH, Syncer, type SyncResult } from '../src/interview/sync.js';
 
 const answer = (variable: string, newValue: unknown): NewOp => ({
   kind: 'answer',
@@ -75,6 +75,27 @@ describe('sync loop', () => {
     expect(await syncer.flush(['i1'])).toBeNull();
     expect(send).toHaveBeenCalledTimes(2);
     store.close();
+  });
+
+  it('a respondent’s syncer sends at most RESPONDENT_BATCH changes at a time', async () => {
+    const store = new MemoryStore();
+    const many = Array.from({ length: RESPONDENT_BATCH * 2 + 10 }, (_, i) => answer('A', i));
+    await store.record('i1', many, snap(1));
+    const sizes: number[] = [];
+    const syncer = new Syncer(
+      store,
+      'dev-1',
+      async (body) => {
+        const ops = (body as { interviews: { ops: { seq: number }[] }[] }).interviews[0]!.ops;
+        sizes.push(ops.length);
+        return { acks: { i1: ops.at(-1)!.seq }, errors: {}, serverTime: '2026-10-12T10:00:00Z' };
+      },
+      Date.now,
+      RESPONDENT_BATCH,
+    );
+    while ((await store.pending('i1')).length) await syncer.flush(['i1']);
+    expect(sizes).toEqual([RESPONDENT_BATCH, RESPONDENT_BATCH, 10]);
+    expect((await store.get('i1'))!.acked).toBe(many.length);
   });
 
   it('never sends changes without their snapshot when one is written during a send', async () => {

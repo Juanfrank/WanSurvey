@@ -279,6 +279,11 @@ export interface CawiTx extends InterviewsTx {
     device: string,
   ): Promise<{ inv: InvitationView; interview: InterviewRow; lastSeq: number | null } | null>;
   caseStatusOf(caseId: string): Promise<string | null>;
+  /**
+   * The characters of text the interview's recorded changes and paradata keep (their values and
+   * details as stored), for the respondent's quota.
+   */
+  storedEventChars(interviewId: string): Promise<number>;
   logo(projectId: string): Promise<{ contentType: string; image: Buffer } | null>;
   /** The organisation's regional format of dates and numbers (null: the language's). */
   formatLocale(): Promise<string | null>;
@@ -889,6 +894,18 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       .where('id', '=', caseId)
       .executeTakeFirst();
     return c?.status ?? null;
+  }
+
+  async storedEventChars(interviewId: string) {
+    // DATALENGTH counts bytes, two per character of an nvarchar.
+    const res = await ksql<{ bytes: number | string | null }>`
+      SELECT
+        (SELECT ISNULL(SUM(CAST(ISNULL(DATALENGTH(old_value), 0) AS bigint)
+            + ISNULL(DATALENGTH(new_value), 0)), 0)
+          FROM interview_answer_events WHERE interview_id = ${interviewId})
+        + (SELECT ISNULL(SUM(CAST(DATALENGTH(payload) AS bigint)), 0)
+          FROM interview_paradata WHERE interview_id = ${interviewId}) AS bytes`.execute(this.mctx);
+    return Number(res.rows[0]?.bytes ?? 0) / 2;
   }
 
   async logo(projectId: string) {

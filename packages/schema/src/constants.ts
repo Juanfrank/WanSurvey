@@ -12,3 +12,9 @@ export const SKIP_END_ROW = 'END_ROW';
  * asked again, and each acceptance records the version it was for.
  */
 export const TERMS_VERSION = 1;
+
+/**
+ * The longest text answer kept, in characters, whatever the question allows: the engine reports
+ * a longer one as too long (and does not run its pattern on it), and the server refuses it.
+ */
+export const MAX_TEXT_ANSWER = 10_000;

@@ -215,6 +215,11 @@
     "slotSetting": false
   },
   {
+    "name": "OPEN_LINK_DAILY_STARTS",
+    "value": "5000",
+    "slotSetting": false
+  },
+  {
     "name": "IMPORT_MAX_MB",
     "value": "20",
     "slotSetting": false

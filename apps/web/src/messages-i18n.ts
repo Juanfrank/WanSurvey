@@ -229,6 +229,8 @@ export const messagesEn = {
     TOO_MANY_ATTEMPTS: 'Too many codes in a short time. Wait a minute and try again.',
     JSON_REQUIRED: 'The request was not sent by this app. Reload the page and try again.',
     LINK_EXPIRED: 'This link has expired.',
+    OPEN_LINK_LIMIT: 'This survey is not accepting more answers today. Try again tomorrow.',
+    RESPONDENT_QUOTA: 'No more answers can be saved with this link.',
     LINK_REVOKED: 'This link was withdrawn.',
     TERMS_VERSION: 'The terms changed: read the current version before accepting.',
     NOT_A_MEMBER: 'This person is not a member of the organisation.',
@@ -563,6 +565,8 @@ export const messagesEs: MessagesCatalogue = {
     JSON_REQUIRED:
       'La solicitud no la envió esta aplicación. Recargue la página e inténtelo de nuevo.',
     LINK_EXPIRED: 'Este enlace ya venció.',
+    OPEN_LINK_LIMIT: 'Esta encuesta no recibe más respuestas por hoy. Vuelva a intentarlo mañana.',
+    RESPONDENT_QUOTA: 'No se pueden guardar más respuestas con este enlace.',
     LINK_REVOKED: 'Este enlace fue retirado.',
     TERMS_VERSION: 'Las condiciones cambiaron: lea la versión actual antes de aceptar.',
     NOT_A_MEMBER: 'Esta persona no es miembro de la organización.',

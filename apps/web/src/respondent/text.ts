@@ -16,8 +16,11 @@ export const TEXT = {
       'Este enlace fue anulado y ya no abre la encuesta. Si aún desea responder, pida un enlace nuevo a quien se lo envió.',
     projectClosed:
       'Esta encuesta ya cerró y no recibe más respuestas. ¡Gracias por su interés en participar!',
+    openLinkFull:
+      'Esta encuesta no recibe más respuestas por hoy. Vuelva a intentarlo mañana. ¡Gracias por su interés!',
     saving: 'Guardando…',
     saved: 'Respuestas guardadas',
+    full: 'No se pueden guardar más respuestas con este enlace.',
     offline: 'Sin conexión: sus respuestas se guardan en este dispositivo.',
     notKept:
       'Este dispositivo no puede guardar sus respuestas: no cierre esta página hasta enviarlas.',
@@ -47,8 +50,11 @@ export const TEXT = {
       'This link was withdrawn and no longer opens the survey. If you still want to answer, ask whoever sent it for a new one.',
     projectClosed:
       'This survey has closed and no longer takes answers. Thank you for your interest in taking part!',
+    openLinkFull:
+      'This survey is not accepting more answers today. Please try again tomorrow. Thank you for your interest!',
     saving: 'Saving…',
     saved: 'Answers saved',
+    full: 'No more answers can be saved with this link.',
     offline: 'No connection: your answers are kept on this device.',
     notKept: 'This device cannot keep your answers: do not close this page until you send them.',
     send: 'Send my answers',
