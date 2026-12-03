@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { hash, verify } from '@node-rs/argon2';
+import { createHmac, randomUUID } from 'node:crypto';
 import { ROLE_PERMISSIONS, twoStepRequired, type Permission } from '@wansurvey/schema';
 import { AuditService, type AuditEntry } from '../audit/audit.service.js';
 import type { AuthContext, MfaMethod } from '../common/auth-context.js';
@@ -117,10 +118,14 @@ export class AuthService implements OnModuleInit {
 
   onModuleInit() {
     this.jobs.register(RESET_JOB, (d) =>
-      this.sendResetLink(String(d.email), {
-        ip: typeof d.ip === 'string' ? d.ip : null,
-        userAgent: typeof d.userAgent === 'string' ? d.userAgent : null,
-      }),
+      this.sendResetLink(
+        String(d.email),
+        {
+          ip: typeof d.ip === 'string' ? d.ip : null,
+          userAgent: typeof d.userAgent === 'string' ? d.userAgent : null,
+        },
+        typeof d.request === 'string' ? d.request : null,
+      ),
     );
   }
 
@@ -754,35 +759,58 @@ export class AuthService implements OnModuleInit {
       email: input.email,
       ip: client.ip,
       userAgent: client.userAgent,
+      // The request's identity: the job's link is derived from it (see `resetTokenOf`).
+      request: randomUUID(),
     });
   }
 
   /**
+   * The reset token of one request: a keyed hash of the request's id, so a retry of its job
+   * (the mail server failed after the token was stored) sends the same link instead of a new one
+   * that voids the first e-mail's (I3). Only the server can make it; the job carries the id only.
+   */
+  private resetTokenOf(request: string) {
+    const key = (this.resetKey ??= Buffer.from(
+      keysOf(this.config).derive('wansurvey-password-reset'),
+    ));
+    return createHmac('sha256', key).update(request).digest('base64url');
+  }
+  private resetKey: Buffer | null = null;
+
+  /**
    * The reset link, for an active account (or one still pending, which chooses its first
    * password this way when an invitation link cannot be trusted with it). A new link replaces
-   * any earlier one still unused.
+   * any earlier one still unused. A retry of the same request sends the link it made already,
+   * and nothing if that link has been used (or has expired) since.
    */
-  private async sendResetLink(email: string, client: ClientInfo) {
+  private async sendResetLink(email: string, client: ClientInfo, request: string | null = null) {
     const user = await this.repo.userByEmail(email);
     if (!user || !['active', 'pending'].includes(user.status) || !(await this.reachable(user.id)))
       return;
+    const derived = request ? this.resetTokenOf(request) : undefined;
     const token = await this.repo.inUser(user.id, async (t) => {
+      const state = derived ? await t.tokenState(derived) : null;
+      if (state === 'spent') return null;
+      const row = await t.credentials(user.id);
+      if (state === 'live') return { raw: derived!, email: row!.email, issued: false };
       await t.voidTokens(user.id, 'password_reset');
       const raw = await t.issueToken({
         tenantId: null,
         userId: user.id,
         purpose: 'password_reset',
         ttlHours: 2,
+        ...(derived ? { raw: derived } : {}),
       });
-      const row = await t.credentials(user.id);
-      return { raw, email: row!.email };
+      return { raw, email: row!.email, issued: true };
     });
-    await this.auditEverywhere(user.id, {
-      action: 'auth.password_reset_requested',
-      targetType: 'user',
-      targetId: user.id,
-      ...client,
-    });
+    if (!token) return;
+    if (token.issued)
+      await this.auditEverywhere(user.id, {
+        action: 'auth.password_reset_requested',
+        targetType: 'user',
+        targetId: user.id,
+        ...client,
+      });
     await this.mailer.send({
       to: token.email,
       subject: 'Reset your WanSurvey password',

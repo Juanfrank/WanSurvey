@@ -5,7 +5,7 @@ import { isSealed } from '../../src/common/crypto.js';
 import { contactSeal } from '../../src/common/keys.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { LINK_DEFAULT_DAYS } from '../../src/cawi/cawi.service.js';
+import { CawiService, LINK_DEFAULT_DAYS } from '../../src/cawi/cawi.service.js';
 import { WaveDispatcher } from '../../src/cawi/dispatcher.js';
 import { resetConfigCache } from '../../src/config.js';
 import { createQuestionnaire, get, patch, post, put } from './fixtures.js';
@@ -573,5 +573,164 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
       sql`SELECT action FROM audit_log WHERE target_id IN (${a!.id}, ${b!.id}) ORDER BY at, id`,
     );
     expect(logged.map((r) => r.action)).toEqual(['cawi.link_expiry_set', 'cawi.link_revoked']);
+  });
+
+  describe('dispatchers that overlap (I2)', () => {
+    /** Cases of a lot of their own, with an e-mail each, and a wave sent to them. */
+    async function lot(name: string, n: number) {
+      for (let i = 0; i < n; i++) {
+        const id = randomUUID();
+        await sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status)
+                  VALUES (${id}, ${tenant.id}, ${project}, ${`${name}-${i}`},
+                    ${JSON.stringify({ first_name: `${name}${i}`, lot: name })}, 'fresh')`.execute(
+          t.owner,
+        );
+        await sql`INSERT INTO contacts (id, tenant_id, case_id, type, value, consent)
+                  VALUES (${randomUUID()}, ${tenant.id}, ${id}, 'email',
+                    ${`${name.toLowerCase()}${i}@example.org`}, '{}')`.execute(t.owner);
+      }
+      const w = await post(pm, `/projects/${project}/waves`, {
+        name: `Lote ${name}`,
+        questionnaireId: qid,
+        filter: `case.lot == "${name}"`,
+      });
+      expect(w.status, JSON.stringify(w.body)).toBe(201);
+      const s = await post(pm, `/projects/${project}/waves/${w.body.id}/send`);
+      expect(s.body.queued, JSON.stringify(s.body)).toBe(n);
+      return w.body.id as string;
+    }
+    const invitations = (wave: string) =>
+      rows(
+        sql`SELECT id, status, sent_at, send_attempts, last_error, lease_until, lease_owner, send_started_at
+            FROM invitations WHERE wave_id = ${wave}`,
+      );
+    /** A mail server that keeps every message (no dedupe) and can be made slow or failing. */
+    function stubMailer(hold: (to: string) => Promise<void> | null = () => null) {
+      const sent: string[] = [];
+      const original = t.mailer.send;
+      t.mailer.send = async (m) => {
+        sent.push(m.to);
+        const wait = hold(m.to);
+        if (wait) await wait;
+      };
+      return { sent, restore: () => (t.mailer.send = original) };
+    }
+    const until = async (done: () => boolean) => {
+      for (let i = 0; i < 500 && !done(); i++) await new Promise((ok) => setTimeout(ok, 10));
+    };
+    const count = (xs: string[]) =>
+      xs.reduce<Record<string, number>>((acc, x) => ({ ...acc, [x]: (acc[x] ?? 0) + 1 }), {});
+
+    it('two dispatchers racing on the same invitations send each once', async () => {
+      const wave = await lot('RACE', 6);
+      const mail = stubMailer(() => new Promise((ok) => setTimeout(ok, 20)));
+      try {
+        const cawi = t.app.get(CawiService);
+        await Promise.all([cawi.dispatch(tenant.id), cawi.dispatch(tenant.id)]);
+        const mine = mail.sent.filter((to) => to.startsWith('race'));
+        expect(mine).toHaveLength(6);
+        expect(Object.values(count(mine))).toEqual([1, 1, 1, 1, 1, 1]);
+      } finally {
+        mail.restore();
+      }
+      for (const r of await invitations(wave))
+        expect(r).toMatchObject({ status: 'sent', lease_owner: null, send_started_at: null });
+    });
+
+    it('a lease that ran out mid-batch is not sent by its old owner, nor recorded by it', async () => {
+      const wave = await lot('SLOW', 4);
+      let open!: () => void;
+      const gate = new Promise<void>((ok) => (open = ok));
+      let first: string | null = null;
+      const mail = stubMailer((to) => {
+        if (!to.startsWith('slow') || first) return null;
+        first = to;
+        return gate;
+      });
+      try {
+        const cawi = t.app.get(CawiService);
+        const now = new Date();
+        // A takes the batch, and its first send hangs.
+        const a = cawi.dispatch(tenant.id, now);
+        await until(() => first !== null);
+        // Eleven minutes later (A's leases have run out) B takes them all and sends them.
+        await cawi.dispatch(tenant.id, new Date(now.getTime() + 11 * 60_000));
+        expect(mail.sent.filter((to) => to.startsWith('slow'))).toHaveLength(5);
+        // A's send comes back: it records nothing, and sends none of the others.
+        open();
+        await a;
+        const mine = count(mail.sent.filter((to) => to.startsWith('slow')));
+        expect(Object.keys(mine)).toHaveLength(4);
+        // Only the message in flight when the lease ran out went twice.
+        expect(mine[first!]).toBe(2);
+        expect(Object.values(mine).filter((n) => n === 1)).toHaveLength(3);
+      } finally {
+        mail.restore();
+      }
+      for (const r of await invitations(wave))
+        expect(r).toMatchObject({ status: 'sent', lease_owner: null, send_attempts: 0 });
+    });
+
+    it('a bounce that arrives during the send is not overwritten by the late "sent"', async () => {
+      const wave = await lot('BNC', 1);
+      const [inv] = await invitations(wave);
+      let open!: () => void;
+      const gate = new Promise<void>((ok) => (open = ok));
+      let held = false;
+      const mail = stubMailer((to) => {
+        if (!to.startsWith('bnc')) return null;
+        held = true;
+        return gate;
+      });
+      try {
+        const sending = t.app.get(CawiService).dispatch(tenant.id);
+        await until(() => held);
+        const r = await api()
+          .post('/api/v1/webhooks/mail')
+          .set('x-webhook-secret', SECRET)
+          .send({
+            events: [
+              {
+                invitationId: (inv!.id as string).toLowerCase(),
+                type: 'bounce',
+                bounceType: 'hard',
+              },
+            ],
+          });
+        expect(r.body).toEqual({ applied: 1 });
+        open();
+        await sending;
+      } finally {
+        mail.restore();
+      }
+      const [after] = await invitations(wave);
+      expect(after).toMatchObject({ status: 'bounced', sent_at: null, lease_owner: null });
+    });
+
+    it('a failed send is counted in the database and its lease let go', async () => {
+      const wave = await lot('FAILS', 1);
+      const original = t.mailer.send;
+      t.mailer.send = async (m) => {
+        if (m.to.startsWith('fails')) throw new Error('421 try later');
+        return original.call(t.mailer, m);
+      };
+      try {
+        await t.app.get(CawiService).dispatch(tenant.id);
+        await t.app.get(CawiService).dispatch(tenant.id);
+      } finally {
+        t.mailer.send = original;
+      }
+      const [r] = await invitations(wave);
+      expect(r).toMatchObject({
+        status: 'queued',
+        send_attempts: 2,
+        last_error: '421 try later',
+        lease_until: null,
+        lease_owner: null,
+        send_started_at: null,
+      });
+      // Put aside: a dispatcher of another test file (same database) would send it.
+      await sql`UPDATE invitations SET status = 'failed' WHERE wave_id = ${wave}`.execute(t.owner);
+    });
   });
 });

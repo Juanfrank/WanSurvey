@@ -6,6 +6,7 @@ import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { JobsService } from '../jobs/jobs.service.js';
+import { renewClaim } from '../webhooks/outbox.js';
 import { resolveTarget, UnsafeUrlError } from '../webhooks/url-guard.js';
 import { post } from '../webhooks/webhooks.service.js';
 import { enqueuePush, PUSH_CATEGORIES, type PushCategory } from './outbox.js';
@@ -185,22 +186,34 @@ export class PushService implements OnModuleInit {
 
   // Delivery
 
+  /**
+   * Sends what is due. One run at a time in this process; between processes the claims keep runs
+   * apart: right before each notification the claim (its attempt number) is checked to be still
+   * this run's and extended, so a run that outlived a claim sends nothing another run took since,
+   * and the result is recorded only while the claim is this run's (I11).
+   */
   async deliverDue(): Promise<number> {
-    if (!this.enabled) return 0;
-    let sent = 0;
-    for (const tenantId of await this.engine.sql.tenantsWithPushDue()) {
-      try {
-        for (;;) {
-          const due = await this.engine.sql.withTenant(tenantId, (tx) => this.claim(tx));
-          if (!due.length) break;
-          for (const d of due) sent += await this.send(tenantId, d);
+    if (!this.enabled || this.running) return 0;
+    this.running = true;
+    try {
+      let sent = 0;
+      for (const tenantId of await this.engine.sql.tenantsWithPushDue()) {
+        try {
+          for (;;) {
+            const due = await this.engine.sql.withTenant(tenantId, (tx) => this.claim(tx));
+            if (!due.length) break;
+            for (const d of due) sent += await this.send(tenantId, d);
+          }
+        } catch (e) {
+          this.logger.error(`Push of ${tenantId}: ${(e as Error).message}`);
         }
-      } catch (e) {
-        this.logger.error(`Push of ${tenantId}: ${(e as Error).message}`);
       }
+      return sent;
+    } finally {
+      this.running = false;
     }
-    return sent;
   }
+  private running = false;
 
   private async claim(tx: MssqlTx) {
     const res = await sql<{
@@ -224,16 +237,19 @@ export class PushService implements OnModuleInit {
     d: { id: string; user_id: string; category: string; payload: string; attempt: number },
   ): Promise<number> {
     const data = JSON.parse(d.payload) as { count?: number; url: string };
-    const subs = await this.engine.sql.withTenant(tenantId, (tx) =>
-      tx
+    const subs = await this.engine.sql.withTenant(tenantId, async (tx) => {
+      // Another run took the notification once this claim ran out: it is that run's to send.
+      if (!(await renewClaim(tx, 'push_outbox', d, CLAIM_MS))) return null;
+      return tx
         .selectFrom('push_subscriptions')
         .select(['id', 'endpoint', 'p256dh', 'auth', 'categories', 'lang'])
         .where('user_id', '=', d.user_id)
         .where(
           sql<boolean>`EXISTS (SELECT 1 FROM tenant_members m WHERE m.tenant_id = push_subscriptions.tenant_id AND m.user_id = push_subscriptions.user_id AND m.status = 'active')`,
         )
-        .execute(),
-    );
+        .execute();
+    });
+    if (!subs) return 0;
     const wanted = subs.filter(
       (s) => d.category === 'test' || (JSON.parse(s.categories) as string[]).includes(d.category),
     );
@@ -241,7 +257,16 @@ export class PushService implements OnModuleInit {
     let retry = false;
     let lastError: string | null = null;
     const gone: string[] = [];
-    for (const s of wanted) {
+    for (const [i, s] of wanted.entries()) {
+      // Each browser after the first takes a moment: the claim is checked again before it, so a
+      // person with several slow ones is not sent the notice by a run that took it over meanwhile.
+      if (
+        i > 0 &&
+        !(await this.engine.sql.withTenant(tenantId, (tx) =>
+          renewClaim(tx, 'push_outbox', d, CLAIM_MS),
+        ))
+      )
+        break;
       try {
         const message = messageFor(d.category as PushCategory, data, s.lang);
         const body = encryptPayload(s, Buffer.from(JSON.stringify(message)));
@@ -273,6 +298,7 @@ export class PushService implements OnModuleInit {
       if (gone.length) await tx.deleteFrom('push_subscriptions').where('id', 'in', gone).execute();
       const next = PUSH_RETRY_MINUTES[d.attempt - 1];
       const again = retry && ok === 0 && next !== undefined;
+      // Only while the claim is still this run's (a run that took it since records it).
       await tx
         .updateTable('push_outbox')
         .set({
@@ -286,6 +312,8 @@ export class PushService implements OnModuleInit {
           ...(again ? { next_attempt_at: new Date(Date.now() + next * 60_000) } : {}),
         })
         .where('id', '=', d.id)
+        .where('attempt', '=', d.attempt)
+        .where('status', '=', 'pending')
         .execute();
       if (ok)
         await tx

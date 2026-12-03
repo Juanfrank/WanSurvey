@@ -215,6 +215,19 @@ export class SessionsStore {
       .execute();
   }
 
+  /** Whether a token was issued, and whether it still works. */
+  async tokenState(tx: MssqlTx, tokenHash: string): Promise<'live' | 'spent' | null> {
+    const r = await tx
+      .selectFrom('user_tokens')
+      .select(['used_at', 'expires_at'])
+      .where('token_hash', '=', tokenHash)
+      .executeTakeFirst();
+    if (!r) return null;
+    return r.used_at === null && new Date(r.expires_at as never).getTime() > Date.now()
+      ? 'live'
+      : 'spent';
+  }
+
   /** Who a live token of the purpose belongs to, without using it. */
   async peekToken(
     tx: MssqlTx,

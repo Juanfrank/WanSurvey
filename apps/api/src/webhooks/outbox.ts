@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { sql } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { enqueuePush } from '../push/outbox.js';
 
@@ -27,6 +28,26 @@ const FROM_AUDIT: Record<string, { event: WebhookEvent; status?: string }> = {
 };
 
 const low = (v: string | null | undefined) => (v ? v.toLowerCase() : null);
+
+/**
+ * Before a webhook or push is sent: the row's claim is still the caller's (claiming adds one to
+ * `attempt`, so the attempt number it was claimed with is the claim's token) and the row still
+ * pending; the claim is extended by `ms`. False: another run has taken it since (I11). A claim
+ * that ran out but that nobody took is still the caller's: no other run can be sending it, and
+ * skipping it would spend one of its tries.
+ */
+export async function renewClaim(
+  tx: MssqlTx,
+  table: 'webhook_deliveries' | 'push_outbox',
+  d: { id: string; attempt: number },
+  ms: number,
+): Promise<boolean> {
+  const res = await sql`
+    UPDATE ${sql.table(table)}
+    SET claimed_until = DATEADD(millisecond, ${ms}, SYSDATETIMEOFFSET())
+    WHERE id = ${d.id} AND attempt = ${d.attempt} AND status = 'pending'`.execute(tx);
+  return Number(res.numAffectedRows ?? 0) > 0;
+}
 
 /** Writes a delivery for each endpoint of the organisation that listens to the event. */
 export async function enqueueEvent(

@@ -256,7 +256,25 @@ export interface CawiTx extends InterviewsTx {
     now: Date,
     limit: number,
     leaseUntil: Date,
+    owner: string,
   ): Promise<{ inv: InvitationView; kind: 'invitation' | 'reminder' }[]>;
+  /**
+   * Right before a send: the lease is still `owner`'s and the invitation still waits for this
+   * kind of message; the lease is extended to `leaseUntil`. Null: do not send (see
+   * `CawiStore.claimSend`).
+   */
+  claimSend(
+    id: string,
+    owner: string,
+    kind: 'invitation' | 'reminder',
+    now: Date,
+    leaseUntil: Date,
+  ): Promise<{ sendStartedAt: Date; sendAttempts: number; remindersSent: number } | null>;
+  /** Recorded only while the lease is `owner`'s; false when it was not. */
+  markSent(id: string, owner: string, kind: 'invitation' | 'reminder', at: Date): Promise<boolean>;
+  markFailed(id: string, owner: string, error: string, maxAttempts: number): Promise<boolean>;
+  /** Lets `owner`'s leases go; `suppress` also marks the invitations suppressed. */
+  releaseLeases(ids: string[], owner: string, suppress?: boolean): Promise<void>;
   /** Waves whose invitations have all left are sent. */
   markWavesSent(): Promise<void>;
   isSuppressed(email: string): Promise<boolean>;
@@ -781,16 +799,45 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     return id;
   }
 
-  async leaseBatch(now: Date, limit: number, leaseUntil: Date) {
+  async leaseBatch(now: Date, limit: number, leaseUntil: Date, owner: string) {
     const taken = await this.cawi.lease(this.mctx, {
       now,
       limit,
       leaseMs: leaseUntil.getTime() - now.getTime(),
+      owner,
     });
     return taken.map((t) => ({
       inv: toInvitation(t.invitation as never),
       kind: t.kind,
     }));
+  }
+
+  claimSend(
+    id: string,
+    owner: string,
+    kind: 'invitation' | 'reminder',
+    now: Date,
+    leaseUntil: Date,
+  ) {
+    return this.cawi.claimSend(this.mctx, {
+      id,
+      owner,
+      kind,
+      now,
+      leaseMs: leaseUntil.getTime() - now.getTime(),
+    });
+  }
+
+  markSent(id: string, owner: string, kind: 'invitation' | 'reminder', at: Date) {
+    return this.cawi.markSent(this.mctx, id, kind, { owner, at });
+  }
+
+  markFailed(id: string, owner: string, error: string, maxAttempts: number) {
+    return this.cawi.markFailed(this.mctx, id, error, maxAttempts, { owner });
+  }
+
+  releaseLeases(ids: string[], owner: string, suppress = false) {
+    return this.cawi.releaseLeases(this.mctx, { ids, owner, suppress });
   }
 
   async markWavesSent() {
