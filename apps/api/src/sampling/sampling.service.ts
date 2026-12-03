@@ -52,6 +52,20 @@ export const BatchBody = z
   });
 /** Designs whose probabilities can be recomputed exactly when a batch is added. */
 const BATCH_METHODS = ['srs', 'systematic', 'stratified'];
+
+/**
+ * Smallest and largest of a non-empty list, in a loop: `Math.min(...xs)` passes every value as
+ * an argument and overflows the stack past about 120,000 of them (a large census sample).
+ */
+export function range(xs: Iterable<number>) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const x of xs) {
+    if (x < min) min = x;
+    if (x > max) max = x;
+  }
+  return { min, max };
+}
 export const FieldCasesBody = z.object({
   count: z.number().int().min(1).max(5000),
   prefix: z
@@ -159,7 +173,7 @@ export class SamplingService {
       eligible: inside.length,
       excluded: screened.length - inside.length,
       strata: strata.size,
-      smallestStratum: strata.size ? Math.min(...strata.values()) : null,
+      smallestStratum: strata.size ? range(strata.values()).min : null,
       clusters: clusters.size,
       byStratum: [...strata]
         .map(([stratum, units]) => ({ stratum, units }))
@@ -288,7 +302,6 @@ export class SamplingService {
             seed,
             reserve: input.design.family === 'probability' && !batch ? input.size.reserve : 0,
           });
-    const probs = result.main.map((m) => m.prob);
     return {
       screened,
       result,
@@ -301,8 +314,7 @@ export class SamplingService {
         reserves: result.reserve.length,
         strata: result.strata,
         warnings: result.warnings,
-        prob:
-          probability && probs.length ? { min: Math.min(...probs), max: Math.max(...probs) } : null,
+        prob: probability && result.main.length ? range(result.main.map((m) => m.prob)) : null,
       },
     };
   }

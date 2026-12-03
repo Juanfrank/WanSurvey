@@ -27,11 +27,12 @@ import {
   type AuthContext,
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
+import { pageParam } from '../common/paging.js';
 import { CASES_REPO, type CaseQuery, type CasesRepo, type CasesTx } from './cases-repo.js';
 import { compileRule, maskContact, maskSample, ruleError, ruleSummary } from './case-logic.js';
 import { deal, fairWeights, productivity, quotas, type Output } from './distribute.js';
 import { daysBetween, windowsIn, type Frequency } from '../metrics/goal-periods.js';
-import { assertFieldOpen, CasesService } from './cases.service.js';
+import { assertFieldOpen, boundedScan, CasesService } from './cases.service.js';
 import { words } from './pii.js';
 import { dayBounds, localDay } from '../stats/zoned-day.js';
 
@@ -68,7 +69,7 @@ const ListQuery = z.object({
   filter: z.string().max(2000).optional(),
   sort: z.enum(['externalId', 'priority', 'updatedAt', 'todo']).default('externalId'),
   dir: z.enum(['asc', 'desc']).default('asc'),
-  page: z.coerce.number().int().min(1).default(1),
+  page: pageParam(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
@@ -214,7 +215,8 @@ export class CasesController {
       let rows;
       let total: number;
       if (q.filter) {
-        // Rule filters run in the engine, over the already narrowed set.
+        // Rule filters run in the engine, over the already narrowed set (bounded).
+        await boundedScan(t, conds);
         const match = compileRule(q.filter);
         const all = this.svc
           .forRules(ctx, projectId, pii, this.svc.openRows(await t.cases(conds, order)))
@@ -598,11 +600,18 @@ export class CasesController {
         const err = ruleError(body.filter || 'true');
         if (body.filter && err) throw new BadRequestException({ code: 'BAD_FILTER', message: err });
         const match = compileRule(body.filter);
+        // Free cases only, when that is all that is wanted: fewer to read (and to count).
+        const scope: CaseQuery = {
+          projectId,
+          questionnaireId: body.questionnaireId,
+          ...(body.onlyUnassigned ? { assignedTo: 'none' } : {}),
+        };
+        await boundedScan(t, scope);
         const all = this.svc.forRules(
           ctx,
           projectId,
           await this.svc.piiFields(t, projectId),
-          this.svc.openRows(await t.cases({ projectId, questionnaireId: body.questionnaireId })),
+          this.svc.openRows(await t.cases(scope)),
         );
         ids = all.filter(match).map((c) => c.id);
       }

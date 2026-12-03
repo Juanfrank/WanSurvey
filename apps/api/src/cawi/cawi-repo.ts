@@ -15,6 +15,12 @@ import {
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
 import { CawiStore } from './cawi-store.mssql.js';
 
+/** Keyset page of a wave's personal links: at most `limit`, after the link given. */
+export interface LinkPage {
+  limit: number;
+  after?: { externalId: string; id: string };
+}
+
 /**
  * The database side of web surveys and their e-mail, whichever engine runs (the pattern of
  * `auth/auth-repo.ts`). A transaction here is also an `InterviewsTx`: the respondent runs the
@@ -208,9 +214,11 @@ export interface CawiTx extends InterviewsTx {
   ): Promise<{ id: string; caseId: string; value: string; consent: unknown }[]>;
   /** A case already invited in the wave is skipped. */
   insertInvitations(rows: NewInvitationRow[]): Promise<void>;
+  /** A page of a wave's links, by case external id (then link id), after a given one. */
   waveLinkRows(
     projectId: string,
     waveId: string,
+    page: LinkPage,
   ): Promise<
     {
       id: string;
@@ -675,13 +683,20 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     });
   }
 
-  async waveLinkRows(projectId: string, waveId: string) {
+  async waveLinkRows(projectId: string, waveId: string, page: LinkPage) {
+    const { after } = page;
     const res = await ksql<Record<string, unknown>>`
-      SELECT i.id, i.token_enc, c.external_id, i.started_at, i.completed_at, i.expires_at,
-        i.revoked_at
+      SELECT TOP (${page.limit}) i.id, i.token_enc, c.external_id, i.started_at, i.completed_at,
+        i.expires_at, i.revoked_at
       FROM invitations i JOIN cases c ON c.id = i.case_id
       WHERE i.project_id = ${projectId} AND i.wave_id = ${waveId}
-      ORDER BY c.external_id`.execute(this.mctx);
+        ${
+          after
+            ? ksql`AND (c.external_id > ${after.externalId}
+                OR (c.external_id = ${after.externalId} AND i.id > ${after.id}))`
+            : ksql``
+        }
+      ORDER BY c.external_id, i.id`.execute(this.mctx);
     return res.rows.map((r) => ({
       id: low(r.id as string),
       tokenEnc: r.token_enc as string,

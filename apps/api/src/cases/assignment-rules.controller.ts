@@ -20,7 +20,7 @@ import { FieldWork, Auth, RequirePermission, type AuthContext } from '../common/
 import { ZodPipe } from '../common/zod.js';
 import { CASES_REPO, type CasesRepo } from './cases-repo.js';
 import { compileRule, ruleError, ruleSummary } from './case-logic.js';
-import { CasesService } from './cases.service.js';
+import { boundedScan, CasesService, scanFits } from './cases.service.js';
 
 const PERM = { projectParam: 'projectId' } as const;
 
@@ -61,6 +61,9 @@ export class AssignmentRulesController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const rows = await t.rules(projectId, { questionnaireId: q.questionnaireId });
+      // Counts per rule need every case opened: left out (null) past RULE_SCAN_MAX (L9).
+      if (!(await scanFits(t, { projectId })))
+        return rows.map((r) => ({ ...r, matching: null, unassigned: null, assignedToUser: null }));
       const all = this.svc.openRows(await t.cases({ projectId }));
       return rows.map((r) => {
         const match = compileRule(r.filter);
@@ -98,6 +101,8 @@ export class AssignmentRulesController {
     if (err) throw new BadRequestException({ code: 'BAD_FILTER', message: err });
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const match = compileRule(body.filter);
+      // The same bound as assigning by a filter, so the preview never promises what it refuses.
+      await boundedScan(t, { projectId, questionnaireId: body.questionnaireId });
       const all = this.svc
         .forRules(
           ctx,

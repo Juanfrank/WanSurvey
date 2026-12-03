@@ -501,6 +501,38 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
     ).toBe('started');
   });
 
+  it("a wave's links are read a page at a time, after the last one read (L18)", async () => {
+    await addCases(3, 'PGL');
+    const w = await post(pm, `/projects/${project}/waves`, {
+      name: 'Enlaces por páginas',
+      questionnaireId: qid,
+      channel: 'links',
+    });
+    expect(w.status, JSON.stringify(w.body)).toBe(201);
+    await post(pm, `/projects/${project}/waves/${w.body.id}/send`);
+    type L = { id: string; externalId: string };
+    const base = `/projects/${project}/waves/${w.body.id}/links`;
+    const whole = (await get(pm, `${base}?limit=1000`)).body as L[];
+    expect(whole.length).toBeGreaterThanOrEqual(3);
+    // Two at a time, each page after the last link of the one before: the same links, in order.
+    const paged: L[] = [];
+    for (let after: L | null = null; ;) {
+      const q: string = after
+        ? `&afterExternalId=${encodeURIComponent(after.externalId)}&afterId=${after.id}`
+        : '';
+      const page = await get(pm, `${base}?limit=2${q}`);
+      expect(page.status, JSON.stringify(page.body)).toBe(200);
+      const got = page.body as L[];
+      paged.push(...got);
+      if (got.length < 2) break;
+      after = got[got.length - 1]!;
+    }
+    expect(paged.map((l) => l.id)).toEqual(whole.map((l) => l.id));
+    // Too many at once, or half a cursor, is refused.
+    expect((await get(pm, `${base}?limit=1001`)).status).toBe(400);
+    expect((await get(pm, `${base}?afterExternalId=PGL1`)).status).toBe(400);
+  });
+
   it('personal links expire with their outreach or one by one, and can be revoked', async () => {
     await addCases(3, 'EXP');
     // Without an end date, an outreach's links expire LINK_DEFAULT_DAYS after it (not never).

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LAWFUL_BASES, type CawiSettings, type LawfulBasis } from '@wansurvey/schema';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -699,6 +699,29 @@ type WaveLink = {
 
 /** How many personal links are listed at first, and added by "Show 20 more". */
 const LINKS_STEP = 20;
+/**
+ * Links are read from the server a page at a time (each listing logged): this many for the
+ * screen, and the most the server gives per request for the file.
+ */
+const LINKS_PAGE = 500;
+const LINKS_FILE_PAGE = 1000;
+
+/** The address of a page of a wave's links: `limit` of them after the link given. */
+function linksPage(
+  projectId: string,
+  waveId: string,
+  after: WaveLink | null,
+  limit: number,
+  download = false,
+) {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (download) q.set('for', 'download');
+  if (after) {
+    q.set('afterExternalId', after.externalId);
+    q.set('afterId', after.id);
+  }
+  return `/projects/${projectId}/waves/${waveId}/links?${q.toString()}`;
+}
 
 /**
  * The personal links of a "links only" wave: one per case, to hand out by any channel. Link
@@ -745,9 +768,13 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
       });
     },
   });
-  const links = useQuery({
+  const links = useInfiniteQuery({
     queryKey: ['wave-links', wave.id],
-    queryFn: () => api<WaveLink[]>(`/projects/${projectId}/waves/${wave.id}/links`),
+    queryFn: ({ pageParam }) =>
+      api<WaveLink[]>(linksPage(projectId, wave.id, pageParam, LINKS_PAGE)),
+    initialPageParam: null as WaveLink | null,
+    // A full page may have more behind it: the next starts after its last link.
+    getNextPageParam: (last) => (last.length === LINKS_PAGE ? last[last.length - 1]! : null),
     // Each listing is logged: fetched when opened, not again on every focus of the window.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -758,10 +785,18 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
   const withParams = (url: string) => (params ? `${url}?${params}` : url);
   const csv = async () => {
     setProblem(null);
-    // Fetched again for the file, so the log says it was downloaded.
-    let all: WaveLink[];
+    // Fetched again for the file, so the log says it was downloaded: page by page, until a
+    // page comes back short.
+    const all: WaveLink[] = [];
     try {
-      all = await api<WaveLink[]>(`/projects/${projectId}/waves/${wave.id}/links?for=download`);
+      for (let after: WaveLink | null = null; ;) {
+        const page: WaveLink[] = await api<WaveLink[]>(
+          linksPage(projectId, wave.id, after, LINKS_FILE_PAGE, true),
+        );
+        for (const l of page) all.push(l);
+        if (page.length < LINKS_FILE_PAGE) break;
+        after = page[page.length - 1]!;
+      }
     } catch (e) {
       setProblem({ error: e });
       return;
@@ -835,8 +870,16 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
       },
     },
   ];
-  const all = links.data ?? [];
+  const all = links.data?.pages.flat() ?? [];
   const rows = all.slice(0, limit);
+  // The wave's own count of links until every page is read; then the links read.
+  const total = links.hasNextPage ? Math.max(wave.funnel.total, all.length) : all.length;
+  const more = () => {
+    setLimit((n) => n + LINKS_STEP);
+    // The next page is read once the screen is about to run past what has been read.
+    if (limit + LINKS_STEP > all.length && links.hasNextPage && !links.isFetchingNextPage)
+      void links.fetchNextPage();
+  };
   const linkColumns: DataColumn<WaveLink>[] = [
     {
       id: 'case',
@@ -902,7 +945,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
           {t('cawi.links.download')}
         </Button>
         <span className="text-xs text-slate-600">
-          {t('cawi.links.shown', { shown: rows.length, total: all.length })}
+          {t('cawi.links.shown', { shown: rows.length, total })}
         </span>
         <p role="alert" className="text-sm text-red-ink-700 empty:hidden">
           {problem}
@@ -917,7 +960,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
         <LinkBuilder
           projectId={projectId}
           questionnaireId={wave.questionnaireId}
-          baseUrl={links.data?.[0]?.url ?? null}
+          baseUrl={all[0]?.url ?? null}
           onQueryChange={setBuilt}
           segments={false}
         />
@@ -956,14 +999,10 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
           )
         }
       />
-      {all.length > rows.length ? (
+      {all.length > rows.length || links.hasNextPage ? (
         <div>
-          <button
-            type="button"
-            className={smallBtn}
-            onClick={() => setLimit((n) => n + LINKS_STEP)}
-          >
-            {t('cawi.links.showMore', { count: all.length - rows.length })}
+          <button type="button" className={smallBtn} onClick={more}>
+            {t('cawi.links.showMore', { count: Math.max(0, total - rows.length) })}
           </button>
         </div>
       ) : null}
