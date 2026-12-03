@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { crosstab, crosstabVariables, filterRows, topline, type Table } from '@wansurvey/exporters';
 import { projectSettings } from '@wansurvey/schema';
 import { z } from 'zod';
 import { type AnalysisTx } from './analysis-repo.js';
+import { ByteLru, Coalescer, estimateBytes, estimateListBytes } from './analysis-cache.js';
+import { CONFIG, type AppConfig } from '../config.js';
 import { median } from '../metrics/metrics.js';
 import { DataFilter, DatasetService, type Dataset } from './dataset.service.js';
 import { byCode } from '../common/sort.js';
@@ -52,41 +54,110 @@ export const CrosstabQuery = AnalysisQuery.extend({
   col: z.string().regex(/^\w+$/).max(100),
 });
 
-/** Built tables kept per project and query while the project's data stays the same. */
-const CACHE_SIZE = 50;
+/** A project's data for one set of filters, and its tables in the languages asked so far. */
+interface Entry {
+  /** The project's data stamp when it was read: another stamp means stale. */
+  stamp: string;
+  data: Dataset;
+  /** Main table per label language (only the questionnaire's own languages). */
+  tables: Map<string, Table>;
+  /** Estimated bytes of the data and the tables. */
+  bytes: number;
+}
 
 /** Toplines, crosstabs and the printable summary (S1–S3). */
 @Injectable()
 export class AnalysisService {
-  private readonly cache = new Map<string, { data: Dataset; table: Table }>();
+  private readonly log = new Logger(AnalysisService.name);
+  private readonly cache: ByteLru<Entry>;
+  private readonly builds = new Coalescer<Entry>();
+  private warnedAt = 0;
 
-  constructor(private readonly datasets: DatasetService) {}
+  constructor(
+    private readonly datasets: DatasetService,
+    @Inject(CONFIG) config: Pick<AppConfig, 'ANALYSIS_CACHE_MB'>,
+  ) {
+    this.cache = new ByteLru(config.ANALYSIS_CACHE_MB * 1024 * 1024);
+  }
 
   /**
-   * The table of a query. Every analysis page, and each viewer of a shared link, would read
-   * and rebuild all the interviews; instead the result is kept until the project's interviews
-   * or published versions change (a cheap check on indexed columns).
+   * What decides the data read: the organisation (under its row-level security a project id of
+   * another organisation reads as an empty project, which must never find this one's data),
+   * the project and the filters, written one way only. The label language and `where` are
+   * left out: they are applied to the data once read, so varying them reads nothing again.
+   */
+  private static group(tenantId: string, projectId: string, q: AnalysisQuery) {
+    return JSON.stringify([
+      tenantId,
+      projectId.toLowerCase(),
+      q.questionnaireId?.toLowerCase() ?? null,
+      q.mode ?? null,
+      q.from ?? null,
+      q.to ?? null,
+      q.interviewerId?.toLowerCase() ?? null,
+      !!q.approvedOnly,
+    ]);
+  }
+
+  private static dataBytes({ interviews, ...rest }: Dataset) {
+    return estimateBytes(rest) + estimateListBytes(interviews);
+  }
+
+  /** The language asked for if the questionnaire has it, else its default language. */
+  private static language(data: Dataset, lang: string | undefined) {
+    const qn = data.compiled.questionnaire;
+    return lang && qn.languages.includes(lang) ? lang : qn.defaultLanguage;
+  }
+
+  /**
+   * The data and table of a query. Every analysis page, and each viewer of a shared link, would
+   * read all the interviews and rebuild the table; instead both are kept until the project's
+   * interviews or published versions change (a cheap check on indexed columns), within
+   * ANALYSIS_CACHE_MB, least recently used first out. Concurrent requests for the same data
+   * share one read. Data larger than the whole budget is computed for the request and not kept.
+   *
+   * A shared read runs in the transaction of the request that started it; the others wait for
+   * it (their own transactions idle meanwhile) and get its failure too, if it fails: the same
+   * error they would most likely have met reading the same data themselves.
    */
   private async table(tx: AnalysisTx, projectId: string, q: AnalysisQuery) {
     const stamp = await tx.dataStamp(projectId);
-    // The organisation too: under its row-level security, a project id of another organisation
-    // reads as an empty project, whose stamp must never find that organisation's cached table.
-    const key = `${tx.connection().tenantId}|${projectId}|${stamp}|${JSON.stringify(q)}`;
-    const hit = this.cache.get(key);
-    if (hit) {
-      this.cache.delete(key);
-      this.cache.set(key, hit);
-      return hit;
+    const group = AnalysisService.group(tx.connection().tenantId, projectId, q);
+    const seen = this.cache.get(group);
+    let entry = seen;
+    if (!entry || entry.stamp !== stamp)
+      entry = await this.builds.run(`${group}|${stamp}`, async () => {
+        // Ids in one letter case, so the data kept answers every request alike.
+        const f: AnalysisQuery = {
+          ...q,
+          ...(q.questionnaireId ? { questionnaireId: q.questionnaireId.toLowerCase() } : {}),
+          ...(q.interviewerId ? { interviewerId: q.interviewerId.toLowerCase() } : {}),
+        };
+        const data = await this.datasets.load(tx, projectId, f, { completesOnly: true });
+        const e: Entry = { stamp, data, tables: new Map(), bytes: AnalysisService.dataBytes(data) };
+        // Replaces the same filters' entry of an older stamp: one per filters, never a trail.
+        // Unless another read replaced it meanwhile: that one may be newer than this.
+        const now = this.cache.peek(group);
+        if (now === undefined || now === seen) {
+          if (!this.cache.set(group, e, e.bytes)) this.tooLarge('data', e.bytes);
+        }
+        return e;
+      });
+    const lang = AnalysisService.language(entry.data, q.lang);
+    let table = entry.tables.get(lang);
+    if (!table) {
+      table = this.datasets.table(entry.data, lang);
+      const bytes = estimateBytes(table.columns) + estimateListBytes(table.rows);
+      const kept = this.cache.peek(group) === entry;
+      // A table that would push its data out of the budget serves this request only: the
+      // data stays kept, and the next request builds the table again from it.
+      if (kept && entry.bytes + bytes > this.cache.maxBytes) this.tooLarge('table', bytes);
+      else {
+        entry.tables.set(lang, table);
+        entry.bytes += bytes;
+        if (kept) this.cache.resize(group, entry.bytes);
+      }
     }
-    const built = await this.build(tx, projectId, q);
-    this.cache.set(key, built);
-    while (this.cache.size > CACHE_SIZE) this.cache.delete(this.cache.keys().next().value!);
-    return built;
-  }
-
-  private async build(tx: AnalysisTx, projectId: string, q: AnalysisQuery) {
-    const data = await this.datasets.load(tx, projectId, q, { completesOnly: true });
-    let table = this.datasets.table(data, q.lang);
     if (q.where) {
       const [name, codes] = q.where.split(':') as [string, string];
       if (!table.columns.some((c) => c.name === name && c.variable))
@@ -97,7 +168,17 @@ export class AnalysisService {
         codes.split(',').map((c) => (Number.isFinite(Number(c)) ? Number(c) : c)),
       );
     }
-    return { data, table };
+    return { data: entry.data, table };
+  }
+
+  /** At most one warning a minute: the cache cannot hold one project's data (or its table). */
+  private tooLarge(what: 'data' | 'table', bytes: number) {
+    if (this.cache.maxBytes === 0 || Date.now() - this.warnedAt < 60_000) return;
+    this.warnedAt = Date.now();
+    this.log.warn(
+      `Analysis ${what} of about ${Math.ceil(bytes / 1048576)} MB does not fit in ANALYSIS_CACHE_MB ` +
+        `(${Math.round(this.cache.maxBytes / 1048576)}): computed for each request, not kept`,
+    );
   }
 
   async topline(tx: AnalysisTx, projectId: string, q: AnalysisQuery) {
