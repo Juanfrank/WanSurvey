@@ -11,7 +11,7 @@ import type {
   SpecialKind,
   StaticText,
 } from '@wansurvey/schema';
-import { SKIP_END, SKIP_END_ROW } from '@wansurvey/schema/constants';
+import { MAX_TEXT_ANSWER, SKIP_END, SKIP_END_ROW } from '@wansurvey/schema/constants';
 import type { Namespace } from './ast.js';
 import type { CompiledQuestionnaire } from './compile.js';
 import { evaluate, type Scope } from './evaluator.js';
@@ -468,6 +468,9 @@ export class InterviewSession {
     if (this.activeKeys.get(questionKey)!.auto && source !== 'system')
       return fail(`${questionKey} is answered automatically`);
     const node = this.compiled.nodes[info.node]!;
+    // No text longer than the server keeps: the change would be refused when sent.
+    if (typeof value === 'string' && value.length > MAX_TEXT_ANSWER)
+      return fail(DEFAULT_MESSAGES.maxLength(MAX_TEXT_ANSWER));
     if (info.kind === 'question') {
       const err = this.shapeError(node, value);
       if (err) return fail(err);
@@ -1076,7 +1079,7 @@ export class InterviewSession {
           depth,
         );
         const v = this.cached(node, 'formula', node.formula!, frames);
-        const value = (isAnswered(v) ? v : null) as AnswerValue;
+        const value = capText((isAnswered(v) ? v : null) as AnswerValue);
         const old =
           (this.container(frames, false)?.[node.name!] as AnswerValue | undefined) ?? null;
         if (!jsonEqual(old, value)) {
@@ -1234,7 +1237,8 @@ export class InterviewSession {
     // Answered automatically: by the link (urlParam), or by case data used as fixed or as
     // "ask only if missing". Such questions count for the logic but are never shown.
     let auto: TraceEntry['auto'];
-    const setAuto = (v: AnswerValue, reason: 'url_param' | 'prefill') => {
+    const setAuto = (given: AnswerValue, reason: 'url_param' | 'prefill') => {
+      const v = capText(given);
       if (!jsonEqual(v, value as AnswerValue)) {
         this.write(frames, q.name, v);
         this.events.push({
@@ -1271,9 +1275,11 @@ export class InterviewSession {
       const e = this.entry(node, frames, 'active', shownWhy(node), depth);
       e.auto = auto;
     } else if (!isAnswered(value) && node.prefill && !this.prefilled.has(key)) {
-      const v = evaluate(node.prefill.ast!, new InterviewScope(this, frames));
-      if (isAnswered(v) && !this.shapeError(node, v as AnswerValue)) {
-        this.write(frames, q.name, v as AnswerValue);
+      const v = capText(
+        evaluate(node.prefill.ast!, new InterviewScope(this, frames)) as AnswerValue,
+      );
+      if (isAnswered(v as Value) && !this.shapeError(node, v)) {
+        this.write(frames, q.name, v);
         this.prefilled.add(key);
         this.events.push({
           key,
@@ -1582,11 +1588,15 @@ export class InterviewSession {
       }
       case 'text': {
         const s = value as string;
-        if (q.maxLength !== undefined && s.length > q.maxLength)
-          add('max_length', DEFAULT_MESSAGES.maxLength(q.maxLength), { n: String(q.maxLength) });
+        // The question's own limit, and never more than the longest text the server keeps.
+        const max = Math.min(q.maxLength ?? MAX_TEXT_ANSWER, MAX_TEXT_ANSWER);
+        const tooLong = s.length > max;
+        if (tooLong) add('max_length', DEFAULT_MESSAGES.maxLength(max), { n: String(max) });
         // The linear-time matcher, not RegExp: a pattern such as (a+)+$ would hang the server on a
-        // long answer (the pattern is the author's, the answer anyone's).
-        if (q.pattern !== undefined && matchesPattern(q.pattern, s) === false)
+        // long answer (the pattern is the author's, the answer anyone's). A text that is too
+        // long is not matched at all: that error is the one to show, and the match would cost
+        // time in proportion to whatever length was sent.
+        if (q.pattern !== undefined && !tooLong && matchesPattern(q.pattern, s) === false)
           add('pattern', DEFAULT_MESSAGES.pattern);
         if (q.format === 'email' && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(s))
           add('email', DEFAULT_MESSAGES.email);
@@ -1750,6 +1760,14 @@ function fitsOptions(q: Question, options: AnswerOption[], v: AnswerValue): bool
     default:
       return true;
   }
+}
+
+/**
+ * A value the engine writes itself (a formula, a prefill), with a text cut to the longest kept: a
+ * longer one would be refused by the server with the whole change it travels in.
+ */
+function capText(v: AnswerValue): AnswerValue {
+  return typeof v === 'string' && v.length > MAX_TEXT_ANSWER ? v.slice(0, MAX_TEXT_ANSWER) : v;
 }
 
 /** A link parameter as the answer its question takes, or undefined when it cannot be one. */

@@ -115,6 +115,66 @@ describe('respondent page', () => {
   });
 });
 
+describe('respondent typing', () => {
+  it('sends a text typed letter by letter as one change', async () => {
+    const withText = compile({
+      id: 'TXT',
+      title: { es: 'Texto' },
+      defaultLanguage: 'es',
+      languages: ['es'],
+      sections: [
+        {
+          id: 'S',
+          title: { es: 'S' },
+          items: [
+            { kind: 'question', id: 'T', name: 'T', type: 'text', text: { es: '¿Comentario?' } },
+          ],
+        },
+      ],
+    } as never);
+    const syncs: {
+      ops: { kind: string; variable?: string; oldValue?: unknown; newValue?: unknown }[];
+    }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        const body = init.body ? JSON.parse(String(init.body)) : null;
+        if (url.includes('/sync')) {
+          syncs.push(body);
+          const ops = (body as { ops: { seq: number }[] }).ops;
+          return new Response(
+            JSON.stringify({ acks: { 'i-2': ops.at(-1)?.seq ?? 0 }, errors: {}, serverTime: '' }),
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            ...payload,
+            interview: { ...payload.interview, id: 'i-2' },
+            compiled: withText,
+          }),
+        );
+      }),
+    );
+    const router = createRouter({
+      routeTree: appRouter.routeTree,
+      history: createMemoryHistory({ initialEntries: ['/s/tok-typing-1234567890'] }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const box = await screen.findByRole('textbox');
+    for (const v of ['H', 'Ho', 'Hol', 'Hola']) fireEvent.change(box, { target: { value: v } });
+    // After a pause, one change from nothing to the whole text.
+    await waitFor(() =>
+      expect(syncs.flatMap((b) => b.ops).filter((o) => o.kind === 'answer')).toEqual([
+        expect.objectContaining({ variable: 'T', oldValue: null, newValue: 'Hola' }),
+      ]),
+    );
+  });
+});
+
 describe('open links kept in the browser', () => {
   const renderAt = (path: string) => {
     const router = createRouter({
@@ -155,5 +215,24 @@ describe('open links kept in the browser', () => {
     // No new interview is started from this browser.
     expect(urls.some((u) => u.includes('/start'))).toBe(false);
     localStorage.clear();
+  });
+  it('an open link that started all it takes today says so, kindly', async () => {
+    localStorage.clear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ code: 'OPEN_LINK_LIMIT', message: 'no more today' }), {
+            status: 429,
+            headers: { 'content-type': 'application/json' },
+          }),
+      ),
+    );
+    renderAt('/o/full-link');
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /not accepting more answers today|no recibe más respuestas por hoy/i,
+    );
+    // Nothing kept: coming back tomorrow starts afresh.
+    expect(localStorage.getItem('wansurvey.open.full-link')).toBeNull();
   });
 });

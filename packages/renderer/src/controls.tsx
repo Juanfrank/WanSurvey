@@ -1,5 +1,6 @@
 import type { RenderedOption } from '@wansurvey/logic';
 import type { AnswerValue, Question } from '@wansurvey/schema';
+import { MAX_TEXT_ANSWER } from '@wansurvey/schema/constants';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RENDERER_NS } from './i18n.js';
@@ -418,7 +419,8 @@ export function TextInput(p: ControlProps) {
     className: inputCls,
     'aria-describedby': p.describedBy,
     'aria-invalid': p.invalid || undefined,
-    maxLength: p.question.maxLength,
+    // Never more than the engine keeps, whatever the question allows.
+    maxLength: Math.min(p.question.maxLength ?? MAX_TEXT_ANSWER, MAX_TEXT_ANSWER),
     value,
     // Enter stays in the text; the runner moves on with Ctrl+Enter.
     'data-text-answer': '',

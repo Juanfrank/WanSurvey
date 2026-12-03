@@ -1,7 +1,10 @@
 import { api, ApiError } from '../api.js';
 import type { LocalInterview, LocalStore } from './store.js';
 
+/** Changes per send from an interviewer's device (the server takes up to 2000). */
 const BATCH = 500;
+/** Changes per send from a respondent's survey: the public routes take at most 200 (L3). */
+export const RESPONDENT_BATCH = 200;
 
 /** Said on `window` when the server refuses this device as lost or revoked (M10). */
 export const DEVICE_REVOKED_EVENT = 'ws:device-revoked';
@@ -45,6 +48,8 @@ export class Syncer {
     private readonly deviceId: string,
     private readonly send: Send = defaultSend,
     private readonly now: () => number = Date.now,
+    /** The most changes one send carries; more wait for the next. */
+    private readonly batch: number = BATCH,
   ) {}
 
   /** True while waiting after a failure. */
@@ -69,7 +74,7 @@ export class Syncer {
       // shows as a newer seq than the last op read, so the snapshot (which is that change's)
       // is held back and the change stays pending for the next send. Read the other way
       // round, its ops would go without any snapshot and the server keep an older state.
-      const ops = await this.store.pending(id, BATCH);
+      const ops = await this.store.pending(id, this.batch);
       const local = await this.store.get(id);
       if (!local || (local.seq <= local.acked && !local.start)) continue;
       items.push({ local, ops });

@@ -2,12 +2,16 @@ import {
   BadRequestException,
   ConflictException,
   GoneException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
   NotFoundException,
+  PayloadTooLargeException,
   type OnModuleInit,
 } from '@nestjs/common';
+import { ThrottlerStorage } from '@nestjs/throttler';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
@@ -23,7 +27,7 @@ import { contactSeal, keysOf, SEALED } from '../common/keys.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import type { InterviewRow } from '../interviews/interviews-repo.js';
-import { fieldedIn, InterviewsService } from '../interviews/interviews.service.js';
+import { EDITABLE, fieldedIn, InterviewsService } from '../interviews/interviews.service.js';
 import {
   CAWI_REPO,
   type CawiRepo,
@@ -33,7 +37,7 @@ import {
   type TargetView,
 } from './cawi-repo.js';
 import { closedCode } from '../questionnaires/state.js';
-import { DeviceId, SubmitBody, SyncItem } from '../interviews/schemas.js';
+import { DeviceId, RespondentSyncItem, SubmitBody } from '../interviews/schemas.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { caseTimezone } from '../cati/queue.js';
 import {
@@ -109,9 +113,18 @@ export const WebhookBody = z.object({
     .max(500),
 });
 
-export const RespondentSync = SyncItem.omit({ id: true, start: true }).extend({
-  deviceId: DeviceId,
-});
+export const RespondentSync = RespondentSyncItem.extend({ deviceId: DeviceId });
+
+/**
+ * The most one respondent's interview keeps, in characters of stored text (about 2 MB): its
+ * changes and paradata as recorded, plus its latest snapshot (L3). A respondent answering a long
+ * questionnaire stays far below it; a script replaying changes to fill the database stops there.
+ */
+export const RESPONDENT_MAX_STORED = 2_000_000;
+
+/** The characters a value takes stored as JSON (what SQL Server keeps, two bytes each). */
+const storedChars = (v: unknown) =>
+  v === undefined || v === null ? 0 : (JSON.stringify(v) ?? '').length;
 
 const MAX_SEND_ATTEMPTS = 5;
 /**
@@ -169,6 +182,7 @@ export class CawiService implements OnModuleInit {
     @Inject(MAILER) private readonly mailer: Mailer,
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
     private readonly registry: RegistryService,
+    @Inject(ThrottlerStorage) private readonly throttle: ThrottlerStorage,
   ) {}
 
   onModuleInit() {
@@ -1312,8 +1326,9 @@ export class CawiService implements OnModuleInit {
 
   async respondentSync(token: string, body: z.infer<typeof RespondentSync>) {
     const { deviceId, ...item } = body;
-    return this.surveyByToken(token, deviceId, async (tx, inv, row) =>
-      this.runtime.sync(
+    return this.surveyByToken(token, deviceId, async (tx, inv, row, lastSeq) => {
+      await this.withinQuota(tx, row, item, lastSeq ?? 0);
+      return this.runtime.sync(
         tx,
         this.writer(inv),
         deviceId,
@@ -1321,8 +1336,37 @@ export class CawiService implements OnModuleInit {
         (r) => (r.id === inv.interviewId ? null : 'NOT_FOUND'),
         undefined,
         row,
-      ),
-    );
+      );
+    });
+  }
+
+  /**
+   * Refuses a respondent's sync that would make the interview keep more than
+   * `RESPONDENT_MAX_STORED` (413 `RESPONDENT_QUOTA`). Counted: the text of the changes and
+   * paradata already recorded (one sum over the interview's rows), the new changes of this sync
+   * (those after the device's acknowledged number: a repeated one is not written again), and the
+   * snapshot the interview keeps after it (the one sent, or else the one it has).
+   */
+  private async withinQuota(
+    tx: CawiTx,
+    row: InterviewRow,
+    item: Omit<z.infer<typeof RespondentSync>, 'deviceId'>,
+    lastSeq: number,
+  ) {
+    // Whatever the sync may write counts (a returned interview too); others write nothing.
+    if (!EDITABLE.has(row.status)) return;
+    const fresh = item.ops.filter((o) => o.seq > lastSeq);
+    if (!fresh.length && !item.state) return;
+    let incoming = 0;
+    for (const o of fresh)
+      incoming +=
+        o.kind === 'answer'
+          ? storedChars(o.oldValue) + storedChars(o.newValue)
+          : storedChars(o.payload);
+    const state = storedChars(item.state ?? row.state);
+    if (incoming + state > RESPONDENT_MAX_STORED) throw quotaExceeded();
+    const stored = await tx.storedEventChars(row.id);
+    if (stored + incoming + state > RESPONDENT_MAX_STORED) throw quotaExceeded();
   }
 
   async respondentSubmit(token: string, body: SubmitBody) {
@@ -1353,6 +1397,36 @@ export class CawiService implements OnModuleInit {
     throw new GoneException({ code, message: 'This survey is closed', next });
   }
 
+  /**
+   * Counts a start on an open link against its day's allowance (`OPEN_LINK_DAILY_STARTS`, per UTC
+   * day), on top of the per-address limit of the route: each start keeps an invitation, so many
+   * addresses together cannot make it keep them without end (L3). Counted where the request
+   * limits are (Redis when configured, so every instance shares the count; otherwise this
+   * process's memory, which a restart empties). Beyond it: 429 `OPEN_LINK_LIMIT`.
+   */
+  private async openLinkToday(linkId: string) {
+    const limit = this.config.OPEN_LINK_DAILY_STARTS;
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    const untilMidnight =
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime();
+    const hits = await this.throttle.increment(
+      `open-link:${linkId}:${day}`,
+      untilMidnight,
+      limit,
+      0,
+      'open-link-day',
+    );
+    if (hits.totalHits > limit)
+      throw new HttpException(
+        {
+          code: 'OPEN_LINK_LIMIT',
+          message: 'This survey takes no more answers today: try again tomorrow',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+  }
+
   /** Starts an anonymous interview from an open link; the browser keeps the token (W6). */
   async openLinkStart(slug: string) {
     if (!/^[A-Za-z0-9_-]{6,32}$/.test(slug))
@@ -1370,6 +1444,7 @@ export class CawiService implements OnModuleInit {
         l.questionnaireId,
         l,
       );
+      await this.openLinkToday(found.id);
       const { token, tokenHash, tokenEnc } = this.newToken(tx);
       await tx.insertOpenInvitation({
         projectId: l.projectId,
@@ -1382,6 +1457,12 @@ export class CawiService implements OnModuleInit {
     });
   }
 }
+
+const quotaExceeded = () =>
+  new PayloadTooLargeException({
+    code: 'RESPONDENT_QUOTA',
+    message: 'This survey has kept as much as it can for this link',
+  });
 
 const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

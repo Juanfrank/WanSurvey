@@ -358,6 +358,11 @@ const Env = z.object({
    * office behind one address shares it, so it is well above one person's needs.
    */
   RATE_LIMIT_PER_IP: z.coerce.number().int().positive().default(5000),
+  /**
+   * New interviews one open link starts per UTC day, whoever asks: each start keeps an
+   * invitation, so many addresses together stop there (on top of 20 a minute per address).
+   */
+  OPEN_LINK_DAILY_STARTS: z.coerce.number().int().positive().default(5000),
   /** Sample import limits. */
   IMPORT_MAX_MB: z.coerce.number().positive().default(20),
   IMPORT_MAX_ROWS: z.coerce.number().int().positive().default(200_000),
