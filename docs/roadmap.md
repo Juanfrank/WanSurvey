@@ -98,15 +98,18 @@ from the user stories. Today the "New project" dialog asks only for the name, th
 modes; everything else is found afterwards on the project's tabs.
 
 - **A wizard after the name, code and modes**, with one step per screen and each step reusing the
-  page that already does it (questionnaire, sample, team, rules, waves). A step can be left and
+  page that already does it (settings, members, questionnaire, sample, rules, waves). A step can be left and
   taken up again; what is still missing is listed on the project's status until it is done, so a
   skipped step is never forgotten. Nothing opens fieldwork until the steps it depends on are done.
-- **The order by mode** (to be confirmed with the area):
+- **First the project's settings, then its members**, for every mode: the settings (dates,
+  languages, time zone, rules the project keeps, such as the exclusion period and personal data)
+  and then the people and their roles in the project, so the steps after them can assign work.
+- **Then the order by mode** (to be confirmed with the area):
   - **Telephone (CATI)**: questionnaire, sample (with the no-contact cleaning), calling rules
-    (hours, attempts, early-exit reasons), team and assignment (assigned or pool), a test call,
-    open fieldwork.
-  - **Face-to-face (CAPI)**: questionnaire, sample with addresses (and geocoding), team and
-    assignment by interviewer and area, download to devices, a test interview, open fieldwork.
+    (hours, attempts, early-exit reasons), assignment (assigned or pool), a test call, open
+    fieldwork.
+  - **Face-to-face (CAPI)**: questionnaire, sample with addresses (and geocoding), assignment by
+    interviewer and area, download to devices, a test interview, open fieldwork.
   - **Web (CAWI)**: questionnaire, contacts or an open link, invitation and reminder waves (e-mail
     or SMS text, dates, expiry), quotas, a test of the link, send.
   - **Paper (PAPI)**: questionnaire, sample, the printed form (QR codes), printing, data entry
