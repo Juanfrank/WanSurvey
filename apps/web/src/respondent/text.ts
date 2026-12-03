@@ -10,6 +10,8 @@ export const TEXT = {
     unavailable: 'Esta encuesta no está disponible por ahora.',
     ended: 'Esta encuesta finalizó. ¡Gracias por su interés!',
     failed: 'No se pudo abrir la encuesta. Inténtelo de nuevo en unos minutos.',
+    otherTab:
+      'Esta encuesta está abierta en otra pestaña o ventana de este navegador. Ciérrela allí y continuará aquí.',
     linkExpired:
       'Este enlace venció y ya no abre la encuesta. Si aún desea responder, pida un enlace nuevo a quien se lo envió.',
     linkRevoked:
@@ -44,6 +46,8 @@ export const TEXT = {
     unavailable: 'This survey is not available at the moment.',
     ended: 'This survey has ended. Thank you for your interest!',
     failed: 'The survey could not be opened. Please try again in a few minutes.',
+    otherTab:
+      'This survey is open in another tab or window of this browser. Close it there and it continues here.',
     linkExpired:
       'This link has expired and no longer opens the survey. If you still want to answer, ask whoever sent it for a new one.',
     linkRevoked:

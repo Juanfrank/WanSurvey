@@ -25,6 +25,7 @@ import { useMedia } from '../routes/SideDrawer.js';
 import { api } from '../api.js';
 import type { ReviewComment } from '../review/ReviewPage.js';
 import { ago, AnswersSoFar, CaseDetails, caseSummary, FieldworkData, SampleData } from './side.js';
+import { useOneTab } from './one-tab.js';
 import { useInterview, type SaveState } from './useInterview.js';
 import { chosenFormatLocale } from '../format.js';
 
@@ -94,6 +95,16 @@ export function sectionsOf(session: InterviewSession, lang: string): SectionInfo
  * pause, suspend and submit at the bottom. Everything works from the keyboard.
  */
 export function InterviewPage() {
+  const { interviewId } = useParams({ strict: false }) as { interviewId: string };
+  const { t } = useTranslation();
+  // Open in another tab of this browser: one tab at a time drives it (I6).
+  const turn = useOneTab(`interview:${interviewId}`);
+  if (turn === 'waiting') return <p role="status">{t('interview.otherTab')}</p>;
+  if (turn === 'pending') return <p aria-busy="true">{t('interview.loading')}</p>;
+  return <InterviewScreen key={interviewId} />;
+}
+
+function InterviewScreen() {
   const { projectId, interviewId } = useParams({ strict: false }) as {
     projectId: string;
     interviewId: string;

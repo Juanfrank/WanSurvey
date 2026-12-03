@@ -236,3 +236,31 @@ describe('open links kept in the browser', () => {
     expect(localStorage.getItem('wansurvey.open.full-link')).toBeNull();
   });
 });
+
+describe('respondent in two tabs (I6)', () => {
+  it('a second tab of the same survey waits and says why, without opening it', async () => {
+    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify(payload)));
+    vi.stubGlobal('fetch', fetch);
+    // Another tab of this browser holds the survey; this one queues behind it.
+    const nav = navigator as unknown as { locks?: unknown };
+    nav.locks = {
+      request: (_name: string, opts: { ifAvailable?: boolean }, cb: (l: null) => unknown) =>
+        opts.ifAvailable ? Promise.resolve(cb(null)) : new Promise(() => {}),
+    };
+    try {
+      const router = createRouter({
+        routeTree: appRouter.routeTree,
+        history: createMemoryHistory({ initialEntries: ['/s/tok-1234567890abcdef'] }),
+      });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByText(/open in another tab|abierta en otra pestaña/)).toBeTruthy();
+      expect(fetch.mock.calls.some(([url]) => String(url).includes('/public/s/'))).toBe(false);
+    } finally {
+      delete nav.locks;
+    }
+  });
+});

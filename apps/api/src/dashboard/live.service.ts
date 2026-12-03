@@ -16,6 +16,12 @@ import { localDay } from '../stats/zoned-day.js';
 /** Minutes without activity after which an interviewer no longer shows as working. */
 const ACTIVE_MINUTES = 5;
 const HEARTBEAT_MS = 15_000;
+/**
+ * How long a dashboard waits before reconnecting a stream that broke (the SSE `retry:` field,
+ * L22): browsers default to about 3 s, and every open dashboard comes back at once after a
+ * restart or a deploy.
+ */
+export const RECONNECT_MS = 10_000;
 /** Figures that are not announced (case outcomes, invitations) are re-read this often. */
 const REFRESH_MS = 60_000;
 /** Bursts of changes produce one snapshot. */
@@ -260,11 +266,13 @@ export class LiveService implements BeforeApplicationShutdown {
         timer = null;
         try {
           const snap = await this.shared(tenantId, projectId);
-          if (!closed) sub.next({ type: 'snapshot', data: forViewer(snap, team) });
+          if (!closed)
+            sub.next({ type: 'snapshot', data: forViewer(snap, team), retry: RECONNECT_MS });
         } catch (e) {
           // The details go to the log; the dashboard only learns that this update failed.
           this.logger.warn(`Live snapshot failed for ${projectId}: ${(e as Error).message}`);
-          if (!closed) sub.next({ type: 'error', data: { code: 'SNAPSHOT_FAILED' } });
+          if (!closed)
+            sub.next({ type: 'error', data: { code: 'SNAPSHOT_FAILED' }, retry: RECONNECT_MS });
         }
       };
       const soon = () => {
@@ -274,7 +282,12 @@ export class LiveService implements BeforeApplicationShutdown {
       const off = this.bus.subscribe(projectChannel(projectId), soon);
       const refresh = setInterval(soon, REFRESH_MS);
       const beat = setInterval(
-        () => sub.next({ type: 'heartbeat', data: { at: new Date().toISOString() } }),
+        () =>
+          sub.next({
+            type: 'heartbeat',
+            data: { at: new Date().toISOString() },
+            retry: RECONNECT_MS,
+          }),
         HEARTBEAT_MS,
       );
       return () => {

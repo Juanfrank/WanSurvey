@@ -189,5 +189,7 @@ describe.skipIf(!configured)('SQL Server: live dashboard quotas', () => {
     });
     expect(events).toContain('"active":null');
     expect(events).not.toContain(ana.id);
+    // Broken streams come back after 10 s, not the browser's default 3 s (L22).
+    expect(events).toContain('retry: 10000');
   });
 });

@@ -130,6 +130,8 @@ export const interviewEn = {
   },
   loading: 'Opening the interview…',
   failed: 'The interview could not be opened.',
+  otherTab:
+    'This interview is open in another tab or window of this browser. Close it there and it opens here.',
   start: 'Start interview',
   resumeCase: 'Resume interview',
   callCase: 'Call this case',
@@ -306,6 +308,8 @@ export const interviewEs: InterviewCatalogue = {
   },
   loading: 'Abriendo la entrevista…',
   failed: 'No se pudo abrir la entrevista.',
+  otherTab:
+    'Esta entrevista está abierta en otra pestaña o ventana de este navegador. Ciérrela allí y se abrirá aquí.',
   start: 'Iniciar entrevista',
   resumeCase: 'Retomar entrevista',
   callCase: 'Llamar a este caso',
