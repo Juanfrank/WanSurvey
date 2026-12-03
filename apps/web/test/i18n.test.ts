@@ -46,6 +46,7 @@ const NEVER_ON_SCREEN: Record<string, string> = {
   RATE_LIMITED: 'integration API (API keys)',
   BAD_SECRET: 'the SMS provider’s delivery callback',
   UNSUPPORTED_ENCODING: 'transport: the web never compresses what it sends',
+  INVALID_BODY: 'transport: the web always sends well-formed JSON',
   BAD_HASH: 'background upload of recordings',
   BAD_HEADERS: 'background upload of recordings',
   BAD_RANGE: 'background upload of recordings',

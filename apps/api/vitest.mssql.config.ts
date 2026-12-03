@@ -25,6 +25,7 @@ export default defineConfig({
       LOCAL_LOGIN_ENABLED: 'true',
       LOGIN_RATE_LIMIT: '1000',
       RATE_LIMIT_PER_IP: '100000',
+      RATE_LIMIT_PER_IP_TOTAL: '0',
       LOGIN_LOCK_AFTER: '3',
       // Most tests sign people in without a second factor; auth-enrol-http starts an app with
       // the rule for every password sign-in (the default, and the only value in production).

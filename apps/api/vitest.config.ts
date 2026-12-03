@@ -16,6 +16,7 @@ const env = {
   LOCAL_LOGIN_ENABLED: 'true',
   LOGIN_RATE_LIMIT: '1000',
   RATE_LIMIT_PER_IP: '100000',
+  RATE_LIMIT_PER_IP_TOTAL: '0',
   LOG_LEVEL: 'silent',
   // Failed jobs are tried again at once (tests drain the queue and wait for the last try).
   JOB_RETRY_MS: '0',

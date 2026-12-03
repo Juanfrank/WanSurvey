@@ -7,10 +7,13 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule, type AppModuleOptions } from './app.module.js';
+import { bodyParsers } from './common/body-limits.js';
 import { bareClientIp, healthAccess } from './common/health-access.js';
+import { ipRateLimit } from './common/ip-limit.js';
 import { loadShedding } from './common/load-shed.js';
 import { compress, isApiPath, serveWeb } from './common/web.js';
 import { plainBodiesOnly } from './common/plain-body.js';
+import { throttleStorage } from './common/throttle.js';
 import { loadConfig } from './config.js';
 import { telemetry } from './observability/app-insights.js';
 import { ReportingFilter } from './observability/reporting-filter.js';
@@ -20,6 +23,8 @@ import { appLogger } from './common/nest-logger.js';
 export async function createApp(opts: AppModuleOptions = {}): Promise<INestApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(opts), {
     bufferLogs: true,
+    // Bodies are read by bodyParsers below, each route within its own size, after the checks
+    // that turn requests away unread.
     bodyParser: false,
   });
   // Paths as written: /HEALTH or /API/V1/… must not reach the routes while the middleware below,
@@ -30,11 +35,6 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   (
     app.getHttpAdapter().getInstance() as unknown as { router: { caseSensitive: boolean } }
   ).router.caseSensitive = true;
-  // Before any body parser: compressed request bodies are refused (see plain-body.ts).
-  app.use(plainBodiesOnly());
-  // Questionnaire definitions can be large; everything else is small.
-  app.useBodyParser('json', { limit: '5mb' });
-  app.useBodyParser('urlencoded', { extended: false, limit: '100kb' });
   app.useLogger(appLogger(app));
   const config = loadConfig();
   app.set('trust proxy', config.TRUST_PROXY_HOPS);
@@ -66,7 +66,6 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   // The web app, when the API is its only server (App Service from a zip); before load
   // shedding, so the app shell always loads.
   if (config.WEB_DIST) serveWeb(app, config.WEB_DIST, config.NODE_ENV === 'production');
-  app.use(loadShedding(config.MAX_CONCURRENT_REQUESTS));
   app.disable('x-powered-by');
   app.use(cookieParser());
   const production = config.NODE_ENV === 'production';
@@ -94,6 +93,13 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     next();
   });
+  // Before any body is read (and after the headers above, which refusals carry too): a flood
+  // from one address, an overloaded process and compressed bodies are turned away unread; then
+  // each route's body, within its size (common/body-limits.ts).
+  app.use(ipRateLimit(config.RATE_LIMIT_PER_IP_TOTAL, throttleStorage(config.REDIS_URL)));
+  app.use(loadShedding(config.MAX_CONCURRENT_REQUESTS));
+  app.use(plainBodiesOnly());
+  app.use(bodyParsers());
   // Microsoft's callback has the same address in every app (outside /api/v1).
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'api/auth/entra/callback'] });
   app.enableShutdownHooks();

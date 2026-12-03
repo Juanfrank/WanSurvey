@@ -9,6 +9,16 @@ server {
   listen 8080;
   root /usr/share/nginx/html;
   server_tokens off;
+  # Request bodies: 1 MB unless a location below allows more. The API has its own limits by route
+  # (apps/api/src/common/body-limits.ts: 100 kB of JSON on most routes); these sit a little above
+  # them, so the API's answer (413 with its code) is the one people see.
+  client_max_body_size 1m;
+  # Refused here, the answer is the API's own (JSON with its code), which the web app reads.
+  error_page 413 @too_large;
+  location @too_large {
+    default_type application/json;
+    return 413 '{"statusCode":413,"code":"PAYLOAD_TOO_LARGE","message":"The request is too large"}';
+  }
 
   # Text, scripts, styles and API answers compressed (the live stream is left alone: it is
   # text/event-stream, not listed). Saves most of the transfer of the app and of each sync.
@@ -73,6 +83,45 @@ server {
     client_max_body_size 100m;
   }
 
+  # Files sent to be read: sample imports (IMPORT_MAX_MB, 20 MB by default) and the registry's
+  # files (10 MB).
+  location ~ ^/api/v1/(projects/[^/]+/imports|registry/read-file)$ {
+    proxy_pass ${API_UPSTREAM};
+    proxy_set_header Host $proxy_host;
+    proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 4m;
+    client_max_body_size 25m;
+  }
+
+  # The API's 5 MB JSON routes: questionnaire drafts, a questionnaire from a file, library
+  # entries, interview syncs (devices and respondents), the registry's loads and coding.
+  location ~ ^/api/v1/(projects/[^/]+/(questionnaires(/[^/]+/draft)?|coding/[^/]+/assign)|library|interviews/sync|public/s/[^/]+/sync|registry/(no-contact|participations)/import)$ {
+    proxy_pass ${API_UPSTREAM};
+    proxy_set_header Host $proxy_host;
+    proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 4m;
+    client_max_body_size 6m;
+  }
+
+  # The API's 2 MB JSON routes (an interview's submission, case lists, a code list, an import's
+  # mapping) and recording segments (2 MB each).
+  location ~ ^/api/v1/(interviews/[^/]+/(submit|audio/[^/]+)|public/s/[^/]+/submit|projects/[^/]+/(cases/assign|cases/distribute(/preview)?|assignments/apply|coding/[^/]+/codes|imports/[^/]+/mapping))$ {
+    proxy_pass ${API_UPSTREAM};
+    proxy_set_header Host $proxy_host;
+    proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 4m;
+    client_max_body_size 3m;
+  }
+
   location /api/ {
     proxy_pass ${API_UPSTREAM};
     # The API's host name (App Service routes by it); the browser's host goes in X-Forwarded-Host.
@@ -85,7 +134,7 @@ server {
     # not the API's memory and connections.
     # Within App Service's own 230-second limit.
     proxy_read_timeout 4m;
-    client_max_body_size 25m;
+    # The server's 1 MB: the API takes 100 kB of JSON on most routes, 512 kB on public ones.
   }
 
   # Hashed assets never change; the app shell and service worker are always revalidated.
