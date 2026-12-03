@@ -1,3 +1,5 @@
+import { Queue } from 'bullmq';
+import { Redis } from 'ioredis';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import { RedisBus } from '../src/jobs/bus.js';
@@ -65,6 +67,30 @@ describe.skipIf(!url)('jobs on Redis', () => {
     releaseExport();
     await new Promise((r) => setTimeout(r, 300));
     expect(order.at(-1)).toBe('export done');
+  });
+
+  it('removes the schedules this configuration no longer makes (I13)', async () => {
+    const redis = new Redis(url!, { maxRetriesPerRequest: null });
+    const queue = new Queue('wansurvey', { connection: redis });
+    const stale = `stale.${Date.now()}`;
+    const kept = `kept.${Date.now()}`;
+    // Left by an earlier start (say, BI_REFRESH_CRON before it was turned off).
+    await queue.upsertJobScheduler(stale, { every: 3_600_000 }, { name: stale });
+    const next = new JobsService(config, 'worker');
+    next.register(kept, async () => undefined);
+    next.schedule(kept, { cron: '0 3 * * *' });
+    try {
+      await next.onApplicationBootstrap();
+      const keys = (await queue.getJobSchedulers(0, -1)).map((j) => j.key);
+      expect(keys).toContain(kept);
+      expect(keys).not.toContain(stale);
+      expect(await queue.getDelayed()).not.toContainEqual(expect.objectContaining({ name: stale }));
+    } finally {
+      await queue.removeJobScheduler(kept);
+      await next.close();
+      await queue.close();
+      redis.disconnect();
+    }
   });
 
   it('carries bus messages between connections', async () => {

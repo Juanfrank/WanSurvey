@@ -408,6 +408,17 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
       ).toHaveLength(1);
       expect(await app.withTenant(a.id, (tx) => stats.timezone(tx, proj))).toBe(TZ);
       expect(await app.withTenant(a.id, (tx) => stats.timezone(tx, randomUUID()))).toBeUndefined();
+      // Refreshes of the same day at once (two jobs, I14): each waits for the one before, none
+      // trips over the rows of another (stats_daily_uq), and the figures are the same.
+      await app.withTenant(a.id, (tx) =>
+        tx.deleteFrom('stats_daily').where('project_id', '=', proj).execute(),
+      );
+      await Promise.all(Array.from({ length: 4 }, () => refresh('2026-11-02')));
+      expect(
+        await app.withTenant(a.id, (tx) =>
+          stats.totals(tx, { projectId: proj, from: '2026-11-02', to: '2026-11-02' }),
+        ),
+      ).toMatchObject({ submitted: 5 });
     });
 
     it('recomputes every day from scratch, and keeps one row for interviews without an interviewer', async () => {

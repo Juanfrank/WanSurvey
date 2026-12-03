@@ -340,6 +340,29 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
       reason: 'Sí trabaja',
     });
     expect(back.body.restored).toEqual(expect.arrayContaining(['HOURS', 'OCC']));
+    // The same correction again (a retried request): nothing changes, no second comment (I14).
+    const count = async () =>
+      (
+        await rows(sql`SELECT
+          (SELECT COUNT(*) FROM review_comments WHERE interview_id = ${id}) AS comments,
+          (SELECT state_version FROM interviews WHERE id = ${id}) AS version`)
+      )[0];
+    const before = await count();
+    const retried = await post(sup, `/review/interviews/${id}/correct`, {
+      variable: 'WORK',
+      value: 1,
+      reason: 'Sí trabaja',
+    });
+    expect(retried.status, JSON.stringify(retried.body)).toBe(200);
+    expect(retried.body).toMatchObject({ cleared: [], restored: [] });
+    expect(await count()).toEqual(before);
+    // A new reason for the same value is kept as a comment, still with no new version.
+    await post(sup, `/review/interviews/${id}/correct`, {
+      variable: 'WORK',
+      value: 1,
+      reason: 'Confirmado por teléfono',
+    }).expect(200);
+    expect(await count()).toEqual({ ...before, comments: Number(before!.comments) + 1 });
     // An interview that never had HOURS cannot be switched to "works" by a reviewer.
     const short = await interview([
       ['AGE', 50],
@@ -455,6 +478,27 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
     });
     expect(again.body).toEqual({ disposition: 'MISIDENTIFIED', rejected: [] });
     expect(await auditActionsOf(caseId)).toContain('case.misidentified');
+
+    // Two at once (a double click): the case is locked, so one does it and the other finds it done.
+    const second = await interview([
+      ['AGE', 42],
+      ['WORK', 2],
+    ]);
+    const both = await Promise.all(
+      ['a', 'b'].map((note) =>
+        post(sup, `/projects/${project}/cases/${second.caseId}/misidentified`, { note }),
+      ),
+    );
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(both.map((r) => r.body.rejected.length).sort()).toEqual([0, 1]);
+    const events = await rows(
+      sql`SELECT id FROM case_events WHERE case_id = ${second.caseId} AND type = 'misidentified'`,
+    );
+    expect(events).toHaveLength(1);
+    const comments = await rows(
+      sql`SELECT body FROM review_comments WHERE interview_id = ${second.id}`,
+    );
+    expect(comments).toHaveLength(1);
   });
 
   it('codes "other" texts in bulk and writes the code to every interview', async () => {

@@ -351,6 +351,15 @@ export class JobsService implements OnApplicationBootstrap {
           s.everyMs ? { every: s.everyMs } : { pattern: s.cron!, tz: 'UTC' },
           { name: s.name, opts: { removeOnComplete: true, removeOnFail: KEEP_FAILED } },
         );
+      // A schedule this start does not make (turned off by configuration, such as
+      // BI_REFRESH_CRON=off or DISPATCH_INTERVAL_MS=0, or one a newer version dropped) would
+      // otherwise stay in Redis and keep running: it is removed, with its next run (I13).
+      const scheduled = new Set(this.schedules.map((s) => s.name));
+      for (const old of await this.queue.getJobSchedulers(0, -1))
+        if (!scheduled.has(old.key)) {
+          await this.queue.removeJobScheduler(old.key);
+          this.logger.log(`Schedule ${old.key} removed: not scheduled by this configuration`);
+        }
       // Each worker takes at most `concurrency` jobs at a time from its queue (pulling, so
       // extra worker instances share the load); jobs keep within the database pool.
       for (const [queue, concurrency] of [
