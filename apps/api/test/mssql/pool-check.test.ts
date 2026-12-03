@@ -74,8 +74,10 @@ describe.skipIf(!configured)('SQL Server: the check of a pooled connection', () 
       await admin.destroy();
     }
     await new Promise((ok) => setTimeout(ok, 300));
-    // Within the 10 s, but the driver saw its connection end: checked, dropped, and a new one.
-    expect(await spid()).toBeGreaterThan(0);
-    expect(count.checks()).toBe(0);
+    // Within the 10 s, but the driver's connection is gone: checked (at most one round trip),
+    // dropped, and a new one, so a statement sent without any retry goes through.
+    const r = await sql<{ s: number }>`SELECT @@SPID AS s`.execute(db.db);
+    expect(Number(r.rows[0]!.s)).toBeGreaterThan(0);
+    expect(count.checks()).toBeLessThanOrEqual(1);
   });
 });

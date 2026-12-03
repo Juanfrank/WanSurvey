@@ -185,6 +185,8 @@ class LoggingPool<T> extends Tarn.Pool<T> {
         made = undefined;
         return Promise.resolve(pending).then((r) => {
           if (driver) driverOf.set(r as object, driver);
+          // Just signed in: handed out without a check.
+          returnedAt.set(r as object, Date.now());
           return r;
         });
       },
