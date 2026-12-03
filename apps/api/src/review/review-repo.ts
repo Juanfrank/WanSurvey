@@ -131,7 +131,7 @@ export interface ReviewTx extends InterviewsTx {
   /** After a rejection that reopens the case: fresh or assigned, without a result. */
   reopenCase(caseId: string, now: Date): Promise<void>;
   setCaseDisposition(caseId: string, disposition: string | null, now: Date): Promise<void>;
-  /** A case of the project, as the misidentification needs it. */
+  /** A case of the project, as the misidentification needs it (locked until the end). */
   caseState(
     projectId: string,
     caseId: string,
@@ -354,12 +354,13 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async caseState(projectId: string, caseId: string) {
-    const r = await this.mtx
-      .selectFrom('cases')
-      .select(['id', 'external_id', 'status', 'disposition'])
-      .where('id', '=', caseId)
-      .where('project_id', '=', projectId)
-      .executeTakeFirst();
+    // Locked: two misidentifications of the same case at once wait for each other, so the
+    // second sees MISIDENTIFIED and adds no second comment or event.
+    const r = (
+      await ksql<{ id: string; external_id: string; status: string; disposition: string | null }>`
+        SELECT id, external_id, status, disposition FROM cases WITH (UPDLOCK, ROWLOCK)
+        WHERE id = ${caseId} AND project_id = ${projectId}`.execute(this.mtx)
+    ).rows[0];
     return r
       ? {
           id: low(r.id),

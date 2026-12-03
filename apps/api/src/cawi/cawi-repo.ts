@@ -287,6 +287,8 @@ export interface CawiTx extends InterviewsTx {
   suppress(email: string, reason: string): Promise<void>;
   /** A hard bounce: the case is marked, and optionally moved to telephone interviewing. */
   markBounced(caseId: string, toCati: boolean): Promise<boolean>;
+  /** Whether the case's history already has an event of this type. */
+  hasCaseEvent(caseId: string, type: string): Promise<boolean>;
 
   // Respondents
   /** The link's invitation, locked; the project comes with it where that saves a read. */
@@ -898,6 +900,16 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       email,
       reason: reason as 'hard_bounce' | 'complaint' | 'unsubscribe',
     });
+  }
+
+  async hasCaseEvent(caseId: string, type: string) {
+    const r = await this.mctx
+      .selectFrom('case_events')
+      .select('id')
+      .where('case_id', '=', caseId)
+      .where('type', '=', type)
+      .executeTakeFirst();
+    return !!r;
   }
 
   async markBounced(caseId: string, toCati: boolean) {

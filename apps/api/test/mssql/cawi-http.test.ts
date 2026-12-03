@@ -291,7 +291,7 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
   });
 
   it('bounces suppress the address and can move the case to telephone; unsubscribing too', async () => {
-    const [a] = await addCases(2, 'B');
+    const [a, b] = await addCases(2, 'B');
     const wave = await post(pm, `/projects/${project}/waves`, {
       name: 'Rebotes',
       questionnaireId: qid,
@@ -341,6 +341,28 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
     const funnel = waves.body.find((w: { id: string }) => w.id === wave.body.id).funnel;
     expect(funnel).toMatchObject({ bounced: 1, delivered: 1 });
 
+    // The provider delivers the bounce again once the case has moved on (called, an appointment
+    // tomorrow): nothing is applied twice (I8).
+    const [{ bouncedAt }] = (await rows(
+      sql`SELECT bounced_at AS bouncedAt FROM invitations WHERE id = ${invitationId}`,
+    )) as [{ bouncedAt: Date }];
+    await sql`UPDATE cases SET disposition = 'APPOINTMENT', next_contact_at = DATEADD(day, 1, SYSDATETIMEOFFSET())
+      WHERE id = ${a!}`.execute(t.owner);
+    const again = await api()
+      .post('/api/v1/webhooks/mail')
+      .set('x-webhook-secret', SECRET)
+      .send({ events: [{ invitationId, type: 'bounce', bounceType: 'hard' }] });
+    expect(again.body).toEqual({ applied: 0 });
+    const [ca2] = await rows(sql`SELECT disposition, next_contact_at FROM cases WHERE id = ${a!}`);
+    expect(ca2!.disposition).toBe('APPOINTMENT');
+    expect((ca2!.next_contact_at as Date).getTime()).toBeGreaterThan(Date.now());
+    const [inv2] = await rows(sql`SELECT bounced_at FROM invitations WHERE id = ${invitationId}`);
+    expect(inv2!.bounced_at).toEqual(bouncedAt);
+    const bouncedEvents = await rows(
+      sql`SELECT id FROM case_events WHERE case_id = ${a!} AND type = 'email_bounced'`,
+    );
+    expect(bouncedEvents).toHaveLength(1);
+
     // Unsubscribe through the link in the e-mail.
     const unsub = mailsTo('b1@example.org')[0]!.text.match(/\/u\/([A-Za-z0-9_-]+)/)![1]!;
     const info = await api().get(`/api/v1/public/u/${unsub}`);
@@ -361,6 +383,12 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
       unsubscribed: false,
     });
     expect((await api().post(`/api/v1/public/u/${unsub}`)).status).toBe(200);
+    // Unsubscribing again answers the same and records no second event (I14).
+    expect((await api().post(`/api/v1/public/u/${unsub}`)).status).toBe(200);
+    const unsubEvents = await rows(
+      sql`SELECT id FROM case_events WHERE case_id = ${b!} AND type = 'unsubscribed'`,
+    );
+    expect(unsubEvents).toHaveLength(1);
     const [s2] = await rows(
       sql`SELECT reason FROM suppressions WHERE email_hash = ${contactSeal.hash('B1@example.org')}`,
     );

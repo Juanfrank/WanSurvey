@@ -706,6 +706,19 @@ export class ReviewService implements OnModuleInit {
         opened: s.currentKey(),
       });
     const events = s.drainEvents();
+    if (!events.length) {
+      // The value it already has: no answer changes and no new version. The reason is kept as a
+      // comment unless it is the one this reviewer left last on the question (a retried request).
+      const last = (await t.comments(id)).filter((c) => c.variable === body.variable).at(-1);
+      if (last?.body !== body.reason || last.authorId !== ctx.userId)
+        await t.addComment({
+          interviewId: id,
+          variable: body.variable,
+          body: body.reason,
+          authorId: ctx.userId,
+        });
+      return { cleared: [], restored: [], disposition: row.disposition };
+    }
     let seq = await t.nextReviewSeq(id);
     const now = new Date();
     await t.insertAnswerEvents(

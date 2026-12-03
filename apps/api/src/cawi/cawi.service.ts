@@ -1149,11 +1149,17 @@ export class CawiService implements OnModuleInit {
             lastError: ev.reason ?? 'soft bounce',
           });
         } else {
+          const bounceType = ev.type === 'complaint' ? 'complaint' : 'hard';
+          // Already recorded (the provider delivered the event again, or retried the whole batch
+          // after a later event failed): nothing is applied twice, so a case that has moved on
+          // since (called, given an appointment) is not put back at the front of the queue (I8).
+          // A hard bounce after a complaint is skipped too: the address is already suppressed.
+          if (inv.bouncedAt && (ev.type === 'bounce' || inv.bounceType === 'complaint')) return;
           await this.suppress(t, inv.email, ev.type === 'complaint' ? 'complaint' : 'hard_bounce');
           await t.patchInvitation(inv.id, {
             status: inv.status === 'completed' ? inv.status : 'bounced',
-            bouncedAt: now,
-            bounceType: ev.type === 'complaint' ? 'complaint' : 'hard',
+            bouncedAt: inv.bouncedAt ?? now,
+            bounceType,
             lastError: ev.reason ?? null,
           });
           if (ev.type === 'bounce' && inv.caseId && inv.waveId) {
@@ -1189,7 +1195,8 @@ export class CawiService implements OnModuleInit {
   async unsubscribe(token: string) {
     return this.byLinkId(token, 'unsubscribe', async (t, inv) => {
       await this.suppress(t, inv.email, 'unsubscribe');
-      if (inv.caseId)
+      // Unsubscribing again (a second click, a retried request) records no second event.
+      if (inv.caseId && !(await t.hasCaseEvent(inv.caseId, 'unsubscribed')))
         await this.cases.events(t, null, [
           { caseId: inv.caseId, type: 'unsubscribed', details: { invitationId: inv.id } },
         ]);

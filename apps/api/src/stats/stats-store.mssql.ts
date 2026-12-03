@@ -25,6 +25,14 @@ export class StatsStore {
     v: { tenantId: string; projectId: string; day: string; timezone: string },
   ): Promise<void> {
     const { from, to } = dayBounds(v.day, v.timezone);
+    // One refresh of a project's day at a time, to the end of the transaction: a second one waits
+    // for this one instead of inserting the same rows (stats_daily_uq).
+    const got = await sql<{ r: number }>`
+      DECLARE @r int;
+      EXEC @r = sp_getapplock @Resource = ${`stats-day:${v.projectId.toLowerCase()}:${v.day}`},
+        @LockMode = 'Exclusive', @LockOwner = 'Transaction';
+      SELECT @r AS r;`.execute(tx);
+    if ((got.rows[0]?.r ?? -1) < 0) throw new Error(`stats day ${v.day} is locked`);
     await tx
       .deleteFrom('stats_daily')
       .where('project_id', '=', v.projectId)
