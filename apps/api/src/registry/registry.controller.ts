@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
+import { MAX_PAGE } from '../common/paging.js';
 import { parseDate } from '../cases/sample-mapping.js';
 import { parseSampleFile, SampleFileError } from '../cases/sample-file.js';
 import { Engine } from '../db/engine.js';
@@ -74,7 +75,13 @@ const Query_ = z.object({
   q: z.string().max(100).optional(),
   status: z.enum(['active', 'lifted', 'all']).default('active'),
   limit: z.coerce.number().int().min(1).max(200).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
+  /** At most MAX_PAGE pages of the largest size deep (no deep OFFSET scans). */
+  offset: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(200 * MAX_PAGE)
+    .default(0),
 });
 
 /** The reasons as the area writes them in its files, besides the codes. */

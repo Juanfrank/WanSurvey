@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   projectSettings,
@@ -19,7 +20,7 @@ import { CONFIG, type AppConfig } from '../config.js';
 import { keysOf } from '../common/keys.js';
 import type { ProjectView } from '../projects/org-repo.js';
 import { maskSample } from './case-logic.js';
-import { type CasesTx } from './cases-repo.js';
+import { type CaseQuery, type CasesTx } from './cases-repo.js';
 import { PiiCipher } from './pii.js';
 import { STRATEGIES } from './strategies.js';
 
@@ -41,6 +42,28 @@ export function assertFieldOpen(ctx: AuthContext, projectId: string) {
     throw new ConflictException({
       code: 'PROJECT_CLOSED',
       message: 'This project is closed: fieldwork is over',
+    });
+}
+
+/**
+ * The most cases a rule filter reads at once. Rules run in the engine over opened samples (the
+ * personal fields are sealed, H1), so every case they look at is loaded and decrypted: past
+ * this the request is refused, to be narrowed by questionnaire, status or search first.
+ */
+export const RULE_SCAN_MAX = 50_000;
+
+/** Whether a rule filter may read the cases of this query: at most RULE_SCAN_MAX (L9). */
+export async function scanFits(t: CasesTx, q: CaseQuery) {
+  return (await t.countCases(q)) <= RULE_SCAN_MAX;
+}
+
+/** Refuses a rule filter that would have to read more than RULE_SCAN_MAX cases (L9). */
+export async function boundedScan(t: CasesTx, q: CaseQuery) {
+  if (!(await scanFits(t, q)))
+    throw new UnprocessableEntityException({
+      code: 'FILTER_TOO_BROAD',
+      message: `A condition can look through at most ${RULE_SCAN_MAX} cases: narrow the list first (questionnaire, status or search)`,
+      max: RULE_SCAN_MAX,
     });
 }
 

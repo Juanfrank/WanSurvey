@@ -28,9 +28,10 @@ interface Rule {
   filter: string | null;
   quota: number | null;
   active: boolean;
-  matching: number;
-  unassigned: number;
-  assignedToUser: number;
+  /** Null when the project has too many cases to count them by rule. */
+  matching: number | null;
+  unassigned: number | null;
+  assignedToUser: number | null;
 }
 
 /** `onCancel`, which React's types give only to dialogs, to stop a nested dialog's cancel. */
@@ -381,13 +382,15 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
                   <span>→ {r.userName}</span>
                   <span className="text-slate-700">{describe(r.filter)}</span>
                   {r.quota ? <span className="text-slate-600">≤ {r.quota}</span> : null}
-                  <span className="text-xs text-slate-600">
-                    {t('cases.rules.matching', {
-                      matching: r.matching,
-                      unassigned: r.unassigned,
-                      held: r.assignedToUser,
-                    })}
-                  </span>
+                  {r.matching !== null ? (
+                    <span className="text-xs text-slate-600">
+                      {t('cases.rules.matching', {
+                        matching: r.matching,
+                        unassigned: r.unassigned,
+                        held: r.assignedToUser,
+                      })}
+                    </span>
+                  ) : null}
                   <label className="ml-auto flex items-center gap-1">
                     <input
                       type="checkbox"

@@ -38,6 +38,7 @@ import {
   type CawiRepo,
   type CawiTx,
   type InvitationView,
+  type LinkPage,
   type NewInvitationRow,
   type TargetView,
 } from './cawi-repo.js';
@@ -645,9 +646,12 @@ export class CawiService implements OnModuleInit {
     return { queued: 0, links: rows.length, skipped: { noEmail: 0, suppressed: 0, optedOut: 0 } };
   }
 
-  /** The personal links of a wave, one per case, with how far each got and until when it opens. */
-  async waveLinks(t: CawiTx, projectId: string, waveId: string) {
-    const rows = await t.waveLinkRows(projectId, waveId);
+  /**
+   * A page of the personal links of a wave, one per case, with how far each got and until when
+   * it opens: in case external id order, after the link given (keyset paging, L18).
+   */
+  async waveLinks(t: CawiTx, projectId: string, waveId: string, page: LinkPage) {
+    const rows = await t.waveLinkRows(projectId, waveId, page);
     const now = Date.now();
     return rows.map((r) => ({
       id: r.id,

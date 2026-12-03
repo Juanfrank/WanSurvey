@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { AuditService, type AuditAction } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
 import { can, isClosed, type AuthContext } from '../common/auth-context.js';
+import { pageParam } from '../common/paging.js';
 import { MASK, maskContact, maskSample } from '../cases/case-logic.js';
 import type { InterviewRow } from '../interviews/interviews-repo.js';
 import { InterviewsService, personalVariables } from '../interviews/interviews.service.js';
@@ -56,7 +57,7 @@ export const QueueQuery = z.object({
     .transform((v) => (v === undefined ? undefined : v === 'true')),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: pageParam(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 

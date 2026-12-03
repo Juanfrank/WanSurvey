@@ -30,7 +30,23 @@ const PERM = { projectParam: 'projectId' } as const;
 const TEMPLATES = ['email.templates', 'cawi.waves'] as const;
 
 /** Why the links are fetched: shown on screen or downloaded as a file (both logged). */
-const LinksQuery = z.object({ for: z.enum(['view', 'download']).default('view') });
+/** At most this many personal links a request (each link's token is decrypted). */
+export const LINKS_PAGE_MAX = 1000;
+/**
+ * A page of a wave's links: `limit` of them after the link given by its case's external id and
+ * its own id (both or neither), so a large wave is read in pieces (L18).
+ */
+const LinksQuery = z
+  .object({
+    for: z.enum(['view', 'download']).default('view'),
+    limit: z.coerce.number().int().min(1).max(LINKS_PAGE_MAX).default(500),
+    afterExternalId: z.string().max(450).optional(),
+    afterId: z.uuid().optional(),
+  })
+  .refine(
+    (q) => (q.afterExternalId === undefined) === (q.afterId === undefined),
+    'Give both afterExternalId and afterId, or neither',
+  );
 
 const SendBody = z.object({ confirm: z.boolean().default(false) }).default({ confirm: false });
 
@@ -106,8 +122,9 @@ export class CawiController {
   }
 
   /**
-   * The personal links of a "links only" wave (W7). Each link opens a person's survey, with
-   * their data: like a password, every time they are shown or downloaded is logged.
+   * The personal links of a "links only" wave (W7), a page at a time: a page shorter than
+   * `limit` is the last. Each link opens a person's survey, with their data: like a password,
+   * every time they are shown or downloaded is logged.
    */
   @Get('waves/:waveId/links')
   @RequirePermission('cawi.waves', PERM)
@@ -118,7 +135,15 @@ export class CawiController {
     @Query(new ZodPipe(LinksQuery)) query: z.infer<typeof LinksQuery>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const links = await this.cawi.waveLinks(t, projectId, waveId);
+      const after =
+        query.afterExternalId !== undefined && query.afterId
+          ? { externalId: query.afterExternalId, id: query.afterId }
+          : undefined;
+      const links = await this.cawi.waveLinks(t, projectId, waveId, {
+        limit: query.limit,
+        after,
+      });
+      // Every page shown or downloaded is logged.
       if (links.length)
         await t.audit(
           this.audit.fromContext(ctx, {
