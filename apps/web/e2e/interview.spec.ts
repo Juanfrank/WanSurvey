@@ -116,13 +116,16 @@ test('an interview autosaves, survives a reload and going offline, and submits',
   await shot(page, 'interview-resumed');
   await shot(page, 'v2-interview-resume-note', { fullPage: false });
   // The same screen on a phone and a tablet: the question first, the actions at the bottom.
+  // One tab of a browser holds an interview at a time (I6), so this one steps away meanwhile.
+  const url = page.url();
+  await page.goto('about:blank');
   for (const [name, size] of [
     ['interview-phone', { width: 390, height: 844 }],
     ['interview-tablet', { width: 820, height: 1180 }],
   ] as const) {
     const small = await context.newPage();
     await small.setViewportSize(size);
-    await small.goto(page.url());
+    await small.goto(url);
     await expect(small.getByTestId('runner')).toBeVisible();
     // The question first; the case details below it, folded behind one line (R9).
     const details = small.getByRole('complementary', { name: 'Case details' });
@@ -189,7 +192,7 @@ test('an interview autosaves, survives a reload and going offline, and submits',
   await thumb.setViewportSize({ width: 390, height: 844 });
   const cdp = await context.newCDPSession(thumb);
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await thumb.goto(page.url());
+  await thumb.goto(url);
   await expect(thumb.getByTestId('runner')).toBeVisible();
   await expect.poll(() => thumb.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
   await thumb.getByTestId('resume-card').getByRole('button', { name: 'Continue here' }).click();
@@ -205,6 +208,8 @@ test('an interview autosaves, survives a reload and going offline, and submits',
   await expect(bar.getByText('Shift+Enter', { exact: true })).toBeHidden();
   await shot(thumb, 'v2-interview-phone-thumb-nav', { fullPage: false });
   await thumb.close();
+  await page.goto(url);
+  await expect(page.getByTestId('runner')).toBeVisible();
   await page.getByTestId('resume-card').getByRole('button', { name: 'Continue here' }).click();
   await expect(page.getByTestId('resume-card')).toBeHidden();
 
