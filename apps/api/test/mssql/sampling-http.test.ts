@@ -296,6 +296,77 @@ describe.skipIf(!configured)('SQL Server: sampling selector over HTTP', () => {
     expect(blank.p).toBeCloseTo(blank.n / 6);
   });
 
+  it('a repeated substitute, retried or sent twice at once, adds one substitute only', async () => {
+    // No Idempotency-Key on this route: the case's own state refuses the repeat. The original is
+    // locked (UPDLOCK) before "has it a substitute?" is read, so a second request waits for the
+    // first and then finds its substitute.
+    const other = await createProject(t.owner, tenant.id);
+    const at = `/api/v1/projects/${other}`;
+    const up = await pm.agent
+      .post(`${at}/imports`)
+      .set('x-csrf-token', pm.csrf)
+      .field('target', 'frame')
+      .attach('file', Buffer.from(toCsv(sampleTable(40))), 'frame.csv');
+    await put(`${at}/imports/${up.body.id}/mapping`, up.body.suggested).expect(200);
+    await post(`${at}/imports/${up.body.id}/commit`).expect(200);
+    await put(`${at}/sampling`, {
+      source: { kind: 'frame', unit: 'hogares', populationKnown: true, populationSize: 40 },
+      design: { family: 'probability', method: 'srs' },
+      size: { objective: 'fixed', fixedN: 4, response: 0.5, reserve: 1 },
+      substitution: { allowed: true, rule: 'nextReserve', reasons: ['REFUSAL'] },
+    }).expect(200);
+    await post(`${at}/sampling/select`).expect(200);
+    const refusedIds = (
+      await q<{ id: string }>(
+        sql`UPDATE cases SET status = 'finalised', disposition = 'REFUSAL'
+            OUTPUT inserted.id
+            WHERE id IN (SELECT TOP 2 id FROM cases WHERE project_id = ${other}
+                         AND selection_role = 'main')`,
+      )
+    ).map((r) => lower(r.id));
+    expect(refusedIds).toHaveLength(2);
+    const [seq, both] = refusedIds as [string, string];
+    const substitutes = async (caseId: string) =>
+      (
+        await q<{ id: string }>(
+          sql`SELECT id FROM cases WHERE project_id = ${other} AND substitute_for = ${caseId}`,
+        )
+      ).map((r) => lower(r.id));
+    const count = async (query: ReturnType<typeof sql>) =>
+      Number((await q<{ n: number }>(query))[0]!.n);
+    const trail = async (caseId: string) => ({
+      events: await count(
+        sql`SELECT COUNT(*) AS n FROM case_events WHERE case_id = ${caseId} AND type = 'substituted'`,
+      ),
+      audit: await count(
+        sql`SELECT COUNT(*) AS n FROM audit_log
+            WHERE action = 'sampling.substituted' AND target_id = ${caseId}`,
+      ),
+    });
+
+    // A retry after the first one went through (say, its answer was lost) is refused.
+    const first = await post(`${at}/sampling/cases/${seq}/substitute`, { reason: 'Rechazo' });
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const retry = await post(`${at}/sampling/cases/${seq}/substitute`, { reason: 'Rechazo' });
+    expect(retry.status).toBe(409);
+    expect(retry.body.code).toBe('ALREADY_SUBSTITUTED');
+    expect(await substitutes(seq)).toEqual([first.body.substitute]);
+    expect(await trail(seq)).toEqual({ events: 1, audit: 1 });
+
+    // Two at once (a double click, or two tabs): one substitute, the other request refused.
+    const pair = await Promise.all([
+      post(`${at}/sampling/cases/${both}/substitute`, { reason: 'Rechazo' }),
+      post(`${at}/sampling/cases/${both}/substitute`, { reason: 'Rechazo' }),
+    ]);
+    expect(pair.map((r) => r.status).sort()).toEqual([200, 409]);
+    const won = pair.find((r) => r.status === 200)!;
+    expect(pair.find((r) => r.status === 409)!.body.code).toBe('ALREADY_SUBSTITUTED');
+    expect(await substitutes(both)).toEqual([won.body.substitute]);
+    expect(await trail(both)).toEqual({ events: 1, audit: 1 });
+    // The two substitutes are different reserves.
+    expect(won.body.substitute).not.toBe(first.body.substitute);
+  });
+
   it('non-probability and field designs: no π, field cases on demand', async () => {
     const other = await createProject(t.owner, tenant.id);
     const b = `/api/v1/projects/${other}`;
