@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
+import { uploadLimits } from '../common/body-limits.js';
 import { parseDate } from '../cases/sample-mapping.js';
 import { parseSampleFile, SampleFileError } from '../cases/sample-file.js';
 import { Engine } from '../db/engine.js';
@@ -270,7 +271,7 @@ export class RegistryController {
   @HttpCode(200)
   @RequirePermission('registry.manage')
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: uploadLimits(10 * 1024 * 1024) }))
   async readFile(@UploadedFile() file: { buffer: Buffer; originalname: string } | undefined) {
     if (!file) throw new BadRequestException({ code: 'NO_FILE', message: 'Send a file' });
     try {

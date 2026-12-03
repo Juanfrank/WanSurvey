@@ -45,6 +45,20 @@ describe.skipIf(!configured)('SQL Server: response headers and rate limits', () 
     expect(res.headers['cross-origin-resource-policy']).toBeUndefined();
   });
 
+  it('limits the open pixel and the tracked link per address (L21)', async () => {
+    const http = request(t.app.getHttpServer());
+    const ip = { 'x-forwarded-for': '198.51.100.21' };
+    const pixel: number[] = [];
+    for (let i = 0; i < 61; i++)
+      pixel.push((await http.get('/api/v1/t/o/nothing.gif').set(ip)).status);
+    expect(pixel.slice(0, 60).every((s) => s === 200)).toBe(true);
+    expect(pixel[60]).toBe(429);
+    // The tracked link is limited like the survey it leads to.
+    let clicks = 0;
+    while (clicks < 125 && (await http.get('/api/v1/t/c/nothing').set(ip)).status !== 429) clicks++;
+    expect(clicks).toBe(120);
+  });
+
   it('limits anonymous starts from open links', async () => {
     const http = request(t.app.getHttpServer());
     const statuses: number[] = [];

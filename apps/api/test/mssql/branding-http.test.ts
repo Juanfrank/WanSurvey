@@ -62,6 +62,16 @@ describe.skipIf(!configured)('SQL Server: project logo and the web survey style'
     expect(notImage.body.code).toBe('NOT_AN_IMAGE');
     const tooBig = await sendLogo(pm, Buffer.concat([PNG, Buffer.alloc(600 * 1024)]), 'big.png');
     expect(tooBig.status).toBe(413);
+    // Text fields beside the file are few and small (L10).
+    const fields = pm.agent.put(`${base()}/logo`).set('x-csrf-token', pm.csrf);
+    for (let i = 0; i < 11; i++) void fields.field(`f${i}`, 'x');
+    expect((await fields.attach('file', PNG, 'logo.png')).status).toBe(400);
+    const longField = await pm.agent
+      .put(`${base()}/logo`)
+      .set('x-csrf-token', pm.csrf)
+      .field('note', 'x'.repeat(5000))
+      .attach('file', PNG, 'logo.png');
+    expect(longField.status).toBe(400);
 
     const up = await sendLogo(pm, PNG, 'logo.png');
     expect(up.status, JSON.stringify(up.body)).toBe(200);

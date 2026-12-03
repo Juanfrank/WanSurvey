@@ -21,6 +21,17 @@ export const FORM_LIMIT = 100 * KB;
 /** Arrays and objects inside one another, at most: far deeper than any questionnaire or sync. */
 export const MAX_JSON_DEPTH = 64;
 
+/**
+ * Multer's limits for a file upload (multipart/form-data): the file's own size, and few, small
+ * text fields beside it. Left to multer, fields and parts are unbounded and each field may hold
+ * 1 MB, all kept in memory. Our forms send the file(s) and at most four short fields (an import's
+ * sheet, target, source label and questionnaire; a logo's text alternative).
+ */
+export function uploadLimits(fileSize: number, files = 1) {
+  const fields = 10;
+  return { fileSize, files, fields, fieldSize: 4 * KB, parts: files + fields, headerPairs: 100 };
+}
+
 const ID = '[^/]+';
 const P = `/api/v1/projects/${ID}`;
 

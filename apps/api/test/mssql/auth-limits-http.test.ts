@@ -132,6 +132,27 @@ describe.skipIf(!configured)('SQL Server: limits that cannot be sidestepped', ()
     expect(notices()).toHaveLength(1);
   });
 
+  it('limits two-factor setup per session like sign-in (L21)', async () => {
+    const user = await createUser(t.owner, tenant.id, [{ role: 'interviewer' }]);
+    const agent = request.agent(t.app.getHttpServer());
+    const res = await agent
+      .post('/api/v1/auth/login')
+      .set(from('192.0.2.78'))
+      .send({ email: user.email, password: PASSWORD });
+    expect(res.status).toBe(200);
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++)
+      statuses.push(
+        (
+          await agent
+            .post('/api/v1/auth/2fa/setup')
+            .set(from('192.0.2.78'))
+            .set('x-csrf-token', res.body.csrfToken as string)
+        ).status,
+      );
+    expect(statuses).toEqual([200, 200, 200, 429]);
+  });
+
   it('turns an address away after 60 invented cookies, before asking the database (L16)', async () => {
     const ip = '192.0.2.77';
     const user = await createUser(t.owner, tenant.id, [{ role: 'interviewer' }]);
