@@ -362,11 +362,17 @@ describe.skipIf(!configured)('SQL Server: telephone interviewing over HTTP', () 
     const answered = async () => {
       const a = await post(me!, `/projects/${project}/cati/next`);
       const att = a.body.attempt.id as string;
-      if (a.body.attempt.outcome !== 'answered')
-        await post(me!, `/cati/attempts/${att}/outcome`, {
+      if (a.body.attempt.outcome !== 'answered') {
+        const body = {
           outcome: 'answered',
           interview: { id: randomUUID(), deviceId: 'device-phone-0001', questionnaireId: qid },
-        }).expect(200);
+        };
+        const first = await post(me!, `/cati/attempts/${att}/outcome`, body).expect(200);
+        // Sent again (the first answer lost): the same interview, not CALL_ANSWERED.
+        const retry = await post(me!, `/cati/attempts/${att}/outcome`, body);
+        expect(retry.status, JSON.stringify(retry.body)).toBe(200);
+        expect(retry.body.interview.interview.id).toBe(first.body.interview.interview.id);
+      }
       return att;
     };
     const att = await answered();

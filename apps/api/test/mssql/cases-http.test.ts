@@ -334,6 +334,23 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
 
   it('edits cases with history; case history cannot be changed', async () => {
     const c = { id: await caseId('HH0010') };
+    // Two edits of different sample fields at once both stay (the case is locked first).
+    const edits = await Promise.all(
+      [0, 1, 2, 3].map((i) =>
+        pm.agent
+          .patch(`${base}/cases/${c.id}`)
+          .set('x-csrf-token', pm.csrf)
+          .send({ sample: { [`note_${i}`]: `n${i}` } }),
+      ),
+    );
+    expect(edits.map((e) => e.status)).toEqual([200, 200, 200, 200]);
+    const [stored] = await rows(sql`SELECT sample FROM cases WHERE id = ${c.id}`);
+    expect(JSON.parse(stored!.sample as string)).toMatchObject({
+      note_0: 'n0',
+      note_1: 'n1',
+      note_2: 'n2',
+      note_3: 'n3',
+    });
     const r = await pm.agent
       .patch(`${base}/cases/${c.id}`)
       .set('x-csrf-token', pm.csrf)
@@ -458,6 +475,14 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
       canClaim: false,
     });
     expect(held.body.history[0]).toMatchObject({ type: 'claimed' });
+    // The winner's retry (its first answer lost) answers as the first did, recording nothing.
+    const again = await post(winner, `${base}/cases/${target}/claim`);
+    expect(again.status).toBe(200);
+    expect(again.body).toEqual({ claimed: true });
+    const heldAgain = await winner.agent.get(`${base}/cases/${target}`);
+    expect(
+      heldAgain.body.history.filter((h: { type: string }) => h.type === 'claimed'),
+    ).toHaveLength(1);
 
     // Someone else's case cannot be released by another interviewer; the holder can.
     expect((await post(loserS, `${base}/cases/${target}/release`)).status).toBe(404);

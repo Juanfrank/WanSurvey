@@ -1,6 +1,7 @@
-import { ArgumentsHost, Catch, HttpException } from '@nestjs/common';
+import { ArgumentsHost, Catch, ConflictException, HttpException } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import type { Request, Response } from 'express';
+import { isUniqueViolation } from '../db/common.js';
 import { isPoolBusy } from '../db/mssql/connection.js';
 import { busy } from '../db/mssql/database.js';
 import { telemetry } from './app-insights.js';
@@ -24,11 +25,27 @@ function isBusy(e: unknown): e is HttpException {
  * A wait for a database connection that timed out (the pool is busy) answers 503 BUSY, and every
  * 503 BUSY (that, or a lock waited for too long) carries Retry-After; neither is reported, as
  * neither is a fault (the load shedding's own 503s are not either).
+ *
+ * A unique index that refused a row nobody handled (two requests creating the same thing at
+ * once: an invitation to the same new address, say) answers 409 DUPLICATE, not 500: the other
+ * request won, and reloading shows it. It is still reported, in case it is a bug and not a race.
  */
 @Catch()
 export class ReportingFilter extends BaseExceptionFilter {
   override catch(exception: unknown, host: ArgumentsHost): void {
     if (isPoolBusy(exception)) exception = busy();
+    if (!(exception instanceof HttpException) && isUniqueViolation(exception)) {
+      // Still reported: a duplicate that is not a race (a bug) must not go unseen.
+      if (host.getType() === 'http') {
+        const req = host.switchToHttp().getRequest<Request>();
+        const route = (req.route as { path?: string } | undefined)?.path ?? 'unmatched';
+        telemetry.trackException(exception, { method: req.method, route, status: '409' });
+      }
+      exception = new ConflictException({
+        code: 'DUPLICATE',
+        message: 'This was just created by another request; reload to see it',
+      });
+    }
     if (isBusy(exception)) {
       if (host.getType() === 'http') {
         const res = host.switchToHttp().getResponse<Response>();

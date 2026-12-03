@@ -488,6 +488,24 @@ export class CatiService implements OnModuleInit {
         code: 'LOCK_LOST',
         message: 'Someone else is calling this case now',
       });
+    // "Answered" sent again on this call (the first reply was lost): the interview it started or
+    // resumed is given back, as resuming it would, with no second event (I10).
+    if (
+      a.outcome === 'answered' &&
+      body.outcome === 'answered' &&
+      a.interviewId &&
+      body.interview
+    ) {
+      const row = await this.runtime.start(t, ctx, a.projectId, {
+        id: a.interviewId,
+        caseId: c.id,
+        questionnaireId: body.interview.questionnaireId,
+        mode: 'CATI',
+        deviceId: body.interview.deviceId,
+        ...(body.interview.language ? { language: body.interview.language } : {}),
+      });
+      return { outcome: 'answered', interview: await this.runtime.payload(t, row, row.deviceId) };
+    }
     const settings = await this.cases.settings(t, a.projectId);
     const interrupted = a.outcome === 'answered';
     if (interrupted) {

@@ -13,6 +13,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { CONFIG, type AppConfig } from '../config.js';
+import { isUuid } from '../db/common.js';
 import type { CaseFull } from '../interviews/interviews-repo.js';
 import { fieldedIn, InterviewsService, type Writer } from '../interviews/interviews.service.js';
 import { heartbeat, LostClaim } from '../jobs/claims.js';
@@ -303,9 +304,19 @@ export class ScansService implements OnModuleInit {
         ? await tx.seesAllCases(batch.projectId, batch.uploadedBy)
         : false;
       const formOf = new Map<ScannedPage, string>();
+      // The batch's cases are locked until it commits, all at once in id order (as every other
+      // lock of several cases): another batch, or someone keying the same case, waits and then
+      // sees the interview this one makes (I12).
+      const locked = new Map(
+        (
+          await tx.lockCases(batch.projectId, [
+            ...new Set([...groups.keys()].map((k) => k.split('|')[0]!).filter(isUuid)),
+          ])
+        ).map((c) => [c.id, c]),
+      );
       for (const [key, pages] of groups) {
         const [caseId, versionId, lang] = key.split('|') as [string, string, string];
-        const c = await tx.caseInProject(batch.projectId, caseId);
+        const c = locked.get(caseId.toLowerCase()) ?? null;
         const holds = !!c && !!batch.uploadedBy && c.assignedTo === batch.uploadedBy;
         // Forms printed before codes were signed are trusted only from the case's holder,
         // who could key that case by hand anyway; anyone else needs a signed code.

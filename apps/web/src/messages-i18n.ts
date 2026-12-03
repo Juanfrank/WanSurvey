@@ -206,6 +206,7 @@ export const messagesEn = {
     NOT_AN_ASSIGNEE:
       'Cases can only go to active interviewers or data entry clerks of this project.',
     ALREADY_TAKEN: 'Someone else has just taken this case.',
+    DUPLICATE: 'Someone else has just created this; reload to see it.',
     NOT_POOL: 'Cases of this project are handed out by a supervisor.',
     NOT_RELEASABLE: 'Only cases not yet started can be given back.',
     NOT_FOUND: 'It could not be found: it may not exist, or it may have been deleted.',
@@ -545,6 +546,7 @@ export const messagesEs: MessagesCatalogue = {
     NOT_AN_ASSIGNEE:
       'Los casos solo se pueden dar a entrevistadores o digitadores activos de este proyecto.',
     ALREADY_TAKEN: 'Otra persona acaba de tomar este caso.',
+    DUPLICATE: 'Otra persona acaba de crear esto; recarga para verlo.',
     NOT_POOL: 'Los casos de este proyecto los reparte un supervisor.',
     NOT_RELEASABLE: 'Solo se pueden devolver casos que aún no se han empezado.',
     NOT_FOUND: 'No se encontró: puede que no exista o que se haya borrado.',
