@@ -165,6 +165,7 @@ export class AuthController {
   }
 
   @AllowPendingMfa()
+  @Throttle(authLimit)
   @Post('2fa/setup')
   @HttpCode(200)
   setup2fa(@Auth() ctx: AuthContext) {

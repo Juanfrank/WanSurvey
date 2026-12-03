@@ -25,6 +25,11 @@ import { CawiService, RespondentSync, WebhookBody } from './cawi.service.js';
 
 /** Respondents act through their link; each address gets a fair share of requests. */
 const respondentLimit = { default: { limit: 120, ttl: 60_000 } };
+/**
+ * The open pixel writes to the database on each load. A reader loads it a few times; a mail
+ * provider's image proxy loads it for many recipients from one address, hence not lower.
+ */
+const pixelLimit = { default: { limit: 60, ttl: 60_000 } };
 
 /** 1×1 transparent GIF. */
 const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
@@ -97,8 +102,9 @@ export class PublicSurveyController {
     return this.cawi.openLinkStart(slug);
   }
 
-  /** Open pixel (approximate, W2). Always answers with the image. */
+  /** Open pixel (approximate, W2). Answers with the image, or 429 past its limit. */
   @Public()
+  @Throttle(pixelLimit)
   @Get('t/o/:file')
   @Header('Content-Type', 'image/gif')
   @Header('Cache-Control', 'no-store')
@@ -109,6 +115,7 @@ export class PublicSurveyController {
 
   /** Link in the e-mail: records the click and goes to the survey. */
   @Public()
+  @Throttle(respondentLimit)
   @Get('t/c/:token')
   async click(@Param('token') token: string, @Res() res: Response) {
     res.redirect(302, await this.cawi.track(token));

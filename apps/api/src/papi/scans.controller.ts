@@ -29,6 +29,7 @@ import {
   type AuthContext,
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
+import { uploadLimits } from '../common/body-limits.js';
 import { PAPI_REPO, type PapiRepo } from './papi-repo.js';
 import { FormsQuery } from './papi.service.js';
 import { ScansService } from './scans.service.js';
@@ -92,7 +93,7 @@ export class ScansController {
   @RequirePermission([...KEYERS], PERM)
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
-    FilesInterceptor('files', 10, { dest: tmpdir(), limits: { fileSize: SCAN_MAX } }),
+    FilesInterceptor('files', 10, { dest: tmpdir(), limits: uploadLimits(SCAN_MAX, 10) }),
   )
   async upload(
     @Auth() ctx: AuthContext,

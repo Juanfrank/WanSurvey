@@ -1,12 +1,19 @@
 import { allTypes } from '@wansurvey/fixtures';
 import { compile } from '@wansurvey/logic';
 import { Questionnaire } from '@wansurvey/schema';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { interpret } from '../src/papi/omr/interpret.js';
 import { layoutForm, pageCode, parsePageCode, type Bubble } from '../src/papi/omr/layout.js';
 import { measurer, scanFormsPdf } from '../src/papi/omr/pdf.js';
-import { fill, findCode, locate, MAX_SCAN_PIXELS, rasterize } from '../src/papi/omr/read.js';
+import {
+  fill,
+  findCode,
+  locate,
+  MAX_SCAN_IMAGE_PIXELS,
+  MAX_SCAN_PIXELS,
+  rasterize,
+} from '../src/papi/omr/read.js';
 import { fillAndScan } from './support/scan.js';
 
 const WORDS = {
@@ -116,4 +123,30 @@ describe('machine-readable paper forms', () => {
     expect(1755 * 2480 * 300).toBeGreaterThan(MAX_SCAN_PIXELS);
     await expect(rasterize(Buffer.from(await doc.save()))).rejects.toThrow(/too large/);
   });
+  it('leaves out an image too large to decode, drawing the rest of the page (L20)', async () => {
+    /** An A4 page covered by one black grey-scale image of `side` × `side` pixels. */
+    const blackPage = async (side: number) => {
+      const doc = await PDFDocument.create();
+      const page = doc.addPage([595, 842]);
+      const image = doc.context.flateStream(new Uint8Array(side * side), {
+        Type: 'XObject',
+        Subtype: 'Image',
+        Width: side,
+        Height: side,
+        ColorSpace: 'DeviceGray',
+        BitsPerComponent: 8,
+      });
+      page.node.setXObject(PDFName.of('Im0'), doc.context.register(image));
+      const ops = doc.context.flateStream('q 595 0 0 842 0 0 cm /Im0 Do Q');
+      page.node.addContentStream(doc.context.register(ops));
+      const [p] = await rasterize(Buffer.from(await doc.save()));
+      return p!.grey;
+    };
+    const mean = (g: Uint8Array) => g.reduce((a, b) => a + b, 0) / g.length;
+    // An ordinary scan is drawn.
+    expect(mean(await blackPage(1000))).toBeLessThan(10);
+    // Past the limit (here 64 million pixels, 64 MB of zeros in under 100 kB) it is not.
+    expect(8000 * 8000).toBeGreaterThan(MAX_SCAN_IMAGE_PIXELS);
+    expect(mean(await blackPage(8000))).toBe(255);
+  }, 60_000);
 });

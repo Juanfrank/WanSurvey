@@ -26,6 +26,7 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
+import { uploadLimits } from '../common/body-limits.js';
 import { CONFIG, loadConfig, type AppConfig } from '../config.js';
 import {
   IMPORT_STAGING_HOURS,
@@ -99,7 +100,7 @@ export class ImportsController {
   @UseInterceptors(
     // Multer keeps uploads in memory by default; the file is parsed and staged right away.
     FileInterceptor('file', {
-      limits: { fileSize: loadConfig().IMPORT_MAX_MB * 1024 * 1024 },
+      limits: uploadLimits(loadConfig().IMPORT_MAX_MB * 1024 * 1024),
     }),
   )
   async upload(

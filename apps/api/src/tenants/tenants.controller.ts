@@ -35,6 +35,7 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { DisplayName, ZodPipe } from '../common/zod.js';
+import { uploadLimits } from '../common/body-limits.js';
 import { ORG_REPO, type OrgRepo } from '../projects/org-repo.js';
 import { LOGO_MAX, orgLogoType, sendLogo } from './org-logo.js';
 
@@ -163,7 +164,7 @@ export class TenantsController {
   @Put('logo')
   @RequirePermission('tenant.manage')
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: LOGO_MAX } }))
+  @UseInterceptors(FileInterceptor('file', { limits: uploadLimits(LOGO_MAX) }))
   uploadLogo(
     @Auth() ctx: AuthContext,
     @UploadedFile() file: { buffer: Buffer; size: number } | undefined,

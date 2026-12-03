@@ -34,6 +34,13 @@ export const MAX_SCAN_PAGES = 300;
  */
 export const MAX_SCAN_PIXELS = 700_000_000;
 
+/**
+ * The most pixels of one image inside a PDF, decoded at its own size whatever the page draws it
+ * at (a small file can declare a huge one). Covers a page scanned at 600 dpi on A4
+ * or 400 dpi on A3; a larger image is left out of the page, which then reads as blank.
+ */
+export const MAX_SCAN_IMAGE_PIXELS = 40_000_000;
+
 /** The longest side of a scanned page, in points: A3 and a little more. */
 const MAX_PAGE_PTS = 1200;
 
@@ -50,6 +57,7 @@ export async function* scanPages(pdf: Buffer, dpi = DPI): AsyncGenerator<PageIma
     // A scanned form needs no system fonts and nothing fetched.
     useSystemFonts: false,
     disableFontFace: true,
+    maxImageSize: MAX_SCAN_IMAGE_PIXELS,
     verbosity: 0,
   });
   const doc = await task.promise;

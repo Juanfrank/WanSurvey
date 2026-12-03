@@ -58,6 +58,7 @@ import { DisplayName, ZodPipe } from '../common/zod.js';
 import { ruleProblem } from '../cases/cleaning.js';
 import { ORG_REPO, type OrgRepo } from './org-repo.js';
 import { imageType } from '../common/image-type.js';
+import { uploadLimits } from '../common/body-limits.js';
 
 const LOGO_MAX = 512 * 1024;
 
@@ -316,7 +317,7 @@ export class ProjectsController {
   @Put(':id/logo')
   @RequirePermission('projects.update', { projectParam: 'id' })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: LOGO_MAX } }))
+  @UseInterceptors(FileInterceptor('file', { limits: uploadLimits(LOGO_MAX) }))
   uploadLogo(
     @Auth() ctx: AuthContext,
     @Param('id', ParseUUIDPipe) id: string,

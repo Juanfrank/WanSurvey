@@ -63,7 +63,12 @@ type Answer = string | number | number[] | null;
 function linkParams(): Record<string, string> {
   const out: Record<string, string> = {};
   new URLSearchParams(window.location.search).forEach((v, k) => {
-    if (!['r', 'ref', 'embed'].includes(k) && /^[a-z][a-z0-9_]{0,31}$/.test(k))
+    // The API takes at most 20 (MAX_LINK_PARAMS in the API's feedback service).
+    if (
+      !['r', 'ref', 'embed'].includes(k) &&
+      /^[a-z][a-z0-9_]{0,31}$/.test(k) &&
+      (k in out || Object.keys(out).length < 20)
+    )
       out[k] = v.slice(0, 200);
   });
   return out;

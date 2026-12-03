@@ -46,12 +46,20 @@ const Answers = z.record(
   z.union([z.string().max(2000), z.number(), z.array(z.number()).max(30), z.null()]),
 );
 
+/** The most link parameters an answer carries (the page sends the first ones). */
+export const MAX_LINK_PARAMS = 20;
+
 export const AnswerBody = z.object({
   score: z.number().int().min(1).max(5),
   ref: z.string().trim().max(120).optional(),
   channel: z.enum(['link', 'widget']).default('link'),
   /** Raw link parameters (`?sede=2`): those a question takes answer it beforehand. */
-  params: z.record(z.string().max(32), z.string().max(200)).optional(),
+  params: z
+    .record(z.string().max(32), z.string().max(200))
+    .refine((p) => Object.keys(p).length <= MAX_LINK_PARAMS, {
+      message: `At most ${MAX_LINK_PARAMS} link parameters`,
+    })
+    .optional(),
 });
 export const FollowUpBody = z.object({
   id: z.uuid(),
