@@ -71,6 +71,17 @@ export class SlidingCounter {
     return Math.floor(c.prev * left) + c.cur;
   }
 
+  /** The requests in the last window, without counting one. */
+  peek(key: string, now = Date.now()): number {
+    const c = this.keys.get(key);
+    if (!c) return 0;
+    const windows = Math.floor((now - c.start) / this.windowMs);
+    const prev = windows === 0 ? c.prev : windows === 1 ? c.cur : 0;
+    const cur = windows === 0 ? c.cur : 0;
+    const left = 1 - (now - c.start - windows * this.windowMs) / this.windowMs;
+    return Math.floor(prev * left) + cur;
+  }
+
   get size() {
     return this.keys.size;
   }

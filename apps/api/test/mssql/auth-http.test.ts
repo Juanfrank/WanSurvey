@@ -1,3 +1,4 @@
+import { rememberCredential } from '../../src/common/known-credentials.js';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -307,6 +308,8 @@ describe.skipIf(!configured)('SQL Server: second-factor codes limited per accoun
           }),
         ),
       );
+      // As signing in does when it sets the cookie: each session counts against itself.
+      for (const s of sessions) rememberCredential(s.cookie);
       const statuses: (string | number)[] = [];
       for (const s of sessions) {
         const r = await request(t.app.getHttpServer())

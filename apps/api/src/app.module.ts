@@ -133,7 +133,7 @@ import { OrgLookController } from './tenants/org-look.controller.js';
 import { UsersController } from './users/users.controller.js';
 import { UsersService } from './users/users.service.js';
 import { requestLogOptions } from './common/logging.js';
-import { sessionOrIp, throttleStorage } from './common/throttle.js';
+import { ipOf, sessionOrIp, throttleStorage } from './common/throttle.js';
 
 export interface AppModuleOptions {
   mailer?: Mailer;
@@ -175,12 +175,14 @@ export class AppModule {
         LoggerModule.forRoot({
           pinoHttp: requestLogOptions(),
         }),
-        // Per session (or IP on public routes) with the route's own limits, and an overall
-        // ceiling per IP; counters shared through Redis when it is configured.
+        // Per session (or IP on public routes) with the route's own limits, and a ceiling per
+        // IP on each route (`RATE_LIMIT_PER_IP`; the one over all routes together is
+        // `RATE_LIMIT_PER_IP_TOTAL`, in app.ts); IPv6 by /64 in both; counters shared through
+        // Redis when it is configured.
         ThrottlerModule.forRoot({
           throttlers: [
             { name: 'default', ttl: 60_000, limit: 600, getTracker: sessionOrIp },
-            { name: 'ip', ttl: 60_000, limit: config.RATE_LIMIT_PER_IP },
+            { name: 'ip', ttl: 60_000, limit: config.RATE_LIMIT_PER_IP, getTracker: ipOf },
           ],
           storage: throttleStorage(config.REDIS_URL),
         }),

@@ -363,8 +363,10 @@ const Env = z.object({
   LOGIN_LOCK_AFTER: z.coerce.number().int().min(0).default(10),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
   /**
-   * Requests per minute from one IP address to each route: a ceiling against floods. A field
-   * office behind one address shares it, so it is well above one person's needs.
+   * Requests per minute from one IP address (IPv6: its /64) to EACH route, counted per route: a
+   * ceiling against floods of one route. A field office behind one address shares it, so it is
+   * well above one person's needs. The ceiling over all routes together is
+   * `RATE_LIMIT_PER_IP_TOTAL`.
    */
   RATE_LIMIT_PER_IP: z.coerce.number().int().positive().default(5000),
   /**
@@ -373,6 +375,13 @@ const Env = z.object({
    * shares it. 0 turns it off.
    */
   RATE_LIMIT_PER_IP_TOTAL: z.coerce.number().int().min(0).default(1200),
+  /**
+   * Failed authentications per minute from one IP address (IPv6: its /64): session cookies that
+   * open no session and refused API keys. Past it, 429 `TOO_MANY_REQUESTS` before the database
+   * is asked; sessions and keys accepted lately (on any instance, with Redis) go on. 0 turns
+   * it off.
+   */
+  AUTH_FAILURES_PER_IP: z.coerce.number().int().min(0).default(60),
   /**
    * New interviews one open link starts per UTC day, whoever asks: each start keeps an
    * invitation, so many addresses together stop there (on top of 20 a minute per address).

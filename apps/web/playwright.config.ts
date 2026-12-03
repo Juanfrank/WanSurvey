@@ -23,6 +23,7 @@ function apiEnv(): Record<string, string> {
     LOGIN_RATE_LIMIT: '1000',
     RATE_LIMIT_PER_IP: '100000',
     RATE_LIMIT_PER_IP_TOTAL: '0',
+    AUTH_FAILURES_PER_IP: '0',
     GEOCODER: 'nominatim',
     GEOCODER_URL: `http://localhost:${GEO_PORT}`,
     GEOCODER_EMAIL: 'e2e@example.org',
