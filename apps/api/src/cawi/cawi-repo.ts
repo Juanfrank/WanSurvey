@@ -687,18 +687,21 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
 
   async waveLinkRows(projectId: string, waveId: string, page: LinkPage) {
     const { after } = page;
+    // invitations_wave_links_idx (0046) holds the wave's links in this order, so the page is a
+    // seek to the cursor and a read of `limit` rows. The cursor's lower bound is a plain `>=` so
+    // that it bounds the seek; the `OR` only sorts out the few links of the cursor's own case.
     const res = await ksql<Record<string, unknown>>`
-      SELECT TOP (${page.limit}) i.id, i.token_enc, c.external_id, i.started_at, i.completed_at,
-        i.expires_at, i.revoked_at
-      FROM invitations i JOIN cases c ON c.id = i.case_id
-      WHERE i.project_id = ${projectId} AND i.wave_id = ${waveId}
+      SELECT TOP (${page.limit}) i.id, i.token_enc, i.case_external_id AS external_id,
+        i.started_at, i.completed_at, i.expires_at, i.revoked_at
+      FROM invitations i
+      WHERE i.tenant_id = ${this.mten} AND i.wave_id = ${waveId} AND i.project_id = ${projectId}
         ${
           after
-            ? ksql`AND (c.external_id > ${after.externalId}
-                OR (c.external_id = ${after.externalId} AND i.id > ${after.id}))`
+            ? ksql`AND i.case_external_id >= ${after.externalId}
+                AND (i.case_external_id > ${after.externalId} OR i.id > ${after.id})`
             : ksql``
         }
-      ORDER BY c.external_id, i.id`.execute(this.mctx);
+      ORDER BY i.case_external_id, i.id`.execute(this.mctx);
     return res.rows.map((r) => ({
       id: low(r.id as string),
       tokenEnc: r.token_enc as string,

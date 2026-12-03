@@ -574,6 +574,8 @@ export interface MssqlSchema {
     questionnaire_id: string;
     wave_id: string | null;
     case_id: string | null;
+    /** The case's external id, copied when the link is made (0046): the order of a wave's links. */
+    case_external_id: string | null;
     contact_id: string | null;
     /** Sealed (`contactSeal`), or plain from before 0041. */
     email: string | null;
