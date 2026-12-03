@@ -13,7 +13,7 @@ import type { Question } from '@wansurvey/schema';
 import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { CasesService } from '../cases/cases.service.js';
-import { AudioService } from '../audio/audio.service.js';
+import { AudioService, type RecordingFile } from '../audio/audio.service.js';
 import { Engine } from '../db/engine.js';
 import { FieldSealing } from './field-sealing.js';
 import { PRIVACY_REPO, type PrivacyRepo, type PrivacyTx } from './privacy-repo.js';
@@ -24,6 +24,15 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
 /** Cases of one project the nightly retention anonymises per run; the rest wait for the next. */
 const RETENTION_BATCH = 5000;
+/**
+ * Cases anonymised per transaction by the nightly retention (some 10-15 statements each): each
+ * batch commits on its own, so no lock is held for long and a failure loses one batch at most.
+ */
+const RETENTION_CHUNK = 100;
+/** Unselected frame units cleared per transaction (one statement each). */
+const FRAME_CHUNK = 500;
+/** Cases sealed per transaction by `pii.encrypt`. */
+const SEAL_BATCH = 1000;
 
 /** Removes the given keys at any depth (top-level answers and roster rows). */
 export function stripKeys(value: unknown, names: Set<string>): unknown {
@@ -129,11 +138,19 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     return total;
   }
 
-  /** Seals the personal fields still held in plain text in one project. */
-  async sealProject(t: PrivacyTx, projectId: string): Promise<number> {
+  /**
+   * Seals the personal fields still held in plain text in one project: one page of at most
+   * SEAL_BATCH cases, in id order after `after`, in the caller's transaction. `next` is where the
+   * following page starts, null when this was the last.
+   */
+  async sealProject(
+    t: PrivacyTx,
+    projectId: string,
+    after: string | null = null,
+  ): Promise<{ sealed: number; next: string | null }> {
     const pii = [...(await this.cases.piiFields(t, projectId))];
-    if (!pii.length) return 0;
-    const rows = await t.unsealed(projectId, pii);
+    if (!pii.length) return { sealed: 0, next: null };
+    const rows = await t.unsealed(projectId, pii, SEAL_BATCH, after);
     const fields = new Set(pii);
     for (const r of rows) {
       const sealed = this.cases.pii.seal(this.cases.pii.read(r), fields);
@@ -152,18 +169,35 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
         targetId: projectId,
         details: { cases: rows.length, fields: pii },
       });
-    return rows.length;
+    return {
+      sealed: rows.length,
+      next: rows.length === SEAL_BATCH ? rows[rows.length - 1]!.id : null,
+    };
   }
 
+  /** Every project of every organisation, a page of cases per transaction. */
   async sealAll(): Promise<number> {
     let n = 0;
     let contacts = 0;
     for (const tenantId of await this.engine.allTenantIdsForRetention()) {
-      n += await this.repo.inTenantForRetention(tenantId, async (t) => {
-        let m = 0;
-        for (const id of await t.projectIds()) m += await this.sealProject(t, id);
-        return m;
-      });
+      const projects = await this.repo.inTenantForRetention(tenantId, (t) => t.projectIds());
+      for (const id of projects) {
+        // A project that fails is logged and tried again at the next run; the others go on.
+        try {
+          let after: string | null = null;
+          do {
+            const from: string | null = after;
+            const page: { sealed: number; next: string | null } =
+              await this.repo.inTenantForRetention(tenantId, (t) => this.sealProject(t, id, from));
+            n += page.sealed;
+            after = page.next;
+          } while (after);
+        } catch (e) {
+          this.logger.error(
+            `Sealing failed for project ${id} of ${tenantId}: ${(e as Error).message}`,
+          );
+        }
+      }
       // The direct contacts written before they were encrypted (M11); an organisation that fails
       // is tried again at the next run, without holding up the others.
       try {
@@ -198,44 +232,107 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
   /**
    * Nightly: cases finished longer ago than their project keeps personal data, and, once the
    * project has been closed for that long, its cases left open and the units of its sampling frame
-   * that never became cases (`retentionFrames`).
+   * that never became cases (`retentionFrames`). Short transactions: one per batch of cases, the
+   * recordings' files deleted between them with none open.
    */
   async retentionAll(now = new Date()): Promise<number> {
-    let n = 0;
+    // Counted as each batch commits: a project that fails later keeps what it did.
+    const done = { cases: 0 };
     for (const tenantId of await this.engine.allTenantIdsForRetention()) {
       try {
-        n += await this.repo.inTenantForRetention(tenantId, async (t) => {
-          let m = 0;
+        const due = await this.repo.inTenantForRetention(tenantId, async (t) => {
+          const out: { projectId: string; before: Date }[] = [];
           for (const projectId of await t.projectIds()) {
             const days = (await this.cases.settings(t, projectId)).retention.anonymiseAfterDays;
-            if (!days) continue;
-            const before = new Date(now.getTime() - days * 86_400_000);
-            const due = await t.dueForRetention(projectId, before, RETENTION_BATCH);
-            for (const id of due) await this.anonymise(t, null, projectId, id, 'retention');
-            m += due.length;
-            await this.retentionFrames(t, projectId, before);
+            if (days) out.push({ projectId, before: new Date(now.getTime() - days * 86_400_000) });
           }
-          return m;
+          return out;
         });
+        for (const { projectId, before } of due) {
+          try {
+            await this.retainProject(tenantId, projectId, before, done);
+          } catch (e) {
+            this.logger.error(
+              `Retention failed for project ${projectId} of ${tenantId}: ${(e as Error).message}`,
+            );
+          }
+        }
+        // Recordings of erased cases whose file could not be deleted before: tried again.
+        await this.audio.eraseLeftovers(tenantId);
       } catch (e) {
         this.logger.error(`Retention failed for ${tenantId}: ${(e as Error).message}`);
       }
     }
-    if (n) await this.refreshAnalysis();
-    return n;
+    if (done.cases) await this.refreshAnalysis();
+    return done.cases;
+  }
+
+  /** One project's nightly retention, batch by batch; `done` counts the cases anonymised. */
+  private async retainProject(
+    tenantId: string,
+    projectId: string,
+    before: Date,
+    done: { cases: number },
+  ) {
+    let cases = 0;
+    while (cases < RETENTION_BATCH) {
+      const limit = Math.min(RETENTION_CHUNK, RETENTION_BATCH - cases);
+      const batch = await this.repo.inTenantForRetention(tenantId, async (t) => {
+        const ids = await t.dueForRetention(projectId, before, limit);
+        const files: RecordingFile[] = [];
+        for (const id of ids)
+          files.push(...(await this.anonymise(t, null, projectId, id, 'retention')).recordings);
+        return { count: ids.length, files };
+      });
+      cases += batch.count;
+      done.cases += batch.count;
+      await this.removeRecordings(tenantId, batch.files, true);
+      if (batch.count < limit) break;
+    }
+    let units = 0;
+    while (units < RETENTION_BATCH) {
+      const limit = Math.min(FRAME_CHUNK, RETENTION_BATCH - units);
+      const k = await this.repo.inTenantForRetention(tenantId, (t) =>
+        this.retentionFrames(t, projectId, before, limit),
+      );
+      units += k;
+      if (k < limit) break;
+    }
+  }
+
+  /**
+   * The files of erased recordings, then their rows, after the erasure committed. A failure is
+   * logged and left to the nightly retention (`AudioService.eraseLeftovers`): the case is erased
+   * either way.
+   */
+  private async removeRecordings(tenantId: string, files: RecordingFile[], retention: boolean) {
+    if (!files.length) return;
+    try {
+      await this.audio.removeRecordings(tenantId, files, { retention });
+    } catch (e) {
+      this.logger.error(
+        `Recordings of erased cases of ${tenantId} not deleted, tried again tonight: ${(e as Error).message}`,
+      );
+    }
   }
 
   /**
    * The units of a sampling frame that were not selected keep their personal data (sealed fields,
    * contacts) for supplementary samples and replacements while the project runs; once it has been
    * closed for longer than its retention period nobody will draw from it again, so they go as a
-   * finished case's do. The rest of each unit (stratum, weights, non-personal fields) stays.
+   * finished case's do. The rest of each unit (stratum, weights, non-personal fields) stays. At most
+   * `limit` units in the caller's transaction.
    */
-  async retentionFrames(t: PrivacyTx, projectId: string, before: Date): Promise<number> {
+  async retentionFrames(
+    t: PrivacyTx,
+    projectId: string,
+    before: Date,
+    limit = RETENTION_BATCH,
+  ): Promise<number> {
     const pii = await this.cases.piiFields(t, projectId);
     const withoutPii = (sample: Record<string, unknown>) =>
       Object.fromEntries(Object.entries(sample ?? {}).filter(([k]) => !pii.has(k)));
-    const units = await t.framesDueForRetention(projectId, before, [...pii], RETENTION_BATCH);
+    const units = await t.framesDueForRetention(projectId, before, [...pii], limit);
     if (!units.length) return 0;
     for (const u of units) await t.scrubUnit(u.id, withoutPii(u.sample));
     const imports = [...new Set(units.map((u) => u.importId).filter((x): x is string => !!x))];
@@ -259,11 +356,26 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   /**
+   * A data subject's request to erase a case's personal data (H3): anonymised in one transaction,
+   * then the files of its recordings deleted with none open.
+   */
+  async erase(ctx: AuthContext, projectId: string, caseId: string, note: string) {
+    const { recordings, ...out } = await this.repo.inTenant(ctx.tenantId, (t) =>
+      this.anonymise(t, ctx, projectId, caseId, 'request', note),
+    );
+    await this.removeRecordings(ctx.tenantId, recordings, false);
+    await this.refreshAnalysis();
+    return out;
+  }
+
+  /**
    * Removes a case's personal data and keeps the rest for statistics: personal sample fields
    * (also on its unit of the sampling frame), contacts, answers marked personal (with their
    * history and their double-entry differences), notes, the case copy kept with each
    * interview, call notes, invitation addresses, scanned pages of its paper forms and the
-   * personal values shown as examples in the report of the import it came from.
+   * personal values shown as examples in the report of the import it came from. The recordings
+   * of its interviews are returned, not deleted: their files go after the transaction commits
+   * (`AudioService.removeRecordings`), so Blob Storage is never called with locks held.
    */
   async anonymise(
     t: PrivacyTx,
@@ -272,7 +384,7 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     caseId: string,
     reason: 'retention' | 'request',
     note?: string,
-  ): Promise<{ interviews: number; contacts: number }> {
+  ): Promise<{ interviews: number; contacts: number; recordings: RecordingFile[] }> {
     const c = await t.caseRow(projectId, caseId);
     if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
     const pii = await this.cases.piiFields(t, projectId);
@@ -301,10 +413,7 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
       await t.eraseHistory(iv.id, [...names]);
     }
     // A voice is personal data too: the recordings of these interviews go with them.
-    const recordings = await t.eraseAudio(
-      ivs.map((iv) => iv.id),
-      (key) => this.audio.removeFile(key),
-    );
+    const recordings = await t.recordingsOf(ivs.map((iv) => iv.id));
     // Double-entry differences keep both keyed values: personal ones go, rosters lose theirs.
     for (const m of await t.mismatches(caseId)) {
       const isGone = personal.has(m.variable);
@@ -327,7 +436,7 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
         reason,
         interviews: ivs.length,
         contacts: gone,
-        ...(recordings ? { recordings } : {}),
+        ...(recordings.length ? { recordings: recordings.length } : {}),
         // The request's reference is free text: a person's name or number fits in it, and the
         // audit log outlives every erasure. Kept is its fingerprint, which the reference in the
         // institution's own register of requests matches (SHA-256 of the text as typed, trimmed).
@@ -335,7 +444,7 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
       },
     };
     await t.audit(ctx ? this.audit.fromContext(ctx, entry) : entry);
-    return { interviews: ivs.length, contacts: gone };
+    return { interviews: ivs.length, contacts: gone, recordings };
   }
 
   /**

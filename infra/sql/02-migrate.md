@@ -30,6 +30,20 @@ the passwords and the data; it is only for a local SQL Server with a self-made c
 forgets that connection: the running app keeps only `DATABASE_URL`. Running them as a separate step
 and leaving `DATABASE_ADMIN_URL` out of the app's settings is safer still.)
 
+## Reads that do not wait for writers
+
+After the migrations (outside their transaction, since `ALTER DATABASE … SET` cannot run inside one),
+the application turns `READ_COMMITTED_SNAPSHOT` on if it is off and the owner may (ALTER on the
+database), so reads do not wait for the locks of the nightly retention or a large import. Azure SQL
+Database has it on already; on SQL Server and Managed Instance it starts off. It uses
+`WITH ROLLBACK IMMEDIATE`, once: the transactions other sessions have open in the database at that
+moment are rolled back and their connections closed (idle connections are left alone). Without the
+permission it only logs a warning. With the `db:script` files, or to choose the moment (before a
+deploy, at a quiet time), run [`07-read-committed-snapshot.sql`](07-read-committed-snapshot.sql)
+yourself (safe to repeat).
+`01-create-database.sql` turns it on in the database it creates; `01-existing-database.sql` does not
+touch it. It is a setting of the whole database: if other applications share it, check them first.
+
 ## The SQL users: server logins, no containment
 
 Nothing in these scripts or in the migrations needs or turns on `contained database authentication`

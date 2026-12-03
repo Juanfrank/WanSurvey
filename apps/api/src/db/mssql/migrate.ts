@@ -5,6 +5,7 @@ import { sql, type Kysely } from 'kysely';
 import { createMssqlDb, parseMssqlUrl } from './connection.js';
 import { byCode } from '../../common/sort.js';
 import { log } from '../../common/log.js';
+import { sqlNumber } from '../common.js';
 
 /** The names the migrations were written with: the default of the schema and the application user. */
 export const APP_USER = 'wansurvey_app';
@@ -295,6 +296,80 @@ async function requireUsers(
   }
 }
 
+export type SnapshotState = 'already' | 'enabled' | 'no-permission' | 'busy' | 'failed';
+
+/** What tedious says when the server closed the connection under it. */
+const LOST_CONNECTION = new Set(['ECONNRESET', 'ESOCKET', 'ECONNCLOSED', 'EINVALIDSTATE']);
+
+/** The application lock the migrations take: one process migrates at a time. */
+const MIGRATIONS_LOCK = 'wansurvey.migrations';
+
+/**
+ * Turns READ_COMMITTED_SNAPSHOT on in the current database when it is off, so that reads see the
+ * last committed version of a row instead of waiting for a writer's locks (the nightly retention,
+ * a long import). Azure SQL Database has it on already; SQL Server and Managed Instance start with
+ * it off. `ALTER DATABASE … SET` cannot run inside a transaction, so this runs after the
+ * migrations, on its own, once: afterwards it is on and nothing is done. `WITH ROLLBACK IMMEDIATE`
+ * rolls back whatever other sessions have open in the database at that moment (idle connections
+ * are not touched); it holds the migrations' lock meanwhile and stands aside while another process
+ * migrates ('busy': tried again at the next start). Without the permission (ALTER on the database:
+ * the owner has it), or if it fails, it only warns: the application works either way, with readers
+ * waiting for writers as before (`infra/sql/07-read-committed-snapshot.sql` for the DBA).
+ */
+export async function ensureReadCommittedSnapshot(
+  db: Kysely<Record<string, never>>,
+): Promise<SnapshotState> {
+  const context = { context: 'Migrations' };
+  try {
+    const r = await sql<{ on: boolean | number; can: number | null }>`
+      SELECT d.is_read_committed_snapshot_on AS [on],
+        HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'ALTER') AS can
+      FROM sys.databases d WHERE d.database_id = DB_ID()`.execute(db);
+    const row = r.rows[0];
+    if (row && Number(row.on) === 1) return 'already';
+    if (!row || row.can !== 1) {
+      log().warn(
+        context,
+        'READ_COMMITTED_SNAPSHOT is off and this login may not turn it on (ALTER on the database): readers wait for writers. Ask the DBA to run infra/sql/07-read-committed-snapshot.sql',
+      );
+      return 'no-permission';
+    }
+    // One connection for the lock (owned by the session), the ALTER and the release.
+    const done = await db.connection().execute(async (c) => {
+      const lock = await sql<{ r: number }>`DECLARE @r int;
+        EXEC @r = sp_getapplock @Resource = ${MIGRATIONS_LOCK}, @LockMode = N'Exclusive',
+          @LockOwner = N'Session', @LockTimeout = 0;
+        SELECT @r AS r;`.execute(c);
+      if ((lock.rows[0]?.r ?? -1) < 0) return false;
+      try {
+        await sql`ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE`.execute(
+          c,
+        );
+      } finally {
+        await sql`EXEC sp_releaseapplock @Resource = ${MIGRATIONS_LOCK}, @LockOwner = N'Session'`
+          .execute(c)
+          .catch(() => undefined);
+      }
+      return true;
+    });
+    if (!done) {
+      log().warn(
+        context,
+        'READ_COMMITTED_SNAPSHOT is off and another process is migrating: it is turned on at the next start',
+      );
+      return 'busy';
+    }
+    log().info(context, 'READ_COMMITTED_SNAPSHOT turned on');
+    return 'enabled';
+  } catch (e) {
+    log().warn(
+      context,
+      `READ_COMMITTED_SNAPSHOT could not be turned on (${(e as Error).message}): readers wait for writers. See infra/sql/07-read-committed-snapshot.sql`,
+    );
+    return 'failed';
+  }
+}
+
 /**
  * Ensures the restricted application user exists (password taken from the app's URL), then
  * applies the T-SQL migrations as the owner. On SQL Server and Managed Instance the user is made
@@ -338,88 +413,106 @@ export async function runMssqlMigrations(
   try {
     // One at a time: a second process starting together waits, and finds nothing left to do.
     // The lock belongs to this transaction.
-    await db.transaction().execute(async (tx) => {
-      await sql`DECLARE @r int;
-        EXEC @r = sp_getapplock @Resource = N'wansurvey.migrations', @LockMode = N'Exclusive',
-          @LockOwner = N'Transaction', @LockTimeout = 600000;
-        IF @r < 0 THROW 50002, 'Could not take the migrations lock', 1;`.execute(tx);
-      // The schema first (owned by dbo, the database owner), then the users: the application user
-      // finds the tables by its default schema, so the application names no schema at all.
-      if (schema !== DEFAULT_SCHEMA)
+    const migrate = () =>
+      db.transaction().execute(async (tx) => {
+        await sql`DECLARE @r int;
+          EXEC @r = sp_getapplock @Resource = N'wansurvey.migrations', @LockMode = N'Exclusive',
+            @LockOwner = N'Transaction', @LockTimeout = 600000;
+          IF @r < 0 THROW 50002, 'Could not take the migrations lock', 1;`.execute(tx);
+        // The schema first (owned by dbo, the database owner), then the users: the application user
+        // finds the tables by its default schema, so the application names no schema at all.
+        if (schema !== DEFAULT_SCHEMA)
+          await sql
+            .raw(
+              `IF SCHEMA_ID('${schema}') IS NULL EXEC('CREATE SCHEMA [${schema}] AUTHORIZATION dbo');`,
+            )
+            .execute(tx);
+        // Both users first, so that a missing server permission stops before any migration runs.
+        if (manageUsers) {
+          await sql.raw(userStatement(appUser, schema, nLiteral(password))).execute(tx);
+          if (reader)
+            await sql
+              .raw(userStatement(reader.userName, schema, nLiteral(reader.password)))
+              .execute(tx);
+        } else await requireUsers(tx, schema, [appUser, ...(reader ? [reader.userName] : [])]);
         await sql
           .raw(
-            `IF SCHEMA_ID('${schema}') IS NULL EXEC('CREATE SCHEMA [${schema}] AUTHORIZATION dbo');`,
+            `IF OBJECT_ID('${schema}.__migrations') IS NULL
+          CREATE TABLE ${schema}.__migrations (name nvarchar(200) NOT NULL PRIMARY KEY,
+            applied_at datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET())`,
           )
           .execute(tx);
-      // Both users first, so that a missing server permission stops before any migration runs.
-      if (manageUsers) {
-        await sql.raw(userStatement(appUser, schema, nLiteral(password))).execute(tx);
-        if (reader)
-          await sql
-            .raw(userStatement(reader.userName, schema, nLiteral(reader.password)))
-            .execute(tx);
-      } else await requireUsers(tx, schema, [appUser, ...(reader ? [reader.userName] : [])]);
-      await sql
-        .raw(
-          `IF OBJECT_ID('${schema}.__migrations') IS NULL
-        CREATE TABLE ${schema}.__migrations (name nvarchar(200) NOT NULL PRIMARY KEY,
-          applied_at datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET())`,
-        )
-        .execute(tx);
-      const done = await sql<{
-        name: string;
-      }>`SELECT name FROM ${sql.raw(schema + '.__migrations')}`.execute(tx);
-      const applied = new Set(done.rows.map((r) => r.name));
-      // A new database takes the baseline instead of replaying the migrations it covers.
-      const base = applied.size === 0 && options.baseline !== false ? loadBaseline() : null;
-      if (base) {
-        for (const batch of base.batches) {
-          const text = withNames(batch, names);
-          const run = schema === DEFAULT_SCHEMA ? text : qualifyTables(text, tables, schema);
-          try {
-            await sql.raw(run).execute(tx);
-          } catch (e) {
-            log().error({ context: 'Migrations' }, `The baseline failed on: ${run.slice(0, 300)}`);
-            throw e;
+        const done = await sql<{
+          name: string;
+        }>`SELECT name FROM ${sql.raw(schema + '.__migrations')}`.execute(tx);
+        const applied = new Set(done.rows.map((r) => r.name));
+        // A new database takes the baseline instead of replaying the migrations it covers.
+        const base = applied.size === 0 && options.baseline !== false ? loadBaseline() : null;
+        if (base) {
+          for (const batch of base.batches) {
+            const text = withNames(batch, names);
+            const run = schema === DEFAULT_SCHEMA ? text : qualifyTables(text, tables, schema);
+            try {
+              await sql.raw(run).execute(tx);
+            } catch (e) {
+              log().error(
+                { context: 'Migrations' },
+                `The baseline failed on: ${run.slice(0, 300)}`,
+              );
+              throw e;
+            }
+          }
+          log().info(
+            { context: 'Migrations' },
+            `Baseline applied (${base.covers.length} migrations)`,
+          );
+          for (const name of base.covers) {
+            await sql`INSERT INTO ${sql.raw(schema + '.__migrations')} (name) VALUES (${name})`.execute(
+              tx,
+            );
+            applied.add(name);
           }
         }
-        log().info(
-          { context: 'Migrations' },
-          `Baseline applied (${base.covers.length} migrations)`,
-        );
-        for (const name of base.covers) {
-          await sql`INSERT INTO ${sql.raw(schema + '.__migrations')} (name) VALUES (${name})`.execute(
+        for (const file of files) {
+          if (applied.has(file.name)) continue;
+          for (const batch of file.batches) {
+            const text = withNames(batch, names);
+            if (!text) continue;
+            const run = schema === DEFAULT_SCHEMA ? text : qualifyTables(text, tables, schema);
+            try {
+              await sql.raw(run).execute(tx);
+            } catch (e) {
+              // A failed statement dooms the transaction and its rollback hides the cause: say it here.
+              log().error(
+                { context: 'Migrations' },
+                `Migration ${file.name} failed on: ${run.slice(0, 300)}`,
+              );
+              throw e;
+            }
+          }
+          await sql`INSERT INTO ${sql.raw(schema + '.__migrations')} (name) VALUES (${file.name})`.execute(
             tx,
           );
-          applied.add(name);
+          log().info({ context: 'Migrations' }, `Applied ${file.name}`);
         }
-      }
-      for (const file of files) {
-        if (applied.has(file.name)) continue;
-        for (const batch of file.batches) {
-          const text = withNames(batch, names);
-          if (!text) continue;
-          const run = schema === DEFAULT_SCHEMA ? text : qualifyTables(text, tables, schema);
-          try {
-            await sql.raw(run).execute(tx);
-          } catch (e) {
-            // A failed statement dooms the transaction and its rollback hides the cause: say it here.
-            log().error(
-              { context: 'Migrations' },
-              `Migration ${file.name} failed on: ${run.slice(0, 300)}`,
-            );
-            throw e;
-          }
-        }
-        await sql`INSERT INTO ${sql.raw(schema + '.__migrations')} (name) VALUES (${file.name})`.execute(
-          tx,
-        );
-        log().info({ context: 'Migrations' }, `Applied ${file.name}`);
-      }
-      // The read-only user of the analysis model: it reads the model's views without personal data
-      // (`bi_lector_*`) and nothing else, neither the model's tables nor the application's.
-      if (reader) await sql.raw(readerStatements(schema, reader.userName)).execute(tx);
-    });
+        // The read-only user of the analysis model: it reads the model's views without personal data
+        // (`bi_lector_*`) and nothing else, neither the model's tables nor the application's.
+        if (reader) await sql.raw(readerStatements(schema, reader.userName)).execute(tx);
+      });
+    try {
+      await migrate();
+    } catch (e) {
+      // Another process turning READ_COMMITTED_SNAPSHOT on (`WITH ROLLBACK IMMEDIATE`) closes the
+      // connection of a migration waiting for its lock, once, on the first start of a version that
+      // does it: tried again on a new connection. Any other failure stands.
+      if (sqlNumber(e) !== undefined || !LOST_CONNECTION.has((e as { code?: string }).code ?? ''))
+        throw e;
+      log().warn({ context: 'Migrations' }, `Migrations tried again: ${(e as Error).message}`);
+      await new Promise((r) => setTimeout(r, 2000));
+      await migrate();
+    }
+    // After the transaction: ALTER DATABASE … SET cannot run inside one.
+    await ensureReadCommittedSnapshot(db);
   } finally {
     await db.destroy();
   }

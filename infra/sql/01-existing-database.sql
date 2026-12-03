@@ -29,6 +29,10 @@
   The tables go in their own schema (DATABASE_SCHEMA, for example "survey"), created by the
   migrations or by 03-users.sql; nothing existing is altered. The application's user and the
   read-only one are made as described in 02-migrate.md.
+
+  READ_COMMITTED_SNAPSHOT (reads that do not wait for writers) is not changed here. The migrations
+  turn it on, once, when the owner may (07-read-committed-snapshot.sql says how and what it costs).
+  It is a setting of the whole database: if other applications share it, check them with it first.
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
