@@ -122,3 +122,14 @@ export const contactSeal = {
     return value === null || value === undefined ? null : this.hash(value, keys);
   },
 };
+
+/**
+ * The name of a value (an e-mail address) in rate-limit counters, which live in Redis: a keyed
+ * hash of its own (not the contact index's), trimmed and in lower case, so the counters never
+ * hold the value and cannot be matched to the database's lookup hashes.
+ */
+export function limitKey(value: string, keys = appKeys()): string {
+  return createHmac('sha256', keys.derive('wansurvey-limit-key'))
+    .update(value.trim().toLowerCase())
+    .digest('base64url');
+}

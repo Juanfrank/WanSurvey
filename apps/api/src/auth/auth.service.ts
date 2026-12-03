@@ -25,7 +25,7 @@ import {
   sha256Hex,
   totpStep,
 } from '../common/crypto.js';
-import { keysOf, SEALED } from '../common/keys.js';
+import { keysOf, limitKey, SEALED } from '../common/keys.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { AUTH_REPO, type AuthRepo, type AuthTx, type TokenPurpose } from './auth-repo.js';
 import { SsoConfigs } from './sso-config.js';
@@ -35,9 +35,12 @@ import { isUuid, type UserTenant } from '../db/common.js';
 import { byCode } from '../common/sort.js';
 import { Tenancy } from '../tenants/tenancy.js';
 import { JobsService } from '../jobs/jobs.service.js';
+import { Once } from '../common/throttle.js';
 
 /** The background job that sends a password reset link (see `forgotPassword`). */
 const RESET_JOB = 'auth.password_reset_mail';
+/** Reset links one address can ask for in an hour (L8); the ones past it are dropped quietly. */
+const FORGOT_PER_HOUR = 3;
 
 export const MIN_PASSWORD_LENGTH = 10;
 
@@ -113,7 +116,12 @@ export class AuthService implements OnModuleInit {
     private readonly tenancy: Tenancy,
     private readonly jobs: JobsService,
     @Inject(ThrottlerStorage) private readonly throttle: ThrottlerStorage,
-  ) {}
+  ) {
+    this.notices = new Once(throttle);
+  }
+
+  /** Lock notices sent lately, one a day per account (`notifyLocked`). */
+  private readonly notices: Once;
 
   onModuleInit() {
     this.jobs.register(RESET_JOB, (d) =>
@@ -648,14 +656,24 @@ export class AuthService implements OnModuleInit {
   }
 
   private async notifyLocked(userId: string, until: Date) {
-    const row = await this.repo.contactOf(userId);
-    if (!row) return;
-    await this.mailer.send({
-      to: row.email,
-      subject: 'Your WanSurvey account is locked for a while',
-      text: `Hello ${row.name},\n\nThere were ${this.config.LOGIN_LOCK_AFTER} failed attempts in a row to sign in to your WanSurvey account, so it is locked until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC. Until then even the right password is refused.\n\nIf it was not you, someone may be guessing your password: choose a new one once the lock ends, and tell your administrator.`,
-      idempotencyKey: `locked:${userId}:${until.getTime()}`,
-    });
+    // At most one notice a day per account (L8): anyone who knows the address can lock it again
+    // every LOGIN_LOCK_MINUTES. Claimed where the rate limits are (Redis when configured), and
+    // given back when the notice could not be sent, so a later lock that day still tells.
+    const key = `lock-notice:${userId}`;
+    if (!(await this.notices.claim(key, 86_400_000))) return;
+    try {
+      const row = await this.repo.contactOf(userId);
+      if (!row) return;
+      await this.mailer.send({
+        to: row.email,
+        subject: 'Your WanSurvey account is locked for a while',
+        text: `Hello ${row.name},\n\nThere were ${this.config.LOGIN_LOCK_AFTER} failed attempts in a row to sign in to your WanSurvey account, so it is locked until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC. Until then even the right password is refused.\n\nIf it was not you, someone may be guessing your password: choose a new one once the lock ends, and tell your administrator.`,
+        idempotencyKey: `locked:${userId}:${until.getTime()}`,
+      });
+    } catch (e) {
+      await this.notices.release(key);
+      throw e;
+    }
   }
 
   // --- invitations and password reset -------------------------------------------
@@ -750,6 +768,16 @@ export class AuthService implements OnModuleInit {
    * it runs.)
    */
   async forgotPassword(input: { email: string }, client: ClientInfo) {
+    // At most FORGOT_PER_HOUR a hour per address, whoever asks from wherever (L8): more would
+    // fill a mailbox. The ones past it are dropped without a word, with the same answer.
+    const hits = await this.throttle.increment(
+      `forgot:${limitKey(input.email, keysOf(this.config))}`,
+      3_600_000,
+      FORGOT_PER_HOUR,
+      0,
+      'forgot',
+    );
+    if (hits.totalHits > FORGOT_PER_HOUR) return;
     await this.jobs.offer(RESET_JOB, {
       email: input.email,
       ip: client.ip,

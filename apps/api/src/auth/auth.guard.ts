@@ -8,6 +8,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { ThrottlerStorage } from '@nestjs/throttler';
 import type { ApiKeyScope, Permission } from '@wansurvey/schema';
 import { ApiKeysService } from '../apikeys/api-keys.service.js';
 import {
@@ -26,6 +27,13 @@ import {
 } from '../common/auth-context.js';
 import { CSRF_HEADER, SESSION_COOKIE } from '../common/cookies.js';
 import { safeEqual, sha256Hex } from '../common/crypto.js';
+import {
+  forgetCredential,
+  isKnownAnywhere,
+  isKnownCredential,
+  rememberCredential,
+} from '../common/known-credentials.js';
+import { AuthFailureLimit, ipOf, tooManyFailures } from '../common/throttle.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { AUTH_REPO, grantsOf, heldGrantsOf, type AuthRepo } from './auth-repo.js';
 import { isUuid } from '../db/common.js';
@@ -51,13 +59,18 @@ export function parseSessionCookie(value: unknown): { tenantId: string; token: s
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
+  private readonly failures: AuthFailureLimit;
+
   constructor(
     private readonly reflector: Reflector,
     @Inject(AUTH_REPO) private readonly repo: AuthRepo,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly keys: ApiKeysService,
     private readonly tenancy: Tenancy,
-  ) {}
+    @Inject(ThrottlerStorage) storage: ThrottlerStorage,
+  ) {
+    this.failures = new AuthFailureLimit(config.AUTH_FAILURES_PER_IP, storage);
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
@@ -66,13 +79,17 @@ export class AuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<AuthedRequest>();
     // The integration API: a bearer key and nothing else (no cookie, no CSRF, no person).
     if (this.reflector.getAllAndOverride<boolean>(EXT_API, targets)) {
-      req.auth = await this.loadKey(
-        req,
-        this.reflector.get<ApiKeyScope>(EXT_SCOPE, context.getHandler()),
+      const header = req.headers.authorization ?? '';
+      req.auth = await this.checked(context, `key:${header}`, () =>
+        this.loadKey(req, this.reflector.get<ApiKeyScope>(EXT_SCOPE, context.getHandler())),
       );
       return true;
     }
-    const auth = await this.loadSession(req);
+    const cookie = req.cookies?.[SESSION_COOKIE] as unknown;
+    const auth =
+      typeof cookie === 'string' && parseSessionCookie(cookie)
+        ? await this.checked(context, cookie, () => this.loadSession(req))
+        : await this.loadSession(req);
     req.auth = auth;
 
     const allowPending = this.reflector.getAllAndOverride<boolean>(ALLOW_PENDING_MFA, targets);
@@ -133,6 +150,48 @@ export class AuthGuard implements CanActivate {
         });
     }
     return true;
+  }
+
+  /**
+   * Opens a credential the database has to check (a session cookie or an API key), counting a
+   * refusal against the request's address; an address with too many refusals lately gets 429
+   * before the database is asked, unless this credential was accepted here lately (L16).
+   */
+  private async checked<T>(
+    context: ExecutionContext,
+    credential: string,
+    open: () => Promise<T>,
+  ): Promise<T> {
+    const req = context.switchToHttp().getRequest<AuthedRequest>();
+    const ip = ipOf(req as unknown as Record<string, unknown>);
+    let leave = () => {};
+    try {
+      if (!isKnownCredential(credential)) {
+        const entry = await this.failures.enter(ip);
+        leave = entry.leave;
+        // Over the limit: only a credential another instance accepted lately is looked up.
+        if (entry.wait > 0 && !(await isKnownAnywhere(credential))) {
+          context
+            .switchToHttp()
+            .getResponse<{ setHeader(n: string, v: string): void }>()
+            .setHeader('Retry-After', String(entry.wait));
+          throw tooManyFailures();
+        }
+      }
+      let opened: T;
+      try {
+        opened = await open();
+      } catch (e) {
+        // Whatever went wrong, it is not known to be good any more; only a refusal counts.
+        forgetCredential(credential);
+        if (e instanceof UnauthorizedException) await this.failures.fail(ip);
+        throw e;
+      }
+      rememberCredential(credential);
+      return opened;
+    } finally {
+      leave();
+    }
   }
 
   private async loadKey(req: AuthedRequest, scope: ApiKeyScope | undefined): Promise<AuthContext> {
