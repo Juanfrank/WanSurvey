@@ -48,19 +48,81 @@ function cellText(v: CellValue): string {
 const trimRow = (r: string[]) => r.map((c) => c.trim());
 const isBlank = (r: string[]) => r.every((c) => c === '');
 
-/**
- * Reads a CSV or XLSX sample file into a header row and string cells. CSV encoding and
- * delimiter are detected; XLSX dates become ISO dates. Fails clearly on unreadable files.
- */
-/** Rows above the data a sheet may have (titles, notes, the header) on top of `maxRows`. */
+/** Rows above the data a file may have (titles, notes, the header) on top of `maxRows`. */
 const HEADER_ROWS = 20;
-/** Columns of a sample: far more than any real one, far fewer than a hostile 16,384. */
-export const MAX_XLSX_COLUMNS = 500;
-/** Cells of the sheet's box (rows × columns): about 16 MB of slots at most. */
-export const MAX_XLSX_CELLS = 2_000_000;
+/**
+ * Columns of a sample, in a workbook or a CSV: far more than any real one, far fewer than a
+ * hostile 16,384 (XLSX) or a header line made of nothing but delimiters (CSV).
+ */
+export const MAX_COLUMNS = 500;
+/** Cells of the file's box (rows × widest row): about 16 MB of slots at most. */
+export const MAX_CELLS = 2_000_000;
 /** Bytes a single part of the workbook may inflate to (the sheet's XML). */
 export const MAX_XLSX_BYTES = 100 * 1024 * 1024;
+/** Size of one CSV record (its fields, without the delimiters): 64 KB. */
+export const MAX_CSV_RECORD_SIZE = 64 * 1024;
 
+const tooLarge = () =>
+  new SampleFileError(
+    `The file is too large to read (at most ${MAX_COLUMNS} columns and ${MAX_CELLS.toLocaleString('en')} cells)`,
+  );
+const tooWide = (width: number | string) =>
+  new SampleFileError(`The file has ${width} columns; the limit is ${MAX_COLUMNS}`);
+const tooLong = (maxRows: number) =>
+  new SampleFileError(`The file has more than ${maxRows} rows; the limit is ${maxRows}`);
+
+/**
+ * Reads a delimited file with the same bounds as a workbook: `maxRows` rows plus the rows
+ * above the data, `MAX_COLUMNS` fields in any record and `MAX_CELLS` in the box (data rows ×
+ * widest record). The checks run while parsing, so a small hostile file (a header of
+ * thousands of delimiters over thousands of short lines) is refused before it is spread out
+ * in memory, and a long one stops being read soon after the row limit.
+ */
+function parseDelimited(text: string, delimiter: string, maxRows: number): string[][] {
+  const maxRecords = maxRows + HEADER_ROWS + 1;
+  let records = 0;
+  let filled = 0;
+  let width = 0;
+  try {
+    return parseCsv(text, {
+      delimiter,
+      relax_column_count: true,
+      skip_empty_lines: false,
+      max_record_size: MAX_CSV_RECORD_SIZE,
+      // Delimiters do not count towards csv-parse's record size, so the width is checked field
+      // by field: a line of a million commas stops at its 501st field.
+      cast: (value, ctx) => {
+        if (ctx.index >= MAX_COLUMNS) throw tooWide(`more than ${MAX_COLUMNS}`);
+        return value;
+      },
+      on_record: (record: string[]) => {
+        records++;
+        // Blank lines (or lines of bare delimiters, as spreadsheets export) after the data do
+        // not count towards the rows, as below; but a file of mostly blank lines stops too.
+        if (record.some((c) => c.trim() !== '')) filled++;
+        if (filled > maxRecords || records > 2 * maxRecords) throw tooLong(maxRows);
+        width = Math.max(width, record.length);
+        // The header and the lines above it are not part of the box, so that `maxRows` rows of
+        // a few columns fit as they do in a workbook.
+        if ((records - HEADER_ROWS - 1) * width > MAX_CELLS) throw tooLarge();
+        return record;
+      },
+    }) as string[][];
+  } catch (e) {
+    if (e instanceof SampleFileError) throw e;
+    if ((e as { code?: string }).code === 'CSV_MAX_RECORD_SIZE')
+      throw new SampleFileError(
+        `A line of the file is longer than ${MAX_CSV_RECORD_SIZE / 1024} KB`,
+      );
+    throw new SampleFileError(`The CSV could not be read: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * Reads a CSV or XLSX sample file into a header row and string cells. CSV encoding and
+ * delimiter are detected; XLSX dates become ISO dates. Fails clearly on unreadable files and
+ * on files beyond the bounds above, whatever their format.
+ */
 export async function parseSampleFile(
   buf: Buffer,
   fileName: string,
@@ -82,22 +144,18 @@ export async function parseSampleFile(
         // A hostile workbook stays small: a few hundred bytes can describe a sheet whose box is
         // billions of cells, and a small entry can inflate to gigabytes (a zip bomb).
         maxRows: opts.maxRows + HEADER_ROWS + 1,
-        maxTotalCells: MAX_XLSX_CELLS,
+        maxTotalCells: MAX_CELLS,
         maxDecompressedBytes: MAX_XLSX_BYTES,
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : '';
-      if (/cells|decompress|bounding|too large|exceed/i.test(msg))
-        throw new SampleFileError(
-          `The workbook is too large to read (at most ${MAX_XLSX_COLUMNS} columns and ${MAX_XLSX_CELLS.toLocaleString('en')} cells)`,
-        );
+      if (/cells|decompress|bounding|too large|exceed/i.test(msg)) throw tooLarge();
       throw new SampleFileError('This is not a readable .xlsx file');
     }
     const ws = wb.sheets[0];
     if (!ws) throw new SampleFileError(`No worksheet ${opts.sheet ?? ''}`.trim());
     const width = ws.rows.reduce((m, r) => Math.max(m, r.length), 0);
-    if (width > MAX_XLSX_COLUMNS)
-      throw new SampleFileError(`The sheet has ${width} columns; the limit is ${MAX_XLSX_COLUMNS}`);
+    if (width > MAX_COLUMNS) throw tooWide(width);
     // Formula results and rich text arrive as their text; a cell holding an error stays empty.
     table = ws.rows.map((row, r) =>
       row.map((v, c) => (ws.cells?.get(`${r},${c}`)?.type === 'error' ? '' : cellText(v))),
@@ -106,11 +164,7 @@ export async function parseSampleFile(
   } else if (lower.endsWith('.csv') || lower.endsWith('.txt') || lower.endsWith('.tsv')) {
     const { text, encoding } = decode(buf);
     const delimiter = lower.endsWith('.tsv') ? '\t' : sniffDelimiter(text);
-    try {
-      table = parseCsv(text, { delimiter, relax_column_count: true, skip_empty_lines: false });
-    } catch (e) {
-      throw new SampleFileError(`The CSV could not be read: ${(e as Error).message}`);
-    }
+    table = parseDelimited(text, delimiter, opts.maxRows);
     extra = { encoding, delimiter };
   } else {
     throw new SampleFileError('Upload a .csv or .xlsx file');

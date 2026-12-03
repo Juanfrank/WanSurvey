@@ -358,6 +358,32 @@ describe.skipIf(!configured)('SQL Server: people registry and no contact', () =>
     ).toBe(403);
   });
 
+  it('reads a CSV for the loads with the same bounds as a spreadsheet', async () => {
+    const read = (text: string) =>
+      admin.agent
+        .post(reg('/read-file'))
+        .set('x-csrf-token', admin.csrf)
+        .attach('file', Buffer.from(text), 'lista.csv');
+    const ok = await read('Valor;Motivo\n+51987000802;no llamar\n');
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.rows).toEqual([{ valor: '+51987000802', motivo: 'no llamar' }]);
+    // ~200 KB: a header of 100,000 commas over 50,000 short lines (it used to take ~700 MB).
+    const t0 = performance.now();
+    const wide = await read(`${','.repeat(99_999)}\n${'a\n'.repeat(50_000)}`);
+    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(wide.status).toBe(422);
+    expect(wide.body).toMatchObject({
+      code: 'UNREADABLE_FILE',
+      message: expect.stringMatching(/columns; the limit is 500/),
+    });
+    const long = await read(`Valor,Motivo\n+51987000803,${'x'.repeat(70_000)}\n`);
+    expect(long.status).toBe(422);
+    expect(long.body.message).toMatch(/longer than 64 KB/);
+    const rows = await read(`Valor\n${'+51987000804\n'.repeat(20_030)}`);
+    expect(rows.status).toBe(422);
+    expect(rows.body.message).toMatch(/the limit is 20000/);
+  });
+
   it('does not download to a device a case whose person asked not to be contacted there', async () => {
     const free = await newCase(t.owner, tenant.id, project, { holder: interviewerUser.id });
     await newContact(t.owner, tenant.id, free, { value: '+51987000901' });

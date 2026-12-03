@@ -82,3 +82,104 @@ describe('sample files in Excel', () => {
     expect(file.headers).toHaveLength(30);
   });
 });
+
+describe('sample files in CSV', () => {
+  const csv = (text: string) => Buffer.from(text, 'utf-8');
+
+  it('reads a normal file: delimiter, encoding, trimmed cells, short rows filled', async () => {
+    const file = await parseSampleFile(
+      csv('id;nombre;edad\n1; Ana ;30\n2;"Luis; hijo"\n\n'),
+      'm.csv',
+      { maxRows: 10 },
+    );
+    expect(file).toEqual({
+      headers: ['id', 'nombre', 'edad'],
+      rows: [
+        ['1', 'Ana', '30'],
+        ['2', 'Luis; hijo', ''],
+      ],
+      encoding: 'utf-8',
+      delimiter: ';',
+    });
+    const latin = await parseSampleFile(
+      Buffer.from([0x69, 0x64, 0x0a, 0x4e, 0xfa, 0x6e]),
+      'm.csv',
+      {
+        maxRows: 10,
+      },
+    );
+    expect(latin).toMatchObject({ encoding: 'windows-1252', rows: [['Nún']] });
+  });
+
+  it('refuses a small hostile file quickly and without spreading it out in memory', async () => {
+    // ~200 KB: a header of 100,000 commas over 50,000 lines of one letter. Filled to the header's
+    // width, it used to take the process to ~700 MB.
+    const hostile = csv(`${','.repeat(99_999)}\n${'a\n'.repeat(50_000)}`);
+    const rss = process.memoryUsage().rss;
+    const heap = process.memoryUsage().heapUsed;
+    const t0 = performance.now();
+    await expect(parseSampleFile(hostile, 'm.csv', { maxRows: 200_000 })).rejects.toThrow(
+      /more than 500 columns; the limit is 500/,
+    );
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(process.memoryUsage().heapUsed - heap).toBeLessThan(100 * 1024 * 1024);
+    expect(process.memoryUsage().rss - rss).toBeLessThan(100 * 1024 * 1024);
+  });
+
+  it('refuses a box beyond 2,000,000 cells, a wide row and an over-long record', async () => {
+    // 500 columns: 4,000 rows fill the box (the header and the lines a file may have above it
+    // are not part of it); 4,100 do not.
+    const box = (rows: number) => csv(`h${','.repeat(499)}\n${'a\n'.repeat(rows)}`);
+    expect((await parseSampleFile(box(4_000), 'm.csv', { maxRows: 200_000 })).rows).toHaveLength(
+      4_000,
+    );
+    const wide = box(4_100);
+    await expect(parseSampleFile(wide, 'm.csv', { maxRows: 200_000 })).rejects.toThrow(
+      /too large to read \(at most 500 columns and 2,000,000 cells\)/,
+    );
+    // The header is narrow, a later row is not.
+    const row = csv(`id,v\n1,2\n${'x,'.repeat(600)}\n`);
+    await expect(parseSampleFile(row, 'm.csv', { maxRows: 10 })).rejects.toThrow(
+      /columns; the limit is 500/,
+    );
+    const long = csv(`id,texto\n1,${'x'.repeat(70_000)}\n`);
+    await expect(parseSampleFile(long, 'm.csv', { maxRows: 10 })).rejects.toThrow(
+      /longer than 64 KB/,
+    );
+    const quoted = csv(`id,texto\n1,"${'y'.repeat(70_000)}"\n`);
+    await expect(parseSampleFile(quoted, 'm.csv', { maxRows: 10 })).rejects.toThrow(
+      /longer than 64 KB/,
+    );
+  });
+
+  it('stops reading a long file at the row limit, but not for blank lines', async () => {
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => String(i)).join('\n');
+    await expect(parseSampleFile(csv(`id\n${lines(6)}`), 'm.csv', { maxRows: 5 })).rejects.toThrow(
+      /6 rows; the limit is 5/,
+    );
+    // Far past the limit: refused at the first row past it and the rows above the data.
+    await expect(
+      parseSampleFile(csv(`id\n${lines(100_000)}`), 'm.csv', { maxRows: 5 }),
+    ).rejects.toThrow(/more than 5 rows; the limit is 5/);
+    // Lines of bare delimiters after the data, as spreadsheets export, are not rows.
+    const file = await parseSampleFile(
+      csv(`id;v\n${'1;2\n'.repeat(5)}${';\n'.repeat(40)}`),
+      'm.csv',
+      { maxRows: 5 },
+    );
+    expect(file.rows).toHaveLength(5);
+    // But a file of mostly blank lines is not read to its end either.
+    await expect(
+      parseSampleFile(csv(`id\n1\n${'\n'.repeat(1_000_000)}`), 'm.csv', { maxRows: 5 }),
+    ).rejects.toThrow(/more than 5 rows; the limit is 5/);
+  });
+
+  it('still reads a real large file', async () => {
+    const header = Array.from({ length: 10 }, (_, i) => `col${i}`);
+    const body = Array.from({ length: 20_000 }, (_, r) => header.map((_, c) => `${r}-${c}`));
+    const text = [header, ...body].map((r) => r.join(',')).join('\r\n');
+    const file = await parseSampleFile(csv(text), 'm.csv', { maxRows: 20_000 });
+    expect(file.headers).toEqual(header);
+    expect(file.rows).toEqual(body);
+  });
+});
