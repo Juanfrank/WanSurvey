@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
+import { bodyParsers } from '../common/body-limits.js';
+import { plainBodiesOnly } from '../common/plain-body.js';
 import { compress, isApiPath, serveWeb } from '../common/web.js';
 import { VERSION } from '../version.js';
 import type { Diagnosis } from './diagnose.js';
@@ -25,10 +27,14 @@ export async function startSetup(
 ): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(SetupModule, {
     logger: new NestLog(),
+    // The same body parsers as the application's (sizes and depth by route), not Nest's.
+    bodyParser: false,
   });
   app.disable('x-powered-by');
   app.use(compress());
   if (env.WEB_DIST) serveWeb(app, env.WEB_DIST, env.NODE_ENV === 'production');
+  app.use(plainBodiesOnly());
+  app.use(bodyParsers());
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (!isApiPath(req.path)) return next();
     res.setHeader('Cache-Control', 'no-store');

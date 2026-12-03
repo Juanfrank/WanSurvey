@@ -354,10 +354,16 @@ const Env = z.object({
   LOGIN_LOCK_AFTER: z.coerce.number().int().min(0).default(10),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
   /**
-   * Requests per minute from one IP address over all routes: a ceiling against floods. A field
+   * Requests per minute from one IP address to each route: a ceiling against floods. A field
    * office behind one address shares it, so it is well above one person's needs.
    */
   RATE_LIMIT_PER_IP: z.coerce.number().int().positive().default(5000),
+  /**
+   * Requests per minute from one IP address (IPv6: its /64) over all routes together, counted
+   * before the body is read; beyond it 429 with Retry-After. A field office behind one address
+   * shares it. 0 turns it off.
+   */
+  RATE_LIMIT_PER_IP_TOTAL: z.coerce.number().int().min(0).default(1200),
   /** Sample import limits. */
   IMPORT_MAX_MB: z.coerce.number().positive().default(20),
   IMPORT_MAX_ROWS: z.coerce.number().int().positive().default(200_000),

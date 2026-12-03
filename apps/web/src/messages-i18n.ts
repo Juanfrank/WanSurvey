@@ -122,6 +122,10 @@ export const messagesEn = {
   },
   apiError: {
     BUSY: 'The server is busy right now. Please try again in a moment.',
+    TOO_MANY_REQUESTS:
+      'Too many requests from this network in a short time. Wait a minute and try again.',
+    PAYLOAD_TOO_LARGE: 'What you are sending is too large for the server.',
+    JSON_TOO_DEEP: 'What you are sending is nested too deeply for the server.',
     FIELDWORK_DATES: 'Fieldwork ends before it starts: check the dates.',
     LINKS_EXPIRY_PAST: 'That end date has already passed: choose a later day.',
     THEME_CONTRAST:
@@ -446,6 +450,10 @@ export const messagesEs: MessagesCatalogue = {
   },
   apiError: {
     BUSY: 'El servidor está ocupado en este momento. Inténtelo de nuevo en unos segundos.',
+    TOO_MANY_REQUESTS:
+      'Demasiadas solicitudes desde esta red en poco tiempo. Espere un minuto e inténtelo de nuevo.',
+    PAYLOAD_TOO_LARGE: 'Lo que está enviando es demasiado grande para el servidor.',
+    JSON_TOO_DEEP: 'Lo que está enviando tiene demasiados niveles anidados para el servidor.',
     FIELDWORK_DATES: 'El trabajo de campo termina antes de empezar: revise las fechas.',
     LINKS_EXPIRY_PAST: 'Esa fecha de vencimiento ya pasó: elija un día posterior.',
     THEME_CONTRAST:
