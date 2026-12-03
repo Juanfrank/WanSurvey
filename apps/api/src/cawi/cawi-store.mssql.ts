@@ -216,8 +216,10 @@ export class CawiStore {
       }));
       const res = await sql<{ n: number }>`
         INSERT INTO invitations (id, tenant_id, project_id, questionnaire_id, wave_id, case_id,
-          contact_id, email, email_hash, token_hash, token_enc, language, status, sent_at, expires_at)
+          case_external_id, contact_id, email, email_hash, token_hash, token_enc, language, status,
+          sent_at, expires_at)
         SELECT j.id, ${v.tenantId}, ${v.projectId}, ${v.questionnaireId}, ${v.waveId}, j.caseId,
+          (SELECT c.external_id FROM cases c WHERE c.id = j.caseId),
           j.contactId, j.email, j.emailHash, j.tokenHash, j.tokenEnc, j.language, j.status,
           CASE WHEN j.status = 'sent' THEN SYSDATETIMEOFFSET() ELSE NULL END,
           (SELECT w.links_expire_at FROM waves w WHERE w.id = ${v.waveId})
