@@ -1,3 +1,4 @@
+import { SetupProgress } from './setup.js';
 import { z } from 'zod';
 import { CatiSettings } from './cati.js';
 import { EarlyExitSettings } from './exit-reasons.js';
@@ -334,6 +335,8 @@ export const ProjectSettings = z.object({
   retention: RetentionSettings.default(RetentionSettings.parse({})),
   /** Interviewer keyboard shortcuts (slice 13). */
   shortcuts: ShortcutSettings.default(DEFAULT_SHORTCUTS),
+  /** The setup wizard's confirmations and skipped steps (ADR 0003). */
+  setup: SetupProgress.default(SetupProgress.parse({})),
 });
 export type ProjectSettings = z.infer<typeof ProjectSettings>;
 
