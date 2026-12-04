@@ -1,0 +1,211 @@
+import { expect, test, type Page } from './fixtures.js';
+import { expectAccessible, login, pickOrganisation, shot } from './helpers.js';
+
+const CODE = `TEL${Date.now() % 100000}`;
+const NAME = `Phone survey ${CODE}`;
+
+/** A frame of 20 people with a phone each. */
+function frame() {
+  const rows = ['id,first_name,phone'];
+  for (let i = 1; i <= 20; i++)
+    rows.push(
+      [`T${String(i).padStart(3, '0')}`, `Person ${i}`, `96${1000000 + i * 3191}`].join(','),
+    );
+  return Buffer.from(rows.join('\n'));
+}
+
+const steps = (page: Page) => page.getByRole('navigation', { name: 'Setup steps' });
+const step = (page: Page, name: string) =>
+  steps(page).getByRole('button', { name: new RegExp(`^${name}`) });
+const heading = (page: Page, name: string) =>
+  page.getByRole('heading', { level: 2, name, exact: true });
+const actions = (page: Page) => page.getByTestId('setup-actions');
+
+test('a phone project from creation to open fieldwork, through its setup', async ({ page }) => {
+  test.setTimeout(180_000);
+  await login(page);
+  await pickOrganisation(page, 'Demo Research');
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Projects', exact: true })
+    .click();
+
+  // Created with one mode, the telephone: the setup opens at its first step.
+  await page.getByRole('button', { name: 'New project' }).click();
+  const form = page.getByRole('form', { name: 'New project' });
+  await form.getByLabel('Name').fill(NAME);
+  await form.getByLabel('Code').fill(CODE);
+  for (const m of ['Face to face', 'Web', 'Paper'])
+    await form.getByRole('checkbox', { name: m, exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/setup/);
+  const setupUrl = page.url().replace(/\?.*$/, '');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(NAME);
+  // Only the steps a phone survey needs, in the order the work happens.
+  await expect(steps(page).locator('[data-step]')).toHaveCount(8);
+  expect(
+    await steps(page)
+      .locator('[data-step]')
+      .evaluateAll((b) => b.map((x) => x.getAttribute('data-step'))),
+  ).toEqual([
+    'settings',
+    'members',
+    'questionnaire',
+    'sample',
+    'calling',
+    'assignment',
+    'test',
+    'open',
+  ]);
+  await expect(step(page, 'Settings')).toHaveAttribute('aria-current', 'step');
+  await expect(heading(page, 'Settings')).toBeVisible();
+  await expectAccessible(page);
+  await shot(page, 'setup-settings');
+
+  // On a phone: "Step 1 of 8", which opens the list.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const stepOf = page.getByTestId('setup-step-of');
+  await expect(stepOf).toHaveText(/Step 1 of 8 · Settings/);
+  await expect(step(page, 'Members')).toBeHidden();
+  await stepOf.click();
+  await expect(step(page, 'Members')).toBeVisible();
+  await shot(page, 'setup-phone', { fullPage: false });
+  await stepOf.click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // 1. Settings: the fieldwork dates, and the legal basis for calling people.
+  await expect(page.getByTestId('setup-basics')).toBeVisible();
+  await expect(
+    page.getByTestId('setup-basics').getByRole('checkbox', { name: 'Phone', exact: true }),
+  ).toBeChecked();
+  await page.getByLabel('Fieldwork starts').fill('2027-01-11');
+  await page.getByLabel('Fieldwork ends').fill('2027-02-26');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('Settings saved.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Privacy', exact: true }).click();
+  await page.getByLabel('Telephone calls').selectOption({ label: 'Public task' });
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('Settings saved.')).toBeVisible();
+  await expect(step(page, 'Settings')).toHaveAttribute('data-state', 'done');
+
+  // 2. Members: an interviewer for the calls.
+  await actions(page).getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page, 'Members')).toBeFocused();
+  await page.getByRole('button', { name: '+ Add a user' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a user' });
+  await dialog
+    .getByRole('combobox', { name: 'User' })
+    .selectOption({ label: 'Demo interviewer · interviewer@demo.wansurvey.test' });
+  await dialog.getByRole('radio', { name: /^Interviewer/ }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(
+    page.getByText('Demo interviewer is now Interviewer in this project.'),
+  ).toBeVisible();
+  await expect(step(page, 'Members')).toHaveAttribute('data-state', 'done');
+
+  // 3. The questionnaire: created here, published in the designer.
+  await actions(page).getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page, 'Questionnaire')).toBeFocused();
+  await page.getByRole('button', { name: 'New questionnaire', exact: true }).click();
+  await page.getByLabel('Questionnaire name').fill('Phone questionnaire');
+  // The project's one mode is ticked for you.
+  await expect(
+    page.getByTestId('new-q-modes').getByRole('checkbox', { name: /^CATI/ }),
+  ).toBeChecked();
+  await page.getByRole('button', { name: 'Create and open' }).click();
+  await expect(page.getByRole('tree', { name: 'Outline' })).toBeVisible();
+  await page
+    .getByRole('tree', { name: 'Outline' })
+    .getByRole('treeitem', { name: /SEC_A/ })
+    .click();
+  await page.getByRole('button', { name: 'Add a question' }).click();
+  await page.getByRole('menuitem', { name: /^Single choice/ }).click();
+  await page.getByRole('tab', { name: 'Question', exact: true }).click();
+  await page.getByLabel('Variable name').fill('_WORK');
+  await page.getByLabel('Variable name').press('Tab');
+  await page.getByLabel('Question wording (es)').fill('¿Trabaja?');
+  await page.getByLabel('Label of option 1 (es)').fill('Sí');
+  await page.getByLabel('Label of option 2 (es)').fill('No');
+  await page.getByRole('button', { name: 'Publish…' }).click();
+  const publish = page.getByRole('dialog', { name: 'Publish a new version' });
+  await publish.getByRole('button', { name: 'Publish version 1' }).click();
+  await expect(publish).toBeHidden();
+
+  // Back to the setup: it opens at the first step not done, the sample.
+  await page.goto(setupUrl);
+  await expect(heading(page, 'Sample')).toBeVisible();
+  await expect(step(page, 'Sample')).toHaveAttribute('aria-current', 'step');
+  await expect(step(page, 'Questionnaire')).toHaveAttribute('data-state', 'done');
+
+  // 4. The sample: a frame of 20, all of them selected.
+  await expect(page.getByTestId('setup-questionnaire')).toHaveText(
+    'Questionnaire: Phone questionnaire',
+  );
+  const selector = page.getByTestId('sampling');
+  await selector.getByRole('button', { name: 'Import sample' }).click();
+  await page.getByLabel('Sample file (.csv or .xlsx)').setInputFiles({
+    name: 'phones.csv',
+    mimeType: 'text/csv',
+    buffer: frame(),
+  });
+  await page.getByRole('button', { name: 'Upload and read' }).click();
+  await page.getByLabel('Country code for phones without one').fill('51');
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await page.getByRole('button', { name: 'Load 20 units into the frame' }).click();
+  await page.getByRole('button', { name: 'Continue with the design' }).click();
+  await expect(selector.getByTestId('frame-units')).toHaveText('20 units');
+  await selector
+    .getByRole('combobox', { name: 'Objective' })
+    .selectOption({ label: 'A fixed number of completes' });
+  await selector.getByRole('textbox', { name: 'Completes wanted' }).fill('5');
+  await selector.getByRole('textbox', { name: 'Expected response' }).fill('50');
+  await selector.getByRole('textbox', { name: 'Expected response' }).press('Tab');
+  await expect(selector.locator('[data-size="toSelect"]')).toHaveText('10');
+  page.once('dialog', (d) => void d.accept());
+  await selector.getByRole('button', { name: 'Select the sample and create the cases…' }).click();
+  await expect(selector.locator('[data-role="main"]')).toContainText('10');
+  await expect(step(page, 'Sample')).toHaveAttribute('data-state', 'done');
+
+  // 5–7. The calling rules, the assignment and the test: checked and confirmed, each leading
+  // on to the next step.
+  await actions(page).getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page, 'Calling rules')).toBeFocused();
+  await expect(page.getByTestId('cati-settings')).toBeVisible();
+  await actions(page).getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(page.getByText('“Calling rules” is confirmed.')).toBeVisible();
+  await expect(step(page, 'Calling rules')).toHaveAttribute('data-state', 'done');
+  await expect(heading(page, 'Assignment')).toBeFocused();
+  await actions(page).getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(step(page, 'Assignment')).toHaveAttribute('data-state', 'done');
+  await expect(heading(page, 'Test')).toBeFocused();
+  // The preview, in the questionnaire's mode.
+  await expect(
+    page.getByTestId('setup-test-links').getByRole('link', { name: 'Test in Phone' }),
+  ).toHaveAttribute('href', /sub=preview.*mode=CATI|mode=CATI.*sub=preview/);
+  await actions(page).getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(step(page, 'Test')).toHaveAttribute('data-state', 'done');
+
+  // 8. Every required step is done: fieldwork opens.
+  await expect(heading(page, 'Open fieldwork')).toBeFocused();
+  await expect(page.getByText('Every required step is done: fieldwork can open.')).toBeVisible();
+  await shot(page, 'setup-open');
+  await page.getByRole('button', { name: 'Open fieldwork', exact: true }).click();
+  await expect(page.getByTestId('setup-opened')).toHaveText(
+    'Fieldwork is open: the project is active.',
+  );
+  await expect(step(page, 'Open fieldwork')).toHaveAttribute('data-state', 'done');
+
+  // The project is active: no banner on its page, and its status says so.
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: NAME })
+    .click();
+  await expect(page.getByTestId('setup-banner')).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Projects', exact: true })
+    .click();
+  await expect(page.getByTestId('projects').locator('li', { hasText: NAME })).toContainText(
+    `${CODE} · active`,
+  );
+});

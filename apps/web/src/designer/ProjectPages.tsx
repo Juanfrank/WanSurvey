@@ -43,6 +43,7 @@ import { useCan } from './hooks.js';
 import { dateTime, locale } from '../format.js';
 import { DeviceStatusLink } from '../device/status.js';
 import { useMedia } from '../routes/SideDrawer.js';
+import { SetupBanner } from '../wizard/hooks.js';
 
 export interface Project {
   id: string;
@@ -58,7 +59,7 @@ export interface Project {
   logoUpdatedAt?: string | null;
 }
 
-interface QuestionnaireRow {
+export interface QuestionnaireRow {
   id: string;
   name: string;
   /** Modes it is fielded in (Q1). */
@@ -134,7 +135,7 @@ const codeFrom = (name: string) =>
     .join('')
     .slice(0, 32);
 
-/** A new project: name, code, the modes it uses and its time zone; it opens at once. */
+/** A new project: name, code, the modes it uses and its time zone; its setup opens at once. */
 function NewProjectForm({ onCancel }: { onCancel: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -166,7 +167,8 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
       }),
     onSuccess: async (p) => {
       await qc.invalidateQueries({ queryKey: ['projects'] });
-      await navigate({ to: '/projects/$projectId', params: { projectId: p.id } });
+      // The setup wizard takes the new project from here to fieldwork (ADR 0003).
+      await navigate({ to: '/projects/$projectId/setup', params: { projectId: p.id } });
     },
   });
   const codeOk = /^[A-Za-z0-9_-]{1,32}$/.test(code);
@@ -268,7 +270,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
 
 type SourceKind = 'blank' | 'sample' | 'json';
 
-type QPanel = {
+export type QPanel = {
   kind: 'feedbackDesign' | 'feedbackLinks' | 'feedbackResults';
   name: string;
   point: FeedbackPoint;
@@ -277,7 +279,7 @@ type QPanel = {
 /** What a new item of the questionnaire list is: a questionnaire, or quick feedback (F1). */
 type NewFormat = 'questionnaire' | 'feedback';
 
-function QuestionnairesSection({
+export function QuestionnairesSection({
   projectId,
   project: projectRow,
   canWeb,
@@ -1360,6 +1362,10 @@ export function ProjectPage() {
         actions={canDevice && !deviceInTabs ? <DeviceStatusLink projectId={projectId} /> : null}
         phoneActions={canDevice ? <DeviceStatusLink projectId={projectId} icon /> : null}
       />
+      {/* A draft not ready for fieldwork: how many setup steps are left (ADR 0003). */}
+      {project.data && canSettings ? (
+        <SetupBanner projectId={projectId} status={project.data.status} />
+      ) : null}
       {current ? (
         <Tabs.Root
           value={current}

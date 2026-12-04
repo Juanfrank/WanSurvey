@@ -310,12 +310,10 @@ describe('project settings', () => {
     await screen.findByText('Settings saved.');
     const patch = calls.find((c) => c.init?.method === 'PATCH')!;
     expect(patch.url).toMatch(/\/projects\/p$/);
+    // The setup wizard's progress is left out: the API keeps what it has.
+    const { setup: _setup, ...defaults } = ProjectSettings.parse({});
     expect(JSON.parse(String(patch.init!.body))).toEqual({
-      settings: {
-        ...ProjectSettings.parse({}),
-        revealToInterviewers: false,
-        assignmentMode: 'pool',
-      },
+      settings: { ...defaults, revealToInterviewers: false, assignmentMode: 'pool' },
     });
     const result = await axe.run(container, {
       rules: { 'color-contrast': { enabled: false }, region: { enabled: false } },

@@ -64,7 +64,16 @@ function RetentionPreview({ projectId, days }: { projectId: string; days: number
 }
 
 /** Per-project switches: automatic personal data for interviewers, and the assignment mode. */
-export function SettingsTab({ project, topic }: { project: Project; topic?: string }) {
+export function SettingsTab({
+  project,
+  topic,
+  only,
+}: {
+  project: Project;
+  topic?: string;
+  /** Only these topics (the project setup wizard shows the ones of each step). */
+  only?: readonly string[];
+}) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [form, setForm] = useState<ProjectSettings>(project.settings);
@@ -77,7 +86,12 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
   useEffect(() => setForm(project.settings), [project.settings]);
   const save = useMutation({
     mutationFn: () =>
-      api<Project>(`/projects/${project.id}`, { method: 'PATCH', body: { settings: form } }),
+      api<Project>(`/projects/${project.id}`, {
+        method: 'PATCH',
+        // The setup wizard's progress is not edited here: a copy loaded before a step was
+        // confirmed would undo it (the API merges the keys sent).
+        body: { settings: (({ setup: _setup, ...rest }) => rest)(form) },
+      }),
     onSuccess: async (p) => {
       qc.setQueryData(['project', project.id], p);
       await qc.invalidateQueries({ queryKey: ['cases', project.id] });
@@ -92,17 +106,21 @@ export function SettingsTab({ project, topic }: { project: Project; topic?: stri
   // Supervisors who set goals but do not configure the project see only the goals.
   const canUpdate = useCan('projects.update', project.id);
   // Topics in groups, listed down the side: the operation, the modes, the brand and privacy.
-  const groups: { id: string; subs: string[] }[] = canUpdate
-    ? [
-        { id: 'operation', subs: ['assignment', 'review', 'cleaning', 'fieldwork', 'status'] },
-        { id: 'modes', subs: ['phone', 'field', ...(canWeb ? ['web'] : []), 'paper'] },
-        { id: 'brand', subs: ['look', 'privacy', 'shortcuts'] },
-      ]
-    : [{ id: 'operation', subs: ['fieldwork'] }];
+  const groups: { id: string; subs: string[] }[] = (
+    canUpdate
+      ? [
+          { id: 'operation', subs: ['assignment', 'review', 'cleaning', 'fieldwork', 'status'] },
+          { id: 'modes', subs: ['phone', 'field', ...(canWeb ? ['web'] : []), 'paper'] },
+          { id: 'brand', subs: ['look', 'privacy', 'shortcuts'] },
+        ]
+      : [{ id: 'operation', subs: ['fieldwork'] }]
+  )
+    .map((g) => ({ ...g, subs: only ? g.subs.filter((x) => only.includes(x)) : g.subs }))
+    .filter((g) => g.subs.length);
   const subs = groups.flatMap((g) => g.subs);
   // No choice yet: the first topic (permissions may still be loading).
   const [sub, setSub] = useState<string | null>(topic ?? null);
-  const current = sub && subs.includes(sub) ? sub : subs[0]!;
+  const current = sub && subs.includes(sub) ? sub : (subs[0] ?? '');
   // Each topic saves the whole settings with the same request.
   const section = (children: ReactNode) => {
     // Two independent columns on wide screens, the first half of the blocks on the left: each

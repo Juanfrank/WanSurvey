@@ -257,14 +257,25 @@ const designerRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/questionnaires/$qid',
   component: lazyRouteComponent(() => import('./designer/DesignerPage.js'), 'DesignerPage'),
-  // The tab and sub-tab (design, distribution, settings), kept so Back and reload return there.
+  // The tab and sub-tab (design, distribution, settings), kept so Back and reload return there;
+  // the mode the preview starts in (from the project setup's test step).
   validateSearch: (
     s: Record<string, unknown>,
-  ): { tab?: string; sub?: string; notice?: string } => ({
+  ): { tab?: string; sub?: string; notice?: string; mode?: string } => ({
     ...(typeof s.tab === 'string' ? { tab: s.tab } : {}),
     ...(typeof s.sub === 'string' ? { sub: s.sub } : {}),
     ...(typeof s.notice === 'string' ? { notice: s.notice } : {}),
+    ...(typeof s.mode === 'string' ? { mode: s.mode } : {}),
   }),
+});
+
+// The project setup wizard (ADR 0003): opened after creating a project.
+const projectSetupRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/projects/$projectId/setup',
+  component: lazyRouteComponent(() => import('./wizard/ProjectSetupPage.js'), 'ProjectSetupPage'),
+  validateSearch: (s: Record<string, unknown>): { step?: string } =>
+    typeof s.step === 'string' ? { step: s.step } : {},
 });
 
 const interviewRoute = createRoute({
@@ -363,6 +374,7 @@ const routeTree = rootRoute.addChildren([
     projectsRoute,
     projectRoute,
     designerRoute,
+    projectSetupRoute,
     interviewRoute,
     deviceRoute,
     printRoute,

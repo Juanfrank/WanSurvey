@@ -17,6 +17,15 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **A setup wizard takes a new project to fieldwork** (ADR 0003, `docs/adr/0003-project-setup-wizard.md`):
+  - **"Create project" now opens the project's setup** (`/projects/:id/setup`): the steps its modes need, in the order the work happens (settings, members, questionnaire, sample, then web, calling rules, assignment, devices and paper as the modes use them, the test and opening fieldwork). The steps are listed on the side with their state (done, to do, skipped); on a phone and a tablet, "Step n of m" opens the list. Back and Continue move between steps, and the setup opens again at the first step not done.
+  - **Each step uses the editor that already does the work** (the settings topics, the project's people, the questionnaires, the sampling selector, the web survey, the assignment rules, the paper settings), and its state is updated after each save. Steps whose values all have defaults (calling rules, devices, paper, the test) are done when someone presses **Confirm**; the assignment can also be confirmed, and an optional sample or assignment can be skipped. Both can be undone.
+  - **While the project is a draft, the first step can change its time zone, languages and modes**; the list of steps follows the modes. The test step opens the questionnaire's preview in each of its modes.
+  - **The last step opens fieldwork** (draft → active) once every required step is done, and says what is still missing until then.
+  - **The project page shows "Setup: n steps left"** with a link back, while the project is a draft that is not ready. **"Activate" in the project status** lists the setup steps not done and, if any, asks before activating anyway.
+  - The setup is for people who can change the project's settings; others are taken to the project page. A step someone cannot do shows its state and which role can do it.
+  - **Upgrade:** nothing to do.
+
 - **Less overhead per transaction, and connection errors in the log** (`out/auditoria-idempotencia-limites-pool.md`, P9, P12 and P16):
   - **A pooled connection is checked (`select 1`) before it is handed out only when it sat idle more than 10 s, or a statement or its socket failed**: under load each transaction saves a round trip to the database. A connection the server closed is still replaced before anyone gets it.
   - **Errors of pooled database connections, and of BullMQ's queues and workers, go to the log** (`warn`, with context) instead of being printed to stderr.

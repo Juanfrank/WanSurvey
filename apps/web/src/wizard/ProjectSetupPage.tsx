@@ -1,0 +1,912 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import {
+  CONFIRMABLE_STEPS,
+  CONFIRMED_STEPS,
+  MODES,
+  SETUP_STEPS,
+  SKIPPABLE_STEPS,
+  setupStepsFor,
+  type Mode,
+  type SetupState,
+  type SetupStatus,
+  type SetupStep,
+  type SetupStepStatus,
+} from '@wansurvey/schema';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { api } from '../api.js';
+import { AssignmentsTab } from '../cases/AssignmentsTab.js';
+import { SamplingTab } from '../cases/SamplingTab.js';
+import { QuestionnaireScope } from '../cases/scope.js';
+import { SettingsTab } from '../cases/SettingsTab.js';
+import { CawiTab } from '../cawi/CawiTab.js';
+import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
+import { useCan } from '../designer/hooks.js';
+import {
+  QuestionnairesSection,
+  type Project,
+  type QPanel,
+  type QuestionnaireRow,
+} from '../designer/ProjectPages.js';
+import { localiseError, useNote } from '../i18n-messages.js';
+import { useMe } from '../routes/AppLayout.js';
+import { PageHeader } from '../routes/PageHeader.js';
+import { ProjectLogo } from '../routes/ProjectLogo.js';
+import { Badge, Button, Card, ErrorText, type Tone } from '../routes/ui.js';
+import { ProjectPeople } from '../team/ProjectPeople.js';
+import {
+  missingText,
+  setupKey,
+  STEP_PERMISSION,
+  stepsLeft,
+  useSetupStatus,
+  whoCan,
+} from './hooks.js';
+
+const STATE_TONE: Record<SetupState, Tone> = {
+  done: 'success',
+  todo: 'warning',
+  skipped: 'neutral',
+  not_needed: 'neutral',
+};
+
+const has = <T extends string>(list: readonly T[], v: string | null | undefined): v is T =>
+  !!v && (list as readonly string[]).includes(v);
+
+/**
+ * The project setup wizard (ADR 0003): the steps the project's modes need, in the order the
+ * work happens, each with its state; one step at a time, embedding the editor that does the
+ * work. It opens at the first step not done, and keeps the open step in the address (?step=).
+ */
+export function ProjectSetupPage() {
+  const { projectId } = useParams({ strict: false }) as { projectId: string };
+  const search = useSearch({ strict: false }) as { step?: string };
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const me = useMe();
+  const canUpdate = useCan('projects.update', projectId);
+  const project = useQuery({
+    queryKey: ['project', projectId],
+    queryFn: () => api<Project>(`/projects/${projectId}`),
+  });
+  const setup = useSetupStatus(projectId, canUpdate);
+
+  // The wizard is for who can edit the project; anyone else goes to the project's page.
+  const allowed = !me.data || canUpdate;
+  useEffect(() => {
+    if (!allowed)
+      void navigate({ to: '/projects/$projectId', params: { projectId }, replace: true });
+  }, [allowed, navigate, projectId]);
+
+  // Every save of an embedded editor may change a step's state: the status is asked again.
+  useEffect(
+    () =>
+      qc.getMutationCache().subscribe((event) => {
+        if (event.type === 'updated' && event.action.type === 'success')
+          void qc.invalidateQueries({ queryKey: setupKey(projectId) });
+      }),
+    [qc, projectId],
+  );
+
+  const steps = project.data ? setupStepsFor(project.data.modesEnabled as Mode[]) : [];
+  const statusOf = (s: SetupStep) => setup.data?.steps.find((x) => x.step === s);
+  // The step the page opened at stays chosen: a new status does not move the person on.
+  const [chosen, setChosen] = useState<SetupStep | null>(null);
+  const loaded = !!project.data && (!!setup.data || setup.isError);
+  // A step asked for in the address later (a link, Back): the wizard follows it.
+  useEffect(() => {
+    if (chosen && has(steps, search.step) && search.step !== chosen) setChosen(search.step);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the address only
+  }, [search.step]);
+  useEffect(() => {
+    if (chosen || !loaded) return;
+    setChosen(
+      has(steps, search.step)
+        ? search.step
+        : has(steps, setup.data?.next)
+          ? setup.data.next
+          : (steps.at(-1) ?? null),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page has what it needs
+  }, [loaded]);
+  // A step the modes no longer use (changed in the first step): the nearest one before it.
+  const current: SetupStep | null = chosen
+    ? has(steps, chosen)
+      ? chosen
+      : ([...steps].reverse().find((s) => setupIndex(s) < setupIndex(chosen)) ?? steps[0] ?? null)
+    : null;
+  const index = current ? steps.indexOf(current) : -1;
+
+  // Moving to another step: into the address, and the focus to its heading.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [note, setNote] = useNote();
+  const [error, setError] = useNote();
+  const go = (s: SetupStep, keepNote = false) => {
+    moved.current = true;
+    setListOpen(false);
+    if (!keepNote) setNote(null);
+    setError(null);
+    setChosen(s);
+  };
+  useEffect(() => {
+    if (!current) return;
+    if (search.step !== current)
+      void navigate({
+        to: '/projects/$projectId/setup',
+        params: { projectId },
+        search: { step: current },
+        replace: true,
+      });
+    if (moved.current) {
+      moved.current = false;
+      heading.current?.focus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the step only
+  }, [current]);
+
+  const act = useMutation({
+    mutationFn: (v: { step: SetupStep; what: 'confirm' | 'skip'; undo?: boolean }) =>
+      api<SetupStatus>(`/projects/${projectId}/setup/${v.step}/${v.what}`, {
+        method: v.undo ? 'DELETE' : 'POST',
+      }),
+    onSuccess: (status, v) => {
+      qc.setQueryData(setupKey(projectId), status);
+      // The confirmations are kept in the project's settings.
+      void qc.invalidateQueries({ queryKey: ['project', projectId] });
+      setError(null);
+      const vars = { step: { key: `wizard.steps.${v.step}` } };
+      setNote({
+        key: v.undo
+          ? 'wizard.undone'
+          : v.what === 'confirm'
+            ? 'wizard.confirmed'
+            : 'wizard.skipped',
+        vars,
+      });
+      // Confirmed or skipped: on to the next step.
+      const next = steps[steps.indexOf(v.step) + 1];
+      if (!v.undo && next) go(next, true);
+    },
+    onError: (e) => setError({ error: e }),
+  });
+  const listId = useId();
+  const can = useStepCans(projectId);
+  if (!allowed) return null;
+  const p = project.data;
+  const status = current ? statusOf(current) : undefined;
+
+  return (
+    <div className="flex flex-col gap-6" data-testid="project-setup">
+      <PageHeader
+        parents={[
+          <Link key="projects" to="/projects" className="hover:underline">
+            {t('designer.projects')}
+          </Link>,
+        ]}
+        icon={p ? <ProjectLogo project={p} className="h-7 w-auto max-w-[6rem]" /> : null}
+        title={
+          p ? (
+            <Link
+              to="/projects/$projectId"
+              params={{ projectId }}
+              className="hover:underline"
+              title={p.name}
+            >
+              {p.name}
+            </Link>
+          ) : (
+            '…'
+          )
+        }
+        current={t('wizard.title')}
+      />
+      {!p || !current ? (
+        project.isError ? (
+          <ErrorText>{localiseError(t, project.error)}</ErrorText>
+        ) : (
+          <p role="status" aria-busy="true" className="text-slate-600">
+            {t('app.loading')}
+          </p>
+        )
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
+          <nav
+            aria-label={t('wizard.stepsLabel')}
+            className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4"
+            data-testid="setup-steps"
+          >
+            {/* Below 1024 px: "Step n of m · name ▾", which opens the list. */}
+            <button
+              type="button"
+              className="inline-flex min-h-11 max-w-full items-center gap-2 self-start rounded-md border border-slate-300 bg-white px-3 font-medium text-indigo-ink-700 hover:bg-indigo-50 lg:hidden"
+              aria-expanded={listOpen}
+              aria-controls={listId}
+              onClick={() => setListOpen((o) => !o)}
+              data-testid="setup-step-of"
+            >
+              <span className="truncate">
+                {t('wizard.stepOf', { n: index + 1, total: steps.length })} ·{' '}
+                {t(`wizard.steps.${current}`)}
+              </span>
+              <span aria-hidden="true" className="text-xs">
+                ▾
+              </span>
+            </button>
+            <ol
+              id={listId}
+              className={`${listOpen ? 'flex' : 'hidden'} flex-col gap-1 rounded-lg border border-slate-200 bg-white p-1 lg:flex`}
+            >
+              {steps.map((s, i) => {
+                const st = statusOf(s);
+                return (
+                  <li key={s}>
+                    <button
+                      type="button"
+                      aria-current={s === current ? 'step' : undefined}
+                      data-step={s}
+                      data-state={st?.state}
+                      className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-indigo-50 aria-[current=step]:bg-indigo-50 aria-[current=step]:font-semibold"
+                      onClick={() => go(s)}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="grid h-6 w-6 flex-none place-items-center rounded-full border border-slate-300 text-xs tabular-nums"
+                      >
+                        {st?.state === 'done' ? '✓' : i + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">{t(`wizard.steps.${s}`)}</span>
+                      {st ? (
+                        <>
+                          <span className="sr-only">: </span>
+                          <Badge tone={STATE_TONE[st.state]}>
+                            {t(`wizard.states.${st.state}`)}
+                          </Badge>
+                        </>
+                      ) : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+          <section
+            aria-labelledby="setup-step-title"
+            className="flex min-w-0 flex-col gap-4"
+            data-testid="setup-step"
+            data-step={current}
+          >
+            <Card className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2
+                  id="setup-step-title"
+                  ref={heading}
+                  tabIndex={-1}
+                  className="text-lg font-semibold focus:outline-none"
+                >
+                  {t(`wizard.steps.${current}`)}
+                </h2>
+                {status ? (
+                  <Badge tone={STATE_TONE[status.state]}>
+                    {t(`wizard.states.${status.state}`)}
+                  </Badge>
+                ) : null}
+                {status && !status.required && status.state === 'todo' ? (
+                  <Badge>{t('wizard.optional')}</Badge>
+                ) : null}
+              </div>
+              <p className="max-w-prose text-sm text-slate-700">{t(`wizard.help.${current}`)}</p>
+              {setup.isError ? <ErrorText>{t('wizard.statusFailed')}</ErrorText> : null}
+              {status?.state === 'todo' && status.missing?.length && current !== 'open' ? (
+                <MissingList items={status.missing} />
+              ) : null}
+            </Card>
+            {can[current] ? (
+              <StepBody
+                // Each step starts from its own state (a settings form left unsaved stays behind).
+                key={current}
+                step={current}
+                project={p}
+                setup={setup.data}
+                onGo={go}
+                statusOf={statusOf}
+              />
+            ) : (
+              <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                {whoCan(t, STEP_PERMISSION[current])}
+              </p>
+            )}
+            <div className="flex flex-col gap-2">
+              <p role="status" aria-live="polite" className="text-sm empty:hidden">
+                {note}
+              </p>
+              <ErrorText>{error}</ErrorText>
+              <div
+                className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4"
+                data-testid="setup-actions"
+              >
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={index <= 0}
+                  onClick={() => go(steps[index - 1]!)}
+                >
+                  <span aria-hidden="true">← </span>
+                  {t('wizard.back')}
+                </Button>
+                <span className="flex-1" />
+                {status && can[current] ? (
+                  <StepActions
+                    step={current}
+                    status={status}
+                    confirmed={!!p.settings.setup?.confirmed?.[current]}
+                    busy={act.isPending}
+                    onAct={(what, undo) => {
+                      setNote(null);
+                      act.mutate({ step: current, what, undo });
+                    }}
+                  />
+                ) : null}
+                {index < steps.length - 1 ? (
+                  <Button
+                    type="button"
+                    variant={
+                      status && has(CONFIRMED_STEPS, current) && status.state === 'todo'
+                        ? 'secondary'
+                        : 'primary'
+                    }
+                    onClick={() => go(steps[index + 1]!)}
+                  >
+                    {t('wizard.continue')}
+                    <span aria-hidden="true"> →</span>
+                  </Button>
+                ) : (
+                  <Link
+                    to="/projects/$projectId"
+                    params={{ projectId }}
+                    className={`${smallBtn} inline-flex min-h-10 items-center`}
+                  >
+                    {t('wizard.toProject')}
+                  </Link>
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const setupIndex = (s: SetupStep) => SETUP_STEPS.indexOf(s);
+
+/** Whether the person may do each step (the permission of the screen it embeds). */
+function useStepCans(projectId: string): Record<SetupStep, boolean> {
+  const update = useCan('projects.update', projectId);
+  const edit = useCan('questionnaires.edit', projectId);
+  const load = useCan('cases.import', projectId);
+  const web = useCan('cawi.waves', projectId);
+  const read = useCan('questionnaires.read', projectId);
+  return {
+    settings: update,
+    members: update,
+    questionnaire: edit,
+    sample: load,
+    web,
+    calling: update,
+    assignment: update,
+    devices: update,
+    paper: update,
+    test: read,
+    open: update,
+  };
+}
+
+function MissingList({ items }: { items: string[] }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <div className="flex flex-col gap-1 text-sm" data-testid="setup-missing">
+      <p className="font-medium">{t('wizard.missingTitle')}</p>
+      <ul className="list-disc pl-5">
+        {[...new Set(items.map((k) => missingText(t, (x) => i18n.exists(x), k)))].map((text) => (
+          <li key={text}>{text}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Confirm, skip, or undo either, where the contract allows it for the step. */
+function StepActions({
+  step,
+  status,
+  confirmed,
+  busy,
+  onAct,
+}: {
+  step: SetupStep;
+  status: SetupStepStatus;
+  /** Someone confirmed the step (kept in the project's settings). */
+  confirmed: boolean;
+  busy: boolean;
+  onAct(what: 'confirm' | 'skip', undo?: boolean): void;
+}) {
+  const { t } = useTranslation();
+  const confirmable = has(CONFIRMABLE_STEPS, step);
+  const skippable = has(SKIPPABLE_STEPS, step);
+  const buttons: ReactNode[] = [];
+  if (status.state === 'skipped')
+    buttons.push(
+      <Button
+        key="unskip"
+        type="button"
+        variant="secondary"
+        busy={busy}
+        onClick={() => onAct('skip', true)}
+      >
+        {t('wizard.undoSkip')}
+      </Button>,
+    );
+  if (status.state === 'todo' && skippable && !status.required)
+    buttons.push(
+      <Button
+        key="skip"
+        type="button"
+        variant="secondary"
+        busy={busy}
+        onClick={() => onAct('skip')}
+      >
+        {t('wizard.skip')}
+      </Button>,
+    );
+  if (status.state === 'done' && confirmable && (confirmed || has(CONFIRMED_STEPS, step)))
+    buttons.push(
+      <Button
+        key="unconfirm"
+        type="button"
+        variant="secondary"
+        busy={busy}
+        onClick={() => onAct('confirm', true)}
+      >
+        {t('wizard.undoConfirm')}
+      </Button>,
+    );
+  if (status.state === 'todo' && confirmable)
+    buttons.push(
+      <Button key="confirm" type="button" busy={busy} onClick={() => onAct('confirm')}>
+        {t('wizard.confirm')}
+      </Button>,
+    );
+  return <>{buttons}</>;
+}
+
+/** The project's first questionnaire, which the wizard sets up (the oldest, as the API). */
+function useFirstQuestionnaire(projectId: string) {
+  const list = useQuery({
+    queryKey: ['questionnaires', projectId],
+    queryFn: () => api<QuestionnaireRow[]>(`/projects/${projectId}/questionnaires`),
+  });
+  const first = [...((list.data ?? []) as (QuestionnaireRow & { createdAt?: string })[])].sort(
+    (a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id),
+  )[0];
+  return { list, first };
+}
+
+/** What a step shows: the editor that does its work. */
+function StepBody({
+  step,
+  project,
+  setup,
+  onGo,
+  statusOf,
+}: {
+  step: SetupStep;
+  project: Project;
+  setup: SetupStatus | undefined;
+  onGo(s: SetupStep): void;
+  statusOf(s: SetupStep): SetupStepStatus | undefined;
+}) {
+  const { t } = useTranslation();
+  const projectId = project.id;
+  const canAssign = useCan('cases.assign', projectId);
+  const { list, first } = useFirstQuestionnaire(projectId);
+  const [panel, setPanel] = useState<QPanel>(null);
+
+  // The steps that work on the first questionnaire wait for it.
+  const needsFirst = step === 'sample' || step === 'web' || step === 'test';
+  if (needsFirst && list.isPending)
+    return (
+      <p role="status" aria-busy="true" className="text-slate-600">
+        {t('app.loading')}
+      </p>
+    );
+  if (needsFirst && !first)
+    return (
+      <Card className="flex flex-col items-start gap-3 text-sm">
+        <p>{t('wizard.needsQuestionnaire')}</p>
+        <Button type="button" variant="secondary" onClick={() => onGo('questionnaire')}>
+          {t('wizard.toQuestionnaire')}
+        </Button>
+      </Card>
+    );
+  const firstName = first ? (
+    <p className="text-sm text-slate-600" data-testid="setup-questionnaire">
+      {t('wizard.firstQuestionnaire', { name: first.name })}
+    </p>
+  ) : null;
+
+  switch (step) {
+    case 'settings':
+      return (
+        <div className="flex flex-col gap-4">
+          <Basics project={project} />
+          <Card>
+            <SettingsTab
+              project={project}
+              topic="fieldwork"
+              only={['fieldwork', 'privacy', 'cleaning']}
+            />
+          </Card>
+        </div>
+      );
+    case 'members':
+      return <ProjectPeople projectId={projectId} />;
+    case 'questionnaire':
+      return (
+        <div className="flex flex-col gap-3">
+          <FoldedHelp className="max-w-prose text-sm">{t('wizard.questionnaireHint')}</FoldedHelp>
+          <QuestionnairesSection
+            projectId={projectId}
+            project={project}
+            canWeb={false}
+            canPaper={false}
+            panel={panel}
+            onPanel={setPanel}
+            onDistribution={() => undefined}
+          />
+        </div>
+      );
+    case 'sample':
+      return (
+        <QuestionnaireScope.Provider value={first!.id}>
+          <div className="flex flex-col gap-3">
+            {firstName}
+            <SamplingTab projectId={projectId} />
+          </div>
+        </QuestionnaireScope.Provider>
+      );
+    case 'web':
+      return (
+        <div className="flex flex-col gap-3">
+          {firstName}
+          <CawiTab key={first!.id} projectId={projectId} questionnaireId={first!.id} />
+        </div>
+      );
+    case 'calling':
+      return (
+        <Card>
+          <SettingsTab project={project} only={['phone']} />
+        </Card>
+      );
+    case 'assignment':
+      return (
+        <div className="flex flex-col gap-4">
+          <Card>
+            <SettingsTab project={project} only={['assignment']} />
+          </Card>
+          {canAssign && first ? (
+            <QuestionnaireScope.Provider value={first.id}>
+              <Card className="flex flex-col gap-3">
+                {firstName}
+                <AssignmentsTab projectId={projectId} />
+              </Card>
+            </QuestionnaireScope.Provider>
+          ) : null}
+        </div>
+      );
+    case 'devices':
+      return (
+        <Card>
+          <SettingsTab project={project} only={['field']} />
+        </Card>
+      );
+    case 'paper':
+      return (
+        <div className="flex flex-col gap-4">
+          <Card>
+            <SettingsTab project={project} only={['paper']} />
+          </Card>
+          <Link
+            to="/projects/$projectId/papi/print"
+            params={{ projectId }}
+            className={`${smallBtn} inline-flex min-h-10 items-center self-start`}
+          >
+            {t('wizard.printForms')}
+          </Link>
+        </div>
+      );
+    case 'test': {
+      const modes = MODES.filter(
+        (m) =>
+          first!.modes.includes(m) &&
+          (!project.modesEnabled.length || project.modesEnabled.includes(m)),
+      );
+      return (
+        <Card className="flex flex-col gap-3 text-sm">
+          {firstName}
+          <p className="max-w-prose text-slate-700">{t('wizard.testHint')}</p>
+          <ul className="flex flex-wrap gap-2" data-testid="setup-test-links">
+            {(modes.length ? modes : first!.modes).map((m) => (
+              <li key={m}>
+                <Link
+                  to="/projects/$projectId/questionnaires/$qid"
+                  params={{ projectId, qid: first!.id }}
+                  search={{ tab: 'design', sub: 'preview', mode: m }}
+                  className={`${smallBtn} inline-flex min-h-10 items-center`}
+                >
+                  {t('wizard.testIn', { mode: t(`designer.modeNames.${m}`) })}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      );
+    }
+    case 'open':
+      return <OpenStep project={project} setup={setup} onGo={onGo} statusOf={statusOf} />;
+  }
+}
+
+/** Time zone, languages and modes: editable while the project is a draft (ADR 0003 §6). */
+function Basics({ project }: { project: Project }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const id = useId();
+  const draft = project.status === 'draft';
+  const [timezone, setTimezone] = useState(project.timezone ?? 'UTC');
+  const [languages, setLanguages] = useState(project.languages.join(', '));
+  const [modes, setModes] = useState<Mode[]>(
+    MODES.filter((m) => !project.modesEnabled.length || project.modesEnabled.includes(m)),
+  );
+  const [message, setMessage] = useNote();
+  const [error, setError] = useNote();
+  const codes = languages
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const codesOk =
+    codes.length > 0 && codes.every((c) => /^[a-zA-Z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c));
+  const zones = useZones();
+  const save = useMutation({
+    mutationFn: () =>
+      api<Project>(`/projects/${project.id}`, {
+        method: 'PATCH',
+        body: { timezone: timezone.trim(), languages: codes, modesEnabled: modes },
+      }),
+    onSuccess: async (p) => {
+      // Only what changed here: the settings form below keeps what is typed in it.
+      qc.setQueryData<Project>(['project', project.id], (old) =>
+        old
+          ? {
+              ...old,
+              timezone: p.timezone,
+              languages: p.languages,
+              modesEnabled: p.modesEnabled,
+              status: p.status,
+            }
+          : p,
+      );
+      setError(null);
+      setMessage({ key: 'wizard.basics.saved' });
+      await qc.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (e) => {
+      setMessage(null);
+      setError({ error: e });
+    },
+  });
+  if (!draft)
+    return (
+      <Card className="flex flex-col gap-1 text-sm">
+        <h3 className="font-semibold">{t('wizard.basics.title')}</h3>
+        <p data-testid="setup-basics-fixed">
+          {t('wizard.basics.fixed', {
+            timezone: project.timezone ?? 'UTC',
+            languages: project.languages.join(', '),
+            modes: (project.modesEnabled.length ? project.modesEnabled : MODES).join(', '),
+          })}
+        </p>
+        <p className="text-slate-600">{t('wizard.basics.fixedHelp')}</p>
+      </Card>
+    );
+  return (
+    <Card>
+      <form
+        className="flex flex-col gap-4 text-sm"
+        aria-labelledby={`${id}-title`}
+        data-testid="setup-basics"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setMessage(null);
+          if (!modes.length) return setError({ key: 'wizard.basics.modesRequired' });
+          if (!codesOk) return setError({ key: 'wizard.basics.languagesInvalid' });
+          setError(null);
+          save.mutate();
+        }}
+      >
+        <div>
+          <h3 id={`${id}-title`} className="font-semibold">
+            {t('wizard.basics.title')}
+          </h3>
+          <p className="text-slate-600">{t('wizard.basics.help')}</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="font-medium text-slate-700">{t('wizard.basics.timezone')}</span>
+            <input
+              className={controlCls}
+              value={timezone}
+              list={`${id}-zones`}
+              required
+              onChange={(e) => setTimezone(e.target.value)}
+            />
+            <datalist id={`${id}-zones`}>
+              {zones.map((z) => (
+                <option key={z} value={z} />
+              ))}
+            </datalist>
+          </label>
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="font-medium text-slate-700">{t('wizard.basics.languages')}</span>
+            <input
+              className={controlCls}
+              value={languages}
+              required
+              aria-describedby={`${id}-languages-help`}
+              aria-invalid={!codesOk || undefined}
+              onChange={(e) => setLanguages(e.target.value)}
+            />
+            <span id={`${id}-languages-help`} className="text-slate-600">
+              {t('wizard.basics.languagesHelp')}
+            </span>
+          </label>
+        </div>
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="mb-1 font-medium text-slate-700">{t('wizard.basics.modes')}</legend>
+          {MODES.map((m) => (
+            <label
+              key={m}
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50"
+            >
+              <input
+                type="checkbox"
+                checked={modes.includes(m)}
+                onChange={(e) =>
+                  setModes((cur) =>
+                    e.target.checked
+                      ? MODES.filter((x) => x === m || cur.includes(x))
+                      : cur.filter((x) => x !== m),
+                  )
+                }
+              />
+              {t(`designer.modeNames.${m}`)}
+            </label>
+          ))}
+        </fieldset>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" busy={save.isPending}>
+            {t('wizard.basics.save')}
+          </Button>
+          <p role="status" aria-live="polite">
+            {message}
+          </p>
+        </div>
+        <ErrorText>{error}</ErrorText>
+      </form>
+    </Card>
+  );
+}
+
+/** The IANA zones the browser knows, for the time zone's suggestions. */
+function useZones(): string[] {
+  const [zones] = useState(() => {
+    try {
+      return (
+        (Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ??
+        []
+      );
+    } catch {
+      return [];
+    }
+  });
+  return zones;
+}
+
+/** The last step: what is still missing, and opening fieldwork (draft → active). */
+function OpenStep({
+  project,
+  setup,
+  onGo,
+  statusOf,
+}: {
+  project: Project;
+  setup: SetupStatus | undefined;
+  onGo(s: SetupStep): void;
+  statusOf(s: SetupStep): SetupStepStatus | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
+  const [error, setError] = useNote();
+  const [message, setMessage] = useNote();
+  const open = useMutation({
+    mutationFn: () =>
+      api<Project>(`/projects/${project.id}`, { method: 'PATCH', body: { status: 'active' } }),
+    onSuccess: async (p) => {
+      qc.setQueryData(['project', project.id], p);
+      setError(null);
+      setMessage({ key: 'wizard.open.opened' });
+      await qc.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (e) => setError({ error: e }),
+  });
+  const left = stepsLeft(setup);
+  if (project.status !== 'draft')
+    return (
+      <Card className="flex flex-col gap-2 text-sm">
+        <p role="status" data-testid="setup-opened">
+          {message ||
+            t('wizard.open.already', { status: t(`app.projectStatus.${project.status}`) })}
+        </p>
+      </Card>
+    );
+  return (
+    <Card className="flex flex-col gap-3 text-sm">
+      {setup?.ready ? (
+        <p>{t('wizard.open.ready')}</p>
+      ) : !setup ? null : (
+        <div className="flex flex-col gap-2" data-testid="setup-open-missing">
+          <p>{t('wizard.open.notReady')}</p>
+          <ul className="flex flex-col gap-2">
+            {left.map((s) => (
+              <li key={s.step} data-step={s.step} className="flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  className="self-start font-medium text-indigo-ink-700 underline"
+                  onClick={() => onGo(s.step)}
+                >
+                  {t(`wizard.steps.${s.step}`)}
+                </button>
+                {statusOf(s.step)?.missing?.length ? (
+                  <span className="text-slate-600">
+                    {[
+                      ...new Set(
+                        statusOf(s.step)!.missing!.map((k) =>
+                          missingText(t, (x) => i18n.exists(x), k),
+                        ),
+                      ),
+                    ].join(' · ')}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+            {left.length ? null : <li>{t('wizard.missing.steps')}</li>}
+          </ul>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          busy={open.isPending}
+          disabled={!setup?.ready}
+          onClick={() => open.mutate()}
+        >
+          {t('wizard.open.button')}
+        </Button>
+      </div>
+      <ErrorText>{error}</ErrorText>
+    </Card>
+  );
+}
