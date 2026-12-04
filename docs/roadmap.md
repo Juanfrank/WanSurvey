@@ -116,9 +116,9 @@ modes; everything else is found afterwards on the project's tabs.
     (double keying or scanning), open data entry.
   - **Several modes**: the steps every mode shares once, then each mode's own, in the order the
     project moves from one mode to the next.
-- **First an ADR** with the design: what each step requires before the next, what the wizard
-  shows for roles that cannot do a step, and how it fits single-tenant mode and the organisation's
-  defaults.
+- **Design:** [ADR 0003](adr/0003-project-setup-wizard.md) (proposed): what each step needs before
+  the next, how "done" is known, who sees each step, and that opening fieldwork waits for the
+  required steps.
 
 ### Waiting for the area
 
