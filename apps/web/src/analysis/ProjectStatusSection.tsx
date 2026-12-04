@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import type { Project } from '../designer/ProjectPages.js';
@@ -6,6 +7,7 @@ import { FoldedHelp } from '../designer/fields.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText, QueryState } from '../routes/ui.js';
 import { wordsLocale } from '../format.js';
+import { setupKey, stepsLeft, useSetupStatus } from '../wizard/hooks.js';
 
 type Status = 'draft' | 'active' | 'closed' | 'archived';
 type Action = 'activate' | 'close' | 'reopen' | 'archive' | 'restore' | 'backToDraft';
@@ -55,9 +57,15 @@ export function ProjectStatusSection({ project }: { project: Project }) {
     queryFn: () => api<Closeout>(`/projects/${project.id}/closeout`),
     enabled: status !== 'draft',
   });
+  // From a draft: the setup steps not done yet (ADR 0003), named before activating anyway.
+  const setup = useSetupStatus(project.id, status === 'draft');
+  const left = status === 'draft' ? stepsLeft(setup.data) : [];
   const move = useMutation({
-    mutationFn: (to: Status) =>
-      api<Project>(`/projects/${project.id}`, { method: 'PATCH', body: { status: to } }),
+    mutationFn: ({ to, force }: { to: Status; force?: boolean }) =>
+      api<Project>(`/projects/${project.id}`, {
+        method: 'PATCH',
+        body: { status: to, ...(force ? { force: true } : {}) },
+      }),
     onSuccess: async (p) => {
       qc.setQueryData(['project', project.id], p);
       setError(null);
@@ -67,6 +75,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
       });
       await qc.invalidateQueries({ queryKey: ['projects'] });
       await qc.invalidateQueries({ queryKey: ['closeout', project.id] });
+      await qc.invalidateQueries({ queryKey: setupKey(project.id) });
     },
     onError: (e) => {
       setMessage(null);
@@ -176,20 +185,52 @@ export function ProjectStatusSection({ project }: { project: Project }) {
           </ul>
         </div>
       ) : null}
+      {left.length ? (
+        <div
+          className="flex flex-col gap-1 rounded-md border-l-4 border-amber-400 bg-amber-50 px-3 py-2"
+          data-testid="setup-left"
+        >
+          <p className="font-medium">{t('wizard.activate.missing')}</p>
+          <ul className="list-disc pl-5 text-sm">
+            {left.map((s) => (
+              <li key={s.step} data-step={s.step}>
+                {t(`wizard.steps.${s.step}`)}
+              </li>
+            ))}
+          </ul>
+          <Link
+            to="/projects/$projectId/setup"
+            params={{ projectId: project.id }}
+            className="touch-link self-start text-sm font-semibold text-indigo-ink-700 underline"
+          >
+            {t('wizard.banner.link')}
+          </Link>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3">
         {MOVES[status].map((m, i) => (
           <Button
             key={m.action}
             type="button"
             variant={i === 0 ? 'primary' : 'secondary'}
-            disabled={move.isPending}
+            // From a draft, once the setup steps are known.
+            disabled={move.isPending || (m.action === 'activate' && setup.isPending)}
             onClick={() => {
-              const ask =
-                m.action === 'close' || m.action === 'archive'
+              // Activating a draft with setup steps missing: said by name, and confirmed.
+              // (When the steps cannot be read, it is asked all the same.)
+              const force =
+                m.action === 'activate' && (setup.isError || (!!setup.data && !setup.data.ready));
+              const ask = force
+                ? left.length
+                  ? t('wizard.activate.confirm', {
+                      steps: left.map((s) => t(`wizard.steps.${s.step}`)).join(', '),
+                    })
+                  : t('wizard.activate.confirmUnknown')
+                : m.action === 'close' || m.action === 'archive'
                   ? t(`analysis.lifecycle.confirm.${m.action}`, { name: project.name })
                   : null;
               if (ask && !window.confirm(ask)) return;
-              move.mutate(m.to);
+              move.mutate({ to: m.to, force });
             }}
           >
             {t(`analysis.lifecycle.actions.${m.action}`)}

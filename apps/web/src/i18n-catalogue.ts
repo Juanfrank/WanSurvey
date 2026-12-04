@@ -4,6 +4,7 @@
  */
 import { adminEn, adminEs } from './admin/i18n.js';
 import { setupEn, setupEs } from './setup/i18n.js';
+import { wizardEn, wizardEs } from './wizard/i18n.js';
 import { casesEn, casesEs } from './cases/i18n.js';
 import { catiEn, catiEs } from './cati/i18n.js';
 import { cawiEn, cawiEs } from './cawi/i18n.js';
@@ -244,6 +245,7 @@ const en = {
   team: teamEn,
   admin: adminEn,
   setup: setupEn,
+  wizard: wizardEn,
   ui: uiEn,
   password: passwordEn,
   ...messagesEn,
@@ -485,6 +487,7 @@ const es: Catalogue = {
   team: teamEs,
   admin: adminEs,
   setup: setupEs,
+  wizard: wizardEs,
   ui: uiEs,
   password: passwordEs,
   ...messagesEs,

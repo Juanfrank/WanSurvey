@@ -2,6 +2,7 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { buildModel, compile, type CompiledQuestionnaire } from '@wansurvey/logic';
+import { MODES, type Mode } from '@wansurvey/schema';
 import {
   useEffect,
   useMemo,
@@ -76,7 +77,12 @@ export function DesignerPage() {
   const qState = qList.data?.find((x) => x.id === qid)?.state;
   const canEdit = useCan('questionnaires.edit', projectId);
   const canPublish = useCan('questionnaires.publish', projectId);
-  const search = useSearch({ strict: false }) as { tab?: string; sub?: string; notice?: string };
+  const search = useSearch({ strict: false }) as {
+    tab?: string;
+    sub?: string;
+    notice?: string;
+    mode?: string;
+  };
   const navigate = useNavigate();
   const top: Top = has(TOPS, search.tab) ? search.tab : 'design';
   const tab: DesignSub = top === 'design' && has(DESIGN_SUBS, search.sub) ? search.sub : 'design';
@@ -781,7 +787,12 @@ export function DesignerPage() {
                       </Tabs.Content>
 
                       <Tabs.Content value="preview">
-                        <DraftPreview d={d} projectId={projectId} qid={qid} />
+                        <DraftPreview
+                          d={d}
+                          projectId={projectId}
+                          qid={qid}
+                          mode={has(MODES, search.mode) ? search.mode : undefined}
+                        />
                       </Tabs.Content>
 
                       <Tabs.Content value="scenarios">
@@ -1363,10 +1374,21 @@ function compiledOf(q: DraftApi['questionnaire']): CompiledQuestionnaire | null 
 }
 
 /** The slice 3 test mode on the current draft; it restarts only when asked, not on every edit. */
-function DraftPreview({ d, projectId, qid }: { d: DraftApi; projectId: string; qid: string }) {
+function DraftPreview({
+  d,
+  projectId,
+  qid,
+  mode,
+}: {
+  d: DraftApi;
+  projectId: string;
+  qid: string;
+  /** The mode to start the test in (`?mode=`, from the project setup's test step). */
+  mode?: Mode;
+}) {
   const { t } = useTranslation();
   const [snapshot, setSnapshot] = useState<Draft>(d.draft!);
-  const p = usePreview({ kind: 'draft', questionnaire: snapshot, name: d.name });
+  const p = usePreview({ kind: 'draft', questionnaire: snapshot, name: d.name }, mode);
   const scenarios = useApiScenarios(projectId, qid);
   const changed = snapshot !== d.draft;
   return (

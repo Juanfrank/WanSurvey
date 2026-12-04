@@ -71,8 +71,20 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     `Encuesta de satisfacción vecinal ${CODE}`,
   );
+  // The new project opens in its setup, at the first step: the settings. All four modes, so
+  // every step is listed.
+  await expect(page).toHaveURL(/\/setup/);
+  const steps = page.getByRole('navigation', { name: 'Pasos de la configuración' });
+  const step = (name: string) => steps.getByRole('button', { name: new RegExp(`^${name}`) });
+  await expect(step('Ajustes')).toHaveAttribute('aria-current', 'step');
+  await expect(steps.locator('[data-step]')).toHaveCount(11);
+  await expect(page.getByRole('heading', { level: 2, name: 'Ajustes' })).toBeVisible();
+  await shot(page, 'journey-setup');
 
-  // 2. The questionnaire, built with the mouse.
+  // 2. The questionnaire, built with the mouse, from the setup's questionnaire step.
+  await step('Cuestionario').click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Cuestionario' })).toBeFocused();
+  await expect(step('Cuestionario')).toHaveAttribute('aria-current', 'step');
   await page.getByRole('button', { name: 'Nuevo cuestionario', exact: true }).click();
   await page.getByLabel('Nombre del cuestionario').fill('Satisfacción con servicios');
   // No mode is chosen for you: this one is fielded in all four, as before.
@@ -136,16 +148,26 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
     .getByRole('navigation', { name: 'Ruta de navegación' })
     .getByRole('link', { name: `Encuesta de satisfacción vecinal ${CODE}` })
     .click();
-  // With a questionnaire out, the project opens on its overview.
+  // With a questionnaire out, the project opens on its overview; still a draft, so the setup
+  // says what is left.
   await expect(page.getByTestId('project-overview')).toBeVisible();
+  await expect(page.getByTestId('setup-banner')).toContainText(/Configuración: faltan \d+ pasos/);
   await page.getByRole('tab', { name: 'Cuestionarios', exact: true }).click();
   const row = page.getByRole('row', { name: /Satisfacción con servicios/ });
   await expect(row).toContainText('v1');
   await expect(row).toContainText('En uso');
 
-  // 3. The sample: a frame of 30, a simple random sample for 6 interviews at 75 % response.
-  await page.getByRole('tab', { name: 'Casos', exact: true }).click();
-  await page.getByRole('tab', { name: 'Selector muestral' }).click();
+  // 3. The sample: a frame of 30, a simple random sample for 6 interviews at 75 % response,
+  // in the setup's sample step (the banner leads back to the setup).
+  await page
+    .getByTestId('setup-banner')
+    .getByRole('link', { name: 'Seguir con la configuración' })
+    .click();
+  await expect(step('Cuestionario')).toHaveAttribute('data-state', 'done');
+  await step('Muestra').click();
+  await expect(page.getByTestId('setup-questionnaire')).toHaveText(
+    'Cuestionario: Satisfacción con servicios',
+  );
   const selector = page.getByTestId('sampling');
   await selector.getByRole('button', { name: 'Importar muestra' }).click();
   await page.getByLabel('Archivo de muestra (.csv o .xlsx)').setInputFiles({
@@ -169,28 +191,61 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   page.once('dialog', (d) => void d.accept());
   await selector.getByRole('button', { name: 'Seleccionar la muestra y crear los casos…' }).click();
   await expect(selector.locator('[data-role="main"]')).toContainText('8');
+  await expect(step('Muestra')).toHaveAttribute('data-state', 'done');
 
-  // 4. All eight to the interviewer; one attempt per case, so a no-answer closes it.
+  // 4. All eight to the interviewer, from the case list; one attempt per case, so a no-answer
+  // closes it.
+  await page
+    .getByRole('navigation', { name: 'Ruta de navegación' })
+    .getByRole('link', { name: `Encuesta de satisfacción vecinal ${CODE}` })
+    .click();
+  await page.getByRole('tab', { name: 'Casos', exact: true }).click();
   await page.getByRole('tab', { name: 'Lista de casos' }).click();
   await expect(page.getByTestId('cases-table').locator('tbody tr')).toHaveCount(8);
   await page.getByLabel('Seleccionar todos los casos mostrados').check();
   await page.getByLabel('Asignar seleccionados a').selectOption({ label: 'Demo interviewer' });
   await page.getByRole('button', { name: 'Asignar', exact: true }).click();
   await expect(page.getByRole('cell', { name: 'Demo interviewer' })).toHaveCount(8);
-  await gotoTab(page, 'Ajustes del proyecto');
-  await page.getByRole('tab', { name: 'Teléfono', exact: true }).click();
+  // The calling rules, in the setup: checked, changed and confirmed.
+  await page.getByTestId('setup-banner').getByRole('link').click();
+  await step('Reglas de llamada').click();
   // Calls all day, so the test does not depend on the hour it runs at.
   await page.getByLabel('Llamar desde').fill('00:00');
   await page.getByLabel('Llamar hasta').fill('00:00');
   await page.getByLabel('Intentos por caso').fill('1');
   await page.getByRole('button', { name: 'Guardar ajustes' }).click();
   await expect(page.getByText('Ajustes guardados.')).toBeVisible();
-  // Nobody is called until the project says on what basis it may contact the sample.
+  await page.getByTestId('setup-actions').getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByText('«Reglas de llamada» está confirmado.')).toBeVisible();
+  await expect(step('Reglas de llamada')).toHaveAttribute('data-state', 'done');
+  // The confirmed step leads on to the next one.
+  await expect(page.getByRole('heading', { level: 2, name: 'Asignación' })).toBeFocused();
+  // Nobody is called until the project says on what basis it may contact the sample: the
+  // settings step.
+  await step('Ajustes').click();
   await page.getByRole('tab', { name: 'Privacidad', exact: true }).click();
   await expect(page.getByText(/No hay base declarada para este canal/).first()).toBeVisible();
   await page.getByLabel('Llamadas telefónicas').selectOption({ label: 'Misión pública' });
   await page.getByRole('button', { name: 'Guardar ajustes' }).click();
   await expect(page.getByText('Ajustes guardados.')).toBeVisible();
+  // A draft does no fieldwork. Not every step is done (paper, devices, the test…), so the
+  // project is activated from its status, which names what is missing and asks first.
+  await page
+    .getByRole('navigation', { name: 'Ruta de navegación' })
+    .getByRole('link', { name: `Encuesta de satisfacción vecinal ${CODE}` })
+    .click();
+  await gotoTab(page, 'Ajustes del proyecto');
+  await page.getByRole('tab', { name: 'Estado del proyecto', exact: true }).click();
+  await expect(page.getByTestId('setup-left')).toContainText('Prueba');
+  page.once('dialog', (d) => {
+    expect(d.message()).toContain('no están hechos');
+    void d.accept();
+  });
+  await page.getByRole('button', { name: 'Activar', exact: true }).click();
+  await expect(page.getByTestId('project-status-current')).toHaveText(
+    'Estado actual: Activo: campo abierto',
+  );
+  await expect(page.getByTestId('setup-banner')).toHaveCount(0);
 
   // Fieldwork waits until the project is opened (ADR 0003). Set up from its tabs, it is opened
   // knowingly with the steps the wizard would still ask for.
