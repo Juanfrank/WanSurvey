@@ -20,6 +20,9 @@ export function useSetupStatus(projectId: string, enabled = true) {
     queryKey: setupKey(projectId),
     queryFn: () => api<SetupStatus>(`/projects/${projectId}/setup`),
     enabled,
+    // The steps change on other screens (a questionnaire published, cases loaded), which do not
+    // know this query: read it again whenever the wizard or the banner shows it.
+    staleTime: 0,
   });
 }
 

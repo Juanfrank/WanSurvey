@@ -78,12 +78,14 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   const step = (name: string) => steps.getByRole('button', { name: new RegExp(`^${name}`) });
   await expect(step('Ajustes')).toHaveAttribute('aria-current', 'step');
   await expect(steps.locator('[data-step]')).toHaveCount(11);
-  await expect(page.getByRole('heading', { level: 2, name: 'Ajustes' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Ajustes', exact: true })).toBeVisible();
   await shot(page, 'journey-setup');
 
   // 2. The questionnaire, built with the mouse, from the setup's questionnaire step.
   await step('Cuestionario').click();
-  await expect(page.getByRole('heading', { level: 2, name: 'Cuestionario' })).toBeFocused();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Cuestionario', exact: true }),
+  ).toBeFocused();
   await expect(step('Cuestionario')).toHaveAttribute('aria-current', 'step');
   await page.getByRole('button', { name: 'Nuevo cuestionario', exact: true }).click();
   await page.getByLabel('Nombre del cuestionario').fill('Satisfacción con servicios');
@@ -219,7 +221,9 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await expect(page.getByText('«Reglas de llamada» está confirmado.')).toBeVisible();
   await expect(step('Reglas de llamada')).toHaveAttribute('data-state', 'done');
   // The confirmed step leads on to the next one.
-  await expect(page.getByRole('heading', { level: 2, name: 'Asignación' })).toBeFocused();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Asignación', exact: true }),
+  ).toBeFocused();
   // Nobody is called until the project says on what basis it may contact the sample: the
   // settings step.
   await step('Ajustes').click();
