@@ -134,6 +134,8 @@ describe.skipIf(!configured)('SQL Server: organisation and projects over HTTP', 
     expect(got.status).toBe(200);
     const upd = await patch(owner, `/api/v1/projects/${zeta.id}`, {
       status: 'active',
+      // A draft that is not set up opens only when forced (ADR 0003).
+      force: true,
       settings: { revealToInterviewers: true },
     });
     expect(upd.status).toBe(200);
