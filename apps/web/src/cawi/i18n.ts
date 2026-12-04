@@ -12,6 +12,23 @@ export const cawiEn = {
       contract: 'Contract',
       public_task: 'Public task',
     },
+    // What each basis means, under the select once one is chosen, and in the guide.
+    basisMeaning: {
+      consent:
+        'The people agreed beforehand to be contacted for this, for instance when they signed up or in an earlier survey. Keep the proof of it.',
+      legitimate_interest:
+        'The organisation has a justified reason and the people would reasonably expect it, such as a satisfaction survey of its own users. Weigh it against their rights, in writing.',
+      contract: 'Contacting them is part of a contract they hold with the organisation.',
+      public_task:
+        'A law or regulation gives the organisation a function that includes the survey, such as official statistics or a public body’s research.',
+    },
+    basisGuideTitle: 'Which one to choose?',
+    basisGuideIntro:
+      'The reason the project may contact its sample, one per channel. Your legal area decides it, preferably in writing:',
+    basisGuideNotice:
+      'The basis does not replace the information notice at the start of the questionnaire: who answers for the data, what it is for, that taking part is voluntary and how to use one’s rights.',
+    basisGuideHint:
+      'Usually: official statistics and public research rest on a public task, if a law gives it; market research or a commercial purpose needs consent, and in some countries the national do-not-call lists apply.',
     trackOpens: 'Measure when an e-mail is opened (invisible image)',
     trackOpensHelp:
       'Off: the funnel shows no opens, only clicks and starts. Some laws ask for consent for this kind of measurement, so turn it off unless you need it.',
@@ -220,6 +237,22 @@ export const cawiEs: CawiCatalogue = {
       contract: 'Contrato',
       public_task: 'Misión pública',
     },
+    basisMeaning: {
+      consent:
+        'Las personas aceptaron antes que se les contactara para esto, por ejemplo al registrarse o en una encuesta anterior. Guarde la prueba.',
+      legitimate_interest:
+        'La institución tiene una razón justificada y las personas razonablemente lo esperarían, como una encuesta de satisfacción a sus propios usuarios. Pondérelo frente a sus derechos, por escrito.',
+      contract: 'Contactarlas es parte de un contrato que tienen con la institución.',
+      public_task:
+        'Una ley o reglamento da a la institución una función que incluye la encuesta, como la estadística oficial o la investigación de un organismo público.',
+    },
+    basisGuideTitle: '¿Cuál elegir?',
+    basisGuideIntro:
+      'El motivo por el que el proyecto puede contactar a su muestra, uno por canal. Lo decide su área jurídica, de preferencia por escrito:',
+    basisGuideNotice:
+      'La base no reemplaza el aviso informativo al inicio del cuestionario: quién responde por los datos, para qué se usan, que participar es voluntario y cómo ejercer sus derechos.',
+    basisGuideHint:
+      'Lo habitual: la estadística oficial y la investigación pública se apoyan en la misión pública, si una ley se la da; los estudios de mercado o con fin comercial necesitan consentimiento, y en algunos países rigen las listas nacionales de «no llamar».',
     trackOpens: 'Medir cuándo se abre un correo (imagen invisible)',
     trackOpensHelp:
       'Apagado: el embudo no muestra aperturas, solo clics e inicios. Algunas leyes piden consentimiento para este tipo de medición; apáguelo si no lo necesita.',

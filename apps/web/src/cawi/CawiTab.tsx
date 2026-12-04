@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BasisGuide, BasisMeaning } from './LawfulBasis.js';
 import { LAWFUL_BASES, type CawiSettings, type LawfulBasis } from '@wansurvey/schema';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -155,7 +156,7 @@ function SendingSettings({ project }: { project: Project }) {
         <span className="font-medium">{t('cawi.settings.lawfulBasis')}</span>
         <select
           className={`${controlCls} w-auto`}
-          aria-describedby="cawi-lawful-help"
+          aria-describedby="cawi-lawful-help cawi-lawful-meaning"
           value={form.lawfulBasis ?? ''}
           onChange={(e) =>
             setForm({ ...form, lawfulBasis: (e.target.value || null) as LawfulBasis | null })
@@ -169,9 +170,11 @@ function SendingSettings({ project }: { project: Project }) {
           ))}
         </select>
       </label>
+      <BasisMeaning basis={form.lawfulBasis} id="cawi-lawful-meaning" />
       <FoldedHelp id="cawi-lawful-help" className="-mt-2 max-w-prose">
         {t('cawi.settings.lawfulHelp')}
       </FoldedHelp>
+      <BasisGuide />
       <label className="flex items-center gap-2">
         <input
           type="checkbox"

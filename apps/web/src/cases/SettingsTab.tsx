@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BasisGuide, BasisMeaning } from '../cawi/LawfulBasis.js';
 import {
   FUNCTION_KEYS,
   LAWFUL_BASES,
@@ -766,43 +767,48 @@ export function SettingsTab({
                 <fieldset className="flex min-w-0 flex-col gap-2" data-testid="basis-settings">
                   <legend className="mb-1 font-medium">{t('cases.privacy.basisTitle')}</legend>
                   <FoldedHelp className="max-w-prose">{t('cases.privacy.basisHelp')}</FoldedHelp>
+                  <BasisGuide />
                   {(['phone', 'visit'] as const).map((ch) => (
-                    <label key={ch} className="flex flex-wrap items-center gap-2">
-                      <span className="w-48">
-                        {t(`cases.privacy.basis${ch === 'phone' ? 'Phone' : 'Visit'}`)}
-                      </span>
-                      <select
-                        className={`${controlCls} w-auto max-w-full`}
-                        value={form.contactBasis[ch] ?? ''}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            contactBasis: {
-                              ...form.contactBasis,
-                              [ch]: (e.target.value || null) as LawfulBasis | null,
-                            },
-                          })
-                        }
-                      >
-                        <option value="">
-                          {t(
-                            ch === 'phone'
-                              ? 'cases.privacy.basisNone'
-                              : 'cases.privacy.basisNoneVisit',
-                          )}
-                        </option>
-                        {LAWFUL_BASES.map((b) => (
-                          <option key={b} value={b}>
-                            {t(`cawi.settings.bases.${b}`)}
-                          </option>
-                        ))}
-                      </select>
-                      {form.contactBasis[ch] === null ? (
-                        <span role="alert" className="text-sm font-medium text-amber-ink-900">
-                          {t('cases.privacy.basisMissing')}
+                    <div key={ch} className="flex flex-col gap-1">
+                      <label className="flex flex-wrap items-center gap-2">
+                        <span className="w-48">
+                          {t(`cases.privacy.basis${ch === 'phone' ? 'Phone' : 'Visit'}`)}
                         </span>
-                      ) : null}
-                    </label>
+                        <select
+                          className={`${controlCls} w-auto max-w-full`}
+                          aria-describedby={`basis-meaning-${ch}`}
+                          value={form.contactBasis[ch] ?? ''}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              contactBasis: {
+                                ...form.contactBasis,
+                                [ch]: (e.target.value || null) as LawfulBasis | null,
+                              },
+                            })
+                          }
+                        >
+                          <option value="">
+                            {t(
+                              ch === 'phone'
+                                ? 'cases.privacy.basisNone'
+                                : 'cases.privacy.basisNoneVisit',
+                            )}
+                          </option>
+                          {LAWFUL_BASES.map((b) => (
+                            <option key={b} value={b}>
+                              {t(`cawi.settings.bases.${b}`)}
+                            </option>
+                          ))}
+                        </select>
+                        {form.contactBasis[ch] === null ? (
+                          <span role="alert" className="text-sm font-medium text-amber-ink-900">
+                            {t('cases.privacy.basisMissing')}
+                          </span>
+                        ) : null}
+                      </label>
+                      <BasisMeaning basis={form.contactBasis[ch]} id={`basis-meaning-${ch}`} />
+                    </div>
                   ))}
                 </fieldset>
                 <fieldset className="flex min-w-0 flex-col gap-2" data-testid="retention-settings">

@@ -84,6 +84,11 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await expect(page.getByText('Settings saved.')).toBeVisible();
   await page.getByRole('tab', { name: 'Privacy', exact: true }).click();
   await page.getByLabel('Telephone calls').selectOption({ label: 'Public task' });
+  // The chosen basis says what it means; the folded guide explains all four.
+  await expect(page.getByTestId('basis-meaning')).toContainText('official statistics');
+  await page.getByText('Which one to choose?').click();
+  await expect(page.getByTestId('basis-guide')).toContainText('Legitimate interest');
+  await shot(page, 'setup-lawful-basis');
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Settings saved.')).toBeVisible();
   await expect(step(page, 'Settings')).toHaveAttribute('data-state', 'done');
