@@ -136,7 +136,7 @@ export function SettingsTab({
       items.length ? <div className="flex min-w-0 flex-col gap-5">{items}</div> : null;
     return (
       <form
-        className="flex flex-col gap-5"
+        className="@container flex flex-col gap-5"
         aria-labelledby="settings-title"
         onSubmit={(e) => {
           e.preventDefault();
@@ -144,7 +144,9 @@ export function SettingsTab({
           save.mutate();
         }}
       >
-        <div className="grid items-start gap-x-10 gap-y-5 xl:grid-cols-2">
+        {/* Two columns by the room the form has, not the screen's: inside the setup wizard the
+            form is narrower than on the project's page. */}
+        <div className="grid items-start gap-x-10 gap-y-5 @2xl:grid-cols-2">
           {column(blocks.slice(0, half))}
           {column(blocks.slice(half))}
         </div>
@@ -633,7 +635,10 @@ export function SettingsTab({
                     data-testid="fieldwork-settings"
                   >
                     <legend className="mb-1 font-medium">{t('analysis.settings.title')}</legend>
-                    <label className="flex items-center gap-2">
+                    {/* The label above its box, like the dates: a long label beside a narrow box
+                        broke into a column of words in a narrow layout (the setup wizard). */}
+                    <label className="flex flex-col gap-1">
+                      {t('analysis.settings.target')}
                       <input
                         type="number"
                         min={0}
@@ -650,7 +655,6 @@ export function SettingsTab({
                           })
                         }
                       />
-                      {t('analysis.settings.target')}
                     </label>
                     <div className="flex flex-wrap gap-4">
                       {(['startsOn', 'endsOn'] as const).map((k) => (

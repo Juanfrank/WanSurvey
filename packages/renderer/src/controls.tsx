@@ -710,22 +710,25 @@ export function Grid(p: ControlProps) {
   };
   return (
     <Fieldset heading={p.heading} describedBy={p.describedBy}>
-      <div className="flex flex-col divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+      <div className="@container flex flex-col divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
         {rows.map((r) => (
           <fieldset
             key={String(r.code)}
-            className="grid gap-2 p-3 sm:grid-cols-[minmax(8rem,1fr)_3fr] sm:items-center"
+            className="grid gap-2 p-3 @2xl:grid-cols-[minmax(8rem,1fr)_3fr] @2xl:items-center"
             data-row={String(r.code)}
           >
             <legend className="sr-only">{pick(r.label, p.lang)}</legend>
             <span aria-hidden="true" className="font-medium">
               {pick(r.label, p.lang)}
             </span>
-            <div className="flex flex-wrap gap-2">
+            {/* Narrow (a phone, or the preview's phone frame: the grid's own width, not the
+                screen's), each option takes its own line, as in a single choice, so a label is
+                never broken letter by letter; wider, they share the row and wrap whole. */}
+            <div className="flex flex-col gap-2 @md:flex-row @md:flex-wrap">
               {p.options.map((o) => (
                 <label
                   key={String(o.code)}
-                  className={`${optionBox(p.touch)} flex-1 justify-center`}
+                  className={`${optionBox(p.touch)} @md:flex-[1_1_auto] @md:justify-center`}
                 >
                   <input
                     type="radio"
