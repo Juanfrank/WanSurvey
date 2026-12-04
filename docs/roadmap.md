@@ -116,7 +116,7 @@ modes; everything else is found afterwards on the project's tabs.
     (double keying or scanning), open data entry.
   - **Several modes**: the steps every mode shares once, then each mode's own, in the order the
     project moves from one mode to the next.
-- **Design:** [ADR 0003](adr/0003-project-setup-wizard.md) (proposed): what each step needs before
+- **Design:** [ADR 0003](adr/0003-project-setup-wizard.md) (accepted): what each step needs before
   the next, how "done" is known, who sees each step, and that opening fieldwork waits for the
   required steps.
 

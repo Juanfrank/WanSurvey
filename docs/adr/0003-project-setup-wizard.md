@@ -1,6 +1,6 @@
 # ADR 0003: A project setup wizard in the order of the survey's mode
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-04
 - **Deciders:** product owner
 - **Scope:** the roadmap item "Creating a project: a wizard in the order of the mode": a new project is ready for fieldwork by following one guided path, in the order the work happens and with only the steps its modes need.
@@ -51,7 +51,7 @@ The project's settings come first, then its members, so that later steps can alr
 **More than one mode:**
 
 - The shared steps (1 to 4, 10 and 11) appear once.
-- The steps of each mode follow in the order web, phone, face-to-face, paper. This is the usual sequential mixed-mode design, cheapest first; it is to be confirmed with the area.
+- The steps of each mode follow in the order web, phone, face-to-face, paper. This is the usual sequential mixed-mode design, cheapest first (decided by the product owner).
 - The wizard sets up the project's **first** questionnaire. More questionnaires are added from the project's tabs, as today.
 
 ### 3. "Done" is computed where the data can say it, and confirmed where it cannot
@@ -63,13 +63,25 @@ A new endpoint, `GET /projects/:id/setup`, returns each step with one of these s
 - **Where confirmations live:** in the project's settings, under `setup: { confirmed: { [step]: { at, by } }, skipped: [...] }`, saved through the existing `PATCH /projects/:id`. There is no new table and no migration.
 - **Optional steps:** these are step 4 with an open link only, and step 6 in pool mode. They can be skipped. A skipped step stays listed as skipped.
 
-### 4. Opening fieldwork waits for the required steps; the draft status does not yet stop work
+### 4. A draft project does no fieldwork; opening it waits for the required steps
 
-Step 11 moves the project from draft to active only when `ready` is true. Before that, its button says what is missing.
+**A draft is set up, not worked.** While a project is `draft`, nothing reaches respondents or the field:
 
-The project's status page keeps its "activate" button, which still works as before, but it now shows the same list of what is missing first.
+- devices do not download its cases and their sync of it is refused;
+- the call queue serves none of its cases;
+- web invitations and reminders are not sent, and its respondent links and open link answer as "not open yet";
+- paper data entry is refused.
 
-Making a draft project **refuse** fieldwork (sync, calls, invitations) would change the behaviour of projects that already run as drafts. It is left for a later decision, once the wizard is in use. This ADR does not change what `draft` allows.
+The same checks that already stop a `closed` project are used, with their own code (`PROJECT_NOT_OPEN`) and text in en and es.
+
+**What a draft still allows:** everything in the wizard, including the questionnaire's preview with test answers (step 10), the sample, the waves (prepared, not sent) and the printed forms.
+
+**Opening:**
+
+- **Step 11** moves the project from draft to active once `ready` is true. Before that, its button says what is missing.
+- **The status page's "Activate"** shows the same list. It still lets a person with `projects.update` activate with steps missing, after a confirmation that names them, for projects set up from their tabs. The confirmation is audited.
+
+**Upgrading:** a migration makes `active` every draft project that already has fieldwork (an interview, a sent invitation, an assigned case or a device download), so no project that is working today stops. Drafts with none of these stay drafts.
 
 ### 5. Who sees the wizard
 
@@ -87,7 +99,5 @@ The drawer keeps its three fields, because the modes decide which steps exist. W
 - **What it builds on:** one new page and one read endpoint. The editors and the data stay as they are; only `setup` is added to the settings.
 - **End-to-end tests:** `journey.spec.ts`, which creates a project and then goes to the questionnaire, now goes through the wizard. A new e2e test takes a CATI project and a mixed CAWI + CATI project from creation to active.
 - **What a project can still do:** a project can still be set up from its tabs without the wizard; the banner is only a reminder.
-- **What stays open:**
-  - whether `draft` should block fieldwork (decision 4);
-  - the order of the modes in a mixed project, to confirm with the area;
-  - a wizard for later questionnaires of the same project.
+- **A draft no longer works:** tests and seed data that create a project and run fieldwork at once have to activate it first. The demo projects are seeded active.
+- **What stays open:** a wizard for later questionnaires of the same project.
