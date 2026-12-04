@@ -57,7 +57,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
         await sql`INSERT INTO tenants (id, name, slug) VALUES (${x.id}, ${x.slug}, ${x.slug})`.execute(
           db,
         );
-        await sql`INSERT INTO projects (id, tenant_id, name, code, timezone) VALUES (${x.project}, ${x.id}, 'P', ${'P-' + x.slug}, ${TZ})`.execute(
+        await sql`INSERT INTO projects (id, tenant_id, status, name, code, timezone) VALUES (${x.project}, ${x.id}, 'active', 'P', ${'P-' + x.slug}, ${TZ})`.execute(
           db,
         );
       }
@@ -106,7 +106,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
   const project = async (name: string) => {
     const id = randomUUID();
     await owner((db) =>
-      sql`INSERT INTO projects (id, tenant_id, name, code, timezone) VALUES (${id}, ${a.id}, ${name}, ${`${name}-${stamp}`}, ${TZ})`.execute(
+      sql`INSERT INTO projects (id, tenant_id, status, name, code, timezone) VALUES (${id}, ${a.id}, 'active', ${name}, ${`${name}-${stamp}`}, ${TZ})`.execute(
         db,
       ),
     );
@@ -565,7 +565,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
 
       beforeAll(async () => {
         await owner((db) =>
-          sql`INSERT INTO projects (id, tenant_id, name, code, timezone) VALUES (${proj}, ${a.id}, 'Pages', ${'PG-' + stamp}, ${TZ})`.execute(
+          sql`INSERT INTO projects (id, tenant_id, status, name, code, timezone) VALUES (${proj}, ${a.id}, 'active', 'Pages', ${'PG-' + stamp}, ${TZ})`.execute(
             db,
           ),
         );

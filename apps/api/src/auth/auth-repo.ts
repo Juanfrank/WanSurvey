@@ -60,6 +60,8 @@ export interface LoadedSession {
   grants: { role: string; projectId: string | null }[];
   /** The organisation's closed or archived projects (absent: none known). */
   closedProjects?: { id: string; closedAt: Date | null }[];
+  /** The organisation's draft projects: no fieldwork until they are opened (ADR 0003). */
+  draftProjects?: string[];
 }
 
 /** What password, second-factor and one-time-token flows read of an account. */

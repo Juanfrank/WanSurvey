@@ -121,6 +121,7 @@ import {
   type Mailer,
 } from './mail/mailer.js';
 import { ProjectsController } from './projects/projects.controller.js';
+import { ProjectSetupService } from './projects/setup.service.js';
 import { GeoController } from './geo/geo.controller.js';
 import { InterviewsController } from './interviews/interviews.controller.js';
 import { InterviewsService } from './interviews/interviews.service.js';
@@ -308,6 +309,7 @@ export class AppModule {
         { provide: PAPI_REPO, useClass: MssqlPapiRepo },
         { provide: EXPORTS_REPO, useClass: MssqlExportsRepo },
         AuditService,
+        ProjectSetupService,
         ApiKeysService,
         WebhooksService,
         AudioService,

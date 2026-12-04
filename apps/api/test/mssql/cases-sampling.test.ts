@@ -44,7 +44,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: cases and sampling', () => {
         await sql`INSERT INTO tenants (id, name, slug) VALUES (${x.id}, ${x.slug}, ${x.slug})`.execute(
           owner,
         );
-        await sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${x.project}, ${x.id}, 'P', ${'P-' + x.slug})`.execute(
+        await sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${x.project}, ${x.id}, 'active', 'P', ${'P-' + x.slug})`.execute(
           owner,
         );
       }
@@ -293,7 +293,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: cases and sampling', () => {
     const owner = createOwnerDb<Record<string, never>>(ADMIN!, { max: 1 });
     const pool = { id: randomUUID(), project: randomUUID() };
     try {
-      await sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${pool.project}, ${a.id}, 'Pool', ${'POOL-' + stamp})`.execute(
+      await sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${pool.project}, ${a.id}, 'active', 'Pool', ${'POOL-' + stamp})`.execute(
         owner,
       );
     } finally {
@@ -377,7 +377,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: cases and sampling', () => {
     const proj = randomUUID();
     const owner = createOwnerDb<Record<string, never>>(ADMIN!, { max: 1 });
     try {
-      await sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${proj}, ${a.id}, 'Frame', ${'FR-' + stamp})`.execute(
+      await sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${proj}, ${a.id}, 'active', 'Frame', ${'FR-' + stamp})`.execute(
         owner,
       );
     } finally {
@@ -405,7 +405,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: cases and sampling', () => {
     const proj = randomUUID();
     const owner = createOwnerDb<Record<string, never>>(ADMIN!, { max: 1 });
     try {
-      await sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${proj}, ${a.id}, 'Select', ${'SE-' + stamp})`.execute(
+      await sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${proj}, ${a.id}, 'active', 'Select', ${'SE-' + stamp})`.execute(
         owner,
       );
     } finally {
@@ -559,7 +559,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: cases and sampling', () => {
     const proj = randomUUID();
     const owner = createOwnerDb<Record<string, never>>(ADMIN!, { max: 1 });
     try {
-      await sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${proj}, ${a.id}, 'Clear', ${'CL-' + stamp})`.execute(
+      await sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${proj}, ${a.id}, 'active', 'Clear', ${'CL-' + stamp})`.execute(
         owner,
       );
     } finally {

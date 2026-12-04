@@ -216,7 +216,8 @@ export class AssignmentRulesController {
 
   /** Runs the active rules (or one rule) over the unassigned fresh cases now. */
   @Post('assignments/apply')
-  @FieldWork()
+  // Handing cases out is part of setting a draft up (ADR 0003).
+  @FieldWork({ inDraft: true })
   @HttpCode(200)
   @RequirePermission('cases.assign', PERM)
   apply(

@@ -22,6 +22,7 @@ import {
   RequirePermission,
   can,
   isClosed,
+  isDraft,
   lateUploadAllowed,
   type AuthContext,
 } from '../common/auth-context.js';
@@ -133,7 +134,10 @@ export class InterviewsController {
         // once it is closed, one they started before the close).
         (row) =>
           this.mayWrite(ctx, row)
-            ? null
+            ? // A draft project is not worked (ADR 0003).
+              isDraft(ctx, row.projectId)
+              ? 'PROJECT_NOT_OPEN'
+              : null
             : isClosed(ctx, row.projectId) && row.interviewerId === ctx.userId
               ? 'PROJECT_CLOSED'
               : 'NOT_FOUND',

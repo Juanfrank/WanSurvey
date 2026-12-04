@@ -316,10 +316,11 @@ export class CawiStore {
     const owner = v.owner ?? randomUUID();
     const now = v.now.toISOString();
     const free = sql`(i.lease_until IS NULL OR i.lease_until < ${now})`;
-    // Nothing goes out for a disabled questionnaire, nor for a closed or archived project.
+    // Nothing goes out for a disabled questionnaire, nor for a project that is closed, archived
+    // or still a draft (ADR 0003: a draft sends nothing until it is opened).
     const active = sql`EXISTS (SELECT 1 FROM questionnaires q WHERE q.id = i.questionnaire_id AND q.state = 'active')
       AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = i.project_id
-        AND p.status IN (${sql.join([...CLOSED_PROJECT_STATUSES])}))`;
+        AND p.status IN (${sql.join([...CLOSED_PROJECT_STATUSES, 'draft'])}))`;
     // A revoked or expired link is not sent, nor reminded of.
     const live = sql`i.revoked_at IS NULL AND (i.expires_at IS NULL OR i.expires_at > ${now})`;
     const queued = await sql<{ id: string }>`

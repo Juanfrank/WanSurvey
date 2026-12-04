@@ -9,7 +9,13 @@ import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
-import { can, isClosed, lateUploadAllowed, type AuthContext } from '../common/auth-context.js';
+import {
+  can,
+  isClosed,
+  isDraft,
+  lateUploadAllowed,
+  type AuthContext,
+} from '../common/auth-context.js';
 import type { InterviewRow, InterviewsTx } from '../interviews/interviews-repo.js';
 import { fieldedIn, InterviewsService } from '../interviews/interviews.service.js';
 import { DeviceId, type SyncItem } from '../interviews/schemas.js';
@@ -367,6 +373,8 @@ export class CapiService implements OnModuleInit {
       if (!lateUploadAllowed(ctx, c.projectId, witnessed, ['interviews.conduct']))
         return 'PROJECT_CLOSED';
     } else if (!can(ctx.memberships, 'interviews.conduct', c.projectId)) return 'NOT_FOUND';
+    // A draft project is not worked: nothing started on a device is taken (ADR 0003).
+    if (isDraft(ctx, c.projectId)) return 'PROJECT_NOT_OPEN';
     if (c.status === 'finalised' || c.status === 'withdrawn') return 'CASE_CLOSED';
     if (await t.openInterview(c.id)) return 'CASE_IN_PROGRESS';
     const v = await t.publishedVersion(c.projectId, start.questionnaireVersionId);

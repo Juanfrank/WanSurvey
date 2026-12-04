@@ -488,7 +488,7 @@ export class CasesController {
    * history; the event and the audit entry keep how many there were.
    */
   @Post('cases/:caseId/reopen-attempts')
-  @FieldWork()
+  @FieldWork({ inDraft: true })
   @HttpCode(200)
   @RequirePermission(MANAGE_PROJECT, PERM)
   reopenAttempts(
@@ -591,7 +591,8 @@ export class CasesController {
 
   /** Assign or unassign a list of cases, or every case matching a filter. */
   @Post('cases/assign')
-  @FieldWork()
+  // Handing cases out is part of setting a draft up (ADR 0003).
+  @FieldWork({ inDraft: true })
   @HttpCode(200)
   @RequirePermission('cases.assign', PERM)
   @ApiBody({ schema: z.toJSONSchema(AssignBody) as object })
@@ -702,7 +703,8 @@ export class CasesController {
    * productivity. Cases being interviewed or finished stay where they are.
    */
   @Post('cases/distribute')
-  @FieldWork()
+  // Handing cases out is part of setting a draft up (ADR 0003).
+  @FieldWork({ inDraft: true })
   @HttpCode(200)
   @RequirePermission('cases.assign', PERM)
   @ApiBody({ schema: z.toJSONSchema(DistributeBody, { io: 'input' }) as object })

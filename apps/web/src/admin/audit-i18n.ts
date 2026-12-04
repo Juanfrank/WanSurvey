@@ -41,7 +41,15 @@ export const auditLogEn = {
       history_loaded: 'Loaded the participation history',
     },
     team: { created: 'Created a team', updated: 'Changed a team', deleted: 'Deleted a team' },
-    project: { created: 'Created a project', updated: 'Changed a project' },
+    project: {
+      created: 'Created a project',
+      updated: 'Changed a project',
+      setup_confirmed: 'Confirmed a setup step',
+      setup_unconfirmed: 'Took back a setup step’s confirmation',
+      setup_skipped: 'Skipped a setup step',
+      setup_unskipped: 'Took back skipping a setup step',
+      opened_unready: 'Opened a project with setup steps missing',
+    },
     questionnaire: {
       created: 'Created a questionnaire',
       renamed: 'Renamed a questionnaire',
@@ -285,7 +293,15 @@ export const auditLogEs: typeof auditLogEn = {
       history_loaded: 'Cargó el historial de participación',
     },
     team: { created: 'Creó un equipo', updated: 'Cambió un equipo', deleted: 'Borró un equipo' },
-    project: { created: 'Creó un proyecto', updated: 'Cambió un proyecto' },
+    project: {
+      created: 'Creó un proyecto',
+      updated: 'Cambió un proyecto',
+      setup_confirmed: 'Confirmó un paso de la configuración',
+      setup_unconfirmed: 'Retiró la confirmación de un paso de la configuración',
+      setup_skipped: 'Omitió un paso de la configuración',
+      setup_unskipped: 'Retomó un paso omitido de la configuración',
+      opened_unready: 'Abrió un proyecto con pasos de la configuración pendientes',
+    },
     questionnaire: {
       created: 'Creó un cuestionario',
       renamed: 'Renombró un cuestionario',

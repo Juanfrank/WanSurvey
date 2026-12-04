@@ -50,6 +50,22 @@ export interface Closeout {
   grants: { userId: string; role: string; projectId: string | null }[];
 }
 
+/** What the setup wizard's computed steps read of a project (ADR 0003, `setup.ts`). */
+export interface SetupFacts {
+  /** The roles that reach the project (its own and the organisation-wide ones) of active people. */
+  roles: string[];
+  /**
+   * The latest published version of each active questionnaire: the modes it is fielded in
+   * (null: written before modes were chosen, every mode).
+   */
+  published: { modes: string[] | null }[];
+  cases: number;
+  /** Open cases (not finished nor withdrawn) that nobody holds. */
+  unassigned: number;
+  waves: number;
+  activeOpenLinks: number;
+}
+
 export class ProjectsStore {
   // ─── The organisation in context ──────────────────────────────────────────────────
 
@@ -179,6 +195,9 @@ export class ProjectsStore {
       settings?: Record<string, unknown>;
     },
   ): Promise<ProjectRow | null> {
+    // The row is locked before it is read: settings are written back whole, and a change made
+    // meanwhile (a setup step confirmed, `changeSetup`) must not be lost.
+    await sql`SELECT 1 FROM projects WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(tx);
     const current = await this.get(tx, id);
     if (!current) return null;
     await tx
@@ -204,6 +223,72 @@ export class ProjectsStore {
       .where('id', '=', id)
       .execute();
     return this.get(tx, id);
+  }
+
+  /** What the setup wizard computes its steps from (ADR 0003). */
+  async setupFacts(tx: MssqlTx, projectId: string): Promise<SetupFacts> {
+    const counts = await sql<{
+      cases: number;
+      unassigned: number;
+      waves: number;
+      activeOpenLinks: number;
+    }>`
+      SELECT
+        (SELECT COUNT(*) FROM cases WHERE project_id = ${projectId}) AS cases,
+        (SELECT COUNT(*) FROM cases WHERE project_id = ${projectId}
+          AND status IN ('fresh', 'assigned', 'in_progress') AND assigned_to IS NULL) AS unassigned,
+        (SELECT COUNT(*) FROM waves WHERE project_id = ${projectId}) AS waves,
+        (SELECT COUNT(*) FROM open_links WHERE project_id = ${projectId}
+          AND active = 1) AS activeOpenLinks`.execute(tx);
+    const roles = await sql<{ role: string }>`
+      SELECT DISTINCT g.role FROM memberships g
+      JOIN tenant_members m ON m.user_id = g.user_id AND m.tenant_id = g.tenant_id
+      WHERE (g.project_id = ${projectId} OR g.project_id IS NULL) AND m.status = 'active'`.execute(
+      tx,
+    );
+    // The modes of the latest published version, read in the database (the version is large).
+    const published = await sql<{ modes: string | null }>`
+      SELECT v.modes FROM questionnaires q
+      CROSS APPLY (
+        SELECT TOP 1 JSON_QUERY(compiled, '$.questionnaire.modes') AS modes
+        FROM questionnaire_versions
+        WHERE questionnaire_id = q.id AND status = 'published' ORDER BY version DESC
+      ) v
+      WHERE q.project_id = ${projectId} AND q.state = 'active'`.execute(tx);
+    const c = counts.rows[0]!;
+    return {
+      roles: roles.rows.map((r) => r.role),
+      published: published.rows.map((r) => ({
+        modes: r.modes ? (JSON.parse(r.modes) as string[]) : null,
+      })),
+      cases: Number(c.cases),
+      unassigned: Number(c.unassigned),
+      waves: Number(c.waves),
+      activeOpenLinks: Number(c.activeOpenLinks),
+    };
+  }
+
+  /**
+   * Changes the setup wizard's progress (`settings.setup`) under a lock on the project's row,
+   * so two confirmations at once both stay. Returns false when there is no such project.
+   */
+  async changeSetup(
+    tx: MssqlTx,
+    projectId: string,
+    change: (setup: Record<string, unknown>) => Record<string, unknown>,
+  ): Promise<boolean> {
+    const r = await sql<{ settings: string }>`
+      SELECT settings FROM projects WITH (UPDLOCK, ROWLOCK) WHERE id = ${projectId}`.execute(tx);
+    const row = r.rows[0];
+    if (!row) return false;
+    const settings = JSON.parse(row.settings) as Record<string, unknown>;
+    const setup = (settings.setup ?? {}) as Record<string, unknown>;
+    await tx
+      .updateTable('projects')
+      .set({ settings: JSON.stringify({ ...settings, setup: change(setup) }) })
+      .where('id', '=', projectId)
+      .execute();
+    return true;
   }
 
   /** What is still open in a project, for the checklist before closing or archiving it. */

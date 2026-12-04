@@ -41,7 +41,7 @@ describe.skipIf(!configured)('SQL Server: project life cycle', () => {
       );
     const res = await pm.agent.get(`/api/v1/projects/${project}/closeout`).expect(200);
     expect(res.body).toMatchObject({
-      status: 'draft',
+      status: 'active',
       openCases: 2,
       openInterviews: 0,
       pendingReview: 0,

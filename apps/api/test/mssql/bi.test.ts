@@ -131,7 +131,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: analysis model (bi)', () => {
       await sql`INSERT INTO tenants (id, name, slug) VALUES (${a.id}, ${a.slug}, ${a.slug})`.execute(
         db,
       );
-      await sql`INSERT INTO projects (id, tenant_id, name, code, timezone) VALUES (${a.project}, ${a.id}, 'P', ${'P-' + a.slug}, ${TZ})`.execute(
+      await sql`INSERT INTO projects (id, tenant_id, status, name, code, timezone) VALUES (${a.project}, ${a.id}, 'active', 'P', ${'P-' + a.slug}, ${TZ})`.execute(
         db,
       );
       await sql`INSERT INTO users (id, email, name) VALUES (${user}, ${`u-${stamp}@example.org`}, 'Ana')`.execute(

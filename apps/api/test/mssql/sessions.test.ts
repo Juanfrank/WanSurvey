@@ -68,7 +68,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: sessions and tokens', () => {
       await sql`UPDATE tenants SET role_permissions = '{"interviewer":["cases.read"]}' WHERE id = ${a.id}`.execute(
         db,
       );
-      await sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${project}, ${a.id}, 'P', ${'P-' + stamp})`.execute(
+      await sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${project}, ${a.id}, 'active', 'P', ${'P-' + stamp})`.execute(
         db,
       );
       await sql`INSERT INTO users (id, email, name, status) VALUES (${ana}, ${`ana-${stamp}@example.org`}, 'Ana', 'active')`.execute(

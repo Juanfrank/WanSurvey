@@ -27,6 +27,8 @@ export const interviewEn = {
     SUBMITTED: 'This interview has been submitted already.',
     STALE_STATE:
       'This interview was changed elsewhere meanwhile; the answers given here were not kept. Open it again to see the latest.',
+    PROJECT_NOT_OPEN:
+      'This project is not open yet: changes made here are not sent until it is opened.',
     PAPER_META_INVALID:
       'The server did not keep the date or the duration written on the form: the date cannot be later than today and the duration is a whole number of minutes from 1 to 600. Correct them.',
   },
@@ -205,6 +207,8 @@ export const interviewEs: InterviewCatalogue = {
     SUBMITTED: 'Esta entrevista ya fue enviada.',
     STALE_STATE:
       'Esta entrevista se cambió en otro lugar mientras tanto; las respuestas dadas aquí no se guardaron. Ábrala de nuevo para ver la última versión.',
+    PROJECT_NOT_OPEN:
+      'Este proyecto aún no está abierto: los cambios hechos aquí no se envían hasta que se abra.',
     PAPER_META_INVALID:
       'El servidor no guardó la fecha o la duración escritas en el formulario: la fecha no puede ser posterior a hoy y la duración es un número entero de minutos de 1 a 600. Corríjalas.',
   },

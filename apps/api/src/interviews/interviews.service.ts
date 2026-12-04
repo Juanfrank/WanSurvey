@@ -24,7 +24,7 @@ import {
 import { AuditService } from '../audit/audit.service.js';
 import { maskContact, maskSample } from '../cases/case-logic.js';
 import { CasesService } from '../cases/cases.service.js';
-import { isClosed, type AuthContext } from '../common/auth-context.js';
+import { assertProjectOpen, isClosed, type AuthContext } from '../common/auth-context.js';
 import { checkPaperMeta } from '../papi/paper-meta.js';
 import { closedCode } from '../questionnaires/state.js';
 import { type CaseFull, type InterviewRow, type InterviewsTx } from './interviews-repo.js';
@@ -147,6 +147,8 @@ export class InterviewsService {
         code: 'PROJECT_CLOSED',
         message: 'This project is closed: fieldwork is over',
       });
+    // Nor in a draft: it is set up, not worked (ADR 0003).
+    assertProjectOpen(ctx, projectId);
     const settings = await this.cases.settings(t, projectId);
     // A call or a visit needs the project's declared basis for that channel.
     const channel = contactChannelOf(body.mode);

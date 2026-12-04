@@ -18,6 +18,8 @@ export const TEXT = {
       'Este enlace fue anulado y ya no abre la encuesta. Si aún desea responder, pida un enlace nuevo a quien se lo envió.',
     projectClosed:
       'Esta encuesta ya cerró y no recibe más respuestas. ¡Gracias por su interés en participar!',
+    projectNotOpen:
+      'Esta encuesta todavía no está abierta. Vuelva a intentarlo más adelante. ¡Gracias por su interés!',
     openLinkFull:
       'Esta encuesta no recibe más respuestas por hoy. Vuelva a intentarlo mañana. ¡Gracias por su interés!',
     saving: 'Guardando…',
@@ -54,6 +56,8 @@ export const TEXT = {
       'This link was withdrawn and no longer opens the survey. If you still want to answer, ask whoever sent it for a new one.',
     projectClosed:
       'This survey has closed and no longer takes answers. Thank you for your interest in taking part!',
+    projectNotOpen:
+      'This survey is not open yet. Please try again later. Thank you for your interest!',
     openLinkFull:
       'This survey is not accepting more answers today. Please try again tomorrow. Thank you for your interest!',
     saving: 'Saving…',

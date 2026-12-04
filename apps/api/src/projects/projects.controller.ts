@@ -5,6 +5,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Inject,
   NotFoundException,
   Param,
@@ -39,7 +40,13 @@ import {
   RetentionSettings,
   ReviewSettings,
   ShortcutSettings,
+  CONFIRMABLE_STEPS,
+  SETUP_STEPS,
+  SKIPPABLE_STEPS,
+  isClosedStatus,
+  setupStepsFor,
   projectSettings,
+  type SetupStep,
   roleMatrix,
   staysWhenClosed,
   type Role,
@@ -56,7 +63,8 @@ import {
 } from '../common/auth-context.js';
 import { DisplayName, ZodPipe } from '../common/zod.js';
 import { ruleProblem } from '../cases/cleaning.js';
-import { ORG_REPO, type OrgRepo } from './org-repo.js';
+import { ORG_REPO, type OrgRepo, type OrgTx } from './org-repo.js';
+import { ProjectSetupService, missingSteps, webOnly } from './setup.service.js';
 import { imageType } from '../common/image-type.js';
 import { uploadLimits } from '../common/body-limits.js';
 
@@ -81,6 +89,11 @@ export const DEFAULT_RETENTION_DAYS = 365;
 
 const ProjectPatch = ProjectFields.partial().extend({
   status: z.enum(['draft', 'active', 'closed', 'archived']).optional(),
+  /**
+   * Opening a draft whose setup is not finished (ADR 0003): the steps still missing are written
+   * to the activity log.
+   */
+  force: z.boolean().optional(),
   /** Merged into the stored settings; keys left out keep their value. */
   settings: z
     .object({
@@ -119,6 +132,7 @@ export class ProjectsController {
   constructor(
     @Inject(ORG_REPO) private readonly repo: OrgRepo,
     private readonly audit: AuditService,
+    private readonly setup: ProjectSetupService,
   ) {}
 
   /**
@@ -270,9 +284,40 @@ export class ProjectsController {
           code: 'FIELDWORK_DATES',
           message: 'Fieldwork ends before it starts',
         });
-      const project = await t.updateProject(id, body);
+      const { force, ...changes } = body;
+      const before = body.status ? await t.project(id) : null;
+      // A draft was never opened: it is opened (below), not closed or archived (ADR 0003).
+      if (before?.status === 'draft' && body.status && isClosedStatus(body.status))
+        throw new ConflictException({
+          code: 'PROJECT_NOT_OPEN',
+          message: 'This project was never opened: open it before closing it',
+        });
+      const project = await t.updateProject(id, changes);
       if (!project)
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+      // Opening a draft waits for its setup (ADR 0003), unless it is forced knowingly. It is
+      // judged on the project as this change leaves it (modes or settings sent with it count);
+      // a refusal undoes the change with the transaction.
+      let forcedOpen: SetupStep[] = [];
+      if (before?.status === 'draft' && project.status === 'active') {
+        const missing = missingSteps(await this.setup.status(t, project));
+        if (missing.length && !force)
+          throw new ConflictException({
+            code: 'PROJECT_NOT_READY',
+            message: 'The project’s setup is not finished',
+            missing,
+          });
+        forcedOpen = missing;
+      }
+      if (forcedOpen.length)
+        await t.audit(
+          this.audit.fromContext(ctx, {
+            action: 'project.opened_unready',
+            targetType: 'project',
+            targetId: id,
+            details: { missing: forcedOpen },
+          }),
+        );
       // The deadline rule or the time zone may have changed: open cases are computed again.
       if (body.settings?.fieldwork || body.timezone) await t.refreshDue(id);
       await t.audit(
@@ -280,7 +325,7 @@ export class ProjectsController {
           action: 'project.updated',
           targetType: 'project',
           targetId: id,
-          details: body,
+          details: changes,
         }),
       );
       return withSettings(project);
@@ -310,6 +355,129 @@ export class ProjectsController {
       }
       const fieldPeople = [...byPerson.values()].filter((stays) => !stays).length;
       return { status: project.status, closedAt: project.closedAt ?? null, ...open, fieldPeople };
+    });
+  }
+
+  /**
+   * The setup wizard (ADR 0003): each step with its state, whether the project is ready to open
+   * and the step the wizard opens at.
+   */
+  @Get(':id/setup')
+  @RequirePermission('projects.read', { projectParam: 'id' })
+  setupStatus(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => this.setupOf(t, id));
+  }
+
+  /** Confirms a step whose values all have defaults (or the assignment). */
+  @Post(':id/setup/:step/confirm')
+  @HttpCode(200)
+  @RequirePermission('projects.update', { projectParam: 'id' })
+  confirmStep(
+    @Auth() ctx: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('step') step: string,
+  ) {
+    return this.markStep(ctx, id, step, 'confirm', true);
+  }
+
+  @Delete(':id/setup/:step/confirm')
+  @RequirePermission('projects.update', { projectParam: 'id' })
+  unconfirmStep(
+    @Auth() ctx: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('step') step: string,
+  ) {
+    return this.markStep(ctx, id, step, 'confirm', false);
+  }
+
+  /** Skips an optional step (the sample of a web survey by open link, the assignment). */
+  @Post(':id/setup/:step/skip')
+  @HttpCode(200)
+  @RequirePermission('projects.update', { projectParam: 'id' })
+  skipStep(
+    @Auth() ctx: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('step') step: string,
+  ) {
+    return this.markStep(ctx, id, step, 'skip', true);
+  }
+
+  @Delete(':id/setup/:step/skip')
+  @RequirePermission('projects.update', { projectParam: 'id' })
+  unskipStep(
+    @Auth() ctx: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('step') step: string,
+  ) {
+    return this.markStep(ctx, id, step, 'skip', false);
+  }
+
+  private async setupOf(t: OrgTx, id: string) {
+    const project = await t.project(id);
+    if (!project) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+    return this.setup.status(t, project);
+  }
+
+  /** Confirms or skips a step, or takes that back, in `settings.setup`; audited. */
+  private markStep(
+    ctx: AuthContext,
+    id: string,
+    step: string,
+    kind: 'confirm' | 'skip',
+    on: boolean,
+  ) {
+    const allowed: readonly string[] = kind === 'confirm' ? CONFIRMABLE_STEPS : SKIPPABLE_STEPS;
+    if (!(SETUP_STEPS as readonly string[]).includes(step) || !allowed.includes(step))
+      throw new BadRequestException({
+        code: 'SETUP_STEP_INVALID',
+        message: `This step cannot be ${kind === 'confirm' ? 'confirmed' : 'skipped'}`,
+      });
+    const s = step as SetupStep;
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      const project = await t.project(id);
+      if (!project)
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+      if (!setupStepsFor(project.modesEnabled as never).includes(s))
+        throw new BadRequestException({
+          code: 'SETUP_STEP_INVALID',
+          message: 'The project’s modes do not use this step',
+        });
+      // The sample may be left out only by a web survey, which may run on an open link alone.
+      if (kind === 'skip' && on && s === 'sample' && !webOnly(project.modesEnabled))
+        throw new BadRequestException({
+          code: 'SETUP_STEP_INVALID',
+          message: 'Only a web survey may go without a sample',
+        });
+      await t.changeSetup(id, (setup) => {
+        const confirmed = { ...((setup.confirmed ?? {}) as Record<string, unknown>) };
+        let skipped = Array.isArray(setup.skipped) ? (setup.skipped as string[]) : [];
+        if (kind === 'confirm') {
+          if (on) {
+            confirmed[s] = { at: new Date().toISOString(), by: ctx.userId };
+            skipped = skipped.filter((x) => x !== s);
+          } else delete confirmed[s];
+        } else if (on) {
+          if (!skipped.includes(s)) skipped = [...skipped, s];
+          delete confirmed[s];
+        } else skipped = skipped.filter((x) => x !== s);
+        return { ...setup, confirmed, skipped };
+      });
+      await t.audit(
+        this.audit.fromContext(ctx, {
+          action:
+            kind === 'confirm'
+              ? on
+                ? 'project.setup_confirmed'
+                : 'project.setup_unconfirmed'
+              : on
+                ? 'project.setup_skipped'
+                : 'project.setup_unskipped',
+          targetType: 'project',
+          targetId: id,
+          details: { step: s },
+        }),
+      );
+      return this.setupOf(t, id);
     });
   }
 

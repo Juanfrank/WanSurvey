@@ -163,6 +163,28 @@ OpenStreetMap geocoding) and say nothing of those that are off. The text is in
 (legal basis, retention periods, transfers and the authority to complain to depend on the
 country) before it is published. The legal basis of each survey is a project setting.
 
+## A project's status: draft, active, closed, archived
+
+A new project is a **draft**: it is set up (settings, people, questionnaire, sample, waves,
+paper forms, test interviews in the preview), not worked. While it is a draft, no fieldwork
+happens: the call queue serves none of its cases, devices do not download its cases and their
+sync of its interviews is refused, web invitations and reminders are not sent, its personal and
+open links answer "not open yet", and paper data entry is refused. Each of these answers 409
+`PROJECT_NOT_OPEN` (ADR 0003). Handing cases out and preparing waves still work.
+
+The setup wizard (`GET /projects/:id/setup`) lists what is still missing. Opening the project
+(`PATCH /projects/:id` with `status: "active"`) waits until every required step is done (409
+`PROJECT_NOT_READY`, with the `missing` steps); someone with `projects.update` may open it anyway
+with `force: true`, and the activity log keeps the steps that were missing
+(`project.opened_unready`). **Active** projects work in the field; **closed** and **archived**
+ones stop it again (409 `PROJECT_CLOSED`), and reopening a closed project makes it active. A
+draft is opened, not closed or archived (409 `PROJECT_NOT_OPEN`).
+
+The upgrade that brought this (migration `0047`) made active every draft that already had
+fieldwork: an interview, an invitation or personal link, an open link that is on, a case held by
+someone, or a case downloaded to or synced from a device. Drafts without any stay drafts: open
+them when they are ready.
+
 ## Lawful basis for contacting people
 
 Before calling or visiting, a project declares why it may contact its sample (Settings → Privacy:

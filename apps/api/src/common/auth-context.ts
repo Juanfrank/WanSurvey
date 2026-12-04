@@ -1,4 +1,9 @@
-import { createParamDecorator, SetMetadata, type ExecutionContext } from '@nestjs/common';
+import {
+  ConflictException,
+  createParamDecorator,
+  SetMetadata,
+  type ExecutionContext,
+} from '@nestjs/common';
 import {
   grantReaches,
   roleHasPermission,
@@ -45,6 +50,11 @@ export interface AuthContext {
    */
   closedProjects?: ReadonlyMap<string, Date | null>;
   /**
+   * The organisation's draft projects (lower-case ids): they are being set up and do no
+   * fieldwork until they are opened (ADR 0003).
+   */
+  draftProjects?: ReadonlySet<string>;
+  /**
    * Every grant as the person holds it, closed projects included (`memberships` leaves those
    * out): only for sending back work started before the project was closed.
    */
@@ -79,6 +89,22 @@ export function closedAt(ctx: AuthContext, projectId: string): Date | null | und
 /** Whether fieldwork is over in the project (closed or archived). */
 export const isClosed = (ctx: AuthContext, projectId: string): boolean =>
   closedAt(ctx, projectId) !== undefined;
+
+/** Whether the project is still a draft: set up, not worked (ADR 0003). */
+export const isDraft = (ctx: AuthContext, projectId: string): boolean =>
+  ctx.draftProjects?.has(projectId.toLowerCase()) ?? false;
+
+/** The refusal of fieldwork in a draft project (409 `PROJECT_NOT_OPEN`). */
+export const notOpen = () =>
+  new ConflictException({
+    code: 'PROJECT_NOT_OPEN',
+    message: 'This project is not open yet: fieldwork starts once it is opened',
+  });
+
+/** Fieldwork in a draft project is refused until the project is opened (ADR 0003). */
+export function assertProjectOpen(ctx: AuthContext, projectId: string): void {
+  if (isDraft(ctx, projectId)) throw notOpen();
+}
 
 /**
  * Whether work started at `startedAt` may still be sent to a closed project: it was started
@@ -123,9 +149,15 @@ export const RequireScope = (scope: ApiKeyScope) => SetMetadata(EXT_SCOPE, scope
 
 /**
  * Fieldwork in the project of the route (`projectParam`): refused with 409 `PROJECT_CLOSED` once
- * the project is closed or archived, whoever asks.
+ * the project is closed or archived, whoever asks, and with 409 `PROJECT_NOT_OPEN` while it is a
+ * draft (ADR 0003). `inDraft`: work that prepares the field and is part of setting the project
+ * up (handing out cases), allowed in a draft.
  */
-export const FieldWork = () => SetMetadata(FIELDWORK, true);
+export const FieldWork = (opts: { inDraft?: boolean } = {}) =>
+  SetMetadata(FIELDWORK, { inDraft: opts.inDraft ?? false } satisfies FieldWorkOptions);
+export interface FieldWorkOptions {
+  inDraft: boolean;
+}
 /**
  * Reachable with the roles held before the project closed: a device sends back what it did
  * before the close (the handler decides what is still taken, see `lateUploadAllowed`).

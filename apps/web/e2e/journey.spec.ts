@@ -192,6 +192,16 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await page.getByRole('button', { name: 'Guardar ajustes' }).click();
   await expect(page.getByText('Ajustes guardados.')).toBeVisible();
 
+  // Fieldwork waits until the project is opened (ADR 0003). Set up from its tabs, it is opened
+  // knowingly with the steps the wizard would still ask for.
+  const projectId = /\/projects\/([0-9a-f-]{36})/.exec(page.url())![1]!;
+  const csrf = (await page.context().cookies()).find((c) => c.name === 'ws_csrf')!.value;
+  const opened = await page.request.patch(`/api/v1/projects/${projectId}`, {
+    headers: { 'x-csrf-token': csrf },
+    data: { status: 'active', force: true },
+  });
+  expect(opened.ok()).toBe(true);
+
   // 5. The interviewer, in their own browser, lands on their cases and calls.
   const { ctx: ivCtx, page: iv } = await newBrowser(browser);
   await signIn(iv, INTERVIEWER);

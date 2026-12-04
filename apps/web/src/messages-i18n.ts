@@ -177,6 +177,11 @@ export const messagesEn = {
     CASE_CLOSED: 'This case is finished or withdrawn.',
     PROJECT_CLOSED:
       'This project is closed: fieldwork is over. Whoever runs the project can reopen it.',
+    PROJECT_NOT_OPEN:
+      'This project is still being set up: fieldwork starts once whoever runs it opens it.',
+    PROJECT_NOT_READY:
+      'The project’s setup is not finished: complete the missing steps, or open it anyway.',
+    SETUP_STEP_INVALID: 'This setup step cannot be confirmed or skipped.',
     ENTRY_IN_PROGRESS: 'Another entry of this form is in progress.',
     IN_PROGRESS_OTHER_MODE: 'This case has an interview in progress in another mode.',
     NO_LAWFUL_BASIS:
@@ -518,6 +523,11 @@ export const messagesEs: MessagesCatalogue = {
     CASE_CLOSED: 'Este caso terminó o fue retirado.',
     PROJECT_CLOSED:
       'Este proyecto está cerrado: el trabajo de campo terminó. Quien administra el proyecto puede reabrirlo.',
+    PROJECT_NOT_OPEN:
+      'Este proyecto aún se está configurando: el trabajo de campo empieza cuando quien lo administra lo abre.',
+    PROJECT_NOT_READY:
+      'La configuración del proyecto no está terminada: complete los pasos pendientes o ábralo de todos modos.',
+    SETUP_STEP_INVALID: 'Este paso de la configuración no se puede confirmar ni omitir.',
     ENTRY_IN_PROGRESS: 'Otra digitación de este formulario está en curso.',
     IN_PROGRESS_OTHER_MODE: 'Este caso tiene una entrevista en curso en otro modo.',
     NO_LAWFUL_BASIS:

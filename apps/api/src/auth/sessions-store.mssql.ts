@@ -29,6 +29,8 @@ export interface SessionRow {
   grants: { role: string; projectId: string | null }[];
   /** The organisation's closed or archived projects, with when they were closed. */
   closedProjects: { id: string; closedAt: Date | null }[];
+  /** The organisation's draft projects, which do no fieldwork yet (ADR 0003). */
+  draftProjects: string[];
 }
 
 const lower = (s: string | null) => (s === null ? null : s.toLowerCase());
@@ -73,11 +75,13 @@ export class SessionsStore {
       .where('user_id', '=', row.user_id)
       .execute();
     // Fieldwork is over in these: field roles no longer reach them (`withoutClosedProjects`).
-    const closed = await tx
+    // And these are still being set up: no fieldwork until they are opened (ADR 0003).
+    const shut = await tx
       .selectFrom('projects')
-      .select(['id', 'closed_at'])
-      .where('status', 'in', [...CLOSED_PROJECT_STATUSES])
+      .select(['id', 'status', 'closed_at'])
+      .where('status', 'in', [...CLOSED_PROJECT_STATUSES, 'draft'])
       .execute();
+    const closed = shut.filter((p) => p.status !== 'draft');
     return {
       id: row.id.toLowerCase(),
       tenantId: row.tenant_id.toLowerCase(),
@@ -96,6 +100,7 @@ export class SessionsStore {
       rolePermissions: JSON.parse(row.role_permissions) as Record<string, unknown>,
       grants: grants.map((g) => ({ role: g.role, projectId: lower(g.project_id) })),
       closedProjects: closed.map((p) => ({ id: p.id.toLowerCase(), closedAt: p.closed_at })),
+      draftProjects: shut.filter((p) => p.status === 'draft').map((p) => p.id.toLowerCase()),
     };
   }
 

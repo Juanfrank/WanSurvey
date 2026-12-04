@@ -60,6 +60,8 @@ export interface InvitationView {
   revokedAt: Date | null;
   /** The project is closed or archived (read with the locked link): the survey no longer opens. */
   projectClosed?: boolean;
+  /** The project is still a draft: the survey does not open yet (ADR 0003). */
+  projectDraft?: boolean;
 }
 export interface WaveView {
   id: string;
@@ -245,10 +247,14 @@ export interface CawiTx extends InterviewsTx {
     slug: string;
     active: boolean;
   }): Promise<void>;
-  openLinkTarget(
-    id: string,
-  ): Promise<
-    (TargetView & { projectId: string; questionnaireId: string; projectClosed: boolean }) | null
+  openLinkTarget(id: string): Promise<
+    | (TargetView & {
+        projectId: string;
+        questionnaireId: string;
+        projectClosed: boolean;
+        projectDraft: boolean;
+      })
+    | null
   >;
   insertOpenInvitation(v: {
     projectId: string;
@@ -389,7 +395,10 @@ function toInvitation(r: Record<string, unknown>): InvitationView {
     expiresAt: (r.expires_at as Date | null) ?? null,
     revokedAt: (r.revoked_at as Date | null) ?? null,
     ...(r.project_status !== undefined
-      ? { projectClosed: isClosedStatus(r.project_status as string) }
+      ? {
+          projectClosed: isClosedStatus(r.project_status as string),
+          projectDraft: r.project_status === 'draft',
+        }
       : {}),
   } as unknown as InvitationView;
 }
@@ -805,6 +814,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
           versionId: lowOrNull((r.version_id as string | null) ?? null),
           version: (r.version as number | null) ?? null,
           projectClosed: isClosedStatus(r.project_status as string),
+          projectDraft: r.project_status === 'draft',
         }
       : null;
   }

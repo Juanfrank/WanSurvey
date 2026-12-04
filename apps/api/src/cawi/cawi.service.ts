@@ -171,15 +171,22 @@ const lower = (e: string) => e.trim().toLowerCase();
  * with reminders, delivery tracking, bounces and unsubscribes, and the respondent's side of
  * the interview runtime, reached with a link token instead of a sign-in.
  */
+/** A survey of a draft project: it opens once the project does (409, ADR 0003). */
+const surveyNotOpen = () =>
+  new ConflictException({ code: 'PROJECT_NOT_OPEN', message: 'This survey is not open yet' });
+
 /** A personal link withdrawn by the project, or past its end date, no longer opens the survey. */
 function assertLinkOpens(inv: {
   revokedAt: Date | null;
   expiresAt: Date | null;
   projectClosed?: boolean;
+  projectDraft?: boolean;
 }) {
   // The project was closed: fieldwork is over, no answer is taken any more.
   if (inv.projectClosed)
     throw new GoneException({ code: 'PROJECT_CLOSED', message: 'This survey is closed' });
+  // The project is still being set up: no answer is taken yet (ADR 0003).
+  if (inv.projectDraft) throw surveyNotOpen();
   if (inv.revokedAt)
     throw new GoneException({ code: 'LINK_REVOKED', message: 'This link was withdrawn' });
   if (inv.expiresAt && inv.expiresAt.getTime() <= Date.now())
@@ -1514,6 +1521,7 @@ export class CawiService implements OnModuleInit {
       const l = (await tx.openLinkTarget(found.id))!;
       if (l.projectClosed)
         throw new GoneException({ code: 'PROJECT_CLOSED', message: 'This survey is closed' });
+      if (l.projectDraft) throw surveyNotOpen();
       // A completed questionnaire's link goes on with its continuation.
       const { questionnaireId, version } = await this.startTarget(
         tx,

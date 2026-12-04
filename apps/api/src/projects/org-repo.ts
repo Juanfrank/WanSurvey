@@ -7,11 +7,12 @@ import {
   ProjectsStore,
   type Closeout,
   type ProjectRow,
+  type SetupFacts,
   type TenantRow,
 } from './projects-store.mssql.js';
 import { refreshDue } from '../cases/due.js';
 
-export type { Closeout };
+export type { Closeout, SetupFacts };
 
 /**
  * What the organisation and project controllers need from the database (the pattern of
@@ -97,6 +98,13 @@ export interface OrgTx {
   removeLogo(id: string): Promise<ProjectView | null>;
   /** What is still open in the project, before it is closed or archived. */
   closeout(id: string): Promise<Closeout>;
+  /** What the setup wizard's computed steps read (ADR 0003). */
+  setupFacts(id: string): Promise<SetupFacts>;
+  /** Changes `settings.setup` under a lock on the project; false when there is no project. */
+  changeSetup(
+    id: string,
+    change: (setup: Record<string, unknown>) => Record<string, unknown>,
+  ): Promise<boolean>;
   audit(entry: AuditEntry): Promise<void>;
 }
 
@@ -222,6 +230,14 @@ class MssqlOrgTx implements OrgTx {
 
   closeout(id: string) {
     return this.projectsStore.closeout(this.tx, id);
+  }
+
+  setupFacts(id: string) {
+    return this.projectsStore.setupFacts(this.tx, id);
+  }
+
+  changeSetup(id: string, change: (setup: Record<string, unknown>) => Record<string, unknown>) {
+    return this.projectsStore.changeSetup(this.tx, id, change);
   }
 
   audit(entry: AuditEntry) {

@@ -86,6 +86,7 @@ export type ClosedReason =
   | 'linkExpired'
   | 'linkRevoked'
   | 'projectClosed'
+  | 'projectNotOpen'
   | 'openLinkFull';
 
 /** Why a survey cannot be opened, in the respondent's words. */
@@ -94,6 +95,8 @@ export function closedReason(e: unknown): ClosedReason {
   if (e.status === 404) return 'notFound';
   // An open link that has started all the interviews it takes today.
   if (e.code === 'OPEN_LINK_LIMIT') return 'openLinkFull';
+  // The project is still being set up (409): the survey opens later.
+  if (e.code === 'PROJECT_NOT_OPEN') return 'projectNotOpen';
   if (e.status !== 410) return 'failed';
   return e.code === 'QUESTIONNAIRE_DISABLED'
     ? 'unavailable'
@@ -114,7 +117,10 @@ export function closedReason(e: unknown): ClosedReason {
  */
 const linkClosed = (e: unknown): ClosedReason | null =>
   e instanceof ApiError &&
-  (e.code === 'LINK_EXPIRED' || e.code === 'LINK_REVOKED' || e.code === 'PROJECT_CLOSED')
+  (e.code === 'LINK_EXPIRED' ||
+    e.code === 'LINK_REVOKED' ||
+    e.code === 'PROJECT_CLOSED' ||
+    e.code === 'PROJECT_NOT_OPEN')
     ? closedReason(e)
     : null;
 

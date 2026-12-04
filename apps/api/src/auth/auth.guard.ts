@@ -20,8 +20,11 @@ import {
   EXT_SCOPE,
   IS_PUBLIC,
   isClosed,
+  isDraft,
+  notOpen,
   REQUIRED_PERMISSION,
   type AuthContext,
+  type FieldWorkOptions,
   type AuthedRequest,
   type PermissionRequirement,
 } from '../common/auth-context.js';
@@ -139,15 +142,17 @@ export class AuthGuard implements CanActivate {
           message: 'You do not have permission to do this',
         });
       }
-      if (
-        projectId &&
-        this.reflector.getAllAndOverride<boolean>(FIELDWORK, targets) &&
-        isClosed(auth, projectId)
-      )
+      const fieldwork = this.reflector.getAllAndOverride<FieldWorkOptions | undefined>(
+        FIELDWORK,
+        targets,
+      );
+      if (projectId && fieldwork && isClosed(auth, projectId))
         throw new ConflictException({
           code: 'PROJECT_CLOSED',
           message: 'This project is closed: fieldwork is over',
         });
+      // A draft is set up, not worked (ADR 0003).
+      if (projectId && fieldwork && !fieldwork.inDraft && isDraft(auth, projectId)) throw notOpen();
     }
     return true;
   }
@@ -253,6 +258,7 @@ export class AuthGuard implements CanActivate {
       closedProjects: new Map(
         (session.closedProjects ?? []).map((p) => [p.id.toLowerCase(), p.closedAt] as const),
       ),
+      draftProjects: new Set((session.draftProjects ?? []).map((id) => id.toLowerCase())),
       mfaState: session.mfaState as AuthContext['mfaState'],
       mfaMethod: session.mfaMethod as AuthContext['mfaMethod'],
       authMethod: session.authMethod as AuthContext['authMethod'],

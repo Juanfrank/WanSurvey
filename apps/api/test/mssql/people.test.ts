@@ -44,7 +44,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: people', () => {
         await sql`INSERT INTO tenants (id, name, slug) VALUES (${t.id}, ${t.slug}, ${t.slug})`.execute(
           db,
         );
-      await sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${a.project}, ${a.id}, 'P', ${'P-' + stamp})`.execute(
+      await sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${a.project}, ${a.id}, 'active', 'P', ${'P-' + stamp})`.execute(
         db,
       );
     });

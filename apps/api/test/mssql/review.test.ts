@@ -50,7 +50,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
         await sql`INSERT INTO tenants (id, name, slug) VALUES (${x.id}, ${x.slug}, ${x.slug})`.execute(
           db,
         );
-        await sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${x.project}, ${x.id}, 'P', ${'P-' + x.slug})`.execute(
+        await sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${x.project}, ${x.id}, 'active', 'P', ${'P-' + x.slug})`.execute(
           db,
         );
       }
@@ -150,7 +150,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
   it('lists interviews to review newest first, with their flags and comment counts, and filters them', async () => {
     const project = randomUUID();
     await owner((db) =>
-      sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${project}, ${a.id}, 'Queue', ${'QU-' + stamp})`.execute(
+      sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${project}, ${a.id}, 'active', 'Queue', ${'QU-' + stamp})`.execute(
         db,
       ),
     );
@@ -348,7 +348,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
 
     beforeAll(async () => {
       await owner((db) =>
-        sql`INSERT INTO projects (id, tenant_id, name, code) VALUES (${project}, ${a.id}, 'Coding', ${'CO-' + stamp})`.execute(
+        sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${project}, ${a.id}, 'active', 'Coding', ${'CO-' + stamp})`.execute(
           db,
         ),
       );
