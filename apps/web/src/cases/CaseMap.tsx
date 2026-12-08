@@ -3,8 +3,8 @@ import type { Map as LeafletMap } from 'leaflet';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { smallBtn } from '../designer/fields.js';
-import { useCan } from '../designer/hooks.js';
+import { smallBtn } from '../ui/fields.js';
+import { useCan } from '../ui/useCan.js';
 import { useNote } from '../i18n-messages.js';
 
 interface Point {

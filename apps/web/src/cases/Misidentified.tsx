@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { controlCls, smallBtn } from '../designer/fields.js';
+import { controlCls, smallBtn } from '../ui/fields.js';
 import { useNote } from '../i18n-messages.js';
 
 /** `smallBtn` in red, for actions that take a case out of fieldwork. */

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { useCan } from '../designer/hooks.js';
+import { useCan } from '../ui/useCan.js';
 import { DevicesCard } from '../device/DevicesCard.js';
 import { Card } from '../routes/ui.js';
 import { DataTable, type DataColumn } from '../routes/DataTable.js';
@@ -17,6 +17,7 @@ import {
   type QuotaState,
 } from './pace.js';
 import { locale, wordsLocale } from '../format.js';
+import { useGoals } from '../queries.js';
 
 export interface LiveSnapshot {
   at: string;
@@ -85,15 +86,6 @@ const GOAL_ORDER: Record<string, number> = {
 /** Goals shown on the dashboard; the rest are in Metrics. */
 const GOALS_SHOWN = 5;
 
-interface GoalRow {
-  id: string;
-  name: string | null;
-  completes: number;
-  target: number;
-  frequency: string;
-  state: string;
-}
-
 interface Risks {
   repeatedFlags: number;
   interviewers: {
@@ -159,11 +151,7 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
   // Goals and risks name interviewers: for those who follow the team, not for clients.
   const canTeam = useCan('metrics.team', projectId);
   const canReview = useCan('interviews.review', projectId);
-  const goals = useQuery({
-    queryKey: ['goals', projectId],
-    queryFn: () => api<GoalRow[]>(`/projects/${projectId}/goals`),
-    enabled: canTeam,
-  });
+  const goals = useGoals(projectId, { enabled: canTeam });
   // Re-read at most once a minute, following the snapshots.
   const risks = useQuery({
     queryKey: ['live-risks', projectId, snap?.at.slice(0, 16)],

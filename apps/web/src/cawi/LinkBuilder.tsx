@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { toCsv } from '../csv.js';
-import { controlCls, smallBtn } from '../designer/fields.js';
+import { controlCls, smallBtn } from '../ui/fields.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import {
   buildQuery,

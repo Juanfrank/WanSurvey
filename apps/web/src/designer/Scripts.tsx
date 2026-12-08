@@ -1,6 +1,7 @@
 import type { LocalizedText, Script } from '@wansurvey/schema';
 import { useTranslation } from 'react-i18next';
-import { Group, Hint, LocalizedField, SelectField, smallBtn } from './fields.js';
+import { Group, Hint, SelectField, smallBtn } from '../ui/fields.js';
+import { LocalizedField } from './localized.js';
 import { PIPE_EXAMPLES } from './i18n.js';
 import type { Draft } from './tree.js';
 

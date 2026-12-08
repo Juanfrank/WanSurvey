@@ -11,9 +11,9 @@ import type { Question } from '@wansurvey/schema';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { Dialog } from '../designer/Dialog.js';
-import { inputCls, smallBtn } from '../designer/fields.js';
-import { useCan } from '../designer/hooks.js';
+import { Dialog } from '../ui/Dialog.js';
+import { inputCls, smallBtn } from '../ui/fields.js';
+import { useCan } from '../ui/useCan.js';
 import {
   dispositionLabel,
   localiseError,
@@ -26,6 +26,7 @@ import { Button, PageHeader } from '../routes/ui.js';
 import { FlagChips, minutes } from './ReviewTab.js';
 import { locale } from '../format.js';
 import { must } from '@wansurvey/schema';
+import { useProject } from '../queries.js';
 
 type To = 'in_review' | 'approved' | 'returned' | 'rejected';
 
@@ -110,10 +111,7 @@ export function ReviewPage() {
   });
   // The breadcrumb: the project (shared with the project page) and the tab the queue is in,
   // called Supervision where it also holds the metrics.
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => api<{ name: string }>(`/projects/${projectId}`),
-  });
+  const project = useProject(projectId);
   const metricsTeam = useCan('metrics.team', projectId);
   const metricsOwn = useCan('metrics.own', projectId);
   const [message, setMessage] = useNote();

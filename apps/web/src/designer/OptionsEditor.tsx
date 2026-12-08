@@ -2,7 +2,8 @@ import type { AnswerOption, Code, LocalizedText } from '@wansurvey/schema';
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toLiteral } from './ConditionBuilder.js';
-import { inputCls, smallBtn, useShownLanguages, useSourceLanguage } from './fields.js';
+import { inputCls, smallBtn } from '../ui/fields.js';
+import { useShownLanguages, useSourceLanguage } from './localized.js';
 import { PipeField } from './PipeAssist.js';
 import { must } from '@wansurvey/schema';
 

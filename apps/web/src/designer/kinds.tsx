@@ -1,7 +1,7 @@
 import type { QuestionType } from '@wansurvey/schema';
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
-import type { MenuEntry } from './Menu.js';
+import type { MenuEntry } from '../ui/Menu.js';
 import { isSection, type NewKind, type TreeNode } from './tree.js';
 
 type IconKey = QuestionType | Exclude<NewKind['kind'], 'question'>;

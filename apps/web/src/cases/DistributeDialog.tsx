@@ -2,8 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { Dialog } from '../designer/Dialog.js';
-import { CheckField, FoldedHelp, NumberField, SelectField } from '../designer/fields.js';
+import { Dialog } from '../ui/Dialog.js';
+import { CheckField, FoldedHelp, NumberField, SelectField } from '../ui/fields.js';
 import { localiseError, type Note } from '../i18n-messages.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { isFieldWorker, type Assignee } from './hooks.js';

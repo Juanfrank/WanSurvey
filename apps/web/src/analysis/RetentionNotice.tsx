@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { useCan } from '../designer/hooks.js';
+import { useCan } from '../ui/useCan.js';
 import { Notice } from '../routes/ui.js';
+import { useProject } from '../queries.js';
 
 /**
  * How long the project keeps personal data, on its overview: the period and what happens when it
@@ -14,14 +15,8 @@ export function RetentionNotice({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const canConfigure = useCan('projects.update', projectId);
   // The project page's own query: the same cache entry.
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () =>
-      api<{ settings?: { retention?: { anonymiseAfterDays: number | null } } }>(
-        `/projects/${projectId}`,
-      ),
-  });
-  const days = project.data?.settings?.retention?.anonymiseAfterDays ?? null;
+  const project = useProject(projectId);
+  const days = project.data?.settings.retention.anonymiseAfterDays ?? null;
   const preview = useQuery({
     queryKey: ['retention-preview', projectId, days],
     queryFn: () =>

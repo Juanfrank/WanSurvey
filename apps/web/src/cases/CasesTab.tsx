@@ -9,9 +9,9 @@ import type { TFunction } from 'i18next';
 import { api } from '../api.js';
 import { dispositionLabel, useNote } from '../i18n-messages.js';
 import { ConditionBuilder } from '../designer/ConditionBuilder.js';
-import { Dialog } from '../designer/Dialog.js';
-import { controlCls, smallBtn } from '../designer/fields.js';
-import { useCan } from '../designer/hooks.js';
+import { Dialog } from '../ui/Dialog.js';
+import { controlCls, smallBtn } from '../ui/fields.js';
+import { useCan } from '../ui/useCan.js';
 import { caseVariables } from '../designer/vars.js';
 import {
   Badge,
@@ -54,6 +54,8 @@ import { dateTime, locale } from '../format.js';
 import { AssignmentsTab } from './AssignmentsTab.js';
 import { DistributeDialog } from './DistributeDialog.js';
 import { useQuestionnaireScope } from './scope.js';
+import { useGoals } from '../queries.js';
+import type { Goal } from '../types/goal.js';
 
 const MAX_FIELD_COLUMNS = 4;
 /**
@@ -154,11 +156,7 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [people.data]);
   // An interviewer's goal in force: completes so far against the target (weekly first).
-  const goals = useQuery({
-    queryKey: ['goals', projectId],
-    queryFn: () => api<GoalRow[]>(`/projects/${projectId}/goals`),
-    enabled: mine && canOwnMetrics,
-  });
+  const goals = useGoals(projectId, { enabled: mine && canOwnMetrics });
   const goal = myGoal(goals.data ?? [], me.data?.user.id);
   // The blocks loaded so far as one list: the figures of the first, the rows of all (a case
   // that moved between two blocks while they loaded shows once).
@@ -886,18 +884,9 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
 const QUICK = ['due_soon', 'overdue', 'no_attempt'] as const;
 type Quick = (typeof QUICK)[number];
 
-interface GoalRow {
-  userId: string | null;
-  frequency: string;
-  endsOn: string;
-  target: number;
-  completes: number;
-  state: 'upcoming' | 'on_track' | 'behind' | 'met' | 'missed' | 'rest';
-}
-
 /** The person's own goal in force today, a weekly one first; none when they have no goal. */
 export function myGoal(
-  goals: GoalRow[],
+  goals: Goal[],
   userId: string | undefined,
   today = new Date().toLocaleDateString('en-CA'),
 ) {

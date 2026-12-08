@@ -12,7 +12,7 @@ import {
 } from '@wansurvey/schema';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
+import { controlCls, FoldedHelp, smallBtn } from '../ui/fields.js';
 import { wordsLocale } from '../format.js';
 
 type Choice = 'none' | CaseExpiryFrom;

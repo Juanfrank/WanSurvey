@@ -11,8 +11,8 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { Children, Fragment, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import type { Project } from '../designer/ProjectPages.js';
-import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
+import type { Project } from '../types/project.js';
+import { controlCls, FoldedHelp, smallBtn } from '../ui/fields.js';
 import { InfoTip } from './samplingControls.js';
 import { useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
@@ -24,9 +24,10 @@ import { useSampleFields } from './hooks.js';
 import { ExitReasonsEditor } from './ExitReasonsEditor.js';
 import { CawiProjectSettings } from '../cawi/CawiTab.js';
 import { BrandingSettings } from './BrandingSettings.js';
-import { useCan } from '../designer/hooks.js';
+import { useCan } from '../ui/useCan.js';
 import { GoalsSection } from '../analysis/GoalsSection.js';
 import { ProjectStatusSection } from '../analysis/ProjectStatusSection.js';
+import { queryKeys } from '../queries.js';
 
 /** Retention periods offered with one click (days). */
 const RETENTION_CHOICES = [90, 180, 365] as const;
@@ -94,7 +95,7 @@ export function SettingsTab({
         body: { settings: (({ setup: _setup, ...rest }) => rest)(form) },
       }),
     onSuccess: async (p) => {
-      qc.setQueryData(['project', project.id], p);
+      qc.setQueryData(queryKeys.project(project.id), p);
       await qc.invalidateQueries({ queryKey: ['cases', project.id] });
       setMessage({ key: 'cases.settings.saved' });
     },

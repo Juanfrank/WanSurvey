@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { localiseDiagnostic, useNote, type Note } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
-import { Dialog } from './Dialog.js';
-import { controlCls, inputCls, smallBtn } from './fields.js';
+import { Dialog } from '../ui/Dialog.js';
+import { controlCls, inputCls, smallBtn } from '../ui/fields.js';
 import {
   flatten,
   insertFromLibrary,

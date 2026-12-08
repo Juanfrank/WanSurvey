@@ -1,6 +1,6 @@
 import type { CrossCheck } from '@wansurvey/schema/sampling';
 import { useTranslation } from 'react-i18next';
-import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
+import { controlCls, FoldedHelp, smallBtn } from '../ui/fields.js';
 
 const CONTACTS = ['phone', 'email'] as const;
 const RESULTS = ['COMPLETE', 'PARTIAL', 'REFUSAL'] as const;

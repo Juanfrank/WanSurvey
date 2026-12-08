@@ -23,7 +23,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTypeVars } from './context.js';
-import { controlCls, FieldError, Hint, inputCls, smallBtn } from './fields.js';
+import { controlCls, FieldError, Hint, inputCls, smallBtn } from '../ui/fields.js';
 import { readNames, testScope, testValue } from './testScope.js';
 import type { VarOption } from './vars.js';
 import { must } from '@wansurvey/schema';

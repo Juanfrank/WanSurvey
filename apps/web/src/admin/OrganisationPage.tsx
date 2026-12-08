@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, type AuthMethods, type Me } from '../api.js';
 import { usePasswordLogin } from '../auth-methods.js';
-import { CheckField, Hint, inputCls } from '../designer/fields.js';
+import { CheckField, Hint, inputCls } from '../ui/fields.js';
 import { useMe } from '../routes/AppLayout.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { Button, Card, ErrorText, Field, PageHeader } from '../routes/ui.js';

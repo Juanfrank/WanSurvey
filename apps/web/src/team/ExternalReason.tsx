@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { scrollIntoView } from '../browser.js';
 import { permKey } from '../admin/permissions.js';
-import { inputCls } from '../designer/fields.js';
+import { inputCls } from '../ui/fields.js';
 
 /**
  * The warning and the reason asked before giving an external client access to interviews,

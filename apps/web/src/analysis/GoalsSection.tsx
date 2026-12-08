@@ -4,8 +4,8 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { useAssignees } from '../cases/hooks.js';
-import { controlCls, inputCls } from '../designer/fields.js';
-import { useCan } from '../designer/hooks.js';
+import { controlCls, inputCls } from '../ui/fields.js';
+import { useCan } from '../ui/useCan.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, Drawer, ErrorText } from '../routes/ui.js';
 import { CloseIcon } from '../routes/icons.js';
@@ -13,29 +13,8 @@ import { InfoTip } from '../cases/samplingControls.js';
 import { wordsLocale } from '../format.js';
 import { DataTable } from '../routes/DataTable.js';
 import { useMedia } from '../routes/SideDrawer.js';
-
-const FREQUENCIES = ['period', 'daily', 'business_days', 'weekly', 'monthly'] as const;
-type Frequency = (typeof FREQUENCIES)[number];
-
-interface Goal {
-  id: string;
-  /** Null: the whole team. */
-  userId: string | null;
-  name: string | null;
-  frequency: Frequency;
-  questionnaireId: string | null;
-  startsOn: string;
-  endsOn: string;
-  target: number;
-  windowFrom: string | null;
-  windowTo: string | null;
-  completes: number;
-  percent: number;
-  expectedByToday: number;
-  periodCompletes: number;
-  periodTarget: number;
-  state: 'upcoming' | 'on_track' | 'behind' | 'met' | 'missed' | 'rest';
-}
+import { queryKeys, useGoals } from '../queries.js';
+import { FREQUENCIES, type Frequency, type Goal } from '../types/goal.js';
 
 const STATE_CLS: Record<Goal['state'], string> = {
   upcoming: 'bg-slate-100 text-slate-800',
@@ -65,10 +44,7 @@ export function GoalsSection({
   // Who may change the goals reaches them in a click: the settings' Goals topic.
   const canConfigure = useCan('projects.update', projectId);
   const canOpenGoals = canAssign || canConfigure;
-  const goals = useQuery({
-    queryKey: ['goals', projectId],
-    queryFn: () => api<Goal[]>(`/projects/${projectId}/goals`),
-  });
+  const goals = useGoals(projectId);
   const people = useAssignees(projectId, canSet);
   const questionnaires = useQuery({
     queryKey: ['questionnaires', projectId],
@@ -93,7 +69,7 @@ export function GoalsSection({
     setAdding(false);
     setError(null);
   };
-  const refresh = () => qc.invalidateQueries({ queryKey: ['goals', projectId] });
+  const refresh = () => qc.invalidateQueries({ queryKey: queryKeys.goals(projectId) });
   const create = useMutation({
     mutationFn: () =>
       api(`/projects/${projectId}/goals`, {

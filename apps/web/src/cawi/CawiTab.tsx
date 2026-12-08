@@ -5,9 +5,9 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { clipboard } from '../browser.js';
-import type { Project } from '../designer/ProjectPages.js';
-import { Dialog } from '../designer/Dialog.js';
-import { controlCls, FoldedHelp, inputCls, smallBtn } from '../designer/fields.js';
+import type { Project } from '../types/project.js';
+import { Dialog } from '../ui/Dialog.js';
+import { controlCls, FoldedHelp, inputCls, smallBtn } from '../ui/fields.js';
 import { localiseError, useNote } from '../i18n-messages.js';
 import { LinkBuilder } from './LinkBuilder.js';
 import { toCsv } from '../csv.js';
@@ -15,6 +15,7 @@ import { InfoTip } from '../cases/samplingControls.js';
 import { maskLink } from './linkParams.js';
 import { Button, Drawer, type MenuEntry } from '../routes/ui.js';
 import { DataTable, type DataColumn } from '../routes/DataTable.js';
+import { queryKeys } from '../queries.js';
 
 interface TemplateRow {
   kind: 'invitation' | 'reminder';
@@ -135,7 +136,7 @@ function SendingSettings({ project }: { project: Project }) {
         body: { settings: { cawi: form } },
       }),
     onSuccess: (p) => {
-      qc.setQueryData(['project', project.id], p);
+      qc.setQueryData(queryKeys.project(project.id), p);
       setMessage({ key: 'cawi.settings.saved' });
     },
     onError: (e) => setMessage({ error: e }),

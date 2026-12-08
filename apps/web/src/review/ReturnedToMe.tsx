@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { smallBtn } from '../designer/fields.js';
+import { smallBtn } from '../ui/fields.js';
 import { modeLabel, useNote } from '../i18n-messages.js';
 import { deviceId, keepOnDevice, type InterviewPayload } from '../interview/useInterview.js';
 import { FLAG_KINDS, minutes } from './ReviewTab.js';

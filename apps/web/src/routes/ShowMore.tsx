@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { smallBtn } from '../designer/fields.js';
+import { smallBtn } from '../ui/fields.js';
 
 /**
  * Long lists in blocks: the first `step` rows, and a "Show 20 more (35 left)" button under them.

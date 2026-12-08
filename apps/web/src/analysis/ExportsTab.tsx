@@ -3,13 +3,13 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
 import { clipboard } from '../browser.js';
-import { controlCls } from '../designer/fields.js';
+import { controlCls } from '../ui/fields.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, Drawer, ErrorText, type MenuEntry } from '../routes/ui.js';
 import { DataTable, type DataColumn } from '../routes/DataTable.js';
 import { DataFilterFields, type DataFilters } from './ResultsTab.js';
 import { fileSize, locale } from '../format.js';
-import { useCan } from '../designer/hooks.js';
+import { useCan } from '../ui/useCan.js';
 
 const FORMATS = ['csv', 'xlsx', 'sav', 'dta', 'codebook', 'sql'] as const;
 

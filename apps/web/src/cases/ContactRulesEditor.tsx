@@ -1,6 +1,6 @@
 import { CONTACT_CHANNELS, type ContactRules } from '@wansurvey/schema';
 import { useTranslation } from 'react-i18next';
-import { controlCls, FoldedHelp } from '../designer/fields.js';
+import { controlCls, FoldedHelp } from '../ui/fields.js';
 
 /** The project's rules for contacting people again (ADR 0002): exclusion window and permanence. */
 export function ContactRulesEditor({

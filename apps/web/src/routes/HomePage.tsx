@@ -18,6 +18,8 @@ import { usePasswordLogin } from '../auth-methods.js';
 import { Card, QueryState, PageHeader } from './ui.js';
 import { DataTable, type DataColumn } from './DataTable.js';
 import { useMedia } from './SideDrawer.js';
+import { goalsQuery } from '../queries.js';
+import { type Goal } from '../types/goal.js';
 
 interface ProjectRow {
   id: string;
@@ -56,16 +58,6 @@ export interface HomeSummary {
     } | null;
   }[];
   dueCallbacks: { projectId: string; caseId: string; externalId: string | null; at: string }[];
-}
-
-export interface Goal {
-  userId: string | null;
-  target: number;
-  completes: number;
-  expectedByToday: number;
-  periodCompletes: number;
-  periodTarget: number;
-  state: 'upcoming' | 'on_track' | 'behind' | 'met' | 'missed' | 'rest';
 }
 
 interface Member {
@@ -163,10 +155,7 @@ export function HomePage() {
         (byId.get(p.id)?.field && canIn(me.data, 'metrics.team', p.id))),
   );
   const goalQueries = useQueries({
-    queries: goalProjects.map((p) => ({
-      queryKey: ['goals', p.id],
-      queryFn: () => api<Goal[]>(`/projects/${p.id}/goals`),
-    })),
+    queries: goalProjects.map((p) => goalsQuery(p.id)),
   });
   const goals = new Map(goalProjects.map((p, i) => [p.id, goalQueries[i]?.data ?? []]));
   const myId = me.data?.user.id;

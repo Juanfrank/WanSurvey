@@ -3,7 +3,7 @@ import { pick } from '@wansurvey/renderer';
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InfoTip } from '../cases/samplingControls.js';
-import { inputCls } from './fields.js';
+import { inputCls } from '../ui/fields.js';
 import { iconKeyOf, KindIcon } from './kinds.js';
 import { isSection, locate, type Draft } from './tree.js';
 import { assignLanes, logicSummary, type Routing } from './useRouting.js';

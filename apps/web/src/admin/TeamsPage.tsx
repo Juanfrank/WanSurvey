@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { ReadOnlyBadge } from './ReadOnlyBadge.js';
-import { inputCls } from '../designer/fields.js';
+import { inputCls } from '../ui/fields.js';
 import { useMe } from '../routes/AppLayout.js';
 import {
   Button,

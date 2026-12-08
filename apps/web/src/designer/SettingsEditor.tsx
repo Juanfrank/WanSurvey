@@ -14,12 +14,12 @@ import {
   CheckField,
   Group,
   Hint,
-  LocalizedField,
   NumberField,
   SelectField,
   smallBtn,
   TextField,
-} from './fields.js';
+} from '../ui/fields.js';
+import { LocalizedField } from './localized.js';
 import { OptionsEditor } from './OptionsEditor.js';
 import { ScriptsEditor } from './Scripts.js';
 import { TranslationsPanel } from './TranslationsPanel.js';

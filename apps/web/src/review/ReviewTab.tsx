@@ -3,8 +3,8 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { controlCls, smallBtn } from '../designer/fields.js';
-import { useCan } from '../designer/hooks.js';
+import { controlCls, smallBtn } from '../ui/fields.js';
+import { useCan } from '../ui/useCan.js';
 import { dispositionLabel, localiseError, modeLabel, useNote } from '../i18n-messages.js';
 import {
   Button,
