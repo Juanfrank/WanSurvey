@@ -37,6 +37,21 @@ export interface QueryShape {
   fields: Record<string, FieldShape>;
 }
 
+/**
+ * What checks a typed raw expression: `row` (a query, checked as rows here and at run time),
+ * `selected` (a column of a builder query, likewise), `write` (a value of `.set`/`.values`, whose
+ * type the compiler checks against schema.ts), `condition` (a predicate or ordering, never read
+ * back), `embedded` (part of a larger raw query, whose own row type is what is checked).
+ */
+export type UseKind = 'row' | 'selected' | 'write' | 'condition' | 'embedded';
+
+export interface Use {
+  where: string;
+  type: string;
+  /** Every way the expression is used; empty when none could be told (a failure). */
+  kinds: UseKind[];
+}
+
 export interface SqlRowsReport {
   /** Raw queries with a row type. */
   queries: number;
@@ -59,6 +74,8 @@ export interface SqlRowsReport {
   unchecked: string[];
   /** Every raw query with a row type, for the run-time check (mssql/row-check.ts). */
   shapes: QueryShape[];
+  /** Every typed raw expression (`sql<T>`, `ksql<T>`) of the API, with what checks it. */
+  uses: Use[];
 }
 
 const kindOf = (checker: ts.TypeChecker, t: ts.Type): string => {
@@ -160,6 +177,167 @@ export function statedKind(text: string, field: string): string | null {
   return null;
 }
 
+const CONDITIONS = new Set([
+  'where',
+  'whereRef',
+  'having',
+  'on',
+  'onRef',
+  'orderBy',
+  'groupBy',
+  'and',
+  'or',
+  'not',
+  'exists',
+]);
+
+/** How a single-value raw expression is used, following constants and helper functions. */
+function usesOf(checker: ts.TypeChecker, expr: ts.Node, seen: Set<ts.Node>): Set<UseKind> {
+  const out = new Set<UseKind>();
+  if (seen.has(expr)) return out;
+  seen.add(expr);
+  const viaSymbol = (name: ts.Node, scope: ts.Node) => {
+    const symbol = checker.getSymbolAtLocation(name);
+    const find = (n: ts.Node): void => {
+      if (ts.isIdentifier(n) && n !== name && checker.getSymbolAtLocation(n) === symbol)
+        usesOf(checker, n, seen).forEach((k) => out.add(k));
+      ts.forEachChild(n, find);
+    };
+    find(scope);
+  };
+  let node = expr;
+  for (;;) {
+    const parent = node.parent;
+    if (
+      ts.isParenthesizedExpression(parent) ||
+      ts.isConditionalExpression(parent) ||
+      ts.isAsExpression(parent) ||
+      ts.isSpreadAssignment(parent) ||
+      ts.isSpreadElement(parent) ||
+      ts.isArrayLiteralExpression(parent) ||
+      (ts.isBinaryExpression(parent) &&
+        [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(
+          parent.operatorToken.kind,
+        ))
+    ) {
+      node = parent;
+      continue;
+    }
+    if (ts.isTemplateSpan(parent)) out.add('embedded');
+    else if (
+      ts.isPropertyAccessExpression(parent) &&
+      parent.expression === node &&
+      parent.name.text === 'as'
+    )
+      out.add('selected');
+    else if (ts.isCallExpression(parent) && parent.arguments.includes(node as ts.Expression)) {
+      const callee = parent.expression;
+      const name = ts.isPropertyAccessExpression(callee)
+        ? callee.name.text
+        : ts.isIdentifier(callee)
+          ? callee.text
+          : '';
+      // `eb(…)` is the builder's expression factory: a comparison.
+      if (CONDITIONS.has(name) || name === 'eb') out.add('condition');
+      else if (name === 'set' || name === 'values') {
+        // Checked only when what reaches Kysely keeps its columns' types: not any, not a
+        // Record<string, …>, not cast away (`as never`).
+        const t = checker.getTypeAtLocation(node);
+        const loose =
+          t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Never | ts.TypeFlags.Unknown) ||
+          !!checker.getIndexInfoOfType(t, ts.IndexKind.String) ||
+          (ts.isAsExpression(node) && node.type.kind === ts.SyntaxKind.NeverKeyword);
+        if (!loose) out.add('write');
+      } else if (name === 'join') out.add('embedded');
+      else {
+        // An argument of a helper of ours: how the helper uses that parameter.
+        const decl = checker.getResolvedSignature(parent)?.declaration;
+        const param =
+          decl && !ts.isJSDocSignature(decl)
+            ? decl.parameters[parent.arguments.indexOf(node as ts.Expression)]
+            : undefined;
+        if (
+          param &&
+          ts.isIdentifier(param.name) &&
+          param.getSourceFile().fileName.includes('/src/')
+        )
+          viaSymbol(param.name, decl ?? param);
+      }
+    } else if (ts.isObjectLiteralExpression(parent) && ts.isSpreadAssignment(node)) {
+      // `...(cond ? { … } : {})`: the spread object's values belong to the outer object.
+      usesOf(checker, parent, seen).forEach((k) => out.add(k));
+    } else if (ts.isPropertyAssignment(parent) || ts.isShorthandPropertyAssignment(parent)) {
+      // A value of an object: the object goes to `.set`/`.values`, directly or in a variable.
+      usesOf(checker, parent.parent, seen).forEach((k) => out.add(k));
+    } else if (
+      ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      parent.right === node &&
+      ts.isPropertyAccessExpression(parent.left)
+    ) {
+      // `set.state_version = sql<number>…`: a value of the object `set`.
+      const target = parent.left.expression;
+      const decl = checker.getSymbolAtLocation(target)?.valueDeclaration;
+      if (decl) viaSymbol(target, ts.findAncestor(decl, ts.isFunctionLike) ?? decl.getSourceFile());
+    } else if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) {
+      const scope = ts.findAncestor(parent, ts.isFunctionLike) ?? parent.getSourceFile();
+      viaSymbol(parent.name, scope);
+      // An exported constant used in other files.
+      if (ts.isSourceFile(scope))
+        for (const ref of findReferences(checker, parent.name))
+          usesOf(checker, ref, seen).forEach((k) => out.add(k));
+    } else if (ts.isArrowFunction(parent) || ts.isReturnStatement(parent)) {
+      // A helper returning the expression: how its calls are used.
+      const fn =
+        ts.findAncestor(parent, (n) => ts.isFunctionLike(n) && !ts.isArrowFunction(n.parent)) ??
+        parent;
+      const holder = ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) ? fn.parent : fn;
+      const name =
+        (ts.isVariableDeclaration(holder) ||
+          ts.isFunctionDeclaration(holder) ||
+          ts.isMethodDeclaration(holder)) &&
+        holder.name
+          ? holder.name
+          : undefined;
+      if (name)
+        for (const ref of findReferences(checker, name)) {
+          const call = ref.parent;
+          const site =
+            ts.isCallExpression(call) && call.expression === ref
+              ? call
+              : ts.isPropertyAccessExpression(call) && ts.isCallExpression(call.parent)
+                ? call.parent
+                : undefined;
+          if (site) usesOf(checker, site, seen).forEach((k) => out.add(k));
+        }
+    }
+    return out;
+  }
+}
+
+/** Every identifier, in any file of the program, that names the same symbol as `name`. */
+let allFiles: readonly ts.SourceFile[] = [];
+function findReferences(checker: ts.TypeChecker, name: ts.Node): ts.Identifier[] {
+  const symbol = checker.getSymbolAtLocation(name);
+  const target =
+    symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+  const found: ts.Identifier[] = [];
+  for (const file of allFiles) {
+    if (file.isDeclarationFile || !file.fileName.includes('/src/')) continue;
+    const visit = (n: ts.Node): void => {
+      if (ts.isIdentifier(n) && n !== name) {
+        let s = checker.getSymbolAtLocation(n);
+        if (s && s.flags & ts.SymbolFlags.Alias) s = checker.getAliasedSymbol(s);
+        if (s && s === target && !ts.isImportSpecifier(n.parent) && !ts.isExportSpecifier(n.parent))
+          found.push(n);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(file);
+  }
+  return found;
+}
+
 /** The field's declaration carries a comment (the reason a row narrows a nullable column). */
 function explained(prop: ts.Symbol): boolean {
   const decl = prop.declarations?.[0];
@@ -181,6 +359,7 @@ export function checkSqlRows(tsconfig: string, schemaFile: string): SqlRowsRepor
   );
   if (!config) throw new Error(`Cannot read ${tsconfig}`);
   const program = ts.createProgram(config.fileNames, config.options);
+  allFiles = program.getSourceFiles();
   const checker = program.getTypeChecker();
   const schemaSource = program.getSourceFile(schemaFile);
   const root = schemaSource?.statements.find(
@@ -206,6 +385,7 @@ export function checkSqlRows(tsconfig: string, schemaFile: string): SqlRowsRepor
     problems: [],
     unchecked: [],
     shapes: [],
+    uses: [],
   };
   for (const file of program.getSourceFiles()) {
     if (file.isDeclarationFile || !file.fileName.includes('/src/')) continue;
@@ -225,6 +405,12 @@ export function checkSqlRows(tsconfig: string, schemaFile: string): SqlRowsRepor
           row &&
           (row.isIntersection() || row.flags & ts.TypeFlags.Object) &&
           !['Date', 'Buffer'].includes(row.getSymbol()?.getName() ?? '');
+        const { line: useLine } = file.getLineAndCharacterOfPosition(node.getStart());
+        report.uses.push({
+          where: `${file.fileName.replace(/^.*\/apps\/api\//, '')}:${useLine + 1}`,
+          type: arg ? arg.getText(file) : '',
+          kinds: isRow ? ['row'] : [...usesOf(checker, node, new Set())].sort(),
+        });
         if (!isRow) {
           report.scalars++;
           ts.forEachChild(node, visit);

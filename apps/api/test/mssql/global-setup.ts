@@ -31,8 +31,10 @@ export default async function setup(): Promise<(() => void) | undefined> {
 
   rmSync(ROW_CHECK_DIR, { recursive: true, force: true });
   mkdirSync(ROW_CHECK_DIR, { recursive: true });
-  const { shapes } = checkSqlRows(api('tsconfig.json'), api('src/db/mssql/schema.ts'));
+  const { shapes, uses } = checkSqlRows(api('tsconfig.json'), api('src/db/mssql/schema.ts'));
   writeFileSync(SHAPES_FILE, JSON.stringify(shapes));
+  // Every typed raw expression of the API and what checks it (sql-rows.ts, UseKind).
+  writeFileSync(join(ROW_CHECK_DIR, 'ledger.json'), JSON.stringify(uses, null, 2));
   return () => summarise(shapes.length);
 }
 

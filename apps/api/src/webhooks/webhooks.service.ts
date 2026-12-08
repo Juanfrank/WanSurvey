@@ -9,7 +9,7 @@ import {
   NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
-import { sql, type Selectable } from 'kysely';
+import { sql, type Selectable, type UpdateObject } from 'kysely';
 import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { decryptField, encryptField } from '../common/crypto.js';
@@ -187,13 +187,16 @@ export class WebhooksService implements OnModuleInit {
         projectId: null,
       });
     await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
-      const set: Record<string, unknown> = {};
+      const set: UpdateObject<MssqlSchema, 'webhook_endpoints'> = {};
       if (patch.url) set.url = patch.url;
       if (patch.events) set.events = JSON.stringify(patch.events);
       if (patch.enabled !== undefined) {
         set.enabled = patch.enabled;
         // Switching it on again clears what switched it off.
-        if (patch.enabled) Object.assign(set, { failure_streak: 0, disabled_reason: null });
+        if (patch.enabled) {
+          set.failure_streak = 0;
+          set.disabled_reason = null;
+        }
       }
       if (!Object.keys(set).length) return;
       const done = await tx

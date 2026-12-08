@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { isClosedStatus, must } from '@wansurvey/schema';
-import { sql as ksql, type Selectable } from 'kysely';
+import { sql as ksql, type Selectable, type UpdateObject } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { contactSeal } from '../common/keys.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
@@ -429,23 +429,6 @@ const toOpenLink = (r: Record<string, unknown>): OpenLinkView =>
     active: !!r.active,
     createdAt: r.created_at,
   }) as unknown as OpenLinkView;
-
-const INVITATION_COLUMNS: Record<keyof InvitationPatch, string> = {
-  status: 'status',
-  sendAttempts: 'send_attempts',
-  sentAt: 'sent_at',
-  deliveredAt: 'delivered_at',
-  bouncedAt: 'bounced_at',
-  bounceType: 'bounce_type',
-  openedAt: 'opened_at',
-  clickedAt: 'clicked_at',
-  startedAt: 'started_at',
-  remindersSent: 'reminders_sent',
-  lastReminderAt: 'last_reminder_at',
-  leaseUntil: 'lease_until',
-  lastError: 'last_error',
-  questionnaireId: 'questionnaire_id',
-};
 
 export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   constructor(
@@ -930,19 +913,29 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async patchInvitation(id: string, patch: InvitationPatch) {
-    const set: Record<string, unknown> = {};
-    // A key can be present with `undefined` (not set), which Object.entries does not type.
-    const entries: [string, unknown][] = Object.entries(patch);
-    for (const [k, v] of entries) {
-      if (v === undefined) continue;
-      set[INVITATION_COLUMNS[k as keyof InvitationPatch]] = v instanceof Date ? instant(v) : v;
-    }
-    if (!Object.keys(set).length) return;
-    await this.mctx
-      .updateTable('invitations')
-      .set(set as never)
-      .where('id', '=', id)
-      .execute();
+    // An instant as SQL Server takes it; undefined (not changed) and null stay as they are.
+    const at = (d: Date | null | undefined) => (d ? instant(d) : d);
+    // Kysely leaves out the columns whose value is undefined.
+    const set: UpdateObject<MssqlSchema, 'invitations'> = {
+      status: patch.status,
+      send_attempts: patch.sendAttempts,
+      sent_at: at(patch.sentAt),
+      delivered_at: at(patch.deliveredAt),
+      bounced_at: at(patch.bouncedAt),
+      bounce_type: patch.bounceType,
+      opened_at: at(patch.openedAt),
+      clicked_at: at(patch.clickedAt),
+      started_at: at(patch.startedAt),
+      reminders_sent: patch.remindersSent,
+      last_reminder_at: at(patch.lastReminderAt),
+      lease_until: at(patch.leaseUntil),
+      last_error: patch.lastError,
+      questionnaire_id: patch.questionnaireId,
+    };
+    // Nothing to change: a key can be present with undefined, which Object.values does not type.
+    const given: unknown[] = Object.values(patch);
+    if (given.every((v) => v === undefined)) return;
+    await this.mctx.updateTable('invitations').set(set).where('id', '=', id).execute();
   }
 
   async lockInvitation(id: string) {

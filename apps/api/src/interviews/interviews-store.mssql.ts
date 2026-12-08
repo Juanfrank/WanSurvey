@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { sql, type Selectable } from 'kysely';
+import { sql, type Selectable, type UpdateObject } from 'kysely';
 import { must } from '@wansurvey/schema';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
@@ -264,7 +264,9 @@ export class InterviewsStore {
     },
   ): Promise<void> {
     if (v.touch) {
-      const set: Record<string, unknown> = { updated_at: sql<Date>`SYSDATETIMEOFFSET()` };
+      const set: UpdateObject<MssqlSchema, 'interviews'> = {
+        updated_at: sql<Date>`SYSDATETIMEOFFSET()`,
+      };
       if (v.hasState && v.state) {
         const current = (await this.get(tx, v.id))?.answers ?? {};
         const next = (v.state.answers ?? {}) as Record<string, unknown>;

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { must } from '@wansurvey/schema';
-import { sql as ksql, type Selectable } from 'kysely';
+import { sql as ksql, type Selectable, type UpdateObject } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { AnalysisTx } from '../analysis/analysis-repo.js';
 import { MssqlAnalysisTx } from '../analysis/analysis-repo.js';
@@ -276,7 +276,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
   }
 
   /** An update of the export's row that only lands while `token` holds it running. */
-  private async whileClaimed(id: string, token: string, set: Record<string, unknown>) {
+  private async whileClaimed(id: string, token: string, set: UpdateObject<MssqlSchema, 'exports'>) {
     const res = await this.metx
       .updateTable('exports')
       .set(set)

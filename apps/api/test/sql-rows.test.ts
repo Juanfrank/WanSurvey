@@ -9,6 +9,13 @@ describe('raw sql<Row> types', () => {
   it('agree with schema.ts wherever a field is a column or the SQL states its type', () => {
     const report = checkSqlRows(api('tsconfig.json'), api('src/db/mssql/schema.ts'));
     expect(report.problems.map((p) => `${p.where} ${p.field}: ${p.problem}`).join('\n')).toBe('');
+    // Every typed raw expression is accounted for: a row checked here and at run time, a column
+    // of a builder query (likewise), a value written (checked by the compiler against
+    // schema.ts), a condition, or a part of a larger raw query.
+    expect(
+      report.uses.filter((u) => !u.kinds.length).map((u) => `${u.where} sql<${u.type}>`),
+    ).toEqual([]);
+    expect(report.uses.length).toBe(report.queries + report.scalars);
     // A guard against the check silently reading nothing.
     expect(report.queries).toBeGreaterThan(150);
     expect(report.checked).toBeGreaterThan(800);
