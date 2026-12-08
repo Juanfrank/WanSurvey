@@ -15,13 +15,7 @@ import {
   type CompiledQuestionnaire,
   type InterviewOptions,
 } from '@wansurvey/logic';
-import {
-  contactChannelOf,
-  type ContainerItem,
-  must,
-  type Mode,
-  type ProjectSettings,
-} from '@wansurvey/schema';
+import { contactChannelOf, must, type Mode, type ProjectSettings } from '@wansurvey/schema';
 import { AuditService } from '../audit/audit.service.js';
 import { maskContact, maskSample } from '../cases/case-logic.js';
 import { CasesService } from '../cases/cases.service.js';
@@ -722,17 +716,4 @@ export class InterviewsService {
       serverTime: new Date().toISOString(),
     };
   }
-}
-
-/** Variables of questions marked personal (masked in histories without `pii.view`). */
-export function personalVariables(compiled: CompiledQuestionnaire): Set<string> {
-  const out = new Set<string>();
-  const walk = (items: ContainerItem[]) => {
-    for (const it of items) {
-      if (it.kind === 'question' && it.personal) out.add(it.name);
-      if ('items' in it && Array.isArray(it.items)) walk(it.items);
-    }
-  };
-  for (const s of compiled.questionnaire.sections) walk(s.items);
-  return out;
 }

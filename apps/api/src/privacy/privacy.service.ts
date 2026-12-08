@@ -9,13 +9,14 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import { must, type Question } from '@wansurvey/schema';
+import { must } from '@wansurvey/schema';
 import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { CasesService } from '../cases/cases.service.js';
 import { AudioService, type RecordingFile } from '../audio/audio.service.js';
 import { Engine } from '../db/engine.js';
 import { FieldSealing } from './field-sealing.js';
+import { personalVariables } from './personal-variables.js';
 import { PRIVACY_REPO, type PrivacyRepo, type PrivacyTx } from './privacy-repo.js';
 import { ImportMapping, type ImportReport } from '../cases/sample-mapping.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -52,20 +53,6 @@ export function stripKeys(value: unknown, names: Set<string>): unknown {
     out[k] = stripKeys(v, names);
   }
   return out;
-}
-
-/** Variables of a questionnaire version marked as personal data. */
-export function personalVariables(compiled: CompiledQuestionnaire): Set<string> {
-  const names = new Set<string>();
-  for (const n of compiled.nodes) {
-    if (n.kind !== 'question') continue;
-    const q = n.def as Question;
-    if (q.personal) {
-      names.add(q.name);
-      names.add(`${q.name}_OTHER`);
-    }
-  }
-  return names;
 }
 
 /**

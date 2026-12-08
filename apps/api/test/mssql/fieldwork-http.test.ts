@@ -3,6 +3,7 @@ import {
   type CompiledQuestionnaire,
   type InterviewSession,
 } from '@wansurvey/logic';
+import { ROLE_PERMISSIONS } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -303,6 +304,32 @@ describe.skipIf(!configured)('SQL Server: interviews over HTTP', () => {
         t.owner,
       ),
     ).rejects.toThrow(/append-only/);
+
+    // Without `pii.view`, the "Other, specify" text of a personal question is masked as well.
+    await sql`INSERT INTO interview_answer_events (id, tenant_id, interview_id, device_id, seq, variable, old_value, new_value, at, source)
+      VALUES (${randomUUID()}, ${tenant.id}, ${id}, ${device}, 99, 'NAME_OTHER', NULL, ${JSON.stringify('Secreto')}, SYSDATETIMEOFFSET(), 'interviewer')`.execute(
+      t.owner,
+    );
+    const otherValue = (body: { events: { variable: string; newValue: unknown }[] }[]) =>
+      body[0]?.events.find((e) => e.variable === 'NAME_OTHER')?.newValue;
+    const shown = await get(supervisor, `/projects/${project}/cases/${caseId}/interviews`);
+    expect(otherValue(shown.body)).toBe('Secreto');
+    await sql`UPDATE tenants SET role_permissions = ${JSON.stringify({
+      supervisor: ROLE_PERMISSIONS.supervisor.filter((p) => p !== 'pii.view'),
+    })} WHERE id = ${tenant.id}`.execute(t.owner);
+    try {
+      const masked = await get(supervisor, `/projects/${project}/cases/${caseId}/interviews`);
+      expect(masked.status).toBe(200);
+      expect(otherValue(masked.body)).toBe('•••');
+      const nameEvent = masked.body[0].events.find(
+        (e: { variable: string }) => e.variable === 'NAME',
+      );
+      expect(nameEvent.newValue).toBe('•••');
+    } finally {
+      await sql`UPDATE tenants SET role_permissions = '{}' WHERE id = ${tenant.id}`.execute(
+        t.owner,
+      );
+    }
 
     // What was submitted waits in the review queue, and the supervisor can read it.
     const queue = await get(supervisor, `/projects/${project}/review/queue`);

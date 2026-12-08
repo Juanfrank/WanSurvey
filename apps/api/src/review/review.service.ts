@@ -22,7 +22,8 @@ import { can, isClosed, type AuthContext } from '../common/auth-context.js';
 import { pageParam } from '../common/paging.js';
 import { MASK, maskContact, maskSample } from '../cases/case-logic.js';
 import type { InterviewRow } from '../interviews/interviews-repo.js';
-import { InterviewsService, personalVariables } from '../interviews/interviews.service.js';
+import { InterviewsService } from '../interviews/interviews.service.js';
+import { personalVariables } from '../privacy/personal-variables.js';
 import { REVIEW_REPO, type ReviewRepo, type ReviewTx } from './review-repo.js';
 import { COUNTED } from './review-store.mssql.js';
 import { Engine } from '../db/engine.js';
@@ -411,7 +412,7 @@ export class ReviewService implements OnModuleInit {
     const canSee = this.cases.canSeePii(ctx, row.projectId);
     const personal = canSee ? new Set<string>() : personalVariables(compiled);
     const piiFields = canSee ? new Set<string>() : await this.cases.piiFields(t, row.projectId);
-    const isPersonal = (key: string) => personal.has(baseName(key).replace(/_OTHER$/, ''));
+    const isPersonal = (key: string) => personal.has(baseName(key));
     const hide = (v: unknown) => (v === null || v === undefined ? v : MASK);
     const maskValues = (values: unknown) =>
       values && typeof values === 'object'

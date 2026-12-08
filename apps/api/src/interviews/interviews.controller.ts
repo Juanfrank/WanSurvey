@@ -38,11 +38,10 @@ import { DeviceId, StartBody, SubmitBody, SyncBody } from './schemas.js';
 const TakeoverBody = z.object({ deviceId: DeviceId });
 import { PAPI_REPO, type PapiRepo } from '../papi/papi-repo.js';
 import { PapiService } from '../papi/papi.service.js';
-import { EDITABLE, InterviewsService, personalVariables } from './interviews.service.js';
+import { personalVariables } from '../privacy/personal-variables.js';
+import { EDITABLE, InterviewsService } from './interviews.service.js';
 import { beforeBracket } from '../common/text.js';
 import { refuseRevokedDevice } from '../capi/revoked.js';
-
-export { personalVariables };
 
 const PERM = { projectParam: 'projectId' } as const;
 const CONDUCT = 'interviews.conduct';
