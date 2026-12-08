@@ -1,28 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BreakingChange, Diagnostic, MappingProblem, ScenarioCheck } from '@wansurvey/logic';
-import {
-  roleHasPermission,
-  Scenario,
-  type Permission,
-  type Role,
-  grantReaches,
-  type ProjectGrant,
-} from '@wansurvey/schema';
+import { Scenario } from '@wansurvey/schema';
 import { api } from '../api.js';
 import type { ScenarioStore } from '../preview/panels.js';
-import { useMe } from '../routes/AppLayout.js';
-
-/** Whether the signed-in member holds a permission for a project (tenant-wide or scoped). */
-export function useCan(permission: Permission, projectId: string | null): boolean {
-  const me = useMe();
-  return !!me.data?.memberships.some(
-    (m) =>
-      (m.permissions
-        ? m.permissions.includes(permission)
-        : roleHasPermission(m.role as Role, permission)) &&
-      grantReaches(m as ProjectGrant, projectId),
-  );
-}
 
 export interface PublishCheckResult {
   ok: boolean;

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Dialog } from '../src/designer/Dialog.js';
+import { Dialog } from '../src/ui/Dialog.js';
 import { DataTable } from '../src/routes/ui.js';
 
 afterEach(() => {

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useScoped } from './scope.js';
 import { api } from '../api.js';
-import { controlCls, inputCls } from '../designer/fields.js';
+import { controlCls, inputCls } from '../ui/fields.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { Num } from './samplingControls.js';

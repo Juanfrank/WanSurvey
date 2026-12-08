@@ -24,7 +24,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { api, ApiError, upload } from '../api.js';
-import { controlCls, FoldedHelp, inputCls, smallBtn } from '../designer/fields.js';
+import { controlCls, FoldedHelp, inputCls, smallBtn } from '../ui/fields.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { LogoMark, LogoName, OrgLogoImage, WithWanSurvey } from '../routes/Logo.js';
 import { tokenVar } from '../theme.js';

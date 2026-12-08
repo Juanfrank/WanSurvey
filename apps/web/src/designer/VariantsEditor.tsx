@@ -11,12 +11,12 @@ import {
   CheckField,
   clean,
   Hint,
-  LocalizedField,
   NumberField,
   SelectField,
   smallBtn,
   TextField,
-} from './fields.js';
+} from '../ui/fields.js';
+import { LocalizedField } from './localized.js';
 
 /** Every field of a variant set to undefined: `clean` then drops the variant. */
 const emptyVariant = (v: ModeVariant) =>

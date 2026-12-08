@@ -1,6 +1,5 @@
 import { PaperMeta } from '../papi/PaperMeta.js';
 import { ScanPanel } from '../papi/ScanPanel.js';
-import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { own, type InterviewSession } from '@wansurvey/logic';
 import { InterviewRunner, ScriptBox } from '@wansurvey/renderer';
@@ -14,9 +13,9 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Dialog } from '../designer/Dialog.js';
-import { useCan } from '../designer/hooks.js';
-import { inputCls, smallBtn } from '../designer/fields.js';
+import { Dialog } from '../ui/Dialog.js';
+import { useCan } from '../ui/useCan.js';
+import { inputCls, smallBtn } from '../ui/fields.js';
 import { useNote } from '../i18n-messages.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { CloseIcon } from '../routes/icons.js';
@@ -28,6 +27,7 @@ import { ago, AnswersSoFar, CaseDetails, caseSummary, FieldworkData, SampleData 
 import { useOneTab } from './one-tab.js';
 import { useInterview, type SaveState } from './useInterview.js';
 import { chosenFormatLocale } from '../format.js';
+import { useProject } from '../queries.js';
 
 export { shown } from './side.js';
 
@@ -127,11 +127,7 @@ function InterviewScreen() {
   const [, setNow] = useState(0);
   const navRef = useRef<HTMLOListElement>(null);
   // The project's name for the breadcrumb (usually cached from the project page).
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => api<{ name: string }>(`/projects/${projectId}`),
-    retry: false,
-  });
+  const project = useProject(projectId, { retry: false });
   const canCasesAll = useCan('cases.read_all', projectId);
   // Under 1024 px (a tablet or a phone) the breadcrumb is only "‹ Case HH0031".
   const compact = useMedia('(max-width: 1023px)');

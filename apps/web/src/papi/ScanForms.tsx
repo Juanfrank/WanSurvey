@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, upload } from '../api.js';
-import { smallBtn } from '../designer/fields.js';
+import { smallBtn } from '../ui/fields.js';
 import { dateTime } from '../format.js';
 import { localiseError } from '../i18n-messages.js';
 import { deviceId, keepOnDevice, type InterviewPayload } from '../interview/useInterview.js';

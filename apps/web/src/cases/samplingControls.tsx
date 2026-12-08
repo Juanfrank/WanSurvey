@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { controlCls } from '../designer/fields.js';
+import { controlCls } from '../ui/fields.js';
 import { Card } from '../routes/ui.js';
 
 export const sevCls: Record<PlanCheck['severity'], string> = {

@@ -9,6 +9,7 @@ import { Face } from './Faces.js';
 import type { FeedbackItem } from '@wansurvey/schema/feedback';
 import type { TFunction } from 'i18next';
 import { withQuery, type FeedbackPoint } from './FeedbackParts.js';
+import { useProject } from '../queries.js';
 
 const LAYOUTS = [4, 6, 8] as const;
 
@@ -29,10 +30,7 @@ export function FeedbackPrintPage() {
     queryKey: ['feedback', projectId],
     queryFn: () => api<FeedbackPoint[]>(`/projects/${projectId}/feedback`),
   });
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => api<{ name: string }>(`/projects/${projectId}`),
-  });
+  const project = useProject(projectId);
   const p = list.data?.find((x) => x.id === pointId);
   const labels = p ? (t(`feedback.labels${p.faces}`, { returnObjects: true }) as string[]) : [];
   const question = p ? (p.question[i18n.language] ?? Object.values(p.question)[0] ?? '') : '';

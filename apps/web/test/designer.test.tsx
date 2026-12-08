@@ -14,7 +14,7 @@ import {
   EditingLanguageContext,
   LocalizedField,
   SourceLanguageContext,
-} from '../src/designer/fields.js';
+} from '../src/designer/localized.js';
 import { ItemEditor, specialModes } from '../src/designer/ItemEditor.js';
 import { Outline } from '../src/designer/Outline.js';
 import { RoutingMap } from '../src/designer/RoutingMap.js';

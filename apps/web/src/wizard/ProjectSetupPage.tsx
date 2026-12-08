@@ -22,11 +22,10 @@ import { SamplingTab } from '../cases/SamplingTab.js';
 import { QuestionnaireScope } from '../cases/scope.js';
 import { SettingsTab } from '../cases/SettingsTab.js';
 import { CawiTab } from '../cawi/CawiTab.js';
-import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
-import { useCan } from '../designer/hooks.js';
+import { controlCls, FoldedHelp, smallBtn } from '../ui/fields.js';
+import { useCan } from '../ui/useCan.js';
 import {
   QuestionnairesSection,
-  type Project,
   type QPanel,
   type QuestionnaireRow,
 } from '../designer/ProjectPages.js';
@@ -44,6 +43,8 @@ import {
   useSetupStatus,
   whoCan,
 } from './hooks.js';
+import { queryKeys, useProject } from '../queries.js';
+import type { Project } from '../types/project.js';
 
 const STATE_TONE: Record<SetupState, Tone> = {
   done: 'success',
@@ -68,10 +69,7 @@ export function ProjectSetupPage() {
   const qc = useQueryClient();
   const me = useMe();
   const canUpdate = useCan('projects.update', projectId);
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => api<Project>(`/projects/${projectId}`),
-  });
+  const project = useProject(projectId);
   const setup = useSetupStatus(projectId, canUpdate);
 
   // The wizard is for who can edit the project; anyone else goes to the project's page.
@@ -159,7 +157,7 @@ export function ProjectSetupPage() {
     onSuccess: (status, v) => {
       qc.setQueryData(setupKey(projectId), status);
       // The confirmations are kept in the project's settings.
-      void qc.invalidateQueries({ queryKey: ['project', projectId] });
+      void qc.invalidateQueries({ queryKey: queryKeys.project(projectId) });
       setError(null);
       const vars = { step: { key: `wizard.steps.${v.step}` } };
       setNote({
@@ -693,7 +691,7 @@ function Basics({ project }: { project: Project }) {
       }),
     onSuccess: async (p) => {
       // Only what changed here: the settings form below keeps what is typed in it.
-      qc.setQueryData<Project>(['project', project.id], (old) =>
+      qc.setQueryData<Project>(queryKeys.project(project.id), (old) =>
         old
           ? {
               ...old,
@@ -850,7 +848,7 @@ function OpenStep({
     mutationFn: () =>
       api<Project>(`/projects/${project.id}`, { method: 'PATCH', body: { status: 'active' } }),
     onSuccess: async (p) => {
-      qc.setQueryData(['project', project.id], p);
+      qc.setQueryData(queryKeys.project(project.id), p);
       setError(null);
       setMessage({ key: 'wizard.open.opened' });
       await qc.invalidateQueries({ queryKey: ['projects'] });

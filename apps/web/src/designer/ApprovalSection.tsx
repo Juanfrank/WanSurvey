@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
-import { controlCls } from './fields.js';
-import { useCan } from './hooks.js';
+import { controlCls } from '../ui/fields.js';
+import { useCan } from '../ui/useCan.js';
 
 interface Request {
   id: string;

@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { useMedia } from '../routes/SideDrawer.js';
-import { controlCls } from './fields.js';
+import { controlCls } from '../ui/fields.js';
 import type { VersionSummary } from './hooks.js';
 import { makeDescriber } from './useRouting.js';
 

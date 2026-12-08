@@ -9,7 +9,7 @@ import {
 import type { Questionnaire } from '@wansurvey/schema';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Group, smallBtn } from './fields.js';
+import { Group, smallBtn } from '../ui/fields.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import type { Draft } from './tree.js';
 import { DataTable } from '../routes/DataTable.js';

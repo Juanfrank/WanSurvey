@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { below, Menu, type MenuCloseReason, type MenuEntry } from '../designer/Menu.js';
+import { below, Menu, type MenuCloseReason, type MenuEntry } from '../ui/Menu.js';
 
-export type { MenuEntry } from '../designer/Menu.js';
+export type { MenuEntry } from '../ui/Menu.js';
 
 /**
  * MoreMenu («⋯»): a button that opens a menu of secondary actions, for a row of a list (edit,
  * duplicate, delete…) or for a toolbar (rarely used tools), so they do not take a column or a
  * line of their own.
  *
- * It is the app's popup `Menu` (designer/Menu.tsx, the questionnaire and user actions) behind a
+ * It is the app's popup `Menu` (ui/Menu.tsx, the questionnaire and user actions) behind a
  * button: the button says `aria-haspopup="menu"` and `aria-expanded`; in the menu the arrow
  * keys, Home/End and the first letter move, Enter or Space picks, Escape closes; picking or
  * Escape puts the focus back on the button.

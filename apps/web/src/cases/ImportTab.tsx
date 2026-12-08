@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuestionnaireScope, useScoped } from './scope.js';
 import { api, upload } from '../api.js';
 import { useNote } from '../i18n-messages.js';
-import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
+import { controlCls, FoldedHelp, smallBtn } from '../ui/fields.js';
 import { Button, Card, ErrorText, FileInput } from '../routes/ui.js';
 import { dateTime } from '../format.js';
 import { headerLooksPersonal } from '@wansurvey/schema/sampling';

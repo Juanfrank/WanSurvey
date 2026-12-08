@@ -3,7 +3,7 @@ import { Link, useSearch } from '@tanstack/react-router';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { inputCls, smallBtn } from '../designer/fields.js';
+import { inputCls, smallBtn } from '../ui/fields.js';
 import { useMe } from '../routes/AppLayout.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import {

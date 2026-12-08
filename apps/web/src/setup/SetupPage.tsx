@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { timeSeconds } from '../format.js';
 import { localiseError } from '../i18n-messages.js';
-import { CheckField, Hint } from '../designer/fields.js';
+import { CheckField, Hint } from '../ui/fields.js';
 import { LogoMark, LogoName } from '../routes/Logo.js';
 import { Button, Card, ErrorText, Field } from '../routes/ui.js';
 

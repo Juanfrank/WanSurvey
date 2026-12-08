@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import type { Project } from '../designer/ProjectPages.js';
-import { FoldedHelp } from '../designer/fields.js';
+import type { Project } from '../types/project.js';
+import { FoldedHelp } from '../ui/fields.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText, QueryState } from '../routes/ui.js';
 import { wordsLocale } from '../format.js';
 import { setupKey, stepsLeft, useSetupStatus } from '../wizard/hooks.js';
+import { queryKeys } from '../queries.js';
 
 type Status = 'draft' | 'active' | 'closed' | 'archived';
 type Action = 'activate' | 'close' | 'reopen' | 'archive' | 'restore' | 'backToDraft';
@@ -67,7 +68,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
         body: { status: to, ...(force ? { force: true } : {}) },
       }),
     onSuccess: async (p) => {
-      qc.setQueryData(['project', project.id], p);
+      qc.setQueryData(queryKeys.project(project.id), p);
       setError(null);
       setMessage({
         key: 'analysis.lifecycle.changed',

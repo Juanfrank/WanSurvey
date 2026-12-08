@@ -4,8 +4,8 @@ import type { Role } from '@wansurvey/schema';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
-import { Dialog } from '../designer/Dialog.js';
-import { FoldedHelp, inputCls } from '../designer/fields.js';
+import { Dialog } from '../ui/Dialog.js';
+import { FoldedHelp, inputCls } from '../ui/fields.js';
 import { useMe } from '../routes/AppLayout.js';
 import {
   Button,

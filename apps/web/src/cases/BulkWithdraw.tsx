@@ -2,9 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { Dialog } from '../designer/Dialog.js';
-import { controlCls, smallBtn } from '../designer/fields.js';
-import { useCan } from '../designer/hooks.js';
+import { Dialog } from '../ui/Dialog.js';
+import { controlCls, smallBtn } from '../ui/fields.js';
+import { useCan } from '../ui/useCan.js';
 import { type Note, useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
 

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { useNote } from '../i18n-messages.js';
-import { inputCls, smallBtn } from './fields.js';
+import { inputCls, smallBtn } from '../ui/fields.js';
 import { dateTime } from '../format.js';
 
 export interface Comment {

@@ -22,15 +22,15 @@ import {
   clean,
   Group,
   Hint,
-  LocalizedField,
   NumberField,
   SelectField,
   TextField,
   FoldedHelp,
-} from './fields.js';
+} from '../ui/fields.js';
+import { LocalizedField } from './localized.js';
 import { ExpressionField, LogicEditor } from './LogicEditor.js';
 import { KindIcon, questionMenu } from './kinds.js';
-import { below, Menu } from './Menu.js';
+import { below, Menu } from '../ui/Menu.js';
 import { PIPE_EXAMPLES } from './i18n.js';
 import { OptionsEditor } from './OptionsEditor.js';
 import { ScriptsEditor } from './Scripts.js';

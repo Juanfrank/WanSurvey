@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { controlCls, FoldedHelp } from '../designer/fields.js';
+import { controlCls, FoldedHelp } from '../ui/fields.js';
 import type { SampleField } from '../designer/vars.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, Drawer } from '../routes/ui.js';

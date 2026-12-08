@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDownIcon, ListIcon } from '../routes/icons.js';
 import { SideDrawer, useMedia, type DrawerState } from '../routes/SideDrawer.js';
-import { Dialog } from './Dialog.js';
+import { Dialog } from '../ui/Dialog.js';
 
 /**
  * Where the designer's outline goes, by width (R9):

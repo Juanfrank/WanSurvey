@@ -1,6 +1,6 @@
 import type { EarlyExitSettings } from '@wansurvey/schema';
 import { useTranslation } from 'react-i18next';
-import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
+import { controlCls, FoldedHelp, smallBtn } from '../ui/fields.js';
 
 /**
  * The reasons an interview can be closed early with (telephone calls interrupted), in Spanish and

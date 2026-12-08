@@ -2,7 +2,7 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { SAMPLES } from '@wansurvey/fixtures';
-import { MODES, type Mode, type ProjectSettings, must } from '@wansurvey/schema';
+import { MODES, type Mode, must } from '@wansurvey/schema';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
@@ -35,29 +35,17 @@ import { CawiTab } from '../cawi/CawiTab.js';
 import { ExportsTab } from '../analysis/ExportsTab.js';
 import { MetricsTab } from '../analysis/MetricsTab.js';
 import { ResultsTab } from '../analysis/ResultsTab.js';
-import { inputCls, smallBtn } from './fields.js';
-import { Dialog } from './Dialog.js';
-import { type MenuEntry } from './Menu.js';
+import { inputCls, smallBtn } from '../ui/fields.js';
+import { Dialog } from '../ui/Dialog.js';
+import { type MenuEntry } from '../ui/Menu.js';
 import { DataTable } from '../routes/DataTable.js';
-import { useCan } from './hooks.js';
+import { useCan } from '../ui/useCan.js';
+import type { Project } from '../types/project.js';
+import { useProject } from '../queries.js';
 import { dateTime, locale } from '../format.js';
 import { DeviceStatusLink } from '../device/status.js';
 import { useMedia } from '../routes/SideDrawer.js';
 import { SetupBanner } from '../wizard/hooks.js';
-
-export interface Project {
-  id: string;
-  name: string;
-  code: string;
-  status: string;
-  languages: string[];
-  modesEnabled: string[];
-  settings: ProjectSettings;
-  /** IANA time zone of the project (its dates and deadlines). */
-  timezone?: string;
-  /** When the logo last changed; null: no logo. */
-  logoUpdatedAt?: string | null;
-}
 
 export interface QuestionnaireRow {
   id: string;
@@ -563,10 +551,7 @@ export function QuestionnairesSection({
   const [error, setError] = useNote();
   // The modes the questionnaire is fielded in, chosen now (Q1) among the project's. A mixed
   // design is a decision: nothing is ticked unless the project has a single mode.
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => api<Project>(`/projects/${projectId}`),
-  });
+  const project = useProject(projectId);
   const offered: readonly Mode[] = project.data?.modesEnabled.length
     ? MODES.filter((m) => project.data.modesEnabled.includes(m))
     : MODES;
@@ -1130,10 +1115,7 @@ export function ProjectPage() {
   const { projectId } = useParams({ from: '/app/projects/$projectId' });
   const search = useSearch({ from: '/app/projects/$projectId' });
   const { t } = useTranslation();
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => api<Project>(`/projects/${projectId}`),
-  });
+  const project = useProject(projectId);
   const canQuestionnaires = useCan('questionnaires.read', projectId);
   const canDesign = useCan('questionnaires.edit', projectId);
   const canComment = useCan('questionnaires.comment', projectId);

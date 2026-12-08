@@ -15,12 +15,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next';
 import { api, apiFull } from '../api.js';
 import { dateTime, locale, number, timeOnly, wordsLocale } from '../format.js';
-import { controlCls, inputCls, smallBtn } from '../designer/fields.js';
-import { useCan } from '../designer/hooks.js';
+import { controlCls, inputCls, smallBtn } from '../ui/fields.js';
+import { useCan } from '../ui/useCan.js';
 import { useNote } from '../i18n-messages.js';
 import { deviceId, keepOnDevice, type InterviewPayload } from '../interview/useInterview.js';
 import { useMe } from '../routes/AppLayout.js';
-import { currentGoal, GoalBadge, type Goal } from '../routes/HomePage.js';
+import { currentGoal, GoalBadge } from '../routes/HomePage.js';
 import { PhoneIcon } from '../routes/icons.js';
 import { CallbackReminders } from '../routes/Notifications.js';
 import { SideDrawer, useDrawer } from '../routes/SideDrawer.js';
@@ -37,6 +37,8 @@ import {
   startOfDay,
   type OutcomeGroup,
 } from './calls-logic.js';
+import { useGoals } from '../queries.js';
+import type { Goal } from '../types/goal.js';
 
 interface Script {
   id: string;
@@ -211,11 +213,7 @@ export function CallsTab({
   const me = useMe();
   const canOwn = useCan('metrics.own', projectId);
   const canTeam = useCan('metrics.team', projectId);
-  const goals = useQuery({
-    queryKey: ['goals', projectId],
-    queryFn: () => api<Goal[]>(`/projects/${projectId}/goals`),
-    enabled: !served && (canOwn || canTeam),
-  });
+  const goals = useGoals(projectId, { enabled: !served && (canOwn || canTeam) });
   const myGoal = currentGoal((goals.data ?? []).filter((g) => g.userId === me.data?.user.id));
 
   // What "Next case" would bring, read without taking it (19).

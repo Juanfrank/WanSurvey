@@ -13,12 +13,12 @@ import { useQuestionnaireScope, useScoped } from './scope.js';
 import { api } from '../api.js';
 import { useNote } from '../i18n-messages.js';
 import { ConditionBuilder } from '../designer/ConditionBuilder.js';
-import { controlCls, FoldedHelp, NumberField, smallBtn, TextField } from '../designer/fields.js';
-import type { Project } from '../designer/ProjectPages.js';
+import { controlCls, FoldedHelp, NumberField, smallBtn, TextField } from '../ui/fields.js';
 import { caseVariables } from '../designer/vars.js';
 import { Button, Card, DataTable, Drawer, ErrorText, type DataColumn } from '../routes/ui.js';
 import { STATUSES, useAssignees, useSampleFields, type Assignee } from './hooks.js';
 import { dateTime } from '../format.js';
+import { useProject } from '../queries.js';
 
 interface Rule {
   id: string;
@@ -44,10 +44,7 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const people = useAssignees(projectId, true);
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => api<Project>(`/projects/${projectId}`),
-  });
+  const project = useProject(projectId);
   const fields = useSampleFields(projectId);
   const variables = useMemo(() => caseVariables(fields.data ?? []), [fields.data]);
   const questionnaire = useQuestionnaireScope();

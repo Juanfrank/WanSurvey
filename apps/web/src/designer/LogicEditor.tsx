@@ -17,11 +17,11 @@ import {
   Hint,
   controlCls,
   inputCls,
-  LocalizedField,
   SelectField,
   smallBtn,
   FoldedHelp,
-} from './fields.js';
+} from '../ui/fields.js';
+import { LocalizedField } from './localized.js';
 import { flatten, isSection, locate, type Draft, type TreeNode } from './tree.js';
 import { nodeLabel, nodeName, type VarOption } from './vars.js';
 import { dispositionLabel } from '../i18n-messages.js';

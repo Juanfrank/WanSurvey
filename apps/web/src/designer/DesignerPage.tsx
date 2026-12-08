@@ -26,14 +26,11 @@ import { OverflowTabList, tabCls, type TrailingLink } from '../routes/tabs.js';
 import { HeaderMore, PageHeader } from '../routes/PageHeader.js';
 import { PublishIcon } from '../routes/icons.js';
 import { TypeEnvContext } from './context.js';
-import { Dialog } from './Dialog.js';
-import {
-  EditingLanguageContext,
-  FoldHintsContext,
-  smallBtn,
-  SourceLanguageContext,
-} from './fields.js';
-import { download, useApiScenarios, useCan, useRetire, useVersions } from './hooks.js';
+import { Dialog } from '../ui/Dialog.js';
+import { FoldHintsContext, smallBtn } from '../ui/fields.js';
+import { EditingLanguageContext, SourceLanguageContext } from './localized.js';
+import { download, useApiScenarios, useRetire, useVersions } from './hooks.js';
+import { useCan } from '../ui/useCan.js';
 import { ItemEditor } from './ItemEditor.js';
 import { initials, Outline, SETTINGS_ID } from './Outline.js';
 import { focusOutlineRow, outlineGrid, OutlinePane, useOutlineLayout } from './OutlinePane.js';
@@ -52,6 +49,7 @@ import { useRouting } from './useRouting.js';
 import { caseVariables, nodeName, variablesOf, type SampleField } from './vars.js';
 import { localiseDiagnostic, useNote } from '../i18n-messages.js';
 import { dateTime, timeOnly } from '../format.js';
+import { useProject } from '../queries.js';
 
 const TOPS = ['design', 'settings'] as const;
 type Top = (typeof TOPS)[number];
@@ -183,13 +181,7 @@ export function DesignerPage() {
   const lang =
     editLang && draft?.languages.includes(editLang) ? editLang : (draft?.defaultLanguage ?? 'es');
   // The project's sample fields are offered as case.* in conditions.
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () =>
-      api<{ name: string; settings?: { notice?: { minAge?: number | null } } }>(
-        `/projects/${projectId}`,
-      ),
-  });
+  const project = useProject(projectId);
   const sampleFields = useQuery({
     queryKey: ['sample-fields', projectId],
     queryFn: () => api<SampleField[]>(`/projects/${projectId}/sample-fields`),
@@ -653,7 +645,7 @@ export function DesignerPage() {
                             others={others}
                             commentCounts={commentCounts}
                             onInsertFromLibrary={(after, inside) => setLibraryAt({ after, inside })}
-                            minAge={project.data?.settings?.notice?.minAge ?? null}
+                            minAge={project.data?.settings.notice.minAge ?? null}
                             onSaveToLibrary={(id) => {
                               setSelected(id);
                               setSavingToLibrary(true);

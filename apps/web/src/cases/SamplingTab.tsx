@@ -12,7 +12,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuestionnaireScope, useScoped } from './scope.js';
 import { api } from '../api.js';
-import { controlCls, FoldedHelp, inputCls, smallBtn } from '../designer/fields.js';
+import { controlCls, FoldedHelp, inputCls, smallBtn } from '../ui/fields.js';
 import { dispositionLabel, useNote } from '../i18n-messages.js';
 import { dateTime, locale } from '../format.js';
 import { Button, Drawer, ErrorText } from '../routes/ui.js';

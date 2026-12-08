@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useTranslation } from 'react-i18next';
-import { Dialog } from '../designer/Dialog.js';
+import { Dialog } from '../ui/Dialog.js';
 import { useNote } from '../i18n-messages.js';
 import { clearDevice, deviceSummary } from '../interview/device.js';
 import { Button } from '../routes/ui.js';

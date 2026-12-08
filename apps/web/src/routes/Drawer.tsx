@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Dialog } from '../designer/Dialog.js';
+import { Dialog } from '../ui/Dialog.js';
 
 /**
  * Drawer: a panel that slides over the page from the right, for the form that creates (or

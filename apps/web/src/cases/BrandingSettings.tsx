@@ -3,13 +3,14 @@ import type { CawiTheme } from '@wansurvey/schema';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, upload } from '../api.js';
-import type { Project } from '../designer/ProjectPages.js';
-import { controlCls, FoldedHelp, inputCls, smallBtn } from '../designer/fields.js';
+import type { Project } from '../types/project.js';
+import { controlCls, FoldedHelp, inputCls, smallBtn } from '../ui/fields.js';
 import { useNote, type Note } from '../i18n-messages.js';
 import { Shell } from '../respondent/RespondentPage.js';
 import { themeProblems } from '../respondent/theme.js';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
 import { Button, ErrorText } from '../routes/ui.js';
+import { queryKeys } from '../queries.js';
 
 const FONTS = ['sans', 'system', 'serif'] as const;
 const CORNERS = ['rounded', 'square', 'pill'] as const;
@@ -28,7 +29,7 @@ export function BrandingSettings({ project }: { project: Project }) {
   const [error, setError] = useNote();
   useEffect(() => setTheme(project.settings.cawi.theme), [project.settings.cawi.theme]);
   const done = (p: Project, note: Note) => {
-    qc.setQueryData(['project', project.id], p);
+    qc.setQueryData(queryKeys.project(project.id), p);
     void qc.invalidateQueries({ queryKey: ['projects'] });
     setError(null);
     setMessage(note);

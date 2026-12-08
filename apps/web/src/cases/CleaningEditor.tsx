@@ -1,6 +1,6 @@
 import type { CleaningRule, CleaningSettings } from '@wansurvey/schema';
 import { useTranslation } from 'react-i18next';
-import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
+import { controlCls, FoldedHelp, smallBtn } from '../ui/fields.js';
 import { Suggest } from '../designer/Suggest.js';
 import { fieldSuggestions } from '../designer/suggest.js';
 

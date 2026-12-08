@@ -9,9 +9,9 @@ import {
 } from 'react';
 import { hasAgeScreen, must } from '@wansurvey/schema';
 import { useTranslation } from 'react-i18next';
-import { smallBtn } from './fields.js';
+import { smallBtn } from '../ui/fields.js';
 import { iconKeyOf, KindIcon, questionMenu, structureMenu } from './kinds.js';
-import { below, Menu, type MenuEntry } from './Menu.js';
+import { below, Menu, type MenuEntry } from '../ui/Menu.js';
 import {
   addAgeScreen,
   addNotice,

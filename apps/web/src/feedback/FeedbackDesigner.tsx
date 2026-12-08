@@ -8,7 +8,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { InfoTip } from '../cases/samplingControls.js';
-import { controlCls, inputCls, smallBtn } from '../designer/fields.js';
+import { controlCls, inputCls, smallBtn } from '../ui/fields.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { Face } from './Faces.js';

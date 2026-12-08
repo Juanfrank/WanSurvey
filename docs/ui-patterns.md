@@ -427,7 +427,7 @@ is named as the matrix's tick box (`Reviewer: See personal data`, plus "(changed
 ```
 
 A bare "⋯" named after the row ("Actions for Ana Pérez"). Entries are `MenuEntry` items
-(`designer/Menu.tsx`, the same menu as the questionnaire and user actions): arrows, Home/End and
+(`ui/Menu.tsx`, the same menu as the questionnaire and user actions): arrows, Home/End and
 the first letter move, Enter picks, Escape closes; picking or Escape returns the focus to "⋯".
 With visible text (`children`), start `label` with that text.
 
@@ -604,7 +604,7 @@ a button (`designer/OutlinePane.tsx`).
 
 ## Long explanations: FoldedHelp
 
-A paragraph of grey help that is always on screen goes in `FoldedHelp` (`designer/fields.tsx`):
+A paragraph of grey help that is always on screen goes in `FoldedHelp` (`ui/fields.tsx`):
 one line with an (i) in front; a click unfolds the whole text. The text stays in the page, so an
 `id` on it still works for `aria-describedby`. Do not put it inside a `<label>` (it is a
 disclosure); important warnings stay as they are.

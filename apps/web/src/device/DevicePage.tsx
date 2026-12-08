@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { FoldedHelp, smallBtn } from '../designer/fields.js';
+import { FoldedHelp, smallBtn } from '../ui/fields.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { dateTime, locale } from '../format.js';
 import { dispositionLabel, useNote } from '../i18n-messages.js';
@@ -29,6 +29,7 @@ import {
   type Tone,
 } from '../routes/ui.js';
 import { CloudIcon, tone, useOnline } from './status.js';
+import { useProject } from '../queries.js';
 
 interface CaseRow {
   id: string;
@@ -104,11 +105,7 @@ export function DevicePage() {
 
   const refresh = useCallback(async () => setState(await deviceState(projectId)), [projectId]);
 
-  const project = useQuery({
-    queryKey: ['project', projectId],
-    queryFn: () => api<{ name: string }>(`/projects/${projectId}`),
-    enabled: online,
-  });
+  const project = useProject(projectId, { enabled: online });
   useEffect(() => {
     if (project.data) void rememberProject(projectId, project.data.name);
   }, [project.data, projectId]);
