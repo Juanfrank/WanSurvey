@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
@@ -6,6 +6,8 @@ import { controlCls, FoldedHelp } from '../ui/fields.js';
 import type { SampleField } from '../designer/vars.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, Drawer } from '../routes/ui.js';
+import { useConfirm } from '../ui/confirm.js';
+import { useSaveMutation } from '../queries.js';
 
 /**
  * Readable names for the sample variables (first_name → “First name”), shown in the case list
@@ -22,11 +24,12 @@ export function FieldLabels({
   onClose(): void;
 }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const formId = useId();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [note, setNote] = useNote();
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: async () => {
       const changed = fields.flatMap((f) => {
         const label = draft[f.name]?.trim();
@@ -43,7 +46,7 @@ export function FieldLabels({
       setDraft({});
       setNote({ key: 'cases.labels.saved', vars: { count: n } });
     },
-    onError: (e) => setNote({ error: e }),
+    setNote: setNote,
     // Also after a failure part-way: the names saved before it show.
     onSettled: async () => {
       await qc.invalidateQueries({ queryKey: ['cases', projectId] });
@@ -51,8 +54,12 @@ export function FieldLabels({
     },
   });
   // Names typed and not saved are not thrown away without asking.
-  const close = () => {
-    if (Object.keys(draft).length && !window.confirm(t('cases.labels.discard'))) return;
+  const close = async () => {
+    if (
+      Object.keys(draft).length &&
+      !(await confirm({ message: t('cases.labels.discard'), danger: true }))
+    )
+      return;
     onClose();
   };
   return (

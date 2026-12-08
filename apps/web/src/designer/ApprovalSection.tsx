@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
@@ -6,6 +6,7 @@ import { useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
 import { controlCls } from '../ui/fields.js';
 import { useCan } from '../ui/useCan.js';
+import { useSaveMutation } from '../queries.js';
 
 interface Request {
   id: string;
@@ -52,7 +53,7 @@ export function ApprovalSection({
   const [note, setNote] = useState('');
   const [error, setError] = useNote();
   const refresh = () => qc.invalidateQueries({ queryKey: ['approval', qid] });
-  const ask = useMutation({
+  const ask = useSaveMutation({
     mutationFn: () =>
       api(`${url}/approval/request`, {
         method: 'POST',
@@ -63,9 +64,9 @@ export function ApprovalSection({
       setError(null);
       await refresh();
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
-  const decide = useMutation({
+  const decide = useSaveMutation({
     mutationFn: (v: { id: string; approve: boolean }) =>
       api(`${url}/approval/${v.id}/decide`, {
         method: 'POST',
@@ -76,7 +77,7 @@ export function ApprovalSection({
       setError(null);
       await refresh();
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
   if (!state?.required) return null;
   const cur = state.current;

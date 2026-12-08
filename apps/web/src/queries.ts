@@ -1,4 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+  type UseMutationOptions,
+} from '@tanstack/react-query';
 import { api } from './api.js';
 import type { Goal } from './types/goal.js';
 import type { Project } from './types/project.js';
@@ -27,4 +33,43 @@ export function useProject(projectId: string, opts: { enabled?: boolean; retry?:
 
 export function useGoals(projectId: string, opts: { enabled?: boolean } = {}) {
   return useQuery({ ...goalsQuery(projectId), ...opts });
+}
+
+/**
+ * `useMutation` with the handling every save shares: a failure goes to the page's message
+ * (`setNote`, the setter of a `useNote`, which writes it in the language of the interface), and
+ * the queries named in `invalidate` are refreshed once the write has gone through (after
+ * `onSuccess`, and the mutation stays pending until they are).
+ *
+ *   const [error, setError] = useNote();
+ *   const remove = useSaveMutation({
+ *     mutationFn: (id: string) => api(`/things/${id}`, { method: 'DELETE' }),
+ *     invalidate: [['things']],
+ *     setNote: setError,
+ *   });
+ *
+ * `onError` and `onSuccess` still run, for what is particular to one mutation.
+ */
+export function useSaveMutation<TData = unknown, TVariables = void, TContext = unknown>({
+  setNote,
+  invalidate,
+  onSuccess,
+  onError,
+  ...options
+}: UseMutationOptions<TData, Error, TVariables, TContext> & {
+  setNote?: (note: { error: unknown }) => void;
+  invalidate?: readonly QueryKey[];
+}) {
+  const qc = useQueryClient();
+  return useMutation<TData, Error, TVariables, TContext>({
+    ...options,
+    onSuccess: async (...args) => {
+      await onSuccess?.(...args);
+      await Promise.all((invalidate ?? []).map((queryKey) => qc.invalidateQueries({ queryKey })));
+    },
+    onError: async (...args) => {
+      setNote?.({ error: args[0] });
+      await onError?.(...args);
+    },
+  });
 }

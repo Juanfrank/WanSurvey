@@ -3,6 +3,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { router } from './router.js';
+import { ConfirmHost } from './ui/confirm.js';
 import { must } from '@wansurvey/schema';
 
 const queryClient = new QueryClient({
@@ -15,6 +16,7 @@ export function startApp() {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
+        <ConfirmHost />
       </QueryClientProvider>
     </StrictMode>,
   );

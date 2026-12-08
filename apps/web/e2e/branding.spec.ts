@@ -1,5 +1,12 @@
 import { expect, test } from './fixtures.js';
-import { expectAccessible, login, pickOrganisation, shot, gotoTab } from './helpers.js';
+import {
+  expectAccessible,
+  login,
+  pickOrganisation,
+  shot,
+  gotoTab,
+  acceptConfirm,
+} from './helpers.js';
 
 /** A 1×1 PNG, scaled up by the page. */
 const PNG = Buffer.from(
@@ -87,7 +94,7 @@ test('a project logo, and the web survey in the project colours with it', async 
   await page.getByLabel('Logo description').fill('');
   await page.getByRole('button', { name: 'Save style' }).click();
   await expect(page.getByText('Style saved.')).toBeVisible();
-  page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Remove logo' }).click();
+  await acceptConfirm(page);
   await expect(page.getByText('Logo removed.')).toBeVisible();
 });

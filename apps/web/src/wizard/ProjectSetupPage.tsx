@@ -43,7 +43,7 @@ import {
   useSetupStatus,
   whoCan,
 } from './hooks.js';
-import { queryKeys, useProject } from '../queries.js';
+import { queryKeys, useProject, useSaveMutation } from '../queries.js';
 import type { Project } from '../types/project.js';
 
 const STATE_TONE: Record<SetupState, Tone> = {
@@ -149,7 +149,7 @@ export function ProjectSetupPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the step only
   }, [current]);
 
-  const act = useMutation({
+  const act = useSaveMutation({
     mutationFn: (v: { step: SetupStep; what: 'confirm' | 'skip'; undo?: boolean }) =>
       api<SetupStatus>(`/projects/${projectId}/setup/${v.step}/${v.what}`, {
         method: v.undo ? 'DELETE' : 'POST',
@@ -172,7 +172,7 @@ export function ProjectSetupPage() {
       const next = steps[steps.indexOf(v.step) + 1];
       if (!v.undo && next) go(next, true);
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
   const listId = useId();
   const can = useStepCans(projectId);
@@ -844,16 +844,16 @@ function OpenStep({
   const qc = useQueryClient();
   const [error, setError] = useNote();
   const [message, setMessage] = useNote();
-  const open = useMutation({
+  const open = useSaveMutation({
     mutationFn: () =>
       api<Project>(`/projects/${project.id}`, { method: 'PATCH', body: { status: 'active' } }),
     onSuccess: async (p) => {
       qc.setQueryData(queryKeys.project(project.id), p);
       setError(null);
       setMessage({ key: 'wizard.open.opened' });
-      await qc.invalidateQueries({ queryKey: ['projects'] });
     },
-    onError: (e) => setError({ error: e }),
+    invalidate: [['projects']],
+    setNote: setError,
   });
   const left = stepsLeft(setup);
   if (project.status !== 'draft')

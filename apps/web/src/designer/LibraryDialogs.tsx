@@ -1,5 +1,5 @@
 import type { Diagnostic } from '@wansurvey/logic';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
@@ -15,6 +15,8 @@ import {
   type LibraryContent,
 } from './tree.js';
 import { nodeLabel, nodeName } from './vars.js';
+import { useConfirm } from '../ui/confirm.js';
+import { useSaveMutation } from '../queries.js';
 
 const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -73,7 +75,7 @@ export function SaveToLibraryDialog({
   );
   const [tags, setTags] = useState('');
   const [error, setError] = useNote();
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api('/library', {
         method: 'POST',
@@ -93,7 +95,7 @@ export function SaveToLibraryDialog({
       await qc.invalidateQueries({ queryKey: ['library'] });
       onSaved({ key: 'designer.library.saved' });
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
   if (!content) return null;
   return (
@@ -179,17 +181,17 @@ export function InsertFromLibraryDialog({
   onInsert(next: Draft, newId: string, note: Note): void;
 }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
+  const confirm = useConfirm();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useNote();
-  const removeItem = useMutation({
+  const removeItem = useSaveMutation({
     mutationFn: (item: LibraryItem) => api(`/library/${item.id}`, { method: 'DELETE' }),
     onSuccess: async (_r, item) => {
       setChosen(null);
       setStatus({ key: 'designer.library.removed', vars: { name: item.name } });
-      await qc.invalidateQueries({ queryKey: ['library'] });
     },
-    onError: (e) => setStatus({ error: e }),
+    invalidate: [['library']],
+    setNote: setStatus,
   });
   const [term, setTerm] = useState('');
   const [tag, setTag] = useState('');
@@ -314,8 +316,13 @@ export function InsertFromLibraryDialog({
                     type="button"
                     className={`${smallBtn} text-red-ink-800`}
                     disabled={removeItem.isPending}
-                    onClick={() => {
-                      if (window.confirm(t('designer.library.confirmRemove', { name: pick.name })))
+                    onClick={async () => {
+                      if (
+                        await confirm({
+                          message: t('designer.library.confirmRemove', { name: pick.name }),
+                          danger: true,
+                        })
+                      )
                         removeItem.mutate(pick);
                     }}
                   >

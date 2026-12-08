@@ -9,6 +9,7 @@ import { Button, ErrorText, QueryState } from '../routes/ui.js';
 import { wordsLocale } from '../format.js';
 import { setupKey, stepsLeft, useSetupStatus } from '../wizard/hooks.js';
 import { queryKeys } from '../queries.js';
+import { useConfirm } from '../ui/confirm.js';
 
 type Status = 'draft' | 'active' | 'closed' | 'archived';
 type Action = 'activate' | 'close' | 'reopen' | 'archive' | 'restore' | 'backToDraft';
@@ -49,6 +50,7 @@ interface Closeout {
  */
 export function ProjectStatusSection({ project }: { project: Project }) {
   const { t, i18n } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const [message, setMessage] = useNote();
   const [error, setError] = useNote();
@@ -216,7 +218,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
             variant={i === 0 ? 'primary' : 'secondary'}
             // From a draft, once the setup steps are known.
             disabled={move.isPending || (m.action === 'activate' && setup.isPending)}
-            onClick={() => {
+            onClick={async () => {
               // Activating a draft with setup steps missing: said by name, and confirmed.
               // (When the steps cannot be read, it is asked all the same.)
               const force =
@@ -230,7 +232,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
                 : m.action === 'close' || m.action === 'archive'
                   ? t(`analysis.lifecycle.confirm.${m.action}`, { name: project.name })
                   : null;
-              if (ask && !window.confirm(ask)) return;
+              if (ask && !(await confirm({ message: ask }))) return;
               move.mutate({ to: m.to, force });
             }}
           >

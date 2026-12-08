@@ -8,6 +8,7 @@ import {
   shot,
   shotOpen,
   gotoTab,
+  acceptConfirm,
 } from './helpers.js';
 import { sentMail } from './mail.js';
 
@@ -188,11 +189,11 @@ test('a links-only wave makes a personal link per case, ready to download', asyn
   await expect(second.getByTestId('link-expiry')).toHaveText(inTwoMonths);
   await rowMenu(id, `Show the link of ${id}`);
   const url = (await second.locator('td').nth(1).innerText()).replace(/\?.*$/, '').trim();
-  page.once('dialog', (d) => void d.accept());
   await rowMenu(id, `Revoke the link of ${id}`);
   await expect(links.getByTestId('links-note')).toContainText(`The link of ${id} was revoked.`);
   await expect(second).toContainText('Revoked');
   await links.getByRole('button', { name: `Actions for the link of ${id}` }).click();
+  await acceptConfirm(page);
   await expect(page.getByRole('menuitem', { name: `Revoke the link of ${id}` })).toBeDisabled();
   // The menu is this row's: its "⋯" is the one expanded, no other row's.
   await expect(

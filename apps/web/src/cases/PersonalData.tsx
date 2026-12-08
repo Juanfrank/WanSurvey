@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
@@ -6,7 +5,8 @@ import { controlCls, smallBtn } from '../ui/fields.js';
 import { useCan } from '../ui/useCan.js';
 import { useNote } from '../i18n-messages.js';
 import { ErrorText } from '../routes/ui.js';
-import { locale } from '../format.js';
+import { dayPlain } from '../format.js';
+import { useSaveMutation } from '../queries.js';
 
 /**
  * A data subject's requests for one case (H3): download what is held about them, or erase
@@ -23,8 +23,7 @@ export function PersonalData({
   externalId: string;
   anonymisedAt: string | null;
 }) {
-  const { t, i18n } = useTranslation();
-  const qc = useQueryClient();
+  const { t } = useTranslation();
   const pii = useCan('pii.view', projectId);
   const all = useCan('cases.read_all', projectId);
   const edit = useCan('cases.edit', projectId);
@@ -34,7 +33,7 @@ export function PersonalData({
   const [note, setNote] = useState('');
   const [error, setError] = useNote();
   const [done, setDone] = useNote();
-  const download = useMutation({
+  const download = useSaveMutation({
     mutationFn: () => api(`/projects/${projectId}/cases/${caseId}/subject-data`),
     onSuccess: (data) => {
       const url = URL.createObjectURL(
@@ -46,17 +45,17 @@ export function PersonalData({
       a.click();
       URL.revokeObjectURL(url);
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
-  const erase = useMutation({
+  const erase = useSaveMutation({
     mutationFn: () =>
       api(`/projects/${projectId}/cases/${caseId}/erase`, { method: 'POST', body: { note } }),
     onSuccess: async () => {
       setConfirming(false);
       setDone({ key: 'cases.privacy.erased' });
-      await qc.invalidateQueries({ queryKey: ['case', caseId] });
     },
-    onError: (e) => setError({ error: e }),
+    invalidate: [['case', caseId]],
+    setNote: setError,
   });
   if (!canSee && !canErase) return null;
   return (
@@ -71,7 +70,7 @@ export function PersonalData({
       {anonymisedAt ? (
         <p className="text-slate-600">
           {t('cases.privacy.anonymised', {
-            date: new Date(anonymisedAt).toLocaleDateString(locale(i18n.language)),
+            date: dayPlain(anonymisedAt),
           })}
         </p>
       ) : null}

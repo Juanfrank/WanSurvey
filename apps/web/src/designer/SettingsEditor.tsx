@@ -26,6 +26,7 @@ import { TranslationsPanel } from './TranslationsPanel.js';
 import type { Draft } from './tree.js';
 import type { VarOption } from './vars.js';
 import { dispositionLabel } from '../i18n-messages.js';
+import { useConfirm } from '../ui/confirm.js';
 
 const LANG_RE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
@@ -92,6 +93,7 @@ export function SettingsEditor({
   part?: SettingsPart;
 }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const show = (p: SettingsPart) => !part || part === p;
   const langs = draft.languages;
   const set = (patch: Partial<Draft>, coalesce?: string) =>
@@ -184,9 +186,12 @@ export function SettingsEditor({
                       type="button"
                       className="touch-link text-xs underline"
                       aria-label={t('designer.settings.removeLanguage', { lang: l })}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          window.confirm(t('designer.settings.confirmRemoveLanguage', { lang: l }))
+                          await confirm({
+                            message: t('designer.settings.confirmRemoveLanguage', { lang: l }),
+                            danger: true,
+                          })
                         )
                           change(removeLanguage(draft, l));
                       }}

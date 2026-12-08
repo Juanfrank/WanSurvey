@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import { Button, DataTable, type DataColumn } from '../routes/ui.js';
 import { ScanForms } from './ScanForms.js';
 import { useMedia } from '../routes/SideDrawer.js';
 import type { MenuEntry } from '../routes/MoreMenu.js';
+import { useSaveMutation } from '../queries.js';
 
 interface Mismatch {
   id: string;
@@ -248,7 +249,6 @@ function PrintForms({
 
 function Mismatches({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const list = useQuery({
     queryKey: ['papi-mismatches', projectId],
     queryFn: () => api<Mismatch[]>(`/projects/${projectId}/papi/mismatches`),
@@ -264,7 +264,7 @@ function Mismatches({ projectId }: { projectId: string }) {
   // The difference whose right value is being typed (both entries wrong).
   const [typing, setTyping] = useState<string | null>(null);
   const narrow = useMedia('(max-width: 1023px)');
-  const resolve = useMutation({
+  const resolve = useSaveMutation({
     mutationFn: (v: { m: Mismatch } & Choice) => {
       const { m, ...body } = v;
       return api<{ caseFinished: boolean }>(
@@ -275,10 +275,12 @@ function Mismatches({ projectId }: { projectId: string }) {
     onSuccess: async (r, v) => {
       setMessage({ variable: v.m.variable, id: v.m.externalId, finished: r.caseFinished });
       setTyping(null);
-      await qc.invalidateQueries({ queryKey: ['papi-mismatches', projectId] });
-      await qc.invalidateQueries({ queryKey: ['papi-agreement', projectId] });
     },
-    onError: (e) => setMessage({ error: e }),
+    invalidate: [
+      ['papi-mismatches', projectId],
+      ['papi-agreement', projectId],
+    ],
+    setNote: setMessage,
   });
   const a = agreement.data;
   const typingRow = list.data?.find((m) => m.id === typing);

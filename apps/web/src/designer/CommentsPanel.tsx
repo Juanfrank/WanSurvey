@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { useNote } from '../i18n-messages.js';
 import { inputCls, smallBtn } from '../ui/fields.js';
 import { dateTime } from '../format.js';
+import { useConfirm } from '../ui/confirm.js';
+import { useSaveMutation } from '../queries.js';
 
 export interface Comment {
   id: string;
@@ -57,7 +59,7 @@ export function CommentsPanel({
   bare?: boolean;
 }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
+  const confirm = useConfirm();
   const all = useComments(projectId, qid);
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -70,14 +72,14 @@ export function CommentsPanel({
   const [showResolved, setShowResolved] = useState(false);
   const [error, setError] = useNote();
   const base = `/projects/${projectId}/questionnaires/${qid}/comments`;
-  const act = useMutation({
+  const act = useSaveMutation({
     mutationFn: (req: { path?: string; method: 'POST' | 'DELETE'; body?: object }) =>
       api(`${base}${req.path ?? ''}`, { method: req.method, body: req.body }),
     onSuccess: async () => {
       setError(null);
-      await qc.invalidateQueries({ queryKey: ['comments', qid] });
     },
-    onError: (e) => setError({ error: e }),
+    invalidate: [['comments', qid]],
+    setNote: setError,
   });
 
   const comments = all.data ?? [];
@@ -162,8 +164,13 @@ export function CommentsPanel({
                     <button
                       type="button"
                       className={smallBtn}
-                      onClick={() => {
-                        if (window.confirm(t('designer.comments.confirmDelete')))
+                      onClick={async () => {
+                        if (
+                          await confirm({
+                            message: t('designer.comments.confirmDelete'),
+                            danger: true,
+                          })
+                        )
                           act.mutate({ method: 'DELETE', path: `/${c.id}` });
                       }}
                     >

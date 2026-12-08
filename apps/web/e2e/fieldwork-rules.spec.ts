@@ -10,6 +10,7 @@ import {
   gotoTab,
   openFilters,
   closeFilters,
+  acceptConfirm,
 } from './helpers.js';
 
 async function openProject(page: Page) {
@@ -217,11 +218,11 @@ test('a deadline for assigned cases, cross-case checks in the plan, and goals pe
   await gotoTab(page, 'Project settings');
   await page.getByRole('tab', { name: 'Goals', exact: true }).click();
   for (const name of ['Demo interviewer', 'Whole team']) {
-    page.once('dialog', (d) => void d.accept());
     await goals
       .locator(`tr[data-goal="${name}"]`)
       .getByRole('button', { name: /^Remove/ })
       .click();
+    await acceptConfirm(page);
     await expect(goals.locator(`tr[data-goal="${name}"]`)).toHaveCount(0);
   }
 

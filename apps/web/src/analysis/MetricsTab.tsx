@@ -10,7 +10,7 @@ import { DataTable, FilterBar, type ActiveFilter, type DataColumn } from '../rou
 import { useMedia } from '../routes/SideDrawer.js';
 import { fmtNum, fmtPct } from './charts.js';
 import { GoalsSection } from './GoalsSection.js';
-import { locale } from '../format.js';
+import { calendarDay } from '../format.js';
 import { must } from '@wansurvey/schema';
 
 const KEYS = [
@@ -140,8 +140,7 @@ export function MetricsTab({ projectId }: { projectId: string }) {
     }) +
     ' ' +
     t(CONCERN[k] === o ? 'analysis.metrics.outlierCheck' : 'analysis.metrics.outlierFine');
-  const day = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(i18n.language), { timeZone: 'UTC' });
+  const day = calendarDay;
   const chips: ActiveFilter[] = [
     ...(from
       ? [

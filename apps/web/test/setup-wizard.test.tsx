@@ -18,6 +18,7 @@ import {
 } from '@wansurvey/schema';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConfirmHost } from '../src/ui/confirm.js';
 import { ProjectStatusSection } from '../src/analysis/ProjectStatusSection.js';
 import { ProjectSetupPage } from '../src/wizard/ProjectSetupPage.js';
 import { SetupBanner } from '../src/wizard/hooks.js';
@@ -298,13 +299,19 @@ describe('setup on the project page', () => {
   it('activating a draft with steps missing names them, asks, and forces', async () => {
     const user = userEvent.setup();
     const calls = mockFetch({ project: project(['CATI']), setup: statusAt(['CATI'], 'test') });
-    const confirm = vi.fn(() => true);
-    vi.stubGlobal('confirm', confirm);
-    renderAt('/projects/p/setup', <ProjectStatusSection project={project(['CATI']) as never} />);
+    renderAt(
+      '/projects/p/setup',
+      <>
+        <ProjectStatusSection project={project(['CATI']) as never} />
+        <ConfirmHost />
+      </>,
+    );
     const left = await screen.findByTestId('setup-left');
     expect(left.textContent).toMatch(/Test/);
     await user.click(screen.getByRole('button', { name: 'Activate' }));
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/not done: Test\./));
+    const ask = await screen.findByRole('dialog');
+    expect(within(ask).getByText(/not done: Test\./)).toBeTruthy();
+    await user.click(within(ask).getByRole('button', { name: 'Confirm' }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
         status: 'active',

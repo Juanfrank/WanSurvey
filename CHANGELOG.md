@@ -17,6 +17,7 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- Confirmations before removing, discarding or sending something now open as a dialog inside the page, in the interface language, instead of the browser's own box. Escape or Cancel keeps things as they were.
 - **Security:** the "Other, specify" text of a personal question is now masked in a case's answer history for people without the personal-data permission (`pii.view`), as the answer itself already was. One rule now decides which variables are personal for masking, review and erasure.
 - **Security:** the project logo and the respondent page's logo are sent with the same protective headers as the organisation logo (`Content-Security-Policy: default-src 'none'; sandbox` and an inline `Content-Disposition`).
 - **Help for choosing the lawful basis:** where a project declares its lawful basis for calling, visiting and e-mailing (Settings → Privacy, the web survey's sending settings, and the setup wizard's first step), the chosen basis now says what it means, and a folded "Which one to choose?" explains the four (consent, legitimate interest, contract, public task), what is usual for official statistics and for market research, and that the basis does not replace the information notice. The choice stays with the institution's legal area.

@@ -1,9 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { controlCls, smallBtn } from '../ui/fields.js';
 import { useNote } from '../i18n-messages.js';
+import { useSaveMutation } from '../queries.js';
 
 /** `smallBtn` in red, for actions that take a case out of fieldwork. */
 export const dangerBtn =
@@ -16,11 +16,10 @@ export const dangerBtn =
  */
 export function Misidentified({ projectId, caseId }: { projectId: string; caseId: string }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useNote();
-  const send = useMutation({
+  const send = useSaveMutation({
     mutationFn: () =>
       api(`/projects/${projectId}/cases/${caseId}/misidentified`, {
         method: 'POST',
@@ -29,10 +28,12 @@ export function Misidentified({ projectId, caseId }: { projectId: string; caseId
     onSuccess: async () => {
       setOpen(false);
       setNote('');
-      await qc.invalidateQueries({ queryKey: ['case', caseId] });
-      await qc.invalidateQueries({ queryKey: ['cases', projectId] });
     },
-    onError: (e) => setError({ error: e }),
+    invalidate: [
+      ['case', caseId],
+      ['cases', projectId],
+    ],
+    setNote: setError,
   });
   if (!open)
     return (

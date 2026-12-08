@@ -20,17 +20,18 @@ import {
   type Tokens,
   must,
 } from '@wansurvey/schema';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { api, ApiError, upload } from '../api.js';
-import { controlCls, FoldedHelp, inputCls, smallBtn } from '../ui/fields.js';
+import { controlCls, FoldedHelp, inputCls } from '../ui/fields.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { LogoMark, LogoName, OrgLogoImage, WithWanSurvey } from '../routes/Logo.js';
 import { tokenVar } from '../theme.js';
 import { number } from '../format.js';
 import { Button, Card, ErrorText } from '../routes/ui.js';
 import { useNote } from '../i18n-messages.js';
+import { LogoUploader } from '../ui/LogoUploader.js';
 
 export interface TenantLook {
   name: string;
@@ -199,7 +200,6 @@ export function OrgAppearance({
   const [alt, setAlt] = useState(tenant.logo?.alt ?? '');
   const [saved, setSaved] = useState<string | null>(null);
   const [logoError, setLogoError] = useNote();
-  const file = useRef<HTMLInputElement>(null);
   useEffect(() => setAlt(tenant.logo?.alt ?? ''), [tenant.logo?.alt]);
 
   const coloursValid = [
@@ -332,48 +332,29 @@ export function OrgAppearance({
             />
             <FoldedHelp id="org-logo-alt-help">{t('admin.org.appearance.logoAltHelp')}</FoldedHelp>
           </label>
-          <div className="flex flex-wrap items-center gap-3">
-            {logo ? (
-              <OrgLogoImage logo={logo} className="h-14 max-w-[14rem] border border-slate-200" />
-            ) : (
-              <span className="text-sm text-slate-600">{t('admin.org.appearance.noLogo')}</span>
-            )}
-            <input
-              ref={file}
-              type="file"
-              accept={LOGO_TYPES.join(',')}
-              className="sr-only"
-              aria-label={t('admin.org.appearance.chooseLogo')}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) pick(f);
-                e.target.value = '';
-              }}
-            />
-            <Button
-              type="button"
-              size="sm"
-              disabled={sendLogo.isPending}
-              onClick={() => {
-                if (!alt.trim()) setLogoError({ key: 'admin.org.appearance.logoAltRequired' });
-                else file.current?.click();
-              }}
-            >
-              {tenant.logo ? t('admin.org.appearance.replace') : t('admin.org.appearance.upload')}
-            </Button>
-            {tenant.logo ? (
-              <button
-                type="button"
-                className={smallBtn}
-                disabled={removeLogo.isPending}
-                onClick={() => {
-                  if (window.confirm(t('admin.org.appearance.confirmRemove'))) removeLogo.mutate();
-                }}
-              >
-                {t('admin.org.appearance.remove')}
-              </button>
-            ) : null}
-          </div>
+          <LogoUploader
+            preview={
+              logo ? (
+                <OrgLogoImage logo={logo} className="h-14 max-w-[14rem] border border-slate-200" />
+              ) : null
+            }
+            noLogoText={t('admin.org.appearance.noLogo')}
+            accept={LOGO_TYPES.join(',')}
+            chooseLabel={t('admin.org.appearance.chooseLogo')}
+            uploadLabel={t('admin.org.appearance.upload')}
+            replaceLabel={t('admin.org.appearance.replace')}
+            removeLabel={t('admin.org.appearance.remove')}
+            confirmRemove={t('admin.org.appearance.confirmRemove')}
+            uploading={sendLogo.isPending}
+            removing={removeLogo.isPending}
+            canChoose={() => {
+              if (alt.trim()) return true;
+              setLogoError({ key: 'admin.org.appearance.logoAltRequired' });
+              return false;
+            }}
+            onPick={pick}
+            onRemove={() => removeLogo.mutate()}
+          />
           {logoError ? <ErrorText>{logoError}</ErrorText> : null}
         </section>
 

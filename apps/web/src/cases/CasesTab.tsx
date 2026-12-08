@@ -54,8 +54,9 @@ import { dateTime, locale } from '../format.js';
 import { AssignmentsTab } from './AssignmentsTab.js';
 import { DistributeDialog } from './DistributeDialog.js';
 import { useQuestionnaireScope } from './scope.js';
-import { useGoals } from '../queries.js';
+import { useGoals, useSaveMutation } from '../queries.js';
 import type { Goal } from '../types/goal.js';
+import { useConfirm } from '../ui/confirm.js';
 
 const MAX_FIELD_COLUMNS = 4;
 /**
@@ -78,7 +79,6 @@ export function assignedAge(t: TFunction, at: string, now = Date.now()) {
  */
 export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: boolean }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const canAssign = useCan('cases.assign', projectId);
   const canReadAll = useCan('cases.read_all', projectId);
   const canConductHere = useCan('interviews.conduct', projectId);
@@ -176,7 +176,7 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   const variables = useMemo(() => caseVariables(fields), [fields]);
   const pool = data?.assignmentMode === 'pool';
 
-  const assign = useMutation({
+  const assign = useSaveMutation({
     mutationFn: (body: object) =>
       api<{ changed: number; skipped: number }>(`/projects/${projectId}/cases/assign`, {
         method: 'POST',
@@ -190,13 +190,15 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
         ],
       });
       setSelected(new Set());
-      await qc.invalidateQueries({ queryKey: ['cases', projectId] });
-      await qc.invalidateQueries({ queryKey: ['assignees', projectId] });
     },
-    onError: (e) => setMessage({ error: e }),
+    invalidate: [
+      ['cases', projectId],
+      ['assignees', projectId],
+    ],
+    setNote: setMessage,
   });
   // The given cases (or, with none, every free one) go out by the questionnaire's rules.
-  const byRules = useMutation({
+  const byRules = useSaveMutation({
     mutationFn: (caseIds: string[]) =>
       api<{ assigned: number }>(`/projects/${projectId}/assignments/apply`, {
         method: 'POST',
@@ -208,11 +210,13 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
     onSuccess: async (r) => {
       setMessage({ key: 'cases.rules.applied', vars: { count: r.assigned } });
       setSelected(new Set());
-      await qc.invalidateQueries({ queryKey: ['cases', projectId] });
-      await qc.invalidateQueries({ queryKey: ['assignees', projectId] });
-      await qc.invalidateQueries({ queryKey: ['rules', projectId] });
     },
-    onError: (e) => setMessage({ error: e }),
+    invalidate: [
+      ['cases', projectId],
+      ['assignees', projectId],
+      ['rules', projectId],
+    ],
+    setNote: setMessage,
   });
   const counts = data?.counts ?? {};
   const kpis = caseKpis(data, mine, pool);
@@ -1134,7 +1138,7 @@ function SamplingFacts({
   const [reason, setReason] = useState('');
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useNote();
-  const substitute = useMutation({
+  const substitute = useSaveMutation({
     mutationFn: () =>
       api(`/projects/${projectId}/sampling/cases/${caseId}/substitute`, {
         method: 'POST',
@@ -1145,7 +1149,7 @@ function SamplingFacts({
       setNote({ key: 'cases.sampling.substituted' });
       await onDone();
     },
-    onError: (e) => setNote({ error: e }),
+    setNote: setNote,
   });
   const n = (x: number | null | undefined, digits: number) =>
     x == null ? '—' : x.toLocaleString(locale(i18n.language), { maximumFractionDigits: digits });
@@ -1225,6 +1229,7 @@ function CaseDrawer({
   onClose(): void;
 }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const canEdit = useCan('cases.edit', projectId);
   const canConduct = useCan('interviews.conduct', projectId);
@@ -1390,14 +1395,14 @@ function CaseDrawer({
               size="sm"
               variant="secondary"
               busy={reopen.isPending}
-              onClick={() => {
+              onClick={async () => {
                 if (
-                  window.confirm(
-                    t('cases.detail.reopenAttemptsConfirm', {
+                  await confirm({
+                    message: t('cases.detail.reopenAttemptsConfirm', {
                       id: c.externalId,
                       count: c.maxAttempts ?? 0,
                     }),
-                  )
+                  })
                 )
                   reopen.mutate();
               }}

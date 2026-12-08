@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page } from './fixtures.js';
-import { PASSWORD, PM, shot, gotoTab } from './helpers.js';
+import { PASSWORD, PM, shot, gotoTab, acceptConfirm } from './helpers.js';
 
 const INTERVIEWER = 'interviewer@demo.wansurvey.test';
 const CODE = `EV${Date.now() % 100000}`;
@@ -190,8 +190,8 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await selector.getByRole('textbox', { name: 'Respuesta esperada' }).fill('75');
   await selector.getByRole('textbox', { name: 'Respuesta esperada' }).press('Tab');
   await expect(selector.locator('[data-size="toSelect"]')).toHaveText('8');
-  page.once('dialog', (d) => void d.accept());
   await selector.getByRole('button', { name: 'Seleccionar la muestra y crear los casos…' }).click();
+  await acceptConfirm(page);
   await expect(selector.locator('[data-role="main"]')).toContainText('8');
   await expect(step('Muestra')).toHaveAttribute('data-state', 'done');
 
@@ -241,11 +241,8 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await gotoTab(page, 'Ajustes del proyecto');
   await page.getByRole('tab', { name: 'Estado del proyecto', exact: true }).click();
   await expect(page.getByTestId('setup-left')).toContainText('Prueba');
-  page.once('dialog', (d) => {
-    expect(d.message()).toContain('no están hechos');
-    void d.accept();
-  });
   await page.getByRole('button', { name: 'Activar', exact: true }).click();
+  await acceptConfirm(page, 'no están hechos');
   await expect(page.getByTestId('project-status-current')).toHaveText(
     'Estado actual: Activo: campo abierto',
   );

@@ -12,6 +12,19 @@ export async function login(page: Page, email = PM) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
+/**
+ * Answers the app's in-page confirmation dialog with its main button. Call it right after the
+ * click that asks; `message` is text the dialog must show. The default title and label are
+ * "Please confirm" / "Confirm" in English and "Confirme" / "Confirmar" in Spanish.
+ */
+export async function acceptConfirm(page: Page, message?: string | RegExp) {
+  const dialog = page.getByRole('dialog', { name: /^(Please confirm|Confirme)$/ });
+  await expect(dialog).toBeVisible();
+  if (message) await expect(dialog).toContainText(message);
+  await dialog.getByRole('button', { name: /^(Confirm|Confirmar)$/ }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 /** Opens the account menu (the badge at the top right) if it is closed. */
 export async function openAccount(page: Page) {
   const badge = page.getByRole('button', { name: /^Account:/ });

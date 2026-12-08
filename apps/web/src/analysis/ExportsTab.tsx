@@ -8,7 +8,7 @@ import { useNote } from '../i18n-messages.js';
 import { Button, Drawer, ErrorText, type MenuEntry } from '../routes/ui.js';
 import { DataTable, type DataColumn } from '../routes/DataTable.js';
 import { DataFilterFields, type DataFilters } from './ResultsTab.js';
-import { fileSize, locale } from '../format.js';
+import { dateTime, dayPlain, fileSize, locale } from '../format.js';
 import { useCan } from '../ui/useCan.js';
 
 const FORMATS = ['csv', 'xlsx', 'sav', 'dta', 'codebook', 'sql'] as const;
@@ -105,9 +105,8 @@ export function ExportsTab({ projectId }: { projectId: string }) {
           : { error: e },
       ),
   });
-  const dateOnly = (iso: string) => new Date(iso).toLocaleDateString(locale(i18n.language));
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(locale(i18n.language), { dateStyle: 'short', timeStyle: 'short' });
+  const dateOnly = dayPlain;
+  const when = dateTime;
   /** The options of an export in words: enough to tell two files apart and to reproduce one. */
   const params = (o: ExportOptions) => {
     const v = versions.data?.find((q) => q.id === o.questionnaireId);

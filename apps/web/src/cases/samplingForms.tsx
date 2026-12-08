@@ -1,4 +1,3 @@
-import { useMutation } from '@tanstack/react-query';
 import { planSizes } from '@wansurvey/logic';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +8,7 @@ import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { Num } from './samplingControls.js';
 import type { Sampling } from './SamplingTab.js';
+import { useSaveMutation } from '../queries.js';
 
 /** Another batch from the units never selected, added to the cases already in the sample. */
 export function BatchForm({
@@ -38,7 +38,7 @@ export function BatchForm({
       data.unitsLeft || undefined,
     ).selected,
   );
-  const add = useMutation({
+  const add = useSaveMutation({
     mutationFn: () =>
       api<{ added: number; withdrawn?: number }>(
         scoped(`/projects/${projectId}/sampling/${mode === 'replace' ? 'replace' : 'batch'}`),
@@ -57,7 +57,7 @@ export function BatchForm({
       setError(null);
       await onDone();
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
   return (
     <form
@@ -159,7 +159,7 @@ export function ReleaseForm({
   const [reason, setReason] = useState('');
   const [status, setStatus] = useNote();
   const [error, setError] = useNote();
-  const release = useMutation({
+  const release = useSaveMutation({
     mutationFn: () =>
       api<{ released: number }>(scoped(`/projects/${projectId}/sampling/release`), {
         method: 'POST',
@@ -172,7 +172,7 @@ export function ReleaseForm({
       setError(null);
       await onDone();
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
   return (
     <form
@@ -238,7 +238,7 @@ export function FieldForm({ projectId, onDone }: { projectId: string; onDone(): 
   const [cell, setCell] = useState('');
   const [status, setStatus] = useNote();
   const [error, setError] = useNote();
-  const make = useMutation({
+  const make = useSaveMutation({
     mutationFn: () =>
       api<{ created: number }>(scoped(`/projects/${projectId}/sampling/field-cases`), {
         method: 'POST',
@@ -250,7 +250,7 @@ export function FieldForm({ projectId, onDone }: { projectId: string; onDone(): 
       setError(null);
       await onDone();
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
   return (
     <form

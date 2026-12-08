@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,8 +14,9 @@ import {
   type ActiveFilter,
   type DataColumn,
 } from '../routes/ui.js';
-import { locale } from '../format.js';
+import { dateTime } from '../format.js';
 import { must } from '@wansurvey/schema';
+import { useSaveMutation } from '../queries.js';
 
 export const FLAG_KINDS = [
   'speeding',
@@ -148,7 +149,7 @@ export function useCodingPending(projectId: string, enabled: boolean) {
 }
 
 function Queue({ projectId }: { projectId: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   // The interviewer and result can come in the address (`?interviewer=`, `?result=`): a link
   // from Metrics opens the queue on one person's interviews.
@@ -233,13 +234,7 @@ function Queue({ projectId }: { projectId: string }) {
     table.current?.querySelector<HTMLElement>(`[data-row="${active}"] button`)?.focus();
   }, [active]);
 
-  const submittedAt = (r: QueueRow) =>
-    r.submittedAt
-      ? new Date(r.submittedAt).toLocaleString(locale(i18n.language), {
-          dateStyle: 'short',
-          timeStyle: 'short',
-        })
-      : '—';
+  const submittedAt = (r: QueueRow) => (r.submittedAt ? dateTime(r.submittedAt) : '—');
   // The queue (R2): the case stays in view; mode, length and date step aside on narrower screens
   // (under the row's "More data"), and a phone gets one card per interview.
   const queueColumns: DataColumn<QueueRow>[] = [
@@ -618,16 +613,16 @@ function Coding({ projectId }: { projectId: string }) {
     qc.setQueryData(['coding', projectId, current], d);
     await qc.invalidateQueries({ queryKey: ['coding', projectId], exact: true });
   };
-  const saveCodes = useMutation({
+  const saveCodes = useSaveMutation({
     mutationFn: () =>
       api<CodingDetail>(`/projects/${projectId}/coding/${current}/codes`, {
         method: 'PUT',
         body: { codes: codes.filter((c) => c.code && c.label.trim()) },
       }),
     onSuccess: refresh,
-    onError: (e) => setMessage({ error: e }),
+    setNote: setMessage,
   });
-  const assign = useMutation({
+  const assign = useSaveMutation({
     mutationFn: () =>
       api<CodingDetail & { changed: number }>(`/projects/${projectId}/coding/${current}/assign`, {
         method: 'POST',
@@ -643,7 +638,7 @@ function Coding({ projectId }: { projectId: string }) {
       setPicked(new Set());
       await refresh(d);
     },
-    onError: (e) => setMessage({ error: e }),
+    setNote: setMessage,
   });
 
   return (

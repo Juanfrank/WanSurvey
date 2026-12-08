@@ -80,3 +80,24 @@ export function fileSize(bytes: number) {
   if (bytes < 1024 * 1024) return `${number(bytes / 1024, 1)} KB`;
   return `${number(bytes / (1024 * 1024), 1)} MB`;
 }
+
+/** A day as the platform writes it by default (8/12/2026), in the regional format. */
+export const dayPlain = (d: string | number | Date) => new Date(d).toLocaleDateString(locale());
+
+/** A moment as the platform writes it by default (8/12/2026, 14:05:09), in the regional format. */
+export const dateTimePlain = (d: string | number | Date) => new Date(d).toLocaleString(locale());
+
+/**
+ * A calendar day written as YYYY-MM-DD (no time zone of its own) in the regional format. Read
+ * at noon UTC and written in UTC, so it never slips to the day before or after.
+ */
+export const calendarDay = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { timeZone: 'UTC' });
+
+/** A calendar day (YYYY-MM-DD) as day and month in words (28 nov), in the interface language. */
+export const dayMonth = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString(wordsLocale(), {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });

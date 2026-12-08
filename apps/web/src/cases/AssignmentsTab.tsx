@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { describeCondition, tryParse } from '@wansurvey/logic';
 import {
   useEffect,
@@ -18,7 +18,8 @@ import { caseVariables } from '../designer/vars.js';
 import { Button, Card, DataTable, Drawer, ErrorText, type DataColumn } from '../routes/ui.js';
 import { STATUSES, useAssignees, useSampleFields, type Assignee } from './hooks.js';
 import { dateTime } from '../format.js';
-import { useProject } from '../queries.js';
+import { useProject, useSaveMutation } from '../queries.js';
+import { useConfirm } from '../ui/confirm.js';
 
 interface Rule {
   id: string;
@@ -42,6 +43,7 @@ const stopCancel = {
 /** Workload per person, assignment rules, and applying them. */
 export function AssignmentsTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const people = useAssignees(projectId, true);
   const project = useProject(projectId);
@@ -77,7 +79,6 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
     await qc.invalidateQueries({ queryKey: ['assignees', projectId] });
     await qc.invalidateQueries({ queryKey: ['cases', projectId] });
   };
-  const fail = (e: unknown) => setError({ error: e });
 
   useEffect(() => {
     setPreview(null);
@@ -93,7 +94,7 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
     return () => clearTimeout(id);
   }, [filter, projectId, questionnaire]);
 
-  const create = useMutation({
+  const create = useSaveMutation({
     mutationFn: () =>
       api(`/projects/${projectId}/assignments`, {
         method: 'POST',
@@ -113,21 +114,21 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
       setAdding(false);
       await refresh();
     },
-    onError: fail,
+    setNote: setError,
   });
-  const patch = useMutation({
+  const patch = useSaveMutation({
     mutationFn: ({ id, body }: { id: string; body: object }) =>
       api(`/projects/${projectId}/assignments/${id}`, { method: 'PATCH', body }),
     onSuccess: refresh,
-    onError: fail,
+    setNote: setError,
   });
-  const remove = useMutation({
+  const remove = useSaveMutation({
     mutationFn: (id: string) =>
       api(`/projects/${projectId}/assignments/${id}`, { method: 'DELETE' }),
     onSuccess: refresh,
-    onError: fail,
+    setNote: setError,
   });
-  const apply = useMutation({
+  const apply = useSaveMutation({
     mutationFn: () =>
       api<{ assigned: number }>(`/projects/${projectId}/assignments/apply`, {
         method: 'POST',
@@ -137,11 +138,11 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
       setMessage({ key: 'cases.rules.applied', vars: { count: r.assigned } });
       await refresh();
     },
-    onError: fail,
+    setNote: setError,
   });
 
   // Someone falls ill or leaves: the cases they hold and have not started go to someone else.
-  const move = useMutation({
+  const move = useSaveMutation({
     mutationFn: () =>
       api<{ changed: number }>(`/projects/${projectId}/cases/assign`, {
         method: 'POST',
@@ -155,7 +156,7 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
       setMoveTo('');
       await refresh();
     },
-    onError: fail,
+    setNote: setError,
   });
   const nameOf = (id: string) => people.data?.find((p) => p.userId === id)?.name ?? '';
   const movable = people.data?.find((p) => p.userId === moveFrom)?.workload.assigned ?? 0;
@@ -291,18 +292,18 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
           <form
             className="mt-3 flex flex-col gap-2 rounded-md bg-slate-50 p-3 text-sm"
             aria-label={t('cases.rules.move')}
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (
                 moveFrom &&
                 moveTo &&
-                window.confirm(
-                  t('cases.rules.confirmMove', {
+                (await confirm({
+                  message: t('cases.rules.confirmMove', {
                     count: movable,
                     from: nameOf(moveFrom),
                     to: nameOf(moveTo),
                   }),
-                )
+                }))
               )
                 move.mutate();
             }}
@@ -402,8 +403,13 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
                     type="button"
                     className={smallBtn}
                     aria-label={t('cases.rules.remove', { name: label })}
-                    onClick={() => {
-                      if (window.confirm(t('cases.rules.confirmRemove', { name: label })))
+                    onClick={async () => {
+                      if (
+                        await confirm({
+                          message: t('cases.rules.confirmRemove', { name: label }),
+                          danger: true,
+                        })
+                      )
                         remove.mutate(r.id);
                     }}
                   >

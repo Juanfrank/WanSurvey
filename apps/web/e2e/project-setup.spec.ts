@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures.js';
-import { expectAccessible, login, pickOrganisation, shot } from './helpers.js';
+import { expectAccessible, login, pickOrganisation, shot, acceptConfirm } from './helpers.js';
 
 const CODE = `TEL${Date.now() % 100000}`;
 const NAME = `Phone survey ${CODE}`;
@@ -166,8 +166,8 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await selector.getByRole('textbox', { name: 'Expected response' }).fill('50');
   await selector.getByRole('textbox', { name: 'Expected response' }).press('Tab');
   await expect(selector.locator('[data-size="toSelect"]')).toHaveText('10');
-  page.once('dialog', (d) => void d.accept());
   await selector.getByRole('button', { name: 'Select the sample and create the cases…' }).click();
+  await acceptConfirm(page);
   await expect(selector.locator('[data-role="main"]')).toContainText('10');
   await expect(step(page, 'Sample')).toHaveAttribute('data-state', 'done');
 

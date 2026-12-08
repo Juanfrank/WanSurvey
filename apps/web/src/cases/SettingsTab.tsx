@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BasisGuide, BasisMeaning } from '../cawi/LawfulBasis.js';
 import {
   FUNCTION_KEYS,
@@ -27,7 +27,7 @@ import { BrandingSettings } from './BrandingSettings.js';
 import { useCan } from '../ui/useCan.js';
 import { GoalsSection } from '../analysis/GoalsSection.js';
 import { ProjectStatusSection } from '../analysis/ProjectStatusSection.js';
-import { queryKeys } from '../queries.js';
+import { queryKeys, useSaveMutation } from '../queries.js';
 
 /** Retention periods offered with one click (days). */
 const RETENTION_CHOICES = [90, 180, 365] as const;
@@ -86,7 +86,7 @@ export function SettingsTab({
     ? sampleFields.data.filter((f) => f.pii)
     : [];
   useEffect(() => setForm(project.settings), [project.settings]);
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api<Project>(`/projects/${project.id}`, {
         method: 'PATCH',
@@ -99,7 +99,7 @@ export function SettingsTab({
       await qc.invalidateQueries({ queryKey: ['cases', project.id] });
       setMessage({ key: 'cases.settings.saved' });
     },
-    onError: (e) => setMessage({ error: e }),
+    setNote: setMessage,
   });
   const modes: AssignmentMode[] = ['assigned', 'pool'];
   const canWeb =
