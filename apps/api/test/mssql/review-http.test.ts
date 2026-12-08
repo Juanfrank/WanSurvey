@@ -763,4 +763,24 @@ describe.skipIf(!configured)('SQL Server: fraud-risk score', () => {
       .query({ flag: 'positionCluster' });
     expect(filtered.body.total).toBe(4);
   });
+
+  it("flags an interview started far from its case's geocoded address, when the project asks", async () => {
+    await exec(sql`UPDATE projects SET settings = JSON_MODIFY(settings, '$.review',
+        JSON_QUERY(N'{"risk":{"farFromAddressMetres":1000}}')) WHERE id = ${project}`);
+    const caseId = await mkCase(t.owner, tenant.id, project);
+    // A first contact with no position is skipped; the geocoded one is the address.
+    await exec(sql`INSERT INTO contacts (id, tenant_id, case_id, type, value)
+      VALUES (${randomUUID()}, ${tenant.id}, ${caseId}, 'phone', '+51987650002')`);
+    await exec(sql`INSERT INTO contacts (id, tenant_id, case_id, type, value, lat, lng)
+      VALUES (${randomUUID()}, ${tenant.id}, ${caseId}, 'address', 'Av. Lima 100', -12.0464, -77.0428)`);
+    const far = await submitted({ lat: -12.1, lng: -77.0428 }, 1);
+    await exec(sql`UPDATE interviews SET case_id = ${caseId} WHERE id = ${far}`);
+
+    await t.app.get(ReviewService).riskAll();
+    const f = await flagsOf(far);
+    // About 5.9 km south of the address.
+    expect(f.farFromAddress.metres).toBeGreaterThan(5000);
+    expect(f.farFromAddress.metres).toBeLessThan(7000);
+    expect(f.risk).toBe(30);
+  });
 });

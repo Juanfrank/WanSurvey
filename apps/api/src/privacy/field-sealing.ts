@@ -170,7 +170,11 @@ export class FieldSealing {
       tenantId,
       async (tx) =>
         (
-          await sql<{ id: string; totp_secret_enc: string }>`
+          await sql<{
+            id: string;
+            // `staleWhere` matches it with LIKE, which a null never matches.
+            totp_secret_enc: string;
+          }>`
           SELECT u.id, u.totp_secret_enc FROM users u
           WHERE EXISTS (SELECT 1 FROM tenant_members m WHERE m.user_id = u.id AND m.tenant_id = ${tenantId})
             AND ${staleWhere(sql`u.totp_secret_enc`, this.keys)}`.execute(tx)

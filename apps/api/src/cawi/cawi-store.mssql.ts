@@ -371,7 +371,10 @@ export class CawiStore {
     const stale = new Date(v.now.getTime() - SEND_IDENTITY_MS).toISOString();
     // send_started_at is set by this very statement, so it is never NULL in its output.
     const res = await sql<
-      Pick<InvitationRow, 'send_attempts' | 'reminders_sent'> & { send_started_at: Date }
+      Pick<InvitationRow, 'send_attempts' | 'reminders_sent'> & {
+        // Set by this update when null.
+        send_started_at: Date;
+      }
     >`
       UPDATE invitations SET lease_until = DATEADD(millisecond, ${v.leaseMs}, ${now}),
         send_started_at = CASE WHEN send_started_at IS NULL OR send_started_at < ${stale}

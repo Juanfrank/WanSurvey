@@ -86,6 +86,11 @@ describe.skipIf(!configured)('SQL Server: people registry and no contact', () =>
       channels: ['CATI'],
       expiresAt: null,
     });
+    // Without a search the page is read in the database (OFFSET … FETCH), with the same row.
+    const page = await admin.agent.get(reg('/no-contact?limit=10'));
+    expect(page.status, JSON.stringify(page.body)).toBe(200);
+    expect(page.body.rows).toEqual([list.body.rows[0]]);
+    expect(page.body.total).toBe(1);
     const look = await admin.agent.get(reg('/lookup?value=%2B51987000111'));
     expect(look.body.noContact).toHaveLength(1);
     expect(

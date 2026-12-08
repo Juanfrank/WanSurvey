@@ -426,7 +426,10 @@ export class CasesStore {
   ): Promise<{ id: string; assignedTo: string | null; assignedAt: Date }[]> {
     // `assigned_at` is not null: the rows are filtered on it.
     const res = await sql<
-      Pick<Selectable<MssqlSchema['cases']>, 'id' | 'assigned_to'> & { assigned_at: Date }
+      Pick<Selectable<MssqlSchema['cases']>, 'id' | 'assigned_to'> & {
+        // Compared with a date below, so never null.
+        assigned_at: Date;
+      }
     >`
       UPDATE c SET status = 'finalised', disposition = 'EXPIRED', next_contact_at = NULL,
         updated_at = SYSDATETIMEOFFSET()

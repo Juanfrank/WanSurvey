@@ -145,9 +145,11 @@ export class MssqlHomeTx implements HomeTx {
 
   async dueCallbacks(userId: string, projectIds: string[] | null, limit: number) {
     if (projectIds && !projectIds.length) return [];
-    // The callbacks served have a contact time (c.next_contact_at <= now).
     const res = await sql<
-      Pick<Selectable<MssqlSchema['cases']>, 'project_id' | 'id' | 'external_id'> & { at: Date }
+      Pick<Selectable<MssqlSchema['cases']>, 'project_id' | 'id' | 'external_id'> & {
+        // The callbacks served have a contact time (c.next_contact_at <= now).
+        at: Date;
+      }
     >`
       SELECT TOP (${limit}) c.project_id, c.id, c.external_id, c.next_contact_at AS at
       FROM cases c JOIN projects p ON p.id = c.project_id

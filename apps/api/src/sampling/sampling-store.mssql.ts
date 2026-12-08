@@ -272,7 +272,10 @@ export class SamplingStore {
       }));
       // frame_unit_id is the unit's id here, never NULL.
       const res = await sql<
-        Pick<Selectable<MssqlSchema['cases']>, 'id'> & { frame_unit_id: string }
+        Pick<Selectable<MssqlSchema['cases']>, 'id'> & {
+          // Inserted from frame_units.id.
+          frame_unit_id: string;
+        }
       >`
         DECLARE @out TABLE (id uniqueidentifier, frame_unit_id uniqueidentifier);
         INSERT INTO cases (id, tenant_id, project_id, questionnaire_id, external_id, sample,

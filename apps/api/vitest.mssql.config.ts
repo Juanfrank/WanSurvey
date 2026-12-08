@@ -9,6 +9,8 @@ export default defineConfig({
   test: {
     include: ['test/mssql/**/*.test.ts'],
     globalSetup: ['./test/mssql/global-setup.ts'],
+    // Checks what the driver returns for each raw query against its row type (row-check.ts).
+    setupFiles: ['./test/mssql/row-check.ts'],
     fileParallelism: false,
     testTimeout: 60_000,
     hookTimeout: 120_000,
