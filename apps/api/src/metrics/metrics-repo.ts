@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
@@ -7,6 +7,7 @@ import { COUNTED } from '../common/statuses.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { dayStart, nextDay } from '../stats/zoned-day.js';
 
 /**
@@ -120,19 +121,12 @@ function bounds(f: MetricsFilter) {
   };
 }
 
-function goalRow(r: {
-  id: string;
-  tenant_id: string;
-  project_id: string;
-  questionnaire_id: string | null;
-  user_id: string | null;
-  frequency: string;
-  starts_on: string;
-  ends_on: string;
-  target: number;
-  created_by: string | null;
-  created_at: Date;
-}): GoalRow {
+type Goal = Selectable<MssqlSchema['interviewer_goals']>;
+
+/** A goal as `GOAL_COLS` reads it: its dates as `YYYY-MM-DD` text. */
+function goalRow(
+  r: Omit<Goal, 'starts_on' | 'ends_on'> & { starts_on: string; ends_on: string },
+): GoalRow {
   return {
     id: low(r.id),
     tenantId: low(r.tenant_id),
@@ -164,16 +158,14 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
   }
 
   async goals(projectId: string, scope: { userId?: string }) {
-    const res = await ksql<{
-      id: string;
-      user_id: string | null;
-      name: string | null;
-      frequency: string;
-      questionnaire_id: string | null;
-      starts_on: string;
-      ends_on: string;
-      target: number;
-    }>`
+    const res = await ksql<
+      Pick<Goal, 'id' | 'user_id' | 'frequency' | 'questionnaire_id' | 'target'> & {
+        // The user is a LEFT JOIN (a goal for everyone has none); the dates are text.
+        name: string | null;
+        starts_on: string;
+        ends_on: string;
+      }
+    >`
       SELECT g.id, g.user_id, u.name, g.frequency, g.questionnaire_id,
              CONVERT(varchar(10), g.starts_on, 23) AS starts_on,
              CONVERT(varchar(10), g.ends_on, 23) AS ends_on, g.target
@@ -343,7 +335,7 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
   }
 
   async workedCases(f: MetricsFilter) {
-    const res = await ksql<{ id: string; disposition: string | null }>`
+    const res = await ksql<{ id: string } & Pick<Selectable<MssqlSchema['cases']>, 'disposition'>>`
       SELECT w.id, c.disposition FROM (
         SELECT interviewer_id AS id, case_id FROM call_attempts
           WHERE project_id = ${f.projectId} ${this.range('started_at', f)} ${this.who('interviewer_id', f)}

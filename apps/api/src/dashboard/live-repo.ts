@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { COUNTED } from '../common/statuses.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { localDay } from '../stats/zoned-day.js';
 
 /**
@@ -89,6 +90,9 @@ export interface LiveRepo {
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
+type Interview = Selectable<MssqlSchema['interviews']>;
+type Version = Selectable<MssqlSchema['questionnaire_versions']>;
+
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 const pick = (obj: unknown, keys: string[]) => {
@@ -130,7 +134,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
   }
 
   async latestVersions(projectId: string) {
-    const res = await ksql<{ qid: string; compiled: string }>`
+    const res = await ksql<{ qid: Version['questionnaire_id'] } & Pick<Version, 'compiled'>>`
       SELECT qid, compiled FROM (
         SELECT v.questionnaire_id AS qid, v.compiled,
           ROW_NUMBER() OVER (PARTITION BY v.questionnaire_id ORDER BY v.version DESC) AS rn
@@ -145,7 +149,9 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
 
   async quotaRows(projectId: string, refs: string[], fields: string[]) {
     const counted = ksql.join(COUNTED.map((s) => ksql`${s}`));
-    const res = await ksql<{ qid: string; answers: string; context: string; mode: string }>`
+    const res = await ksql<
+      { qid: Version['questionnaire_id'] } & Pick<Interview, 'answers' | 'context' | 'mode'>
+    >`
       SELECT v.questionnaire_id AS qid, i.answers, i.context, i.mode
       FROM interviews i JOIN questionnaire_versions v ON v.id = i.questionnaire_version_id
       WHERE i.project_id = ${projectId} AND i.entry_pass = 1 AND i.disposition = 'COMPLETE'
@@ -195,14 +201,15 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
 
   async activeInterviewers(projectId: string, minutes: number) {
     const since = new Date(Date.now() - minutes * 60_000);
-    const res = await ksql<{
-      user_id: string;
-      name: string;
-      mode: string;
-      case_id: string | null;
-      external_id: string | null;
-      last_at: Date;
-    }>`
+    const res = await ksql<
+      Pick<Interview, 'mode' | 'case_id'> &
+        Pick<Selectable<MssqlSchema['users']>, 'name'> & {
+          // Only interviews with an interviewer; the case is a LEFT JOIN.
+          user_id: string;
+          external_id: string | null;
+          last_at: Interview['updated_at'];
+        }
+    >`
       SELECT user_id, name, mode, case_id, external_id, last_at FROM (
         SELECT i.interviewer_id AS user_id, u.name, i.mode, i.case_id, c.external_id,
           i.updated_at AS last_at,
@@ -224,7 +231,14 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
 
   async flaggedByInterviewer(projectId: string) {
     const kinds = ksql.join(RISK_FLAGS.map((k) => ksql`${k}`));
-    const res = await ksql<{ user_id: string; name: string; flag: string | null; n: number }>`
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['users']>, 'name'> & {
+        // Joined to its user, so never NULL; the flag is an OUTER APPLY.
+        user_id: string;
+        flag: string | null;
+        n: number;
+      }
+    >`
       SELECT i.interviewer_id AS user_id, u.name, f.[key] AS flag, COUNT(*) AS n
       FROM interviews i JOIN users u ON u.id = i.interviewer_id
       OUTER APPLY (SELECT [key] FROM OPENJSON(i.flags) WHERE [key] IN (${kinds})) f

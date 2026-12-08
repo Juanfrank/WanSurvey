@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { contactSeal } from '../common/keys.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
-import type { CaseFull } from '../interviews/interviews-repo.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
+import { toCase, type CaseFull } from '../interviews/interviews-repo.js';
 import type { RecordingFile } from '../audio/audio.service.js';
 import { readJson } from '../db/mssql/json.js';
 
@@ -119,27 +120,17 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async caseRow(projectId: string, caseId: string) {
-    const res = await ksql<Record<string, unknown> & { sample: string }>`
-      SELECT * FROM cases WHERE id = ${caseId} AND project_id = ${projectId}`.execute(this.xtx);
-    const r = res.rows[0];
-    if (!r) return null;
-    const g = (k: string) => r[k] as never;
-    return {
-      id: low(r.id as string),
-      projectId: low(r.project_id as string),
-      externalId: g('external_id'),
-      sample: readJson(r.sample),
-      samplePii: g('sample_pii'),
-      status: g('status'),
-      disposition: g('disposition'),
-      anonymisedAt: g('anonymised_at'),
-      importId: lowOrNull((r.import_id as string | null) ?? null),
-      frameUnitId: lowOrNull((r.frame_unit_id as string | null) ?? null),
-    } as unknown as CaseFull;
+    const r = await this.xtx
+      .selectFrom('cases')
+      .selectAll()
+      .where('id', '=', caseId)
+      .where('project_id', '=', projectId)
+      .executeTakeFirst();
+    return r ? toCase(r) : null;
   }
 
   async unsealed(projectId: string, fields: string[], limit: number, after: string | null) {
-    const res = await ksql<{ id: string; sample: string; sample_pii: string | null }>`
+    const res = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id' | 'sample' | 'sample_pii'>>`
       SELECT TOP (${limit}) c.id, c.sample, c.sample_pii FROM cases c
       WHERE c.project_id = ${projectId}
         ${after ? ksql`AND c.id > CAST(${after} AS uniqueidentifier)` : ksql``}
@@ -182,7 +173,9 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async framesDueForRetention(projectId: string, before: Date, piiFields: string[], limit: number) {
-    const res = await ksql<{ id: string; sample: string; import_id: string | null }>`
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['frame_units']>, 'id' | 'sample' | 'import_id'>
+    >`
       SELECT TOP (${limit}) f.id, f.sample, f.import_id FROM frame_units f
       WHERE f.project_id = ${projectId} AND f.case_id IS NULL
         AND EXISTS (SELECT 1 FROM projects p WHERE p.id = f.project_id AND p.closed_at < ${instant(before)})

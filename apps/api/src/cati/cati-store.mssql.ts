@@ -78,7 +78,7 @@ export class CatiStore {
    * two callers choosing at once end with different cases.
    */
   async lockCase(tx: MssqlTx, caseId: string, userId: string, ms: number): Promise<boolean> {
-    const res = await sql<{ id: string }>`
+    const res = await sql<Pick<CaseRow, 'id'>>`
       UPDATE c SET call_lock_user_id = ${userId},
         call_lock_until = DATEADD(millisecond, ${ms}, SYSDATETIMEOFFSET())
       OUTPUT inserted.id

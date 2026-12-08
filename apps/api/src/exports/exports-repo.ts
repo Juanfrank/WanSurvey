@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { AnalysisTx } from '../analysis/analysis-repo.js';
 import { MssqlAnalysisTx } from '../analysis/analysis-repo.js';
@@ -7,6 +7,7 @@ import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import { busy, type MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { holdsClaim, staleSince } from '../jobs/claim.mssql.js';
 import { MAX_JOB_ATTEMPTS, STUCK_AFTER_MS } from '../jobs/claims.js';
 import { readJson } from '../db/mssql/json.js';
@@ -120,28 +121,29 @@ export interface ExportsRepo {
 
 const low = (s: string) => s.toLowerCase();
 
-function toExport(r: Record<string, unknown>): ExportRowView {
-  const g = (k: string) => r[k] as never;
+type ExportRow = Selectable<MssqlSchema['exports']>;
+
+function toExport(r: ExportRow): ExportRowView {
   return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    questionnaireId: low(r.questionnaire_id as string),
-    requestedBy: low(r.requested_by as string),
-    options: readJson(r.options as string),
-    status: g('status'),
-    fileName: g('file_name'),
-    contentType: g('content_type'),
-    file: g('file'),
-    storageKey: g('storage_key'),
-    size: g('size'),
-    rows: g('rows'),
-    error: g('error'),
-    createdAt: g('created_at'),
-    finishedAt: g('finished_at'),
-    startedAt: g('started_at'),
-    attempts: g('attempts'),
-    claimToken: r.claim_token ? low(r.claim_token as string) : null,
+    id: low(r.id),
+    tenantId: low(r.tenant_id),
+    projectId: low(r.project_id),
+    questionnaireId: low(r.questionnaire_id),
+    requestedBy: low(r.requested_by),
+    options: readJson(r.options),
+    status: r.status,
+    fileName: r.file_name,
+    contentType: r.content_type,
+    file: r.file,
+    storageKey: r.storage_key,
+    size: r.size,
+    rows: r.rows,
+    error: r.error,
+    createdAt: r.created_at,
+    finishedAt: r.finished_at,
+    startedAt: r.started_at,
+    attempts: r.attempts,
+    claimToken: r.claim_token ? low(r.claim_token) : null,
   };
 }
 
@@ -256,7 +258,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
 
   async claimExport(id: string) {
     const token = randomUUID();
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<ExportRow>`
       UPDATE exports SET status = 'running', started_at = SYSDATETIMEOFFSET(),
         heartbeat_at = SYSDATETIMEOFFSET(), attempts = attempts + 1, claim_token = ${token}
       OUTPUT inserted.*
@@ -328,7 +330,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
   }
 
   async expireExports(before: Date) {
-    const res = await ksql<{ id: string; storage_key: string | null }>`
+    const res = await ksql<Pick<ExportRow, 'id' | 'storage_key'>>`
       UPDATE exports SET status = 'expired', [file] = NULL, storage_key = NULL
       OUTPUT inserted.id, deleted.storage_key
       WHERE status = 'done' AND finished_at < ${instant(before)}`.execute(this.metx);

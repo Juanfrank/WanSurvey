@@ -158,18 +158,17 @@ export class CawiStore {
 
   /** The waves of a project with how far each invitation list has got. */
   async waveProgress(tx: MssqlTx, projectId: string) {
-    const res = await sql<{
-      id: string;
-      name: string;
-      status: string;
-      invited: number;
-      sent: number;
-      opened: number;
-      started: number;
-      completed: number;
-      bounced: number;
-      reminders: number;
-    }>`
+    const res = await sql<
+      Pick<Selectable<MssqlSchema['waves']>, 'id' | 'name' | 'status'> & {
+        invited: number;
+        sent: number;
+        opened: number;
+        started: number;
+        completed: number;
+        bounced: number;
+        reminders: number;
+      }
+    >`
       SELECT w.id, w.name, w.status, COUNT(i.id) AS invited,
         COALESCE(SUM(CASE WHEN i.sent_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS sent,
         COALESCE(SUM(CASE WHEN i.opened_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS opened,
@@ -323,12 +322,12 @@ export class CawiStore {
         AND p.status IN (${sql.join([...CLOSED_PROJECT_STATUSES, 'draft'])}))`;
     // A revoked or expired link is not sent, nor reminded of.
     const live = sql`i.revoked_at IS NULL AND (i.expires_at IS NULL OR i.expires_at > ${now})`;
-    const queued = await sql<{ id: string }>`
+    const queued = await sql<Pick<InvitationRow, 'id'>>`
       SELECT TOP (${v.limit}) i.id FROM invitations i
       JOIN waves w ON w.id = i.wave_id
       WHERE i.status = 'queued' AND ${free} AND (w.send_at IS NULL OR w.send_at <= ${now}) AND ${active} AND ${live}
       ORDER BY i.queued_at, i.id`.execute(tx);
-    const due = await sql<{ id: string }>`
+    const due = await sql<Pick<InvitationRow, 'id'>>`
       SELECT TOP (${v.limit}) i.id FROM invitations i
       JOIN waves w ON w.id = i.wave_id
       WHERE i.status = 'sent' AND i.completed_at IS NULL AND ${free} AND ${active} AND ${live}
@@ -370,11 +369,10 @@ export class CawiStore {
     // A first try older than SEND_IDENTITY_MS (the message waited for the calling hours, or for
     // the next run) is not repeated as such: the message is tried afresh, as a new request.
     const stale = new Date(v.now.getTime() - SEND_IDENTITY_MS).toISOString();
-    const res = await sql<{
-      send_started_at: Date;
-      send_attempts: number;
-      reminders_sent: number;
-    }>`
+    // send_started_at is set by this very statement, so it is never NULL in its output.
+    const res = await sql<
+      Pick<InvitationRow, 'send_attempts' | 'reminders_sent'> & { send_started_at: Date }
+    >`
       UPDATE invitations SET lease_until = DATEADD(millisecond, ${v.leaseMs}, ${now}),
         send_started_at = CASE WHEN send_started_at IS NULL OR send_started_at < ${stale}
           THEN ${now} ELSE send_started_at END

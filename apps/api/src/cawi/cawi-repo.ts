@@ -1,19 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { isClosedStatus } from '@wansurvey/schema';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { contactSeal } from '../common/keys.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import {
   MssqlInterviewsTx,
   type InterviewRow,
   type InterviewsTx,
 } from '../interviews/interviews-repo.js';
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
-import { CawiStore } from './cawi-store.mssql.js';
+import { CawiStore, type InvitationRow } from './cawi-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
 
 /** Keyset page of a wave's personal links: at most `limit`, after the link given. */
@@ -356,47 +357,41 @@ export interface CawiRepo {
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
-function toInvitation(r: Record<string, unknown>): InvitationView {
-  const g = (k: string) => r[k] as never;
-  const id = (k: string) => lowOrNull((r[k] as string | null) ?? null);
+function toInvitation(r: InvitationRow & { project_status?: string }): InvitationView {
   return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    questionnaireId: low(r.questionnaire_id as string),
-    waveId: id('wave_id'),
-    caseId: id('case_id'),
-    contactId: id('contact_id'),
+    id: low(r.id),
+    tenantId: low(r.tenant_id),
+    projectId: low(r.project_id),
+    questionnaireId: low(r.questionnaire_id),
+    waveId: lowOrNull(r.wave_id),
+    caseId: lowOrNull(r.case_id),
+    contactId: lowOrNull(r.contact_id),
     // Sealed (M11); a row the store has opened already stays as it is.
-    email: contactSeal.openOrNull(
-      'invitations.email',
-      r.tenant_id as string,
-      (r.email as string | null) ?? null,
-    ),
-    tokenHash: g('token_hash'),
-    tokenEnc: g('token_enc'),
-    language: g('language'),
-    status: g('status'),
-    sendAttempts: g('send_attempts'),
-    queuedAt: g('queued_at'),
-    sentAt: g('sent_at'),
-    deliveredAt: g('delivered_at'),
-    bouncedAt: g('bounced_at'),
-    bounceType: g('bounce_type'),
-    openedAt: g('opened_at'),
-    clickedAt: g('clicked_at'),
-    startedAt: g('started_at'),
-    completedAt: g('completed_at'),
-    remindersSent: g('reminders_sent'),
-    lastReminderAt: g('last_reminder_at'),
-    leaseUntil: g('lease_until'),
-    lastError: g('last_error'),
-    interviewId: id('interview_id'),
-    expiresAt: (r.expires_at as Date | null) ?? null,
-    revokedAt: (r.revoked_at as Date | null) ?? null,
+    email: contactSeal.openOrNull('invitations.email', r.tenant_id, r.email),
+    tokenHash: r.token_hash,
+    tokenEnc: r.token_enc,
+    language: r.language,
+    status: r.status,
+    sendAttempts: r.send_attempts,
+    queuedAt: r.queued_at,
+    sentAt: r.sent_at,
+    deliveredAt: r.delivered_at,
+    bouncedAt: r.bounced_at,
+    bounceType: r.bounce_type,
+    openedAt: r.opened_at,
+    clickedAt: r.clicked_at,
+    startedAt: r.started_at,
+    completedAt: r.completed_at,
+    remindersSent: r.reminders_sent,
+    lastReminderAt: r.last_reminder_at,
+    leaseUntil: r.lease_until,
+    lastError: r.last_error,
+    interviewId: lowOrNull(r.interview_id),
+    expiresAt: r.expires_at,
+    revokedAt: r.revoked_at,
     ...(r.project_status !== undefined
       ? {
-          projectClosed: isClosedStatus(r.project_status as string),
+          projectClosed: isClosedStatus(r.project_status),
           projectDraft: r.project_status === 'draft',
         }
       : {}),
@@ -539,7 +534,21 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async waveCounts(projectId: string) {
-    const res = await ksql<Record<string, number | string>>`
+    const res = await ksql<{
+      wave_id: string;
+      total: number;
+      queued: number;
+      sent: number;
+      delivered: number;
+      opened: number;
+      clicked: number;
+      started: number;
+      completed: number;
+      bounced: number;
+      suppressed: number;
+      failed: number;
+      reminders: number;
+    }>`
       SELECT wave_id,
         COUNT(*) AS total,
         SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued,
@@ -553,7 +562,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       WHERE project_id = ${projectId} AND wave_id IS NOT NULL
       GROUP BY wave_id`.execute(this.mctx);
     return res.rows.map((r) => ({
-      waveId: low(r.wave_id as string),
+      waveId: low(r.wave_id),
       total: Number(r.total),
       queued: Number(r.queued),
       sent: Number(r.sent),
@@ -603,19 +612,24 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async waveCandidates(projectId: string, questionnaireId: string) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<
+      Pick<
+        Selectable<MssqlSchema['cases']>,
+        'id' | 'sample' | 'sample_pii' | 'status' | 'priority' | 'mode_preference'
+      >
+    >`
       SELECT id, sample, sample_pii, status, priority, mode_preference FROM cases
       WHERE project_id = ${projectId}
         AND (questionnaire_id IS NULL OR questionnaire_id = ${questionnaireId})
         AND status IN ('fresh', 'assigned')
       ORDER BY external_id`.execute(this.mctx);
     return res.rows.map((r) => ({
-      id: low(r.id as string),
-      sample: readJson(r.sample as string),
-      samplePii: (r.sample_pii as string | null) ?? null,
-      status: r.status as string,
-      priority: r.priority as number,
-      modePreference: (r.mode_preference as string | null) ?? null,
+      id: low(r.id),
+      sample: readJson(r.sample),
+      samplePii: r.sample_pii,
+      status: r.status,
+      priority: r.priority,
+      modePreference: r.mode_preference,
     }));
   }
 
@@ -699,7 +713,16 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     // invitations_wave_links_idx (0046) holds the wave's links in this order, so the page is a
     // seek to the cursor and a read of `limit` rows. The cursor's lower bound is a plain `>=` so
     // that it bounds the seek; the `OR` only sorts out the few links of the cursor's own case.
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<
+      Pick<
+        InvitationRow,
+        'id' | 'token_enc' | 'started_at' | 'completed_at' | 'expires_at' | 'revoked_at'
+      > & {
+        // A wave's links are made for cases, and such a link always carries the case's external
+        // id (invitations_case_external_ck).
+        external_id: string;
+      }
+    >`
       SELECT TOP (${page.limit}) i.id, i.token_enc, i.case_external_id AS external_id,
         i.started_at, i.completed_at, i.expires_at, i.revoked_at
       FROM invitations i
@@ -712,13 +735,13 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
         }
       ORDER BY i.case_external_id, i.id`.execute(this.mctx);
     return res.rows.map((r) => ({
-      id: low(r.id as string),
-      tokenEnc: r.token_enc as string,
-      externalId: r.external_id as string,
-      startedAt: (r.started_at as Date | null) ?? null,
-      completedAt: (r.completed_at as Date | null) ?? null,
-      expiresAt: (r.expires_at as Date | null) ?? null,
-      revokedAt: (r.revoked_at as Date | null) ?? null,
+      id: low(r.id),
+      tokenEnc: r.token_enc,
+      externalId: r.external_id,
+      startedAt: r.started_at,
+      completedAt: r.completed_at,
+      expiresAt: r.expires_at,
+      revokedAt: r.revoked_at,
     }));
   }
 
@@ -790,7 +813,15 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async openLinkTarget(id: string) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['open_links']>, 'project_id' | 'questionnaire_id'> &
+        Pick<Selectable<MssqlSchema['questionnaires']>, 'state' | 'successor_id'> & {
+          // OUTER APPLY: null without a published version.
+          version_id: string | null;
+          version: number | null;
+          project_status: string;
+        }
+    >`
       SELECT l.project_id, l.questionnaire_id, q.state, q.successor_id, v.id AS version_id, v.version,
         p.status AS project_status
       FROM open_links l
@@ -804,13 +835,13 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     const r = res.rows[0];
     return r
       ? {
-          projectId: low(r.project_id as string),
-          questionnaireId: low(r.questionnaire_id as string),
-          state: r.state as string,
-          successorId: lowOrNull((r.successor_id as string | null) ?? null),
-          versionId: lowOrNull((r.version_id as string | null) ?? null),
-          version: (r.version as number | null) ?? null,
-          projectClosed: isClosedStatus(r.project_status as string),
+          projectId: low(r.project_id),
+          questionnaireId: low(r.questionnaire_id),
+          state: r.state,
+          successorId: lowOrNull(r.successor_id),
+          versionId: lowOrNull(r.version_id),
+          version: r.version,
+          projectClosed: isClosedStatus(r.project_status),
           projectDraft: r.project_status === 'draft',
         }
       : null;
@@ -834,7 +865,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       owner,
     });
     return taken.map((t) => ({
-      inv: toInvitation(t.invitation as never),
+      inv: toInvitation(t.invitation),
       kind: t.kind,
     }));
   }
@@ -915,7 +946,8 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async lockInvitation(id: string) {
-    const res = await ksql<Record<string, unknown>>`
+    // A link's project always exists (foreign key), so its status is never NULL.
+    const res = await ksql<InvitationRow & { project_status: string }>`
       SELECT i.*, (SELECT p.status FROM projects p WHERE p.id = i.project_id) AS project_status
       FROM invitations i WITH (UPDLOCK, ROWLOCK) WHERE i.id = ${id}`.execute(this.mctx);
     return res.rows[0] ? toInvitation(res.rows[0]) : null;
@@ -984,7 +1016,8 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
 
   async storedEventChars(interviewId: string) {
     // DATALENGTH counts bytes, two per character of an nvarchar.
-    const res = await ksql<{ bytes: number | string | null }>`
+    // bigint (a sum of bigints, never NULL), which the driver returns as a string.
+    const res = await ksql<{ bytes: string }>`
       SELECT
         (SELECT ISNULL(SUM(CAST(ISNULL(DATALENGTH(old_value), 0) AS bigint)
             + ISNULL(DATALENGTH(new_value), 0)), 0)
@@ -1067,7 +1100,13 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async questionnaireTarget(questionnaireId: string, projectId: string) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['questionnaires']>, 'state' | 'successor_id'> & {
+        // OUTER APPLY: null without a published version.
+        version_id: string | null;
+        version: number | null;
+      }
+    >`
       SELECT q.state, q.successor_id, v.id AS version_id, v.version
       FROM questionnaires q
       OUTER APPLY (
@@ -1078,10 +1117,10 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     const r = res.rows[0];
     return r
       ? {
-          state: r.state as string,
-          successorId: lowOrNull((r.successor_id as string | null) ?? null),
-          versionId: lowOrNull((r.version_id as string | null) ?? null),
-          version: (r.version as number | null) ?? null,
+          state: r.state,
+          successorId: lowOrNull(r.successor_id),
+          versionId: lowOrNull(r.version_id),
+          version: r.version,
         }
       : null;
   }

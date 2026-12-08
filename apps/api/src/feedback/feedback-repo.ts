@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { readJson } from '../db/mssql/json.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 
 /**
  * The database side of quick feedback, whichever engine runs (the pattern of
@@ -107,38 +108,39 @@ export interface FeedbackRepo {
 
 const low = (s: string) => s.toLowerCase();
 
-function toPoint(r: Record<string, unknown>): PointView {
-  const g = (k: string) => r[k] as never;
+type PointRow = Selectable<MssqlSchema['feedback_points']>;
+type ResponseRow = Selectable<MssqlSchema['feedback_responses']>;
+
+function toPoint(r: PointRow): PointView {
   return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    name: g('name'),
-    question: readJson(r.question as string),
-    faces: g('faces'),
-    askComment: !!r.ask_comment,
-    slug: g('slug'),
-    active: !!r.active,
-    version: g('version'),
-    items: readJson(r.items as string),
-    createdAt: g('created_at'),
-    updatedAt: g('updated_at'),
+    id: low(r.id),
+    tenantId: low(r.tenant_id),
+    projectId: low(r.project_id),
+    name: r.name,
+    question: readJson(r.question),
+    faces: r.faces,
+    askComment: r.ask_comment,
+    slug: r.slug,
+    active: r.active,
+    version: r.version,
+    items: readJson(r.items),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
   };
 }
 
-function toResponse(r: Record<string, unknown>): ResponseView {
-  const g = (k: string) => r[k] as never;
+function toResponse(r: ResponseRow): ResponseView {
   return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    pointId: low(r.point_id as string),
-    score: g('score'),
-    channel: g('channel'),
-    ref: g('ref'),
-    comment: g('comment'),
-    editHash: g('edit_hash'),
-    answers: r.answers === null ? null : readJson(r.answers as string),
-    createdAt: g('created_at'),
+    id: low(r.id),
+    tenantId: low(r.tenant_id),
+    pointId: low(r.point_id),
+    score: r.score,
+    channel: r.channel,
+    ref: r.ref,
+    comment: r.comment,
+    editHash: r.edit_hash,
+    answers: readJson(r.answers),
+    createdAt: r.created_at,
   };
 }
 
@@ -155,7 +157,7 @@ export class MssqlFeedbackTx implements FeedbackTx {
       .where('project_id', '=', projectId)
       .orderBy('created_at')
       .execute();
-    return rows.map((r) => toPoint(r as never));
+    return rows.map((r) => toPoint(r));
   }
 
   async counts(pointIds: string[]) {
@@ -210,10 +212,10 @@ export class MssqlFeedbackTx implements FeedbackTx {
 
   async point(projectId: string, id: string, lock = false) {
     const res = lock
-      ? await ksql<Record<string, unknown>>`
+      ? await ksql<PointRow>`
           SELECT * FROM feedback_points WITH (UPDLOCK, ROWLOCK)
           WHERE id = ${id} AND project_id = ${projectId}`.execute(this.tx)
-      : await ksql<Record<string, unknown>>`
+      : await ksql<PointRow>`
           SELECT * FROM feedback_points WHERE id = ${id} AND project_id = ${projectId}`.execute(
           this.tx,
         );
@@ -307,7 +309,7 @@ export class MssqlFeedbackTx implements FeedbackTx {
   }
 
   async lockResponse(pointId: string, id: string) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<ResponseRow>`
       SELECT * FROM feedback_responses WITH (UPDLOCK, ROWLOCK)
       WHERE id = ${id} AND point_id = ${pointId}`.execute(this.tx);
     return res.rows[0] ? toResponse(res.rows[0]) : null;
