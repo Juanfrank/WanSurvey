@@ -199,6 +199,11 @@ describe.skipIf(!configured)('SQL Server: outgoing webhooks', () => {
     // Nothing is sent twice.
     await deliver();
     expect(hitsOf(ep.id)).toHaveLength(1);
+    // The list counts the week's deliveries of the endpoint by outcome.
+    const list = await owner.agent.get('/api/v1/webhooks');
+    expect(list.body.find((e: { id: string }) => e.id === ep.id).lastWeek).toEqual({
+      delivered: 1,
+    });
   });
 
   it('retries a failing delivery on the schedule, and gives up after the last wait', async () => {

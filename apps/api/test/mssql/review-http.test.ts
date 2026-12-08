@@ -773,6 +773,12 @@ describe.skipIf(!configured)('SQL Server: fraud-risk score', () => {
       VALUES (${randomUUID()}, ${tenant.id}, ${caseId}, 'phone', '+51987650002')`);
     await exec(sql`INSERT INTO contacts (id, tenant_id, case_id, type, value, lat, lng)
       VALUES (${randomUUID()}, ${tenant.id}, ${caseId}, 'address', 'Av. Lima 100', -12.0464, -77.0428)`);
+    // Another interview of the version with time on a question: the sample the dwell times of
+    // the next one are compared with (it has none of its own, so no short pages).
+    const timed = await submitted(null, 2);
+    await exec(sql`INSERT INTO interview_paradata (id, tenant_id, interview_id, device_id, seq, type, at, payload)
+      VALUES (${randomUUID()}, ${tenant.id}, ${timed}, 'dev', 1, 'leave_question', SYSDATETIMEOFFSET(),
+        ${JSON.stringify({ key: 'AGE', ms: 4000 })})`);
     const far = await submitted({ lat: -12.1, lng: -77.0428 }, 1);
     await exec(sql`UPDATE interviews SET case_id = ${caseId} WHERE id = ${far}`);
 

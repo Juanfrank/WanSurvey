@@ -217,13 +217,24 @@ describe.skipIf(!configured)(
     });
 
     it('shows the team its metrics, and interviewers only their own', async () => {
+      // Six calls of the interviewer: two dials per complete.
+      const called = await newCase(t.owner, tenant.id, project, { holder: iUser.id });
+      for (let i = 0; i < 6; i++)
+        await sql`INSERT INTO call_attempts (id, tenant_id, project_id, case_id, interviewer_id, started_at)
+          VALUES (${randomUUID()}, ${tenant.id}, ${project}, ${called}, ${iUser.id},
+            DATEADD(minute, ${-i}, SYSDATETIMEOFFSET()))`.execute(t.owner);
       const team = await get(sup, `/projects/${project}/metrics/interviewers`);
       expect(team.status, JSON.stringify(team.body)).toBe(200);
       expect(team.body.team).toBe(true);
       const row = team.body.interviewers.find(
         (r: { interviewerId: string }) => r.interviewerId === iUser.id,
       );
-      expect(row.values).toMatchObject({ completes: 3, meanMinutes: 10, perHour: 6 });
+      expect(row.values).toMatchObject({
+        completes: 3,
+        meanMinutes: 10,
+        perHour: 6,
+        dialsPerComplete: 2,
+      });
       expect(row.values.itemNonResponse).toBeCloseTo(1 / 12);
       expect(row.values.syncLatencyS).toBeGreaterThanOrEqual(29);
       const own = await get(me, `/projects/${project}/metrics/interviewers`);

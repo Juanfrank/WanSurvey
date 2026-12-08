@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ImportMapping } from '../../src/cases/sample-mapping.js';
+import { createQuestionnaire } from './fixtures.js';
 import {
   bootstrap,
   configured,
@@ -796,13 +797,38 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
     expect(await ext(i2s, { team: randomUUID() })).toEqual(['F2', 'F3']);
     expect((await supervisor.agent.get(url).query({ quick: 'late' })).status).toBe(400);
 
+    // interviewer2 completed an interview a minute ago: today, in the project's time zone.
+    const qid = await createQuestionnaire(t.owner, tenant.id, other, { publish: true });
+    const [version] = (
+      await sql<{
+        id: string;
+      }>`SELECT id FROM questionnaire_versions WHERE questionnaire_id = ${qid}`.execute(t.owner)
+    ).rows;
+    // On a case of its own (F4): an interview counts as an attempt on its case.
+    const reviewed = randomUUID();
+    await sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status, assigned_to,
+        assigned_at)
+      VALUES (${reviewed}, ${tenant.id}, ${other}, 'F4', '{}', 'finalised', ${interviewer2.id},
+        SYSDATETIMEOFFSET())`.execute(t.owner);
+    await sql`INSERT INTO interviews (id, tenant_id, project_id, case_id, questionnaire_version_id,
+        mode, interviewer_id, status, disposition, language, device_id, submitted_at)
+      VALUES (${randomUUID()}, ${tenant.id}, ${other}, ${reviewed}, ${version?.id}, 'CAPI',
+        ${interviewer2.id}, 'submitted', 'COMPLETE', 'es', 'dev-load',
+        DATEADD(minute, -1, SYSDATETIMEOFFSET()))`.execute(t.owner);
+    // Its case shows the interview waiting for review; the others have none.
+    const listed = await supervisor.agent.get(url);
+    const reviewOf = (ext: string) =>
+      listed.body.rows.find((r: { externalId: string }) => r.externalId === ext)?.review;
+    expect(reviewOf('F4')).toBe('pending');
+    expect(reviewOf('F0')).toBeNull();
+
     const ppl = await supervisor.agent.get(`/api/v1/projects/${other}/assignees`);
     expect(ppl.status).toBe(200);
     const i1 = ppl.body.find((p: { userId: string }) => p.userId === iv3.id);
     expect(i1).toMatchObject({ overdue: 1, callbacks: 1, completesToday: 0 });
     expect(i1.lastContactAt).toBeTruthy();
     const i2 = ppl.body.find((p: { userId: string }) => p.userId === interviewer2.id);
-    expect(i2).toMatchObject({ overdue: 0, callbacks: 0, completesToday: 0 });
+    expect(i2).toMatchObject({ overdue: 0, callbacks: 0, completesToday: 1 });
 
     // The exhausted case: whoever runs the project sees the limit and gives it a new round; a
     // supervisor sees the limit but is not offered the reopening, nor allowed it.

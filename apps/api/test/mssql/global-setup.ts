@@ -62,14 +62,21 @@ function summarise(queries: number): void {
   const unseen: string[] = [];
   // Fields with no proof: not compared without a database, and never seen with a value.
   const unproven: string[] = [];
+  // Fields the driver returned only as null (present, and the row allows null).
+  let onlyNull = 0;
+  // Fields of queries that never returned a row: checked statically only.
+  const neverReturned: string[] = [];
   for (const s of shapes) {
     const key = `${s.file}:${s.start}`;
     const m = merged.get(key);
     if (!m) unseen.push(key.replace(/^.*\/apps\/api\//, ''));
     for (const [f, shape] of Object.entries(s.fields)) {
       fields++;
+      const where = `${key.replace(/^.*\/apps\/api\//, '')} ${f}`;
       if (m?.valued.has(f)) valued++;
-      else if (!shape.static) unproven.push(`${key.replace(/^.*\/apps\/api\//, '')} ${f}`);
+      else if (m?.nulled.has(f)) onlyNull++;
+      else neverReturned.push(where);
+      if (!m?.valued.has(f) && !shape.static) unproven.push(where);
     }
   }
   const summary = {
@@ -77,6 +84,8 @@ function summarise(queries: number): void {
     queriesRun: merged.size,
     fields,
     fieldsSeenWithValue: valued,
+    fieldsSeenOnlyNull: onlyNull,
+    fieldsNeverReturned: neverReturned.sort(),
     problems: [...merged.values()].flatMap((m) => m.problems),
     notRun: unseen.sort(),
     unproven: unproven.sort(),
@@ -84,7 +93,8 @@ function summarise(queries: number): void {
   writeFileSync(join(ROW_CHECK_DIR, 'summary.json'), JSON.stringify(summary, null, 2));
   console.info(
     `Raw rows checked against the driver: ${summary.queriesRun} of ${queries} queries run, ` +
-      `${valued} of ${fields} fields seen with a value, ${unproven.length} fields checked neither ` +
+      `${valued} of ${fields} fields seen with a value, ${onlyNull} only as null, ` +
+      `${neverReturned.length} never returned, ${unproven.length} fields checked neither ` +
       `statically nor at run time, ${summary.problems.length} disagreements ` +
       `(${join(ROW_CHECK_DIR, 'summary.json')}).`,
   );
