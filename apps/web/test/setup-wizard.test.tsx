@@ -100,22 +100,24 @@ afterEach(() => vi.unstubAllGlobals());
 /** The wizard and the project page (a stand-in) in a router of their own. */
 function renderAt(path: string, ui: ReactNode = <ProjectSetupPage />) {
   const root = createRootRoute({ component: () => <Outlet /> });
+  // The application's frame (`app`), so the routes have the ids the pages ask for.
+  const app = createRoute({ getParentRoute: () => root, id: 'app', component: () => <Outlet /> });
   const routes = [
     createRoute({
-      getParentRoute: () => root,
+      getParentRoute: () => app,
       path: '/projects/$projectId/setup',
       component: () => ui,
       validateSearch: (s: Record<string, unknown>): { step?: string } =>
         typeof s.step === 'string' ? { step: s.step } : {},
     }),
     createRoute({
-      getParentRoute: () => root,
+      getParentRoute: () => app,
       path: '/projects/$projectId',
       component: () => <p>project page</p>,
     }),
   ];
   const router = createRouter({
-    routeTree: root.addChildren(routes),
+    routeTree: root.addChildren([app.addChildren(routes)]),
     history: createMemoryHistory({ initialEntries: [path] }),
   });
   render(

@@ -876,7 +876,7 @@ export function SamplingTab({ projectId }: { projectId: string }) {
         </div>
         {/* Applies to units loaded or selected from now on, so it stays editable. */}
         <CrossChecks
-          value={plan.crossChecks ?? []}
+          value={plan.crossChecks}
           fields={[...new Set([...d.fields, ...(sampleFields.data ?? []).map((f) => f.name)])]}
           onChange={(crossChecks) => set({ crossChecks })}
         />

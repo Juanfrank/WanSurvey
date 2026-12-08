@@ -72,7 +72,7 @@ export function FeedbackDesigner({
   const qc = useQueryClient();
   const [question, setQuestion] = useState(point.question[lang] ?? '');
   const [faces, setFaces] = useState<3 | 5>(point.faces);
-  const [items, setItems] = useState<FeedbackItem[]>(point.items ?? []);
+  const [items, setItems] = useState<FeedbackItem[]>(point.items);
   const [status, setStatus] = useNote();
   const [error, setError] = useNote();
   const save = useMutation({

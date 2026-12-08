@@ -70,8 +70,7 @@ export function DiagnosticsPanel({ diagnostics }: { diagnostics: Diagnostic[] })
 
 function valuePreview(v: unknown): string {
   if (v === null || v === undefined) return '';
-  if (typeof v === 'object' && v !== null && '$special' in v)
-    return (v as { $special: string }).$special;
+  if (typeof v === 'object' && '$special' in v) return (v as { $special: string }).$special;
   const s = JSON.stringify(v);
   return s.length > 40 ? `${s.slice(0, 39)}…` : s;
 }
@@ -122,13 +121,11 @@ export function PathTracer({
                 ) : null}
               </span>
               <span className="block text-xs text-slate-600">
-                {e.why
-                  ? t(`preview.why.${e.why.code}`, {
-                      ...e.why.params,
-                      count: Number(e.why.params.n ?? 0),
-                      defaultValue: e.reason,
-                    })
-                  : e.reason}
+                {t(`preview.why.${e.why.code}`, {
+                  ...e.why.params,
+                  count: Number(e.why.params.n ?? 0),
+                  defaultValue: e.reason,
+                })}
               </span>
             </>
           );
@@ -178,7 +175,7 @@ export function ComparePanel({
     <section className="flex flex-col gap-3">
       <p className="text-sm text-slate-600">{t('preview.compareHelp')}</p>
       <div className="grid gap-3 md:grid-cols-2">
-        {(compiled.questionnaire.modes?.length ? compiled.questionnaire.modes : MODES).map(
+        {(compiled.questionnaire.modes.length ? compiled.questionnaire.modes : MODES).map(
           (mode) => {
             const s = createInterview(compiled, {
               mode,
@@ -246,7 +243,7 @@ const storageKey = (id: string) => `ws.scenarios.${id}`;
 
 function loadScenarios(id: string): Scenario[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(storageKey(id)) ?? '[]');
+    const raw: unknown = JSON.parse(localStorage.getItem(storageKey(id)) ?? '[]');
     return (Array.isArray(raw) ? raw : []).flatMap((s) => {
       const r = Scenario.safeParse(s);
       return r.success ? [r.data] : [];

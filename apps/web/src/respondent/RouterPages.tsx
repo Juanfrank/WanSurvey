@@ -11,24 +11,24 @@ import { UnsubscribePage as Unsubscribe } from './UnsubscribePage.js';
  * A respondent who opens a link gets `entry.tsx` instead, without the router.
  */
 export function RespondentRoute() {
-  const { token } = useParams({ strict: false }) as { token: string };
+  const { token } = useParams({ from: '/s/$token' });
   return <Respondent token={token} />;
 }
 
 export function OpenLinkRoute() {
-  const { slug } = useParams({ strict: false }) as { slug: string };
+  const { slug } = useParams({ from: '/o/$slug' });
   const navigate = useNavigate();
   const go = useCallback((href: string) => navigate({ href, replace: true }), [navigate]);
   return <OpenLink slug={slug} go={go} />;
 }
 
 export function UnsubscribeRoute() {
-  const { token } = useParams({ strict: false }) as { token: string };
+  const { token } = useParams({ from: '/u/$token' });
   return <Unsubscribe token={token} />;
 }
 
 export function FeedbackRoute() {
-  const { slug } = useParams({ strict: false }) as { slug: string };
-  const search = useSearch({ strict: false }) as Record<string, unknown>;
+  const { slug } = useParams({ from: '/f/$slug' });
+  const search = useSearch({ from: '/f/$slug' });
   return <Feedback slug={slug} search={parseFeedbackSearch(search)} />;
 }

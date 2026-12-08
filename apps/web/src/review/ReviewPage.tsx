@@ -84,7 +84,7 @@ export function shownValue(v: unknown, session: InterviewSession, key: string): 
     .replace(/\[\d+\]/g, '')
     .split('.')
     .pop()!;
-  if (typeof v === 'object' && v && '$special' in v)
+  if (typeof v === 'object' && '$special' in v)
     return session.specialLabel((v as { $special: 'DK' }).$special);
   if (typeof v === 'number' || typeof v === 'string') {
     const label = session.labelOf(name, v);
@@ -101,10 +101,9 @@ export function shownValue(v: unknown, session: InterviewSession, key: string): 
  * the status changes the reviewer may make. Keys: A approve, R return.
  */
 export function ReviewPage() {
-  const { projectId, interviewId } = useParams({ strict: false }) as {
-    projectId: string;
-    interviewId: string;
-  };
+  const { projectId, interviewId } = useParams({
+    from: '/app/projects/$projectId/review/$interviewId',
+  });
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const detail = useQuery({
@@ -621,11 +620,7 @@ function CorrectDialog({
     q && (q.type === 'single' || q.type === 'multi') ? session.optionsFor(variable).options : [];
   const current = session.getAnswer(variable);
   const [value, setValue] = useState(
-    current === null || current === undefined
-      ? ''
-      : Array.isArray(current)
-        ? current.join(',')
-        : String(current),
+    current === null ? '' : Array.isArray(current) ? current.join(',') : String(current),
   );
   const [reason, setReason] = useState('');
   const [error, setError] = useNote();

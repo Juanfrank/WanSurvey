@@ -207,8 +207,8 @@ export function SummaryView({ s, readOnly = false }: { s: Summary; readOnly?: bo
 
 /** `/projects/$projectId/summary`, with the filters of the results tab in the address. */
 export function SummaryPage() {
-  const { projectId } = useParams({ strict: false }) as { projectId: string };
-  const search = useSearch({ strict: false }) as DataFilters;
+  const { projectId } = useParams({ from: '/app/projects/$projectId/summary' });
+  const search = useSearch({ from: '/app/projects/$projectId/summary' });
   const { t } = useTranslation();
   const qs = filterQuery(search);
   const s = useQuery({
@@ -240,7 +240,7 @@ export function SummaryPage() {
 
 /** `/share/$token`: a client's read-only summary, no account needed (M7). */
 export function SharePage() {
-  const { token } = useParams({ strict: false }) as { token: string };
+  const { token } = useParams({ from: '/share/$token' });
   const { t } = useTranslation();
   const s = useQuery({
     queryKey: ['share', token],

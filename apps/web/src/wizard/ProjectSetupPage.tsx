@@ -60,8 +60,8 @@ const has = <T extends string>(list: readonly T[], v: string | null | undefined)
  * work. It opens at the first step not done, and keeps the open step in the address (?step=).
  */
 export function ProjectSetupPage() {
-  const { projectId } = useParams({ strict: false }) as { projectId: string };
-  const search = useSearch({ strict: false }) as { step?: string };
+  const { projectId } = useParams({ from: '/app/projects/$projectId/setup' });
+  const search = useSearch({ from: '/app/projects/$projectId/setup' });
   const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -342,7 +342,7 @@ export function ProjectSetupPage() {
                   <StepActions
                     step={current}
                     status={status}
-                    confirmed={!!p.settings.setup?.confirmed?.[current]}
+                    confirmed={!!p.settings.setup.confirmed[current]}
                     busy={act.isPending}
                     onAct={(what, undo) => {
                       setNote(null);

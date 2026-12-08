@@ -1,3 +1,4 @@
+import { mediaDevices } from '../browser.js';
 import { readCookie } from '../api.js';
 import { currentDeviceUser, DeviceError, dropDatabase, openExisting } from './store.js';
 import { deviceKeyOf, exclusive, openBytes, sealBytes, type Sealed } from './vault.js';
@@ -191,7 +192,12 @@ export class IdbSegmentStore implements SegmentStore {
   async list(interviewId: string) {
     const { key } = await this.open();
     const range = IDBKeyRange.bound([interviewId, 0], [interviewId, Number.MAX_SAFE_INTEGER]);
-    const all = await this.run<SealedSegment[]>('segments', 'readonly', (o) => o.getAll(range));
+    // The store holds only rows written by `put`.
+    const all = await this.run(
+      'segments',
+      'readonly',
+      (o) => o.getAll(range) as IDBRequest<SealedSegment[]>,
+    );
     const out: Segment[] = [];
     for (const r of all.sort((a, b) => a.n - b.n))
       out.push({
@@ -203,7 +209,11 @@ export class IdbSegmentStore implements SegmentStore {
     return out;
   }
   async meta(interviewId: string) {
-    const m = await this.run<AudioMeta | undefined>('meta', 'readonly', (o) => o.get(interviewId));
+    const m = await this.run(
+      'meta',
+      'readonly',
+      (o) => o.get(interviewId) as IDBRequest<AudioMeta | undefined>,
+    );
     return m ?? { decided: false, granted: false, next: 0 };
   }
   async setMeta(interviewId: string, patch: Partial<AudioMeta>) {
@@ -319,9 +329,10 @@ export class SegmentRecorder {
 
   async start(): Promise<boolean> {
     const mime = recorderMime();
-    if (!mime || !navigator.mediaDevices?.getUserMedia) return false;
+    const devices = mediaDevices();
+    if (!mime || !devices?.getUserMedia) return false;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      this.stream = await devices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       });
     } catch {

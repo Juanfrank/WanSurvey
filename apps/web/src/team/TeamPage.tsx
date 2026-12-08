@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
+import { clipboard } from '../browser.js';
 import { usePasswordLogin } from '../auth-methods.js';
 import { type RolesView } from '../admin/permissions.js';
 import { Dialog } from '../designer/Dialog.js';
@@ -115,7 +116,7 @@ export function TeamPage() {
   // Without password sign-in (Microsoft only) the app's two-step verification never applies:
   // Microsoft's MFA does, so its column, filter and chip are not shown (nor an old link's filter).
   const passwords = usePasswordLogin();
-  const search = useSearch({ strict: false }) as { status?: string; twoStep?: string };
+  const search = useSearch({ from: '/app/admin/users' });
   const navigate = useNavigate();
   const status: StatusFilter = (STATUSES as readonly string[]).includes(search.status ?? '')
     ? (search.status as StatusFilter)
@@ -907,7 +908,7 @@ function InviteForm({
   const reasonOk = !opens.length || reason.trim().length >= 3;
   const invite = useMutation({
     mutationFn: () =>
-      api<{ invitationLink?: string }>('/users/invite', {
+      api<{ invitationLink?: string } | null>('/users/invite', {
         method: 'POST',
         body: {
           email: email.trim(),
@@ -1096,7 +1097,11 @@ function InvitationLink({ link }: { link: string }) {
         type="button"
         variant="secondary"
         size="sm"
-        onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}
+        onClick={() =>
+          void clipboard()
+            ?.writeText(link)
+            .then(() => setCopied(true))
+        }
       >
         {copied ? t('team.invite.copied') : t('team.invite.copy')}
       </Button>

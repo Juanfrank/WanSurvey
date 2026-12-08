@@ -2,6 +2,7 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { SAMPLES } from '@wansurvey/fixtures';
 import { InterviewRunner, PaperForm, pick } from '@wansurvey/renderer';
 import { MODES, type Mode } from '@wansurvey/schema';
+import type { InterviewContext } from '@wansurvey/logic';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -203,7 +204,7 @@ export function PreviewWorkbench({
   const [view, setView] = useState('interview');
   const q = p.loaded.questionnaire;
   // Only the questionnaire's modes (Q1); switch to one of them if the current mode is not.
-  const modes = q?.modes?.length ? q.modes : MODES;
+  const modes = q?.modes.length ? q.modes : MODES;
   const off = !!q && !modes.includes(p.options.mode);
   useEffect(() => {
     if (off) p.update({ mode: modes[0] });
@@ -300,9 +301,10 @@ export function PreviewWorkbench({
             onChange={(e) => {
               setContextText(e.target.value);
               try {
-                const ctx = JSON.parse(e.target.value);
+                const ctx: unknown = JSON.parse(e.target.value);
                 setContextError(null);
-                p.update({ context: ctx });
+                // The designer's own test data, given to the engine as written.
+                p.update({ context: ctx as InterviewContext });
               } catch (err) {
                 setContextError((err as Error).message);
               }

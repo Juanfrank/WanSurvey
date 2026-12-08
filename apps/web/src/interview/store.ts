@@ -1,4 +1,5 @@
 import type { ShortcutSettings } from '@wansurvey/schema';
+import { storageManager } from '../browser.js';
 import { deviceKeyOf, exclusive, isSealed, seal, unseal, type Sealed } from './vault.js';
 /**
  * The interview's copy on this device (IndexedDB): the engine snapshot and an outbox of
@@ -170,8 +171,8 @@ function done(tx: IDBTransaction): Promise<void> {
  */
 export async function keepStorage(): Promise<boolean> {
   try {
-    if (await navigator.storage?.persisted?.()) return true;
-    return (await navigator.storage?.persist?.()) ?? false;
+    if (await storageManager()?.persisted?.()) return true;
+    return (await storageManager()?.persist?.()) ?? false;
   } catch {
     return false;
   }
@@ -901,7 +902,7 @@ export async function alignCopy(store: LocalStore, p: ServerCopy): Promise<Local
 /** Warns when the browser leaves less than 50 MB for this site. */
 export async function lowOnSpace(): Promise<boolean> {
   try {
-    const e = await navigator.storage?.estimate?.();
+    const e = await storageManager()?.estimate?.();
     if (!e?.quota || e.usage === undefined) return false;
     return e.quota - e.usage < 50 * 1024 * 1024;
   } catch {

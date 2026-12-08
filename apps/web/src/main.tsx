@@ -1,4 +1,5 @@
 import { initI18n, isRespondentPath, previewLanguage } from './i18n.js';
+import { mediaQuery } from './browser.js';
 import { applyTheme, themePref } from './theme.js';
 import './styles.css';
 
@@ -7,9 +8,10 @@ await initI18n('es', { catalogue: !isRespondentPath(window.location.pathname) })
 // The colour theme: set before the first paint by public/theme.js; here it follows the system
 // while the person has not chosen one.
 applyTheme();
-window
-  .matchMedia?.('(prefers-color-scheme: dark)')
-  .addEventListener('change', () => themePref() === 'system' && applyTheme());
+mediaQuery('(prefers-color-scheme: dark)')?.addEventListener(
+  'change',
+  () => themePref() === 'system' && applyTheme(),
+);
 // Screenshots switch the language for one picture (`ws:lang`); nothing is stored.
 window.addEventListener('ws:lang', (e) => void previewLanguage((e as CustomEvent<string>).detail));
 

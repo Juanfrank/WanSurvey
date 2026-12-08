@@ -106,7 +106,7 @@ export function BulkBar({
     const end = spacer.current?.getBoundingClientRect().top;
     if (end === undefined) return;
     // Down to where the bar starts, less a gap (its distance from the bottom has the safe area).
-    const top = bar.current?.getBoundingClientRect().top ?? window.innerHeight - height - 12;
+    const top = bar.current.getBoundingClientRect().top;
     const free = top - 12;
     if (end > free && end <= window.innerHeight) window.scrollBy({ top: end - free });
   }, [shown, height]);

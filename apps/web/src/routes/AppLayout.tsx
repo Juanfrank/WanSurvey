@@ -318,7 +318,7 @@ function SidePanel({
   // The organisation's logo, and where WanSurvey's goes: beside it (main) or small at the foot,
   // with the organisation's logo or name at the top (sub).
   const orgLogo = me.data?.orgLogo ?? null;
-  const orgName = me.data?.tenants.find((x) => x.id === me.data?.tenantId)?.name ?? '';
+  const orgName = me.data?.tenants.find((x) => x.id === me.data.tenantId)?.name ?? '';
   const place = orgLogo || orgName ? appLogoPlace(me.data?.theme, !!me.data?.singleTenant) : 'main';
   const projects = useQuery({
     queryKey: ['projects', me.data?.tenantId],

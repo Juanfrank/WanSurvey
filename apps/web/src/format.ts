@@ -6,7 +6,11 @@ import i18next from 'i18next';
  * hours), apart from the interface language. With none chosen they follow the interface
  * language (not the browser's), as they always did.
  */
-const lang = () => i18next.resolvedLanguage ?? i18next.language ?? 'es';
+const lang = (): string => {
+  // `language` is unset until i18next has started, whatever its type says.
+  const started: { resolvedLanguage?: string; language?: string } = i18next;
+  return started.resolvedLanguage ?? started.language ?? 'es';
+};
 
 let regional: string | null = null;
 

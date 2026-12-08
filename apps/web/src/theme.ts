@@ -1,10 +1,11 @@
 import type { Tokens } from '@wansurvey/schema';
 import { useEffect, useState } from 'react';
+import { mediaQuery } from './browser.js';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export const THEMES: ThemePref[] = ['system', 'light', 'dark'];
 const KEY = 'ws.theme';
-const query = () => window.matchMedia?.('(prefers-color-scheme: dark)');
+const query = () => mediaQuery('(prefers-color-scheme: dark)');
 
 /** The organisation's look as last seen, kept so the first paint already has it. */
 export const ORG_KEY = 'ws.org';
@@ -14,11 +15,12 @@ export interface OrgCache {
   light: Tokens;
   dark: Tokens;
 }
-function orgCache(): OrgCache | null {
+/** The cached look; a look stored by an older version, or edited, may lack parts. */
+function orgCache(): Partial<OrgCache> | null {
   if (/^\/(s|o|f|u)\//.test(window.location.pathname)) return null;
   try {
     const raw = localStorage.getItem(ORG_KEY);
-    return raw ? (JSON.parse(raw) as OrgCache) : null;
+    return raw ? (JSON.parse(raw) as Partial<OrgCache>) : null;
   } catch {
     return null;
   }

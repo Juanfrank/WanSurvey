@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { scrollIntoView } from '../browser.js';
 import { permKey } from '../admin/permissions.js';
 import { inputCls } from '../designer/fields.js';
 
@@ -25,7 +26,7 @@ export function ExternalReason({
   // that sticks to the bottom of that body.
   const what = opens.join(' ');
   useEffect(() => {
-    if (what) box.current?.scrollIntoView?.({ block: 'end' });
+    if (what) scrollIntoView(box.current, { block: 'end' });
   }, [what]);
   if (!shown) return null;
   return (
@@ -51,7 +52,7 @@ export function ExternalReason({
           value={reason}
           onChange={(e) => onReason(e.target.value)}
           // The browser brings a focused field into the scrolling body, not above its footer.
-          onFocus={() => box.current?.scrollIntoView?.({ block: 'end' })}
+          onFocus={() => scrollIntoView(box.current, { block: 'end' })}
         />
       </label>
     </div>

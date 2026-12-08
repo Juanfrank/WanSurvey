@@ -192,7 +192,7 @@ function RespondentSurvey({ token }: { token: string }) {
 
   useEffect(() => {
     let store: LocalStore | null = null;
-    let cancelled = false;
+    let cancelled = false as boolean; // set by the cleanup while loading
     void (async () => {
       try {
         // A browser that cannot store data (or refuses to) still answers, from memory.
@@ -240,7 +240,7 @@ function RespondentSurvey({ token }: { token: string }) {
       } catch (e) {
         if (cancelled) return;
         // A completed questionnaire may continue in another one: go there.
-        const next = e instanceof ApiError ? e.body?.next : null;
+        const next = e instanceof ApiError ? e.body.next : null;
         if (typeof next === 'string' && next.startsWith('/o/')) {
           window.location.replace(next);
           return;
@@ -396,7 +396,7 @@ function RespondentSurvey({ token }: { token: string }) {
     [],
   );
 
-  const t = respondentText(payload?.interview.language ?? document.documentElement.lang ?? 'es');
+  const t = respondentText(payload?.interview.language ?? document.documentElement.lang);
 
   const submit = async () => {
     const r = ref.current!;

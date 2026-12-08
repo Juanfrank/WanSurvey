@@ -15,7 +15,7 @@ export function useDeviceGuard(userId: string | null): boolean {
   const [revoked, setRevoked] = useState(false);
   useEffect(() => {
     if (!userId) return;
-    let live = true;
+    let live = true as boolean; // false once the page is left, while the wipe runs
     const check = async () => {
       if (navigator.onLine === false) return;
       const status = await checkDevice().catch(() => null);
@@ -46,7 +46,7 @@ export function DeviceRevoked({ userId, onDone }: { userId: string; onDone(): vo
   const { t } = useTranslation();
   const [wiped, setWiped] = useState(false);
   useEffect(() => {
-    let live = true;
+    let live = true as boolean; // false once the page is left, while the wipe runs
     void (async () => {
       await wipeDevice(userId);
       // The session ends at once: closing the page now leaves nothing usable behind.

@@ -151,7 +151,7 @@ function Queue({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   // The interviewer and result can come in the address (`?interviewer=`, `?result=`): a link
   // from Metrics opens the queue on one person's interviews.
-  const raw = useSearch({ strict: false }) as { interviewer?: string; result?: string };
+  const raw = useSearch({ from: '/app/projects/$projectId' });
   // Only values the queue can ask for: a mistyped link opens the whole queue, not an error.
   const search = {
     interviewer: UUID.test(raw.interviewer ?? '') ? raw.interviewer!.toLowerCase() : undefined,

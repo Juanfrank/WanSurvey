@@ -220,7 +220,7 @@ function CompactAction({ children, cap }: { children: ReactNode; cap: boolean })
     const measure = () => {
       const el = box.firstElementChild as HTMLElement | null;
       if (!el) return;
-      const text = el.textContent?.trim() ?? '';
+      const text = el.textContent.trim();
       // A title of the action's own is left alone; the one put here follows the width.
       if (el.getAttribute('title') && el.dataset.compactTitle === undefined) return;
       if (el.scrollWidth > el.clientWidth + 1 && text) {

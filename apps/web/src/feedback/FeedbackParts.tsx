@@ -3,6 +3,7 @@ import type { FeedbackItem } from '@wansurvey/schema/feedback';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { clipboard } from '../browser.js';
 import { Field } from '../routes/ui.js';
 import { EMOJI, Face } from './Faces.js';
 import { useNote } from '../i18n-messages.js';
@@ -139,10 +140,12 @@ function CopyBox({ label, value, id }: { label: string; value: string; id: strin
           type="button"
           className={btn}
           onClick={() =>
-            void navigator.clipboard?.writeText(value).then(() => {
-              setDone(true);
-              setTimeout(() => setDone(false), 1500);
-            })
+            void clipboard()
+              ?.writeText(value)
+              .then(() => {
+                setDone(true);
+                setTimeout(() => setDone(false), 1500);
+              })
           }
         >
           {t('feedback.copy')}
@@ -345,7 +348,7 @@ export function FeedbackResults({ projectId, point }: { projectId: string; point
           </p>
         </div>
       </div>
-      {point.items?.some((it) => it.type !== 'text') ? (
+      {point.items.some((it) => it.type !== 'text') ? (
         <div className="flex flex-col gap-3 md:col-span-2" data-testid="feedback-items">
           <h3 className="text-sm font-medium">{t('feedback.itemsResults')}</h3>
           {point.items

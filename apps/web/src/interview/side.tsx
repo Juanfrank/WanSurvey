@@ -18,7 +18,7 @@ function questionOf(session: InterviewSession, name: string): Question | null {
 /** An answer as the interviewer reads it: option labels, special answers, scale points. */
 export function shown(v: unknown, session: InterviewSession, name: string, t?: TFunction): string {
   if (v === null || v === undefined) return '—';
-  if (typeof v === 'object' && v && '$special' in v)
+  if (typeof v === 'object' && '$special' in v)
     return session.specialLabel((v as { $special: 'DK' }).$special);
   if (typeof v === 'number' || typeof v === 'string') {
     const label = session.labelOf(name, v);
@@ -282,7 +282,7 @@ export function AnswersSoFar({
     .path()
     .filter((e) => e.kind === 'question')
     .map((e) => ({ key: e.key, value: session.getAnswer(e.key) }))
-    .filter((a) => a.value !== null && a.value !== undefined);
+    .filter((a) => a.value !== null);
   // Still as it came from the sample, on a question not reached yet.
   const pending = (key: string) => !visited.has(key) && session.matchesPrefill(key);
   const given = all.filter((a) => !pending(a.key));

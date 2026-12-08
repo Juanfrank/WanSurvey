@@ -153,7 +153,7 @@ export function FilterBar({
       if (panel.current?.contains(target) || button.current?.contains(target)) return;
       // The sheet's dimmed page closes it on its click (below): closed here, the rest of the
       // tap would reach what lies under it.
-      if (sheet && (target as Element).closest?.('[data-filters-scrim]')) return;
+      if (sheet && target instanceof Element && target.closest('[data-filters-scrim]')) return;
       setOpen(false);
       if (sheet) {
         button.current?.focus();

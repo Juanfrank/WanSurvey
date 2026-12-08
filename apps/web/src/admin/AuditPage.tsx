@@ -52,7 +52,7 @@ export function AuditPage() {
   const { t, i18n } = useTranslation();
   const me = useMe();
   // Filters can come in the address (?actor=, ?projectId=, ?caseRef=, ?preset=), read on arrival.
-  const search = useSearch({ strict: false }) as Record<string, unknown>;
+  const search = useSearch({ from: '/app/admin/audit' });
   const initial = (k: string) =>
     typeof search[k] === 'string' || typeof search[k] === 'number' ? String(search[k]) : '';
   const [preset, setPreset] = useState<AuditPreset | ''>(() => {
@@ -161,7 +161,7 @@ export function AuditPage() {
   const target = (e: Entry): ReactNode => {
     if (!e.targetType) return null;
     const kind = t(`admin.log.targets.${e.targetType}`, { defaultValue: e.targetType });
-    const d = e.details ?? {};
+    const d = e.details;
     const id = e.targetId ?? '';
     const named =
       names.get(id.toLowerCase()) ??

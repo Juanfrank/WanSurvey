@@ -62,7 +62,7 @@ export function sectionsOf(session: InterviewSession, lang: string): SectionInfo
     if (!sec) return;
     const answered = questions.every((k) => {
       const a = session.getAnswer(k);
-      return a !== null && a !== undefined;
+      return a !== null;
     });
     if (items.includes(current ?? '')) sec.status = 'current';
     else if (questions.length && answered && questions.every((k) => visited.has(k)))
@@ -95,7 +95,7 @@ export function sectionsOf(session: InterviewSession, lang: string): SectionInfo
  * pause, suspend and submit at the bottom. Everything works from the keyboard.
  */
 export function InterviewPage() {
-  const { interviewId } = useParams({ strict: false }) as { interviewId: string };
+  const { interviewId } = useParams({ from: '/app/projects/$projectId/interviews/$interviewId' });
   const { t } = useTranslation();
   // Open in another tab of this browser: one tab at a time drives it (I6).
   const turn = useOneTab(`interview:${interviewId}`);
@@ -105,10 +105,9 @@ export function InterviewPage() {
 }
 
 function InterviewScreen() {
-  const { projectId, interviewId } = useParams({ strict: false }) as {
-    projectId: string;
-    interviewId: string;
-  };
+  const { projectId, interviewId } = useParams({
+    from: '/app/projects/$projectId/interviews/$interviewId',
+  });
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const iv = useInterview(interviewId);
@@ -169,7 +168,7 @@ function InterviewScreen() {
     .path()
     .filter((e) => e.kind === 'question')
     .map((e) => ({ key: e.key, value: session.getAnswer(e.key) }))
-    .filter((a) => a.value !== null && a.value !== undefined);
+    .filter((a) => a.value !== null);
   const visited = new Set(session.state().visited);
   // The case's data on screen leaves out the personal fields: the questionnaire shows those
   // where it puts them ("¿Hablo con {{case.first_name}}?"). Face to face, what the project marks
@@ -950,7 +949,7 @@ function EndSummary({
   const { t } = useTranslation();
   const questions = session.path().filter((e) => e.kind === 'question');
   const values = questions.map((e) => session.getAnswer(e.key));
-  const unanswered = values.filter((v) => v === null || v === undefined).length;
+  const unanswered = values.filter((v) => v === null).length;
   const special = values.filter((v) => !!v && typeof v === 'object' && '$special' in v).length;
   return (
     <div className="flex flex-col gap-2 text-sm" data-testid="end-summary">

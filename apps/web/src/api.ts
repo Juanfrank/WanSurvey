@@ -1,17 +1,38 @@
 import type { OrgTheme } from '@wansurvey/schema';
+/** The body of an error answer: the server's `{ code, message, ... }`. */
+export type ApiErrorBody = {
+  code?: string;
+  message?: string;
+  ssoStartUrl?: string;
+  [k: string]: unknown;
+};
+
+/**
+ * Reads parsed JSON as an error body. The API answers an object, but a proxy or an outage can
+ * answer something else (nothing, a string, a list): that gives `{}`, and so does a field of
+ * the wrong type.
+ */
+export function errorBody(json: unknown): ApiErrorBody {
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return {};
+  const body: ApiErrorBody = { ...json };
+  for (const k of ['code', 'message', 'ssoStartUrl'] as const)
+    if (typeof body[k] !== 'string') delete body[k];
+  return body;
+}
+
 /** Thin client for the WanSurvey API: same-origin cookies, CSRF header on writes. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    readonly body: { code?: string; message?: string; ssoStartUrl?: string; [k: string]: unknown },
+    readonly body: ApiErrorBody,
     /** Seconds the server asked to wait (Retry-After), when it said. */
     readonly retryAfter?: number,
   ) {
-    super(body?.message ?? `HTTP ${status}`);
+    super(body.message ?? `HTTP ${status}`);
     this.name = 'ApiError';
   }
   get code(): string | undefined {
-    return this.body?.code;
+    return this.body.code;
   }
 }
 
@@ -53,7 +74,7 @@ const codeOf = (res: Response): Promise<string | undefined> =>
   res
     .clone()
     .json()
-    .then((b: { code?: string } | null) => b?.code)
+    .then((b: unknown) => errorBody(b).code)
     .catch(() => undefined);
 
 /** A request with its status and headers (for answers such as 204 with a reason header). */
@@ -106,12 +127,20 @@ export async function apiFull<T = unknown>(
     break;
   }
   const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
+  const body: unknown = text ? JSON.parse(text) : null;
   // The API has no database settings yet: only the installation wizard can be shown.
-  if (res.status === 428 && body?.code === 'SETUP_REQUIRED' && location.pathname !== '/setup')
+  if (
+    res.status === 428 &&
+    errorBody(body).code === 'SETUP_REQUIRED' &&
+    location.pathname !== '/setup'
+  )
     location.assign('/setup');
   if (!res.ok)
-    throw new ApiError(res.status, body ?? {}, Number(res.headers.get('retry-after')) || undefined);
+    throw new ApiError(
+      res.status,
+      errorBody(body),
+      Number(res.headers.get('retry-after')) || undefined,
+    );
   return { status: res.status, headers: res.headers, body: body as T | null };
 }
 
@@ -233,8 +262,12 @@ export async function upload<T = unknown>(
     body: form,
   });
   const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
+  const body: unknown = text ? JSON.parse(text) : null;
   if (!res.ok)
-    throw new ApiError(res.status, body ?? {}, Number(res.headers.get('retry-after')) || undefined);
+    throw new ApiError(
+      res.status,
+      errorBody(body),
+      Number(res.headers.get('retry-after')) || undefined,
+    );
   return body as T;
 }

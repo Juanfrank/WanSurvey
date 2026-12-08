@@ -18,10 +18,9 @@ const LAYOUTS = [4, 6, 8] as const;
  * phone. Marked slips are keyed in the office with one click per slip.
  */
 export function FeedbackPrintPage() {
-  const { projectId, pointId } = useParams({ strict: false }) as {
-    projectId: string;
-    pointId: string;
-  };
+  const { projectId, pointId } = useParams({
+    from: '/app/projects/$projectId/feedback/$pointId/print',
+  });
   const { t, i18n } = useTranslation();
   const [perPage, setPerPage] = useState<(typeof LAYOUTS)[number]>(6);
   // Questions with a link parameter can be fixed for a print run (e.g. one branch).

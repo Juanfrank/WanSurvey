@@ -21,13 +21,8 @@ interface Forms {
  * The browser prints it or saves it as PDF.
  */
 export function PrintPage() {
-  const { projectId } = useParams({ strict: false }) as { projectId: string };
-  const search = useSearch({ strict: false }) as {
-    filter?: string;
-    limit?: number;
-    caseIds?: string;
-    q?: string;
-  };
+  const { projectId } = useParams({ from: '/app/projects/$projectId/papi/print' });
+  const search = useSearch({ from: '/app/projects/$projectId/papi/print' });
   const { t } = useTranslation();
   const forms = useQuery({
     queryKey: ['papi-forms', projectId, search],
