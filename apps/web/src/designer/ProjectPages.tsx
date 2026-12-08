@@ -673,11 +673,11 @@ export function QuestionnairesSection({
           <Card>
             <FeedbackLinks point={panel.point} />
           </Card>
-        ) : panel.kind === 'feedbackResults' ? (
+        ) : (
           <Card>
             <FeedbackResults projectId={projectId} point={panel.point} />
           </Card>
-        ) : null}
+        )}
       </div>
     );
 
@@ -1127,14 +1127,8 @@ const FROM_SEARCH: Record<
  * supervision (review, metrics), results, exports and settings; each as allowed by role.
  */
 export function ProjectPage() {
-  const { projectId } = useParams({ strict: false }) as { projectId: string };
-  const search = useSearch({ strict: false }) as {
-    tab?: string;
-    notice?: string;
-    call?: string;
-    q?: string;
-    topic?: string;
-  };
+  const { projectId } = useParams({ from: '/app/projects/$projectId' });
+  const search = useSearch({ from: '/app/projects/$projectId' });
   const { t } = useTranslation();
   const project = useQuery({
     queryKey: ['project', projectId],
@@ -1565,7 +1559,7 @@ function ProjectDistribution({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { q?: string };
+  const search = useSearch({ from: '/app/projects/$projectId' });
   const list = useQuery({
     queryKey: ['questionnaires', projectId],
     queryFn: () => api<QuestionnaireRow[]>(`/projects/${projectId}/questionnaires`),

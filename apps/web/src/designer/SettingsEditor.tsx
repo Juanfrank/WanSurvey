@@ -6,7 +6,6 @@ import {
   type Disposition,
   type LocalizedText,
   type Quota,
-  type SpecialCodes,
 } from '@wansurvey/schema';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -99,7 +98,7 @@ export function SettingsEditor({
     change({ ...draft, ...patch }, coalesce ? `settings:${coalesce}` : undefined);
   const [newLang, setNewLang] = useState('');
   const [newSet, setNewSet] = useState('');
-  const specials: SpecialCodes = draft.settings?.specialCodes ?? DEFAULT_SPECIAL_CODES;
+  const specials = draft.settings?.specialCodes ?? DEFAULT_SPECIAL_CODES;
   const settings = draft.settings ?? {
     specialCodes: DEFAULT_SPECIAL_CODES,
     cawiShowSpecialCodes: false,
@@ -403,7 +402,9 @@ export function SettingsEditor({
             {(draft.quotas ?? []).map((q, i) => {
               const update = (patch: Partial<Quota>, coalesce?: string) =>
                 set(
-                  { quotas: draft.quotas.map((x, j) => (j === i ? { ...x, ...patch } : x)) },
+                  {
+                    quotas: (draft.quotas ?? []).map((x, j) => (j === i ? { ...x, ...patch } : x)),
+                  },
                   coalesce ? `quota-${i}-${coalesce}` : undefined,
                 );
               return (
@@ -451,7 +452,9 @@ export function SettingsEditor({
                     <button
                       type="button"
                       className={smallBtn}
-                      onClick={() => set({ quotas: draft.quotas.filter((_, j) => j !== i) })}
+                      onClick={() =>
+                        set({ quotas: (draft.quotas ?? []).filter((_, j) => j !== i) })
+                      }
                     >
                       {t('designer.settings.removeQuota', { n: i + 1 })}
                     </button>

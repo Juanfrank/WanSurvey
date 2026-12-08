@@ -64,7 +64,8 @@ export function Dialog({
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    const previous = document.activeElement as HTMLElement | null;
+    // Any element can have the focus; not every kind of element can be given it back.
+    const previous: (Element & Partial<HTMLOrSVGElement>) | null = document.activeElement;
     if (typeof d.showModal === 'function') d.showModal();
     else d.setAttribute('open', '');
     // A side panel starts on its first field, not on the ✕ before it.

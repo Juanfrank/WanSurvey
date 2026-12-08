@@ -66,7 +66,7 @@ const has = <T extends string>(list: readonly T[], v: string | undefined): v is 
  * project's Distribution tab, linked from here.
  */
 export function DesignerPage() {
-  const { projectId, qid } = useParams({ strict: false }) as { projectId: string; qid: string };
+  const { projectId, qid } = useParams({ from: '/app/projects/$projectId/questionnaires/$qid' });
   const { t } = useTranslation();
   const d = useDraft(projectId, qid);
   // Disabled or completed: said at the top (it can still be edited and published).
@@ -77,12 +77,7 @@ export function DesignerPage() {
   const qState = qList.data?.find((x) => x.id === qid)?.state;
   const canEdit = useCan('questionnaires.edit', projectId);
   const canPublish = useCan('questionnaires.publish', projectId);
-  const search = useSearch({ strict: false }) as {
-    tab?: string;
-    sub?: string;
-    notice?: string;
-    mode?: string;
-  };
+  const search = useSearch({ from: '/app/projects/$projectId/questionnaires/$qid' });
   const navigate = useNavigate();
   const top: Top = has(TOPS, search.tab) ? search.tab : 'design';
   const tab: DesignSub = top === 'design' && has(DESIGN_SUBS, search.sub) ? search.sub : 'design';
@@ -230,7 +225,7 @@ export function DesignerPage() {
 
   // Start on the first section once loaded.
   useEffect(() => {
-    if (draft && selected === SETTINGS_ID && draft.sections?.[0]) setSelected(draft.sections[0].id);
+    if (draft && selected === SETTINGS_ID && draft.sections[0]) setSelected(draft.sections[0].id);
     // Only on first load.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the document changes, not on every edit
   }, [d.doc?.id]);
@@ -384,7 +379,7 @@ export function DesignerPage() {
     <TypeEnvContext.Provider value={typeVars}>
       <PipeVariablesContext.Provider value={variables}>
         <EditingLanguageContext.Provider value={lang}>
-          <SourceLanguageContext.Provider value={draft.defaultLanguage ?? null}>
+          <SourceLanguageContext.Provider value={draft.defaultLanguage}>
             <FoldHintsContext.Provider value={true}>
               <div
                 className="flex flex-col gap-4"

@@ -202,9 +202,11 @@ export function useDraft(projectId: string, qid: string) {
    * them otherwise. Undo history is cleared, since older steps lack the other person's edits.
    */
   const sync = useCallback(async (): Promise<SyncOutcome> => {
-    if (inFlight.current || !latest.current || !base.current) return 'none';
+    // A save can start while the server draft is fetched: read the ref afresh each time.
+    const saving = () => inFlight.current !== null;
+    if (saving() || !latest.current || !base.current) return 'none';
     const doc = await api<QuestionnaireDoc>(`/projects/${projectId}/questionnaires/${qid}`);
-    if (doc.draftRevision <= revision.current || inFlight.current) return 'none';
+    if (doc.draftRevision <= revision.current || saving()) return 'none';
     const local = latest.current;
     const unchanged =
       statusRef.current === 'saved' &&

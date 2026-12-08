@@ -3,6 +3,7 @@ import type {
   ContainerItem,
   LocalizedText,
   Questionnaire,
+  QuestionnaireInput,
   QuestionType,
   Section,
 } from '@wansurvey/schema';
@@ -12,7 +13,16 @@ import { renameInExpression, renameInTemplate } from '@wansurvey/logic';
  * Pure edits on a questionnaire draft, addressed by item/section id. Every function returns a
  * new draft; the input is never mutated (the designer keeps old drafts for undo).
  */
-export type Draft = Questionnaire;
+export type Draft = Omit<Questionnaire, DefaultedField> &
+  Partial<Pick<Questionnaire, Exclude<DefaultedField, 'settings'>>> & {
+    settings?: QuestionnaireInput['settings'];
+  };
+/**
+ * The parts the schema fills with a default when a definition is parsed. A draft is stored as
+ * the designer (or an API client) wrote it, without parsing, and drafts written before these
+ * parts existed lack them; within the settings, the special codes may lack `offeredIn` too.
+ */
+type DefaultedField = 'modes' | 'settings' | 'answerSets' | 'scripts' | 'quotas';
 export type TreeNode = Section | ContainerItem;
 
 export interface Located {
@@ -57,7 +67,7 @@ export function flatten(
       if (hasItems(node) && !collapsed.has(node.id)) walk(node.items, depth + 1, node.id);
     }
   };
-  walk(draft.sections ?? [], 0, null);
+  walk(draft.sections, 0, null);
   return out;
 }
 
@@ -249,28 +259,29 @@ const noticeIn = (lang: string, from: Record<'es' | 'en', string>) =>
 
 /** Whether the draft opens with an information notice (a consent text, then the refusing question). */
 export function hasNotice(draft: Draft): boolean {
-  let consent = false;
-  let found: boolean | null = null;
+  // Set by `walk`: held in an object so the checks after calling it are not narrowed to the
+  // initial values.
+  const seen: { consent: boolean; found: boolean | null } = { consent: false, found: null };
   const walk = (items: readonly unknown[]) => {
     for (const raw of items) {
-      if (found !== null) return;
+      if (seen.found !== null) return;
       const it = raw as {
         kind: string;
         role?: string;
         endIf?: { disposition?: string }[];
         items?: unknown[];
       };
-      if (it.kind === 'static' && it.role === 'consent') consent = true;
+      if (it.kind === 'static' && it.role === 'consent') seen.consent = true;
       else if (it.kind === 'question')
-        found = consent && (it.endIf ?? []).some((e) => e.disposition === 'REFUSAL');
+        seen.found = seen.consent && (it.endIf ?? []).some((e) => e.disposition === 'REFUSAL');
       else if (Array.isArray(it.items)) walk(it.items);
     }
   };
-  for (const s of draft.sections ?? []) {
+  for (const s of draft.sections) {
     walk(s.items);
-    if (found !== null) break;
+    if (seen.found !== null) break;
   }
-  return found === true;
+  return seen.found === true;
 }
 
 /**
@@ -282,10 +293,10 @@ export function addNotice(draft: Draft): { draft: Draft; newId: string } {
   let newId = '';
   const next = edit(draft, (d) => {
     const used = usedNames(d);
-    const langs = d.languages ?? ['en'];
+    const langs = d.languages;
     const by = (from: Record<'es' | 'en', string>) =>
       Object.fromEntries(langs.map((l) => [l, noticeIn(l, from)]));
-    if (!d.sections?.length) d.sections = [{ id: 'SEC_1', title: text(d, ''), items: [] }];
+    if (!d.sections.length) d.sections = [{ id: 'SEC_1', title: text(d, ''), items: [] }];
     const textId = freshName(used, 'NOTICE_TEXT');
     used.add(textId);
     const askId = freshName(used, 'NOTICE');
@@ -322,8 +333,8 @@ export function addAgeScreen(draft: Draft, minAge: number): { draft: Draft; newI
   let newId = '';
   const next = edit(draft, (d) => {
     const used = usedNames(d);
-    const langs = d.languages ?? ['en'];
-    if (!d.sections?.length) d.sections = [{ id: 'SEC_1', title: text(d, ''), items: [] }];
+    const langs = d.languages;
+    if (!d.sections.length) d.sections = [{ id: 'SEC_1', title: text(d, ''), items: [] }];
     const id = freshName(used, 'AGE_SCREEN');
     used.add(id);
     newId = id;
@@ -358,7 +369,7 @@ export type NewKind =
   | { kind: 'section' };
 
 function text(draft: Draft, s: string): LocalizedText {
-  return Object.fromEntries((draft.languages ?? ['en']).map((l) => [l, s]));
+  return Object.fromEntries(draft.languages.map((l) => [l, s]));
 }
 
 export function newNode(draft: Draft, what: NewKind, used: Set<string>, root = 'Q'): TreeNode {
@@ -465,7 +476,7 @@ export function renameVariable(draft: Draft, id: string, newName: string): Draft
   const options = questionOptionsOf(draft, at.node);
   if (options.some((o) => o.otherSpecify)) renames[`${old}_OTHER`] = `${newName}_OTHER`;
   const sameId = at.node.id === old;
-  const json = JSON.stringify(draft, (key, value) => {
+  const json = JSON.stringify(draft, (key, value: unknown) => {
     if (typeof value !== 'string') return value;
     if (EXPRESSION_KEYS.has(key)) return renameInExpression(value, renames);
     // Skip targets and script anchors name the item id.
@@ -503,14 +514,15 @@ function questionOptionsOf(draft: Draft, node: TreeNode): AnswerOption[] {
 /** What the question library stores: one item, block or roster and the answer sets it uses. */
 export interface LibraryContent {
   node: ContainerItem;
-  answerSets: Record<string, AnswerOption[]>;
+  /** Optional in what the server accepts (it defaults to none): an entry may come without it. */
+  answerSets?: Record<string, AnswerOption[]>;
 }
 
 /** The answer sets a node (and its children) refers to. */
 export function libraryContentOf(draft: Draft, id: string): LibraryContent | null {
   const at = locate(draft, id);
   if (!at || isSection(at.node)) return null;
-  const node = structuredClone(at.node) as ContainerItem;
+  const node = structuredClone<ContainerItem>(at.node);
   const sets: Record<string, AnswerOption[]> = {};
   const walk = (n: TreeNode) => {
     const set = (n as { answerSetId?: string }).answerSetId;
