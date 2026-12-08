@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CasesStore } from '../../src/cases/cases-store.mssql.js';
 import { CawiStore } from '../../src/cawi/cawi-store.mssql.js';
 import { createOwnerDb } from '../../src/db/mssql/owner-schema.js';
 import { MssqlDatabase } from '../../src/db/mssql/database.js';
 import { runMssqlMigrations } from '../../src/db/mssql/migrate.js';
+import { MssqlFeedbackTx } from '../../src/feedback/feedback-repo.js';
 import { QuestionnaireStore } from '../../src/questionnaires/questionnaire-store.mssql.js';
+import { cawiTx, invitationRow, seedCases } from './tx.js';
 
 /**
  * Web surveys, e-mail and quick feedback on SQL Server (mssql/0007): waves and invitations, the
@@ -21,7 +22,6 @@ const dup = (e: unknown) => [2601, 2627].includes((e as { number?: number }).num
 describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', () => {
   let app: MssqlDatabase;
   const cawi = new CawiStore();
-  const cases = new CasesStore();
   const questionnaires = new QuestionnaireStore();
   const stamp = Date.now().toString(36);
   const a = { id: randomUUID(), slug: `wa-${stamp}`, project: randomUUID() };
@@ -81,11 +81,12 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
     );
   const makeCases = async (n: number, prefix: string) =>
     app.withTenant(a.id, (tx) =>
-      cases.insertCases(tx, {
-        tenantId: a.id,
-        projectId: a.project,
-        cases: Array.from({ length: n }, (_, i) => ({ externalId: `${prefix}-${stamp}-${i}` })),
-      }),
+      seedCases(
+        tx,
+        a.id,
+        a.project,
+        Array.from({ length: n }, (_, i) => ({ externalId: `${prefix}-${stamp}-${i}` })),
+      ),
     );
   const hash = () => randomUUID().replace(/-/g, '');
   /** Earlier tests leave invitations queued: put them aside so a lease sees only this test's. */
@@ -146,9 +147,9 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
 
   it('invites each case once per wave, however many sends race', async () => {
     const wave = await newWave({ reminderDays: [7, 3] });
-    expect((await app.withTenant(a.id, (tx) => cawi.wave(tx, wave)))!.reminder_days).toEqual([
-      3, 7,
-    ]);
+    expect((await app.withTenant(a.id, (tx) => cawiTx(tx, a.id).wave(wave)))!.reminderDays).toEqual(
+      [3, 7],
+    );
     const ids = await makeCases(30, 'inv');
     expect(await invite(wave, ids.slice(0, 20))).toBe(20);
     expect(await invite(wave, ids.slice(10, 30))).toBe(10);
@@ -159,10 +160,10 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
     expect(x + y).toBe(0);
     // Another wave may invite the same cases.
     expect(await invite(await newWave(), ids.slice(0, 5))).toBe(5);
-    const progress = (await app.withTenant(a.id, (tx) => cawi.waveProgress(tx, a.project))).find(
-      (p) => p.id === wave,
-    )!;
-    expect(progress).toMatchObject({ invited: 30, sent: 0, completed: 0 });
+    const progress = (
+      await app.withTenant(a.id, (tx) => cawiTx(tx, a.id).waveCounts(a.project))
+    ).find((p) => p.waveId === wave)!;
+    expect(progress).toMatchObject({ total: 30, sent: 0, completed: 0 });
   });
 
   it('refuses a token used twice', async () => {
@@ -251,7 +252,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
     expect(
       await app.withTenant(a.id, (tx) => cawi.markFailed(tx, id, 'late', 5, { owner: A })),
     ).toBe(false);
-    expect((await app.withTenant(a.id, (tx) => cawi.invitation(tx, id)))!.status).toBe('queued');
+    expect((await app.withTenant(a.id, (tx) => invitationRow(tx, id)))!.status).toBe('queued');
     // B records; a bounce meanwhile is kept.
     await owner((db) =>
       sql`UPDATE invitations SET status = 'bounced' WHERE id = ${id}`.execute(db),
@@ -259,7 +260,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
     expect(
       await app.withTenant(a.id, (tx) => cawi.markSent(tx, id, 'invitation', { owner: B })),
     ).toBe(true);
-    expect(await app.withTenant(a.id, (tx) => cawi.invitation(tx, id))).toMatchObject({
+    expect(await app.withTenant(a.id, (tx) => invitationRow(tx, id))).toMatchObject({
       status: 'bounced',
       sent_at: null,
       lease_until: null,
@@ -359,7 +360,11 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
     );
     const of = (caseId: string) =>
       inv.find((i) => i.case_id?.toLowerCase() === caseId)!.id.toLowerCase();
-    await app.withTenant(a.id, (tx) => cawi.markCompleted(tx, of(done!), randomUUID()));
+    await owner((db) =>
+      sql`UPDATE invitations SET status = 'completed', completed_at = SYSDATETIMEOFFSET() WHERE id = ${of(done!)}`.execute(
+        db,
+      ),
+    );
     await owner((db) =>
       sql`UPDATE cases SET status = 'finalised' WHERE id = ${finishedCase}`.execute(db),
     );
@@ -377,43 +382,9 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
     await app.withTenant(a.id, (tx) => cawi.markSent(tx, day3[0]!.invitation.id, 'reminder'));
     expect(await reminders(5)).toHaveLength(0);
     expect(await reminders(7)).toHaveLength(1);
-    const row = await app.withTenant(a.id, (tx) => cawi.invitation(tx, of(waiting!)));
+    const row = await app.withTenant(a.id, (tx) => invitationRow(tx, of(waiting!)));
     expect(row).toMatchObject({ reminders_sent: 1, status: 'sent' });
     expect(row!.last_reminder_at).toBeInstanceOf(Date);
-  });
-
-  it('tracks opens, clicks and starts once, and completes an invitation with its interview', async () => {
-    const wave = await newWave();
-    const [c] = await makeCases(1, 'track');
-    await invite(wave, [c!]);
-    const id = (
-      await app.withTenant(a.id, (tx) =>
-        tx
-          .selectFrom('invitations')
-          .select('id')
-          .where('wave_id', '=', wave)
-          .executeTakeFirstOrThrow(),
-      )
-    ).id;
-    await app.withTenant(a.id, (tx) => cawi.track(tx, id, 'opened'));
-    const opened = (await app.withTenant(a.id, (tx) => cawi.invitation(tx, id)))!.opened_at;
-    expect(opened).toBeInstanceOf(Date);
-    await new Promise((r) => setTimeout(r, 30));
-    await app.withTenant(a.id, async (tx) => {
-      await cawi.track(tx, id, 'opened');
-      await cawi.track(tx, id, 'clicked');
-      await cawi.track(tx, id, 'started');
-    });
-    const row = (await app.withTenant(a.id, (tx) => cawi.invitation(tx, id)))!;
-    expect(row.opened_at!.getTime()).toBe(opened!.getTime());
-    expect(row.clicked_at).toBeInstanceOf(Date);
-    expect(row.started_at).toBeInstanceOf(Date);
-    const interviewId = randomUUID();
-    await app.withTenant(a.id, (tx) => cawi.markCompleted(tx, id, interviewId));
-    expect(await app.withTenant(a.id, (tx) => cawi.invitation(tx, id))).toMatchObject({
-      status: 'completed',
-      interview_id: interviewId.toUpperCase(),
-    });
   });
 
   it('counts failed sends and gives up after the last allowed attempt', async () => {
@@ -432,81 +403,13 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
     for (const expected of ['queued', 'queued', 'failed'])
       await app.withTenant(a.id, async (tx) => {
         await cawi.markFailed(tx, id, 'SMTP 451', 3);
-        expect((await cawi.invitation(tx, id))!.status).toBe(expected);
+        expect((await invitationRow(tx, id))!.status).toBe(expected);
       });
-    expect(await app.withTenant(a.id, (tx) => cawi.invitation(tx, id))).toMatchObject({
+    expect(await app.withTenant(a.id, (tx) => invitationRow(tx, id))).toMatchObject({
       send_attempts: 3,
       last_error: 'SMTP 451',
       lease_until: null,
     });
-  });
-
-  it('suppresses a bounced address for good, whatever its case', async () => {
-    const wave = await newWave();
-    const [c] = await makeCases(1, 'bounce');
-    await app.withTenant(a.id, (tx) =>
-      cawi.addInvitations(tx, {
-        tenantId: a.id,
-        projectId: a.project,
-        questionnaireId: q,
-        waveId: wave,
-        rows: [
-          {
-            caseId: c!,
-            email: `Bounce-${stamp}@Example.org`,
-            tokenHash: hash(),
-            tokenEnc: 'e',
-            language: 'es',
-          },
-        ],
-      }),
-    );
-    const id = (
-      await app.withTenant(a.id, (tx) =>
-        tx
-          .selectFrom('invitations')
-          .select('id')
-          .where('wave_id', '=', wave)
-          .executeTakeFirstOrThrow(),
-      )
-    ).id;
-    expect(
-      await app.withTenant(a.id, (tx) => cawi.bounce(tx, { tenantId: a.id, id, type: 'soft' })),
-    ).toBe(true);
-    expect((await app.withTenant(a.id, (tx) => cawi.invitation(tx, id)))!.status).toBe('queued');
-    expect(
-      await app.withTenant(a.id, (tx) => cawi.suppressed(tx, [`bounce-${stamp}@example.org`])),
-    ).toEqual(new Set());
-    await Promise.all(
-      Array.from({ length: 3 }, () =>
-        app.withTenant(a.id, (tx) => cawi.bounce(tx, { tenantId: a.id, id, type: 'hard' })),
-      ),
-    );
-    expect(await app.withTenant(a.id, (tx) => cawi.invitation(tx, id))).toMatchObject({
-      status: 'bounced',
-      bounce_type: 'hard',
-    });
-    expect(
-      await app.withTenant(a.id, (tx) =>
-        cawi.suppressed(tx, [`BOUNCE-${stamp}@EXAMPLE.ORG`, 'other@example.org']),
-      ),
-    ).toEqual(new Set([`bounce-${stamp}@example.org`]));
-    await app.withTenant(a.id, (tx) =>
-      cawi.suppress(tx, {
-        tenantId: a.id,
-        email: `bounce-${stamp}@example.org`,
-        reason: 'unsubscribe',
-      }),
-    );
-    await app.withTenant(a.id, (tx) => cawi.unsuppress(tx, `bounce-${stamp}@example.org`));
-    expect(
-      await app.withTenant(a.id, (tx) => cawi.suppressed(tx, [`bounce-${stamp}@example.org`])),
-    ).toEqual(new Set());
-    expect(
-      await app.withTenant(a.id, (tx) =>
-        cawi.bounce(tx, { tenantId: a.id, id: randomUUID(), type: 'hard' }),
-      ),
-    ).toBe(false);
   });
 
   describe('lookups before any context', () => {
@@ -527,7 +430,13 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
       );
       const seen = await app.withTenantOf('invitation_by_token', h, async (tx, found) => ({
         found,
-        row: found ? await cawi.invitationByToken(tx, h) : undefined,
+        row: found
+          ? await tx
+              .selectFrom('invitations')
+              .select('id')
+              .where('token_hash', '=', h)
+              .executeTakeFirst()
+          : undefined,
         others: (await tx.selectFrom('invitations').select('id').execute()).length,
       }));
       expect(seen.found).toMatchObject({ tenantId: a.id });
@@ -563,19 +472,25 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
       ).rejects.toSatisfy(dup);
 
       const pslug = `fb-${stamp}`;
-      const point = await app.withTenant(a.id, (tx) =>
-        cawi.createPoint(tx, {
-          tenantId: a.id,
-          projectId: a.project,
-          name: 'Sala',
-          question: { es: '¿Cómo fue?' },
-          slug: pslug,
-        }),
-      );
+      const point = (
+        await app.withTenant(a.id, (tx) =>
+          new MssqlFeedbackTx(tx, a.id).insertPoint({
+            projectId: a.project,
+            name: 'Sala',
+            question: { es: '¿Cómo fue?' },
+            faces: 5,
+            askComment: true,
+            items: [],
+            slug: pslug,
+          }),
+        )
+      ).id;
       expect(
         await app.withTenantOf('feedback_point_by_slug', pslug, async (_tx, f) => f),
       ).toMatchObject({ id: point, tenantId: a.id });
-      await app.withTenant(a.id, (tx) => cawi.updatePoint(tx, point, { active: false }));
+      await app.withTenant(a.id, (tx) =>
+        new MssqlFeedbackTx(tx, a.id).updatePoint(a.project, point, { active: false }, false),
+      );
       expect(
         await app.withTenantOf('feedback_point_by_slug', pslug, async (_tx, f) => f),
       ).toBeNull();
@@ -590,58 +505,9 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: web surveys, e-mail and feedback', 
     });
   });
 
-  it('collects feedback: versions go up with the questions, a comment may be added once', async () => {
-    const point = await app.withTenant(a.id, (tx) =>
-      cawi.createPoint(tx, {
-        tenantId: a.id,
-        projectId: a.project,
-        name: 'Caritas',
-        question: { es: '¿Le atendieron bien?' },
-        faces: 5,
-        slug: `fbv-${stamp}`,
-      }),
-    );
-    let p = await app.withTenant(a.id, (tx) => cawi.point(tx, point));
-    expect(p).toMatchObject({ version: 1, faces: 5, active: true, ask_comment: true });
-    expect(p!.question).toEqual({ es: '¿Le atendieron bien?' });
-    await app.withTenant(a.id, (tx) => cawi.updatePoint(tx, point, { name: 'Caritas 2' }));
-    expect((await app.withTenant(a.id, (tx) => cawi.point(tx, point)))!.version).toBe(1);
-    await app.withTenant(a.id, (tx) =>
-      cawi.updatePoint(tx, point, { items: [{ id: 'f1', type: 'text' }] }),
-    );
-    p = await app.withTenant(a.id, (tx) => cawi.point(tx, point));
-    expect(p).toMatchObject({ version: 2 });
-    expect(p!.items).toEqual([{ id: 'f1', type: 'text' }]);
-    const add = (score: number, extra: object = {}) =>
-      app.withTenant(a.id, (tx) =>
-        cawi.addResponse(tx, { tenantId: a.id, pointId: point, score, ...extra }),
-      );
-    const r5 = await add(5, {
-      editHash: 'key-1',
-      channel: 'widget',
-      ref: 'ticket-9',
-      answers: { f1: 'bien' },
-    });
-    await add(5);
-    await add(3);
-    await add(1);
-    expect(await app.withTenant(a.id, (tx) => cawi.scoreSummary(tx, point))).toEqual({
-      total: 4,
-      average: 3.5,
-      byScore: { 1: 1, 3: 1, 5: 2 },
-    });
-    const comment = (key: string) =>
-      app.withTenant(a.id, (tx) =>
-        cawi.addCommentOnce(tx, { id: r5, editHash: key, comment: 'Todo bien' }),
-      );
-    expect(await comment('wrong')).toBe(false);
-    expect(await comment('key-1')).toBe(true);
-    expect(await comment('key-1')).toBe(false);
-  });
-
   it('shows another organisation nothing, and refuses its writes', async () => {
     expect(await app.withTenant(b.id, (tx) => cawi.templates(tx, a.project))).toEqual([]);
-    expect(await app.withTenant(b.id, (tx) => cawi.waveProgress(tx, a.project))).toEqual([]);
+    expect(await app.withTenant(b.id, (tx) => cawiTx(tx, b.id).waveCounts(a.project))).toEqual([]);
     expect(
       await app.withTenant(b.id, (tx) =>
         cawi.lease(tx, { now: new Date(Date.now() + 9e9), limit: 100, leaseMs: 1000 }),

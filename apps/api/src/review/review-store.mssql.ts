@@ -3,7 +3,6 @@ import { sql, type Selectable } from 'kysely';
 import { must } from '@wansurvey/schema';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
-import { idOrder } from '../db/mssql/order.js';
 import { FLAG_KINDS } from './flags.js';
 import { readJson } from '../db/mssql/json.js';
 
@@ -11,9 +10,9 @@ import { readJson } from '../db/mssql/json.js';
 type InterviewRow = Selectable<MssqlSchema['interviews']>;
 
 /**
- * Review on SQL Server (Kysely): the review queue, comments, the interview's review status and
- * the corrections a reviewer makes, and the coding of "other, specify" texts, for
- * `review.service.ts`. The rules (who may
+ * Review on SQL Server (Kysely): the review queue, adding comments, the effect of a review on the
+ * case, the numbering of a reviewer's changes, and the coding of "other, specify" texts, for
+ * `review-repo.ts`. The rules (who may
  * move an interview where, how a correction re-runs the logic) stay in the service; this is the
  * data access. Takes the transaction of `MssqlDatabase.withTenant`.
  */
@@ -336,45 +335,7 @@ export class ReviewStore {
     return id;
   }
 
-  async comments(tx: MssqlTx, interviewId: string) {
-    return tx
-      .selectFrom('review_comments')
-      .selectAll()
-      .where('interview_id', '=', interviewId)
-      .orderBy('created_at')
-      .orderBy(idOrder)
-      .execute();
-  }
-
-  async resolveComment(tx: MssqlTx, id: string): Promise<boolean> {
-    const r = await tx
-      .updateTable('review_comments')
-      .set({ resolved_at: sql<Date>`SYSDATETIMEOFFSET()` })
-      .where('id', '=', id)
-      .where('resolved_at', 'is', null)
-      .executeTakeFirst();
-    return Number(r.numUpdatedRows) > 0;
-  }
-
   // Review status of the interview, and what it does to its case
-
-  async setReviewStatus(
-    tx: MssqlTx,
-    interviewId: string,
-    status: string,
-    reviewerId: string,
-  ): Promise<void> {
-    await tx
-      .updateTable('interviews')
-      .set({
-        status,
-        reviewed_by: reviewerId,
-        reviewed_at: sql<Date>`SYSDATETIMEOFFSET()`,
-        updated_at: sql<Date>`SYSDATETIMEOFFSET()`,
-      })
-      .where('id', '=', interviewId)
-      .execute();
-  }
 
   /** An interview sent back: its case is being worked again. */
   async caseInProgress(tx: MssqlTx, caseId: string): Promise<void> {
@@ -450,26 +411,6 @@ export class ReviewStore {
         newValue nvarchar(max), reason nvarchar(450)
       ) j`.execute(tx);
     return seq;
-  }
-
-  /** Writes a corrected snapshot; a device holding a copy takes the new state (version bumped). */
-  async writeCorrection(
-    tx: MssqlTx,
-    interviewId: string,
-    v: { state: unknown; answers: unknown; disposition: string | null },
-  ): Promise<void> {
-    await tx
-      .updateTable('interviews')
-      .set({
-        state: JSON.stringify(v.state),
-        answers: JSON.stringify(v.answers),
-        state_version: sql<number>`state_version + 1`,
-        state_device: REVIEW_DEVICE,
-        disposition: v.disposition,
-        updated_at: sql<Date>`SYSDATETIMEOFFSET()`,
-      })
-      .where('id', '=', interviewId)
-      .execute();
   }
 
   // Coding of "other, specify" texts

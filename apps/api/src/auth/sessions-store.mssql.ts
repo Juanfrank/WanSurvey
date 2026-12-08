@@ -231,23 +231,6 @@ export class SessionsStore {
     return r.used_at === null && new Date(r.expires_at).getTime() > Date.now() ? 'live' : 'spent';
   }
 
-  /** Who a live token of the purpose belongs to, without using it. */
-  async peekToken(
-    tx: MssqlTx,
-    tokenHash: string,
-    purpose: string,
-  ): Promise<{ userId: string; tenantId: string | null } | null> {
-    const r = await tx
-      .selectFrom('user_tokens')
-      .select(['user_id', 'tenant_id'])
-      .where('token_hash', '=', tokenHash)
-      .where('purpose', '=', purpose)
-      .where('used_at', 'is', null)
-      .where('expires_at', '>', instant(new Date()))
-      .executeTakeFirst();
-    return r ? { userId: r.user_id.toLowerCase(), tenantId: lower(r.tenant_id) } : null;
-  }
-
   /** Uses a live token once: true for the one call that gets it, even when two race. */
   async useToken(tx: MssqlTx, tokenHash: string): Promise<boolean> {
     const res = await tx

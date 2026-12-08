@@ -1,13 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CasesStore } from '../../src/cases/cases-store.mssql.js';
 import { CatiStore } from '../../src/cati/cati-store.mssql.js';
 import { createOwnerDb } from '../../src/db/mssql/owner-schema.js';
 import { MssqlDatabase } from '../../src/db/mssql/database.js';
 import { runMssqlMigrations } from '../../src/db/mssql/migrate.js';
 import { InterviewsStore } from '../../src/interviews/interviews-store.mssql.js';
 import { QuestionnaireStore } from '../../src/questionnaires/questionnaire-store.mssql.js';
+import {
+  answerHistory,
+  caseRow,
+  casesTx,
+  catiTx,
+  paradataOf,
+  seedCases,
+  seedInterview,
+  type SeedCase,
+} from './tx.js';
 
 /**
  * Interviews and CATI on SQL Server (mssql/0005): starting on a case, numbered changes replayed
@@ -22,7 +31,6 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
   let app: MssqlDatabase;
   const interviews = new InterviewsStore();
   const cati = new CatiStore();
-  const cases = new CasesStore();
   const questionnaires = new QuestionnaireStore();
   const stamp = Date.now().toString(36);
   const a = { id: randomUUID(), slug: `ia-${stamp}`, project: randomUUID() };
@@ -96,22 +104,15 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
     await app?.destroy();
   });
 
-  const newCase = async (
-    name: string,
-    extra: Partial<Parameters<CasesStore['insertCases']>[1]['cases'][number]> = {},
-  ) => {
+  const newCase = async (name: string, extra: Partial<SeedCase> = {}) => {
     const [id] = await app.withTenant(a.id, (tx) =>
-      cases.insertCases(tx, {
-        tenantId: a.id,
-        projectId: a.project,
-        cases: [
-          {
-            externalId: `${name}-${stamp}`,
-            contacts: [{ type: 'phone', value: '+50255501' }],
-            ...extra,
-          },
-        ],
-      }),
+      seedCases(tx, a.id, a.project, [
+        {
+          externalId: `${name}-${stamp}`,
+          contacts: [{ type: 'phone', value: '+50255501' }],
+          ...extra,
+        },
+      ]),
     );
     return id!;
   };
@@ -120,15 +121,13 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
     over: { id?: string; mode?: string; device?: string } = {},
   ) =>
     app.withTenant(a.id, (tx) =>
-      interviews.start(tx, {
+      seedInterview(tx, a.id, {
         id: over.id ?? randomUUID(),
-        tenantId: a.id,
         projectId: a.project,
         caseId,
         questionnaireVersionId: versionId,
         mode: over.mode ?? 'CATI',
         interviewerId: me,
-        language: 'es',
         context: { region: 'norte' },
         deviceId: over.device ?? 'dev-1',
       }),
@@ -141,8 +140,8 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
     expect(row).toMatchObject({
       status: 'in_progress',
       mode: 'CATI',
-      state_version: 0,
-      entry_pass: 1,
+      stateVersion: 0,
+      entryPass: 1,
       sampled: false,
     });
     expect(row.id.toLowerCase()).toBe(id);
@@ -206,7 +205,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
     await send(1, 3);
     await send(2, 5);
     await Promise.all([send(4, 8), send(4, 8), send(6, 9), send(1, 9)]);
-    const history = await app.withTenant(a.id, (tx) => interviews.answerHistory(tx, row.id));
+    const history = await app.withTenant(a.id, (tx) => answerHistory(tx, row.id));
     expect(history.map((h) => h.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(history[0]).toMatchObject({
       variable: 'Q1',
@@ -224,9 +223,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
         ops: ops(1, 2),
       }),
     );
-    expect(await app.withTenant(a.id, (tx) => interviews.answerHistory(tx, row.id))).toHaveLength(
-      11,
-    );
+    expect(await app.withTenant(a.id, (tx) => answerHistory(tx, row.id))).toHaveLength(11);
   });
 
   it('keeps paradata in order with its payload', async () => {
@@ -251,7 +248,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
       );
     await send();
     await send();
-    const para = await app.withTenant(a.id, (tx) => interviews.paradata(tx, row.id));
+    const para = await app.withTenant(a.id, (tx) => paradataOf(tx, row.id));
     expect(para.map((p) => [p.seq, p.type, p.monotonic_ms, p.payload])).toEqual([
       [1, 'focus', 12.5, { item: 'Q1' }],
       [2, 'blur', null, {}],
@@ -463,15 +460,23 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
       expect(mine(await queue(true))).toEqual([callback, fresh, free, tried]);
     });
 
-    it('lets one caller lock a case at a time, and the same caller again', async () => {
+    it('skips a case another request is locking', async () => {
       const id = await stage(`lock-${stamp}`);
-      const lock = (user: string) =>
-        app.withTenant(a.id, (tx) => cati.lockCase(tx, id, user, 60_000));
-      const results = await Promise.all([lock(me), lock(other)]);
-      expect(results.filter(Boolean)).toHaveLength(1);
-      const winner = results[0] ? me : other;
-      expect(await lock(winner)).toBe(true);
-      expect(await lock(winner === me ? other : me)).toBe(false);
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let held!: () => void;
+      const holding = new Promise<void>((r) => (held = r));
+      const first = app.withTenant(a.id, async (tx) => {
+        const c = await catiTx(tx, a.id).lockSkipping(id);
+        held();
+        await gate;
+        return c;
+      });
+      await holding;
+      const second = await app.withTenant(a.id, (tx) => catiTx(tx, a.id).lockSkipping(id));
+      release();
+      expect((await first)?.id).toBe(id);
+      expect(second).toBeNull();
     });
 
     it('serialises one caller’s requests so they never hold two open calls', async () => {
@@ -479,15 +484,11 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
       await Promise.all(
         Array.from({ length: 5 }, () =>
           app.withTenant(a.id, async (tx) => {
-            await cati.lockUserQueue(tx, a.project, other);
-            const open = await cati.openAttempt(tx, a.project, other);
+            const t = catiTx(tx, a.id);
+            await t.lockQueue(a.project, other);
+            const open = await t.openAttempt(a.project, other);
             if (!open)
-              await cati.startCall(tx, {
-                tenantId: a.id,
-                projectId: a.project,
-                caseId: id,
-                interviewerId: other,
-              });
+              await t.startAttempt({ projectId: a.project, caseId: id, interviewerId: other });
           }),
         ),
       );
@@ -505,37 +506,43 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
     it('records a call, counts it on the case, and then no longer lets it change', async () => {
       const id = await stage(`call-${stamp}`);
       const attempt = await app.withTenant(a.id, async (tx) => {
-        await cati.lockCase(tx, id, me, 60_000);
-        return cati.startCall(tx, {
-          tenantId: a.id,
+        const t = catiTx(tx, a.id);
+        await t.setCallLock(id, me, new Date(Date.now() + 60_000));
+        const started = await t.startAttempt({
           projectId: a.project,
           caseId: id,
           interviewerId: me,
-          numberMasked: '***501',
         });
+        await t.patchAttempt(started.id, { numberMasked: '***501' });
+        return started.id;
       });
       expect(
-        (await app.withTenant(a.id, (tx) => cati.openAttempt(tx, a.project, me)))!.id.toLowerCase(),
+        (await app.withTenant(a.id, (tx) => catiTx(tx, a.id).openAttempt(a.project, me)))!.id,
       ).toBe(attempt);
       const callbackAt = new Date(Math.floor((Date.now() + 3_600_000) / 1000) * 1000);
       await app.withTenant(a.id, async (tx) => {
-        await cati.lockAttempt(tx, attempt);
-        await cati.closeAttempt(tx, attempt, {
+        const t = catiTx(tx, a.id);
+        await t.attemptForUpdate(attempt);
+        await t.patchAttempt(attempt, {
           outcome: 'callback',
           disposition: 'CALLBACK',
           connectedMs: 4000,
           wrapUpMs: 900,
           callbackAt,
           note: 'Llamar tras el almuerzo',
+          endedAt: new Date(),
         });
-        await cati.recordCallOnCase(tx, id, {
-          countAttempt: true,
+        await t.patchCase(id, {
+          attempts: 1,
+          lastAttemptAt: new Date(),
+          callLockUserId: null,
+          callLockUntil: null,
           disposition: 'CALLBACK',
           nextContactAt: callbackAt,
           callbackUserId: me,
         });
       });
-      const c = await app.withTenant(a.id, (tx) => cases.get(tx, a.project, id));
+      const c = await app.withTenant(a.id, (tx) => caseRow(tx, a.project, id));
       expect(c).toMatchObject({
         attempts: 1,
         disposition: 'CALLBACK',
@@ -546,13 +553,13 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
       expect(c!.next_contact_at!.getTime()).toBe(callbackAt.getTime());
       expect(c!.callback_user_id?.toLowerCase()).toBe(me);
       expect(c!.last_attempt_at).toBeInstanceOf(Date);
-      const list = await app.withTenant(a.id, (tx) => cati.attempts(tx, id));
+      const list = await app.withTenant(a.id, (tx) => catiTx(tx, a.id).attempts(id));
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ outcome: 'callback', disposition: 'CALLBACK' });
       // With a disposition the call is history.
       await expect(
         app.withTenant(a.id, (tx) =>
-          cati.closeAttempt(tx, attempt, { outcome: 'answered', disposition: 'COMPLETE' }),
+          catiTx(tx, a.id).patchAttempt(attempt, { outcome: 'answered', disposition: 'COMPLETE' }),
         ),
       ).rejects.toThrow(/cannot change/);
       await expect(
@@ -571,18 +578,18 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
       const id = await stage(`final-${stamp}`);
       const row = await begin(id);
       await app.withTenant(a.id, async (tx) => {
-        await cati.breakOff(tx, row.id, 'BREAK_OFF');
-        await cati.recordCallOnCase(tx, id, {
-          countAttempt: true,
+        const t = catiTx(tx, a.id);
+        await t.breakOff(row.id, 'BREAK_OFF', new Date());
+        await t.patchCase(id, {
+          attempts: 1,
           disposition: 'BREAK_OFF',
-          finalise: true,
-          nextContactAt: new Date(),
+          status: 'finalised',
+          nextContactAt: null,
         });
       });
       const [i, c] = await app.withTenant(
         a.id,
-        async (tx) =>
-          [await interviews.get(tx, row.id), await cases.get(tx, a.project, id)] as const,
+        async (tx) => [await interviews.get(tx, row.id), await caseRow(tx, a.project, id)] as const,
       );
       expect(i).toMatchObject({ status: 'broken_off', disposition: 'BREAK_OFF' });
       expect(c).toMatchObject({
@@ -595,14 +602,16 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
       await app.withTenant(a.id, (tx) =>
         interviews.markSubmitted(tx, done.id, { disposition: 'COMPLETE' }),
       );
-      await app.withTenant(a.id, (tx) => cati.breakOff(tx, done.id, 'BREAK_OFF'));
+      await app.withTenant(a.id, (tx) =>
+        catiTx(tx, a.id).breakOff(done.id, 'BREAK_OFF', new Date()),
+      );
       expect((await app.withTenant(a.id, (tx) => interviews.get(tx, done.id)))!.status).toBe(
         'submitted',
       );
     });
   });
 
-  it('expires overdue cases, leaving those downloaded, locked or being interviewed', async () => {
+  it('expires cases past their deadline, leaving those downloaded, locked or being interviewed', async () => {
     const project = randomUUID();
     await owner((db) =>
       sql`INSERT INTO projects (id, tenant_id, status, name, code) VALUES (${project}, ${a.id}, 'active', 'Exp', ${'EX-' + stamp})`.execute(
@@ -610,16 +619,18 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
       ),
     );
     const ids = await app.withTenant(a.id, (tx) =>
-      cases.insertCases(tx, {
-        tenantId: a.id,
-        projectId: project,
-        cases: ['old', 'recent', 'device', 'locked', 'open'].map((n) => ({ externalId: n })),
-      }),
+      seedCases(
+        tx,
+        a.id,
+        project,
+        ['old', 'recent', 'device', 'locked', 'open'].map((n) => ({ externalId: n })),
+      ),
     );
     const [old, recent, device, locked, open] = ids as [string, string, string, string, string];
     await owner(async (db) => {
       for (const id of ids)
-        await sql`UPDATE cases SET status = 'assigned', assigned_to = ${me}, assigned_at = DATEADD(day, ${id === recent ? -1 : -10}, SYSDATETIMEOFFSET()) WHERE id = ${id}`.execute(
+        await sql`UPDATE cases SET status = 'assigned', assigned_to = ${me}, assigned_at = DATEADD(day, -10, SYSDATETIMEOFFSET()),
+            due_at = DATEADD(day, ${id === recent ? 1 : -1}, SYSDATETIMEOFFSET()) WHERE id = ${id}`.execute(
           db,
         );
       await sql`UPDATE cases SET checked_out_device = 'tablet' WHERE id = ${device}`.execute(db);
@@ -628,26 +639,26 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
       );
     });
     await app.withTenant(a.id, (tx) =>
-      interviews.start(tx, {
+      seedInterview(tx, a.id, {
         id: randomUUID(),
-        tenantId: a.id,
         projectId: project,
         caseId: open,
         questionnaireVersionId: versionId,
         mode: 'CAPI',
         interviewerId: me,
-        language: 'es',
-        context: {},
-        deviceId: 'd',
       }),
     );
     const expired = await app.withTenant(a.id, (tx) =>
-      cases.expireOverdue(tx, { projectId: project, days: 7 }),
+      casesTx(tx, a.id).expireDue(project, new Date()),
     );
     expect(expired.map((e) => e.id)).toEqual([old]);
     expect(expired[0]!.assignedTo).toBe(me);
     const states = await app.withTenant(a.id, (tx) =>
-      cases.list(tx, { projectId: project }, { limit: 10 }),
+      tx
+        .selectFrom('cases')
+        .select(['external_id', 'status', 'disposition'])
+        .where('project_id', '=', project)
+        .execute(),
     );
     expect(
       Object.fromEntries(states.map((c) => [c.external_id, c.disposition ?? c.status])),
@@ -676,17 +687,13 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
     ).toEqual([]);
     await expect(
       app.withTenant(b.id, (tx) =>
-        interviews.start(tx, {
+        seedInterview(tx, a.id, {
           id: randomUUID(),
-          tenantId: a.id,
           projectId: a.project,
           caseId: null,
           questionnaireVersionId: versionId,
           mode: 'CATI',
           interviewerId: me,
-          language: 'es',
-          context: {},
-          deviceId: 'd',
         }),
       ),
     ).rejects.toThrow();

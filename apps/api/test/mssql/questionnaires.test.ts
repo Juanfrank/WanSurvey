@@ -8,6 +8,7 @@ import {
   DraftConflict,
   QuestionnaireStore,
 } from '../../src/questionnaires/questionnaire-store.mssql.js';
+import { questionnairesTx } from './tx.js';
 
 /**
  * The questionnaire vertical on SQL Server (mssql/0002): drafts with compare-and-swap saves,
@@ -39,6 +40,12 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: questionnaires', () => {
           owner,
         );
       }
+      await sql`INSERT INTO users (id, email, name) VALUES (${user}, ${`qu-${stamp}@example.org`}, 'Qu')`.execute(
+        owner,
+      );
+      await sql`INSERT INTO tenant_members (id, tenant_id, user_id, status) VALUES (${randomUUID()}, ${a.id}, ${user}, 'active')`.execute(
+        owner,
+      );
     } finally {
       await owner.destroy();
     }
@@ -63,7 +70,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: questionnaires', () => {
     const q = await app.withTenant(a.id, (tx) => store.get(tx, a.project, id));
     expect(q).toMatchObject({ name: 'Encuesta 1', state: 'active', draft_revision: 1 });
     expect(q!.draft).toEqual(draft('Encuesta 1'));
-    const list = await app.withTenant(a.id, (tx) => store.list(tx, a.project));
+    const list = await app.withTenant(a.id, (tx) => questionnairesTx(tx, a.id).list(a.project));
     expect(list.map((r) => r.id.toLowerCase())).toContain(id);
   });
 
@@ -115,7 +122,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: questionnaires', () => {
       });
     const published = await Promise.all([publish(1), publish(2), publish(3)]);
     expect(published.map((p) => p.version).sort()).toEqual([1, 2, 3]);
-    const versions = await app.withTenant(a.id, (tx) => store.versions(tx, id));
+    const versions = await app.withTenant(a.id, (tx) => questionnairesTx(tx, a.id).versions(id));
     expect(versions.map((v) => v.version)).toEqual([3, 2, 1]);
     const latest = await app.withTenant(a.id, (tx) => store.latestVersion(tx, id));
     expect(latest).toMatchObject({ version: 3, status: 'published' });
@@ -170,7 +177,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: questionnaires', () => {
       await owner.destroy();
     }
     // Retiring is allowed once; going back is not.
-    await app.withTenant(a.id, (tx) => store.retire(tx, id, 1));
+    await app.withTenant(a.id, (tx) => questionnairesTx(tx, a.id).retire(id, 1));
     const retired = await app.withTenant(a.id, (tx) => store.latestVersion(tx, id));
     expect(retired).toMatchObject({ status: 'retired' });
     expect(retired!.retired_at).toBeInstanceOf(Date);
@@ -231,8 +238,8 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: questionnaires', () => {
     );
     await app.withTenant(a.id, (tx) => store.resolveThread(tx, reply, user, true));
     await app.withTenant(a.id, (tx) => store.resolveThread(tx, root, user, true));
-    const rows = await app.withTenant(a.id, (tx) => store.comments(tx, id));
-    const byBody = Object.fromEntries(rows.map((r) => [r.body, r.resolved_at !== null]));
+    const rows = await app.withTenant(a.id, (tx) => questionnairesTx(tx, a.id).comments(id));
+    const byBody = Object.fromEntries(rows.map((r) => [r.body, r.resolvedAt !== null]));
     expect(byBody).toEqual({ '¿Y esta pregunta?': true, Sí: false });
   });
 
@@ -250,10 +257,12 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: questionnaires', () => {
         ),
       ),
     );
-    const seen = await app.withTenant(a.id, (tx) => store.presence(tx, id));
+    const editors = (since: Date) =>
+      app.withTenant(a.id, (tx) => questionnairesTx(tx, a.id).editors(id, since));
+    const seen = await editors(new Date(Date.now() - 30_000));
     expect(seen).toHaveLength(1);
-    expect(seen[0]!.user_id.toLowerCase()).toBe(user);
-    expect(await app.withTenant(a.id, (tx) => store.presence(tx, id, 0))).toHaveLength(0);
+    expect(seen[0]!.userId).toBe(user);
+    expect(await editors(new Date(Date.now() + 60_000))).toHaveLength(0);
   });
 
   it('searches the library by name (with wildcard characters taken literally) and by tag', async () => {
@@ -272,20 +281,26 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: questionnaires', () => {
     await save(`Bloque 100% ${stamp}`, ['salud']);
     await save(`Bloque ${stamp} otro`, ['hogar', 'salud']);
     const byText = await app.withTenant(a.id, (tx) =>
-      store.searchLibrary(tx, { text: `100% ${stamp}` }),
+      questionnairesTx(tx, a.id).libraryList({ text: `100% ${stamp}` }),
     );
     expect(byText.map((r) => r.name)).toEqual([`Bloque 100% ${stamp}`]);
-    const wildcard = await app.withTenant(a.id, (tx) => store.searchLibrary(tx, { text: '%' }));
+    const wildcard = await app.withTenant(a.id, (tx) =>
+      questionnairesTx(tx, a.id).libraryList({ text: '%' }),
+    );
     expect(wildcard.map((r) => r.name)).toEqual([`Bloque 100% ${stamp}`]);
-    const byTag = await app.withTenant(a.id, (tx) => store.searchLibrary(tx, { tag: 'hogar' }));
+    const byTag = await app.withTenant(a.id, (tx) =>
+      questionnairesTx(tx, a.id).libraryList({ tag: 'hogar' }),
+    );
     expect(byTag.map((r) => r.name)).toEqual([`Bloque ${stamp} otro`]);
     expect(byTag[0]!.tags).toEqual(['hogar', 'salud']);
     expect(byTag[0]!.languages).toEqual(['es']);
-    for (const r of await app.withTenant(a.id, (tx) => store.searchLibrary(tx, { tag: 'salud' })))
+    for (const r of await app.withTenant(a.id, (tx) =>
+      questionnairesTx(tx, a.id).libraryList({ tag: 'salud' }),
+    ))
       await app.withTenant(a.id, (tx) => store.deleteLibraryItem(tx, r.id));
-    expect(await app.withTenant(a.id, (tx) => store.searchLibrary(tx, { tag: 'salud' }))).toEqual(
-      [],
-    );
+    expect(
+      await app.withTenant(a.id, (tx) => questionnairesTx(tx, a.id).libraryList({ tag: 'salud' })),
+    ).toEqual([]);
   });
 
   it('deletes only a questionnaire never published, with its scenarios, comments and presence', async () => {
@@ -348,7 +363,9 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: questionnaires', () => {
   it('shows another organisation nothing, and refuses its writes', async () => {
     const id = await create(a, 'Private');
     expect(await app.withTenant(b.id, (tx) => store.get(tx, a.project, id))).toBeUndefined();
-    expect(await app.withTenant(b.id, (tx) => store.list(tx, a.project))).toEqual([]);
+    expect(await app.withTenant(b.id, (tx) => questionnairesTx(tx, a.id).list(a.project))).toEqual(
+      [],
+    );
     await expect(
       app.withTenant(b.id, (tx) =>
         store.create(tx, {

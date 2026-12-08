@@ -306,7 +306,7 @@ export interface QuestionnairesRepo {
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
-class MssqlQuestionnairesTx implements QuestionnairesTx {
+export class MssqlQuestionnairesTx implements QuestionnairesTx {
   constructor(
     private readonly tx: MssqlTx,
     private readonly tenantId: string,

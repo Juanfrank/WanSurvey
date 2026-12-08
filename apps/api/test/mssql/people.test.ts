@@ -141,8 +141,10 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: people', () => {
     await app.withTenant(a.id, (tx) => store.setMemberStatus(tx, luis, 'active'));
     expect((await app.withTenant(a.id, (tx) => store.member(tx, luis)))!.deactivatedAt).toBeNull();
     // Deactivated in one organisation, still invited in the other.
-    await app.withTenant(a.id, (tx) =>
-      store.updateMember(tx, luis, { idCode: 'X-1', phoneExtension: '204' }),
+    await owner((db) =>
+      sql`UPDATE tenant_members SET id_code = 'X-1', phone_extension = '204' WHERE user_id = ${luis} AND tenant_id = ${a.id}`.execute(
+        db,
+      ),
     );
     expect(await app.withTenant(a.id, (tx) => store.member(tx, luis))).toMatchObject({
       idCode: 'X-1',

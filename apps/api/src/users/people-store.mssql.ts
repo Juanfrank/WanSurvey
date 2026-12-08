@@ -278,20 +278,4 @@ export class PeopleStore {
       .executeTakeFirst();
     return Number(res.numUpdatedRows) === 1;
   }
-
-  /** The member fields only the organisation owns. */
-  async updateMember(
-    tx: MssqlTx,
-    userId: string,
-    v: Partial<{ idCode: string | null; phoneExtension: string | null }>,
-  ): Promise<void> {
-    await tx
-      .updateTable('tenant_members')
-      .set({
-        ...(v.idCode !== undefined ? { id_code: v.idCode } : {}),
-        ...(v.phoneExtension !== undefined ? { phone_extension: v.phoneExtension } : {}),
-      })
-      .where('user_id', '=', userId)
-      .execute();
-  }
 }

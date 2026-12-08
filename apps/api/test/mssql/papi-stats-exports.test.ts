@@ -1,20 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CasesStore } from '../../src/cases/cases-store.mssql.js';
 import { createOwnerDb } from '../../src/db/mssql/owner-schema.js';
 import { MssqlDatabase } from '../../src/db/mssql/database.js';
 import { runMssqlMigrations } from '../../src/db/mssql/migrate.js';
-import { ExportsStore, EXPORT_STUCK_MS } from '../../src/exports/exports-store.mssql.js';
 import { InterviewsStore } from '../../src/interviews/interviews-store.mssql.js';
-import { PapiStore, SCAN_MAX_ATTEMPTS } from '../../src/papi/papi-store.mssql.js';
-import { QuestionnaireStore } from '../../src/questionnaires/questionnaire-store.mssql.js';
 import { StatsStore } from '../../src/stats/stats-store.mssql.js';
+import { createQuestionnaire } from './fixtures.js';
+import { analysisTx, exportsTx, papiTx, seedCases, seedInterview } from './tx.js';
 
 /**
- * Paper, statistics and exports on SQL Server (mssql/0008): double-entry differences, scanned
- * batches and their pages, daily figures by the project's local day, export jobs and their pages,
- * summary links, and isolation by organisation. Runs only where a SQL Server is given.
+ * Paper, statistics and exports on SQL Server (mssql/0008): double-entry differences, daily
+ * figures by the project's local day, export jobs and the pages of interviews they read, summary
+ * links, and isolation by organisation. Scanned batches and the claims of export and scan jobs
+ * are in scans-http.test.ts and job-claims.test.ts. Runs only where a SQL Server is given.
  */
 const ADMIN = process.env.MSSQL_ADMIN_URL;
 const APP = process.env.MSSQL_URL;
@@ -22,12 +21,8 @@ const dup = (e: unknown) => [2601, 2627].includes((e as { number?: number }).num
 
 describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () => {
   let app: MssqlDatabase;
-  const papi = new PapiStore();
   const stats = new StatsStore();
-  const exportsStore = new ExportsStore();
   const interviews = new InterviewsStore();
-  const cases = new CasesStore();
-  const questionnaires = new QuestionnaireStore();
   const stamp = Date.now().toString(36);
   const TZ = 'America/Guatemala';
   const a = { id: randomUUID(), slug: `pa-${stamp}`, project: randomUUID() };
@@ -70,25 +65,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
         );
       }
     });
-    q = await app.withTenant(a.id, (tx) =>
-      questionnaires.create(tx, {
-        tenantId: a.id,
-        projectId: a.project,
-        name: 'Q',
-        draft: {},
-        userId: user,
-      }),
-    );
-    await app.withTenant(a.id, (tx) =>
-      questionnaires.publish(tx, {
-        tenantId: a.id,
-        questionnaireId: q,
-        definition: {},
-        compiled: { hash: 'p1' },
-        mapping: null,
-        userId: user,
-      }),
-    );
+    q = await owner((db) => createQuestionnaire(db, a.id, a.project, { publish: true }));
     versionId = await app.withTenant(a.id, async (tx) =>
       (
         await tx
@@ -129,18 +106,14 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
   ) => {
     const id = randomUUID();
     await app.withTenant(a.id, (tx) =>
-      interviews.start(tx, {
+      seedInterview(tx, a.id, {
         id,
-        tenantId: a.id,
         projectId,
         caseId: null,
         questionnaireVersionId: versionId,
         mode: over.mode ?? 'CATI',
         interviewerId: over.interviewer === undefined ? ana : over.interviewer,
-        language: 'es',
-        context: {},
-        deviceId: 'd',
-        entryPass: over.entryPass,
+        ...(over.entryPass === undefined ? {} : { entryPass: over.entryPass }),
       }),
     );
     await owner((db) =>
@@ -152,14 +125,10 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
   };
 
   describe('paper', () => {
-    it('records the differences of a double entry once per variable, and resolves each once', async () => {
+    it('records the differences of a double entry once per variable, and lists and resolves them', async () => {
       const proj = await project('dbl');
       const [caseId] = await app.withTenant(a.id, (tx) =>
-        cases.insertCases(tx, {
-          tenantId: a.id,
-          projectId: proj,
-          cases: [{ externalId: 'form-1' }],
-        }),
+        seedCases(tx, a.id, proj, [{ externalId: 'form-1' }]),
       );
       const first = await iv(proj);
       const second = await iv(proj, { entryPass: 2 });
@@ -169,179 +138,77 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
       ];
       const add = (d = differences) =>
         app.withTenant(a.id, (tx) =>
-          papi.addMismatches(tx, {
-            tenantId: a.id,
-            projectId: proj,
-            caseId: caseId!,
-            firstInterviewId: first,
-            secondInterviewId: second,
-            differences: d,
-          }),
+          papiTx(tx, a.id).insertMismatches(
+            d.map((x) => ({
+              projectId: proj,
+              caseId: caseId!,
+              firstInterviewId: first,
+              secondInterviewId: second,
+              ...x,
+            })),
+          ),
         );
       await add();
       await expect(add()).rejects.toSatisfy(dup);
       await add([]);
-      const open = await app.withTenant(a.id, (tx) => papi.mismatches(tx, proj));
-      expect(open.map((m) => [m.external_id, m.variable, m.first_value, m.second_value])).toEqual([
+      const open = await app.withTenant(a.id, (tx) => papiTx(tx, a.id).mismatches(proj, 'open'));
+      expect(open.map((m) => [m.externalId, m.variable, m.firstValue, m.secondValue])).toEqual([
         ['form-1', 'P1', 'a', 'b'],
         ['form-1', 'P2', { code: 1 }, null],
       ]);
-      expect(await app.withTenant(a.id, (tx) => papi.openMismatches(tx, caseId!))).toBe(2);
-      const resolve = (id: string, value: unknown) =>
-        app.withTenant(a.id, (tx) =>
-          papi.resolveMismatch(tx, { projectId: proj, id, value, userId: user }),
-        );
-      const results = await Promise.all([resolve(open[0]!.id, 'a'), resolve(open[0]!.id, 'b')]);
-      expect(results.filter(Boolean)).toHaveLength(1);
-      expect(await resolve(open[0]!.id, 'c')).toBe(false);
-      expect(await app.withTenant(a.id, (tx) => papi.openMismatches(tx, caseId!))).toBe(1);
-      const all = await app.withTenant(a.id, (tx) => papi.mismatches(tx, proj, 'resolved'));
-      expect(all).toHaveLength(1);
-      expect(all[0]).toMatchObject({ variable: 'P1', status: 'resolved', resolver: 'S0' });
-      expect(await app.withTenant(a.id, (tx) => papi.mismatches(tx, proj, 'all'))).toHaveLength(2);
-    });
-
-    it('takes a scanned batch once, and again only when its worker was lost, up to the attempts allowed', async () => {
-      const proj = await project('scan');
-      const pdf = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 256));
-      const id = await app.withTenant(a.id, (tx) =>
-        papi.addBatch(tx, {
-          tenantId: a.id,
-          projectId: proj,
-          uploadedBy: user,
-          fileName: 'lote.pdf',
-          pdf,
-        }),
+      expect(await app.withTenant(a.id, (tx) => papiTx(tx, a.id).openMismatches(second))).toBe(2);
+      await app.withTenant(a.id, async (tx) => {
+        const t = papiTx(tx, a.id);
+        expect(await t.lockMismatch(proj, open[0]!.id)).toMatchObject({ status: 'open' });
+        await t.resolveMismatch(open[0]!.id, { value: 'a', by: user, at: new Date() });
+      });
+      expect(await app.withTenant(a.id, (tx) => papiTx(tx, a.id).openMismatches(second))).toBe(1);
+      const resolved = await app.withTenant(a.id, (tx) =>
+        papiTx(tx, a.id).mismatches(proj, 'resolved'),
       );
-      const claims = await Promise.all(
-        Array.from({ length: 6 }, () => app.withTenant(a.id, (tx) => papi.claimBatch(tx, id))),
-      );
-      expect(claims.filter((c) => c !== null)).toHaveLength(1);
-      const got = claims.find((c) => c)!;
-      expect(got).toMatchObject({ status: 'running', attempts: 1 });
-      expect(Buffer.compare(got.pdf!, pdf)).toBe(0);
-      // Running now: nobody else takes it, until it has been running for too long.
-      expect(await app.withTenant(a.id, (tx) => papi.claimBatch(tx, id))).toBeNull();
-      const lost = new Date(Date.now() + 3_600_000);
-      const again = await app.withTenant(a.id, (tx) => papi.claimBatch(tx, id, lost));
-      expect(again).toMatchObject({ attempts: 2 });
+      expect(resolved).toHaveLength(1);
+      expect(resolved[0]).toMatchObject({ variable: 'P1', status: 'resolved', resolvedBy: 'S0' });
       expect(
-        await app.withTenant(a.id, (tx) =>
-          papi.claimBatch(tx, id, new Date(lost.getTime() + 3_600_000)),
-        ),
-      ).toMatchObject({ attempts: 3 });
-      expect(SCAN_MAX_ATTEMPTS).toBe(3);
-      expect(
-        await app.withTenant(a.id, (tx) =>
-          papi.claimBatch(tx, id, new Date(lost.getTime() + 7_200_000)),
-        ),
-      ).toBeNull();
+        await app.withTenant(a.id, (tx) => papiTx(tx, a.id).mismatches(proj, 'all')),
+      ).toHaveLength(2);
     });
+  });
 
-    it('keeps forms and page images, drops the PDF once read, and deletes a batch with all of it', async () => {
-      const proj = await project('pages');
-      const [caseId] = await app.withTenant(a.id, (tx) =>
-        cases.insertCases(tx, { tenantId: a.id, projectId: proj, cases: [{ externalId: 'f1' }] }),
-      );
-      const batch = await app.withTenant(a.id, (tx) =>
-        papi.addBatch(tx, {
-          tenantId: a.id,
-          projectId: proj,
-          uploadedBy: user,
-          fileName: 'x.pdf',
-          pdf: Buffer.from('%PDF'),
-        }),
-      );
-      await app.withTenant(a.id, (tx) => papi.claimBatch(tx, batch));
-      const form = await app.withTenant(a.id, (tx) =>
-        papi.addForm(tx, {
-          tenantId: a.id,
-          projectId: proj,
-          batchId: batch,
-          caseId: caseId!,
-          questionnaireVersionId: versionId,
-          lang: 'es',
-          status: 'review',
-          pagesExpected: 2,
-          pagesFound: [1, 2],
-          issues: [{ name: 'P3', kind: 'double_mark', detail: 'A y B' }],
-        }),
-      );
-      const image = Buffer.from(Array.from({ length: 70_000 }, (_, i) => (i * 7) % 256));
-      await app.withTenant(a.id, (tx) =>
-        papi.addPages(tx, {
-          tenantId: a.id,
-          batchId: batch,
-          pages: [
-            {
-              pageNo: 1,
-              formId: form,
-              formPage: 1,
-              transform: { a: 1 },
-              width: 800,
-              height: 1100,
-              image,
-            },
-            { pageNo: 2, formId: form, formPage: 2, width: 800, height: 1100, image },
-            { pageNo: 3, problem: 'no_code', width: 800, height: 1100, image: Buffer.from('x') },
-          ],
-        }),
-      );
-      await app.withTenant(a.id, (tx) => papi.finishBatch(tx, batch, { pages: 3 }));
-      const batches = await app.withTenant(a.id, (tx) => papi.batches(tx, proj));
-      expect(batches[0]).toMatchObject({ file_name: 'x.pdf', status: 'done', pages: 3 });
-      const claimed = await app.withTenant(a.id, (tx) =>
-        tx
-          .selectFrom('papi_scan_batches')
-          .select('pdf')
-          .where('id', '=', batch)
-          .executeTakeFirstOrThrow(),
-      );
-      expect(claimed.pdf).toBeNull();
-      const forms = await app.withTenant(a.id, (tx) => papi.forms(tx, batch));
-      expect(forms[0]).toMatchObject({
-        lang: 'es',
-        status: 'review',
-        pages_found: [1, 2],
-        issues: [{ name: 'P3', kind: 'double_mark', detail: 'A y B' }],
-      });
-      await app.withTenant(a.id, (tx) =>
-        papi.setFormStatus(tx, form, { status: 'done', issues: [] }),
-      );
-      expect((await app.withTenant(a.id, (tx) => papi.forms(tx, batch)))[0]).toMatchObject({
-        status: 'done',
-        issues: [],
-      });
-      const pages = await app.withTenant(a.id, (tx) => papi.pages(tx, batch));
-      expect(pages.map((p) => [p.page_no, p.problem, p.transform])).toEqual([
-        [1, null, { a: 1 }],
-        [2, null, null],
-        [3, 'no_code', null],
-      ]);
-      const img = await app.withTenant(a.id, (tx) => papi.pageImage(tx, pages[0]!.id));
-      expect(Buffer.compare(img!, image)).toBe(0);
-      await app.withTenant(a.id, (tx) => papi.deleteBatch(tx, batch));
-      expect(await app.withTenant(a.id, (tx) => papi.batches(tx, proj))).toEqual([]);
-      expect(await app.withTenant(a.id, (tx) => papi.pages(tx, batch))).toEqual([]);
+  /** The daily figures of a project as stored, for assertions. */
+  const daily = (
+    tenant: string,
+    f: { projectId: string; from?: string; to?: string; mode?: string },
+  ) =>
+    app.withTenant(tenant, async (tx) => {
+      let query = tx
+        .selectFrom('stats_daily')
+        .select([
+          sql<string>`CONVERT(varchar(10), day, 23)`.as('day'),
+          'mode',
+          'interviewer_id',
+          'submitted',
+          'completes',
+          'approved',
+          'rejected',
+          'active_ms',
+        ])
+        .where('project_id', '=', f.projectId);
+      if (f.from) query = query.where('day', '>=', sql<Date>`CAST(${f.from} AS date)`);
+      if (f.to) query = query.where('day', '<=', sql<Date>`CAST(${f.to} AS date)`);
+      if (f.mode) query = query.where('mode', '=', f.mode);
+      const rows = await query.orderBy('day').orderBy('mode').orderBy('interviewer_id').execute();
+      return rows.map((r) => ({
+        ...r,
+        interviewer_id: r.interviewer_id?.toLowerCase() ?? null,
+        active_ms: Number(r.active_ms),
+      }));
     });
-
-    it('fails a batch with its reason', async () => {
-      const proj = await project('fail');
-      const batch = await app.withTenant(a.id, (tx) =>
-        papi.addBatch(tx, {
-          tenantId: a.id,
-          projectId: proj,
-          uploadedBy: null,
-          fileName: 'bad.pdf',
-          pdf: Buffer.from('nope'),
-        }),
-      );
-      await app.withTenant(a.id, (tx) => papi.failBatch(tx, batch, 'Not a PDF'));
-      expect((await app.withTenant(a.id, (tx) => papi.batches(tx, proj)))[0]).toMatchObject({
-        status: 'failed',
-        error: 'Not a PDF',
-      });
-    });
+  const sum = (rows: Awaited<ReturnType<typeof daily>>) => ({
+    submitted: rows.reduce((n, r) => n + r.submitted, 0),
+    completes: rows.reduce((n, r) => n + r.completes, 0),
+    approved: rows.reduce((n, r) => n + r.approved, 0),
+    rejected: rows.reduce((n, r) => n + r.rejected, 0),
+    activeMs: rows.reduce((n, r) => n + r.active_ms, 0),
   });
 
   describe('statistics', () => {
@@ -373,7 +240,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
       await refresh('2026-11-01');
       await refresh('2026-11-02');
       await refresh('2026-11-02');
-      const rows = await app.withTenant(a.id, (tx) => stats.daily(tx, { projectId: proj }));
+      const rows = await daily(a.id, { projectId: proj });
       expect(
         rows.map((r) => [
           r.day,
@@ -390,8 +257,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
         ['2026-11-02', 'CATI', ana, 4, 2, 1, 1, 5000],
         ['2026-11-02', 'CAWI', null, 1, 1, 0, 0, 4000],
       ]);
-      const total = await app.withTenant(a.id, (tx) => stats.totals(tx, { projectId: proj }));
-      expect(total).toEqual({
+      expect(sum(rows)).toEqual({
         submitted: 6,
         completes: 4,
         approved: 1,
@@ -399,13 +265,9 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
         activeMs: 9100,
       });
       expect(
-        await app.withTenant(a.id, (tx) =>
-          stats.totals(tx, { projectId: proj, from: '2026-11-02', to: '2026-11-02' }),
-        ),
+        sum(await daily(a.id, { projectId: proj, from: '2026-11-02', to: '2026-11-02' })),
       ).toMatchObject({ submitted: 5 });
-      expect(
-        await app.withTenant(a.id, (tx) => stats.daily(tx, { projectId: proj, mode: 'CAWI' })),
-      ).toHaveLength(1);
+      expect(await daily(a.id, { projectId: proj, mode: 'CAWI' })).toHaveLength(1);
       expect(await app.withTenant(a.id, (tx) => stats.timezone(tx, proj))).toBe(TZ);
       expect(await app.withTenant(a.id, (tx) => stats.timezone(tx, randomUUID()))).toBeUndefined();
       // Refreshes of the same day at once (two jobs, I14): each waits for the one before, none
@@ -415,9 +277,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
       );
       await Promise.all(Array.from({ length: 4 }, () => refresh('2026-11-02')));
       expect(
-        await app.withTenant(a.id, (tx) =>
-          stats.totals(tx, { projectId: proj, from: '2026-11-02', to: '2026-11-02' }),
-        ),
+        sum(await daily(a.id, { projectId: proj, from: '2026-11-02', to: '2026-11-02' })),
       ).toMatchObject({ submitted: 5 });
     });
 
@@ -432,7 +292,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
         );
       expect(await all()).toBe(4);
       expect(await all()).toBe(4);
-      const rows = await app.withTenant(a.id, (tx) => stats.daily(tx, { projectId: proj }));
+      const rows = await daily(a.id, { projectId: proj });
       expect(rows.map((r) => [r.day, r.mode, r.submitted])).toEqual([
         ['2026-10-30', 'CAWI', 2],
         ['2026-11-02', 'CATI', 1],
@@ -447,66 +307,62 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
   });
 
   describe('exports', () => {
-    const create = (proj: string, options: Record<string, unknown> = { format: 'csv' }) =>
-      app.withTenant(a.id, (tx) =>
-        exportsStore.create(tx, {
-          tenantId: a.id,
-          projectId: proj,
-          questionnaireId: q,
-          requestedBy: user,
-          options,
-        }),
+    const create = (proj: string) =>
+      app.withTenant(
+        a.id,
+        async (tx) =>
+          (
+            await exportsTx(tx, a.id).createExport({
+              projectId: proj,
+              questionnaireId: q,
+              requestedBy: user,
+              options: { format: 'csv' },
+            })
+          ).id,
       );
 
-    it('takes an export once, again when its worker was lost, and requeues a failed attempt', async () => {
+    it('takes an export once, and again after a failed attempt is requeued', async () => {
       const proj = await project('job');
       const id = await create(proj);
       const claims = await Promise.all(
-        Array.from({ length: 5 }, () => app.withTenant(a.id, (tx) => exportsStore.claim(tx, id))),
+        Array.from({ length: 5 }, () =>
+          app.withTenant(a.id, (tx) => exportsTx(tx, a.id).claimExport(id)),
+        ),
       );
       expect(claims.filter((c) => c)).toHaveLength(1);
-      expect(claims.find((c) => c)).toMatchObject({
-        status: 'running',
-        attempts: 1,
-        options: { format: 'csv' },
-      });
-      expect(await app.withTenant(a.id, (tx) => exportsStore.claim(tx, id))).toBeNull();
-      await app.withTenant(a.id, (tx) => exportsStore.failed(tx, id, 'storage away', false));
-      expect(await app.withTenant(a.id, (tx) => exportsStore.get(tx, id))).toMatchObject({
+      const got = claims.find((c) => c)!;
+      expect(got).toMatchObject({ status: 'running', attempts: 1, options: { format: 'csv' } });
+      expect(await app.withTenant(a.id, (tx) => exportsTx(tx, a.id).claimExport(id))).toBeNull();
+      expect(
+        await app.withTenant(a.id, (tx) => exportsTx(tx, a.id).requeueExport(id, got.claimToken!)),
+      ).toBe(true);
+      expect(await app.withTenant(a.id, (tx) => exportsTx(tx, a.id).exportRow(id))).toMatchObject({
         status: 'queued',
-        error: 'storage away',
       });
-      const second = await app.withTenant(a.id, (tx) => exportsStore.claim(tx, id));
+      const second = await app.withTenant(a.id, (tx) => exportsTx(tx, a.id).claimExport(id));
       expect(second).toMatchObject({ attempts: 2 });
-      const lost = new Date(Date.now() + EXPORT_STUCK_MS + 60_000);
-      expect(await app.withTenant(a.id, (tx) => exportsStore.claim(tx, id, lost))).toMatchObject({
-        attempts: 3,
-      });
       expect(
         await app.withTenant(a.id, (tx) =>
-          exportsStore.claim(tx, id, new Date(lost.getTime() + 3_600_000)),
+          exportsTx(tx, a.id).finishExport(id, second!.claimToken!, {
+            fileName: 'datos.zip',
+            contentType: 'application/zip',
+            storageKey: `exports/${id}.zip`,
+            size: 1234,
+            rows: 99,
+          }),
         ),
-      ).toBeNull();
-      await app.withTenant(a.id, (tx) =>
-        exportsStore.done(tx, id, {
-          fileName: 'datos.zip',
-          contentType: 'application/zip',
-          storageKey: `exports/${id}.zip`,
-          size: 1234,
-          rows: 99,
-        }),
-      );
-      expect(await app.withTenant(a.id, (tx) => exportsStore.get(tx, id))).toMatchObject({
+      ).toBe(true);
+      expect(await app.withTenant(a.id, (tx) => exportsTx(tx, a.id).exportRow(id))).toMatchObject({
         status: 'done',
-        file_name: 'datos.zip',
+        fileName: 'datos.zip',
         rows: 99,
         error: null,
       });
-      const list = await app.withTenant(a.id, (tx) => exportsStore.list(tx, proj));
+      const list = await app.withTenant(a.id, (tx) => exportsTx(tx, a.id).listExports(proj));
       expect(list.map((e) => e.status)).toEqual(['done']);
     });
 
-    it('purges old exports and returns the files to delete', async () => {
+    it('expires old exports and returns the files to delete', async () => {
       const proj = await project('purge');
       const old = await create(proj);
       const fresh = await create(proj);
@@ -514,48 +370,61 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
         [old, 40],
         [fresh, 1],
       ] as const) {
-        await app.withTenant(a.id, (tx) =>
-          exportsStore.done(tx, id, {
+        await app.withTenant(a.id, async (tx) => {
+          const t = exportsTx(tx, a.id);
+          const taken = await t.claimExport(id);
+          await t.finishExport(id, taken!.claimToken!, {
             fileName: 'f',
             contentType: 'x',
             storageKey: `k/${id}`,
             size: 1,
             rows: 1,
-          }),
-        );
+          });
+        });
         await owner((db) =>
           sql`UPDATE exports SET finished_at = DATEADD(day, ${-days}, SYSDATETIMEOFFSET()) WHERE id = ${id}`.execute(
             db,
           ),
         );
       }
-      const keys = await app.withTenant(a.id, (tx) =>
-        exportsStore.purge(tx, { projectId: proj, before: new Date(Date.now() - 8 * 86_400_000) }),
+      const expired = await app.withTenant(a.id, (tx) =>
+        exportsTx(tx, a.id).expireExports(new Date(Date.now() - 8 * 86_400_000)),
       );
-      expect(keys.map((k) => k.toLowerCase())).toEqual([`k/${old}`]);
-      expect(
-        (await app.withTenant(a.id, (tx) => exportsStore.list(tx, proj))).map((e) =>
-          e.id.toLowerCase(),
-        ),
-      ).toEqual([fresh]);
+      expect(expired.filter((e) => e.key?.toLowerCase() === `k/${old}`)).toHaveLength(1);
+      expect(expired.some((e) => e.key?.toLowerCase() === `k/${fresh}`)).toBe(false);
+      const list = await app.withTenant(a.id, (tx) => exportsTx(tx, a.id).listExports(proj));
+      expect(Object.fromEntries(list.map((e) => [e.id, e.status]))).toEqual({
+        [old]: 'expired',
+        [fresh]: 'done',
+      });
     });
 
     describe('pages of interviews', () => {
       const proj = randomUUID();
       const ids: string[] = [];
-      const filter = (over: object = {}) => ({
-        projectId: proj,
-        questionnaireId: q,
-        timezone: TZ,
-        ...over,
-      });
+      const filter = (over: object = {}) => ({ questionnaireId: q, ...over });
+      const read = (
+        f: ReturnType<typeof filter>,
+        size: number,
+        after: { at: string; id: string } | null = null,
+        paradata = false,
+      ) =>
+        app.withTenant(a.id, async (tx) => {
+          const t = analysisTx(tx, a.id);
+          const v = (await t.latestVersion(a.project, q))!;
+          return t.readInterviews(
+            proj,
+            { questionnaireId: q, versionId: v.id, name: v.name, compiled: v.compiled, tz: TZ },
+            f,
+            { paradata },
+            { after, size },
+          );
+        });
       const readAll = async (f: ReturnType<typeof filter>, size: number) => {
         const seen: string[] = [];
         let after: { at: string; id: string } | null = null;
         for (let guard = 0; guard < 100; guard++) {
-          const page: Awaited<ReturnType<ExportsStore['page']>> = await app.withTenant(a.id, (tx) =>
-            exportsStore.page(tx, f, after, size),
-          );
+          const page: Awaited<ReturnType<typeof read>> = await read(f, size, after);
           seen.push(...page.interviews.map((i) => i.id));
           after = page.after;
           if (!after) break;
@@ -594,10 +463,8 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
           expect(new Set(seen).size).toBe(25);
           expect([...seen].sort()).toEqual([...ids].sort());
         }
-        const first = await app.withTenant(a.id, (tx) =>
-          exportsStore.page(tx, filter(), null, 100),
-        );
-        const times = first.interviews.map((i) => i.submitted_at.getTime());
+        const first = await read(filter(), 100);
+        const times = first.interviews.map((i) => new Date(i.submittedAt!).getTime());
         expect(times).toEqual([...times].sort((x, y) => x - y));
         expect(first.after).toBeNull();
         expect(first.interviews[0]).toMatchObject({
@@ -609,11 +476,10 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
         });
       });
 
-      it('filters by mode, interviewer, completes, approval and local days', async () => {
+      it('filters by mode, interviewer and local days', async () => {
         const n = async (over: object) => (await readAll(filter(over), 50)).length;
         expect(await n({ mode: 'CAPI' })).toBe(8);
         expect(await n({ interviewerId: luis })).toBe(6);
-        expect(await n({ completesOnly: true })).toBe(25);
         expect(await n({ approvedOnly: true })).toBe(0);
         // Guatemala: 10:00Z on the 2nd is 04:00 there, still the 2nd; the 1st and 3rd hold nothing.
         expect(await n({ from: '2026-11-02', to: '2026-11-02' })).toBe(25);
@@ -636,9 +502,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
             ],
           }),
         );
-        const page = await app.withTenant(a.id, (tx) =>
-          exportsStore.page(tx, filter({ paradata: true }), null, 100),
-        );
+        const page = await read(filter(), 100, null, true);
         const mine = page.interviews.find((i) => i.id === target)!;
         expect(mine.paradata).toEqual({ backMoves: 2, notes: 0, pauses: 1, warnings: 1 });
         expect(page.interviews.find((i) => i.id !== target)!.paradata).toEqual({
@@ -652,15 +516,15 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
 
     it('lets a client open a summary link until it is revoked or expires', async () => {
       const proj = await project('share');
-      const link = (h: string, expiresAt?: Date) =>
+      const link = (h: string, expiresAt: Date | null = null) =>
         app.withTenant(a.id, (tx) =>
-          exportsStore.createShare(tx, {
-            tenantId: a.id,
+          analysisTx(tx, a.id).createShareLink({
             projectId: proj,
             tokenHash: h,
             tokenEnc: 'enc',
             createdBy: user,
             expiresAt,
+            approvedOnly: false,
           }),
         );
       const live = randomUUID().replace(/-/g, '');
@@ -678,15 +542,15 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
         await app.withTenantOf('share_link_by_hash', revoked, async (_tx, f) => f),
       ).toMatchObject({ id: revokedId });
       expect(
-        await app.withTenant(a.id, (tx) => exportsStore.revokeShare(tx, proj, revokedId)),
+        await app.withTenant(a.id, (tx) => analysisTx(tx, a.id).revokeShareLink(proj, revokedId)),
       ).toBe(true);
       expect(
-        await app.withTenant(a.id, (tx) => exportsStore.revokeShare(tx, proj, revokedId)),
+        await app.withTenant(a.id, (tx) => analysisTx(tx, a.id).revokeShareLink(proj, revokedId)),
       ).toBe(false);
       expect(await app.withTenantOf('share_link_by_hash', revoked, async (_tx, f) => f)).toBeNull();
       expect(
-        (await app.withTenant(a.id, (tx) => exportsStore.shares(tx, proj))).filter(
-          (s) => s.revoked_at,
+        (await app.withTenant(a.id, (tx) => analysisTx(tx, a.id).shareLinks(proj))).filter(
+          (s) => s.revokedAt,
         ).length,
       ).toBe(1);
     });
@@ -697,20 +561,34 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: paper, statistics and exports', () 
     const ids = res.rows.map((r) => r.tenant_id.toLowerCase());
     expect(ids).toContain(a.id);
     expect(ids).toContain(b.id);
-    expect(await app.withTenant(b.id, (tx) => papi.mismatches(tx, a.project, 'all'))).toEqual([]);
-    expect(await app.withTenant(b.id, (tx) => stats.daily(tx, { projectId: a.project }))).toEqual(
+    expect(
+      await app.withTenant(b.id, (tx) => papiTx(tx, b.id).mismatches(a.project, 'all')),
+    ).toEqual([]);
+    expect(await daily(b.id, { projectId: a.project })).toEqual([]);
+    expect(await app.withTenant(b.id, (tx) => exportsTx(tx, b.id).listExports(a.project))).toEqual(
       [],
     );
-    expect(await app.withTenant(b.id, (tx) => exportsStore.list(tx, a.project))).toEqual([]);
     await expect(
       app.withTenant(b.id, (tx) =>
-        exportsStore.create(tx, {
-          tenantId: a.id,
-          projectId: a.project,
-          questionnaireId: q,
-          requestedBy: user,
-          options: {},
-        }),
+        tx
+          .insertInto('exports')
+          .values({
+            id: randomUUID(),
+            tenant_id: a.id,
+            project_id: a.project,
+            questionnaire_id: q,
+            requested_by: user,
+            options: '{}',
+            file_name: null,
+            content_type: null,
+            storage_key: null,
+            size: null,
+            rows: null,
+            error: null,
+            finished_at: null,
+            started_at: null,
+          })
+          .execute(),
       ),
     ).rejects.toThrow();
   });

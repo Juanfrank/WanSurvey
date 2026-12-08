@@ -1,4 +1,4 @@
-import { CLOSED_PROJECT_STATUSES, must } from '@wansurvey/schema';
+import { CLOSED_PROJECT_STATUSES } from '@wansurvey/schema';
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
 import { contactSeal } from '../common/keys.js';
@@ -9,9 +9,9 @@ import { readJson } from '../db/mssql/json.js';
 
 /**
  * Web surveys and e-mail on SQL Server (Kysely): templates, waves, invitations with the leases the
- * dispatcher takes, delivery tracking, bounces and suppressions, open links, and quick feedback,
- * for `cawi.service.ts` and `feedback.service.ts`. Takes the transaction of `MssqlDatabase.withTenant`; the public lookups by
- * token or slug are `MssqlDatabase.withTenantOf`.
+ * dispatcher takes and the fenced sends, suppressions and open links, for `cawi-repo.ts`. Takes
+ * the transaction of `MssqlDatabase.withTenant`; the public lookups by token or slug are
+ * `MssqlDatabase.withTenantOf`.
  */
 export type InvitationRow = Selectable<MssqlSchema['invitations']>;
 export type WaveRow = Omit<Selectable<MssqlSchema['waves']>, 'reminder_days'> & {
@@ -131,56 +131,12 @@ export class CawiStore {
     return id;
   }
 
-  async wave(tx: MssqlTx, id: string): Promise<WaveRow | undefined> {
-    const w = await tx.selectFrom('waves').selectAll().where('id', '=', id).executeTakeFirst();
-    return w && toWave(w);
-  }
-
   /** The wave with a row lock for the rest of the transaction (sending is decided once). */
   async lockWave(tx: MssqlTx, id: string): Promise<WaveRow | undefined> {
     const res = await sql<
       Selectable<MssqlSchema['waves']>
     >`SELECT * FROM waves WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(tx);
     return res.rows[0] && toWave(res.rows[0]);
-  }
-
-  async setWaveStatus(
-    tx: MssqlTx,
-    id: string,
-    status: 'draft' | 'sending' | 'sent',
-  ): Promise<void> {
-    await tx
-      .updateTable('waves')
-      .set({ status, ...(status === 'sent' ? { sent_at: sql<Date>`SYSDATETIMEOFFSET()` } : {}) })
-      .where('id', '=', id)
-      .execute();
-  }
-
-  /** The waves of a project with how far each invitation list has got. */
-  async waveProgress(tx: MssqlTx, projectId: string) {
-    const res = await sql<
-      Pick<Selectable<MssqlSchema['waves']>, 'id' | 'name' | 'status'> & {
-        invited: number;
-        sent: number;
-        opened: number;
-        started: number;
-        completed: number;
-        bounced: number;
-        reminders: number;
-      }
-    >`
-      SELECT w.id, w.name, w.status, COUNT(i.id) AS invited,
-        COALESCE(SUM(CASE WHEN i.sent_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS sent,
-        COALESCE(SUM(CASE WHEN i.opened_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS opened,
-        COALESCE(SUM(CASE WHEN i.started_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS started,
-        COALESCE(SUM(CASE WHEN i.completed_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS completed,
-        COALESCE(SUM(CASE WHEN i.bounced_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS bounced,
-        COALESCE(SUM(i.reminders_sent), 0) AS reminders
-      FROM waves w LEFT JOIN invitations i ON i.wave_id = w.id
-      WHERE w.project_id = ${projectId}
-      GROUP BY w.id, w.name, w.status, w.created_at
-      ORDER BY w.created_at, w.id`.execute(tx);
-    return res.rows.map((r) => ({ ...r, id: r.id.toLowerCase() }));
   }
 
   // Invitations
@@ -235,68 +191,6 @@ export class CawiStore {
       added += Number(res.rows[0]?.n ?? 0);
     }
     return added;
-  }
-
-  /** The anonymous start of an open link (no wave, no case). */
-  async addOpenInvitation(
-    tx: MssqlTx,
-    v: {
-      tenantId: string;
-      projectId: string;
-      questionnaireId: string;
-      tokenHash: string;
-      tokenEnc: string;
-      language: string;
-    },
-  ): Promise<string> {
-    const id = randomUUID();
-    await tx
-      .insertInto('invitations')
-      .values({
-        id,
-        tenant_id: v.tenantId,
-        project_id: v.projectId,
-        questionnaire_id: v.questionnaireId,
-        wave_id: null,
-        case_id: null,
-        contact_id: null,
-        email: null,
-        token_hash: v.tokenHash,
-        token_enc: v.tokenEnc,
-        language: v.language,
-        sent_at: null,
-        delivered_at: null,
-        bounced_at: null,
-        bounce_type: null,
-        opened_at: null,
-        clicked_at: null,
-        started_at: null,
-        completed_at: null,
-        last_reminder_at: null,
-        lease_until: null,
-        last_error: null,
-        interview_id: null,
-      })
-      .execute();
-    return id;
-  }
-
-  async invitation(tx: MssqlTx, id: string): Promise<InvitationRow | undefined> {
-    const r = await tx
-      .selectFrom('invitations')
-      .selectAll()
-      .where('id', '=', id)
-      .executeTakeFirst();
-    return r && opened(r);
-  }
-
-  async invitationByToken(tx: MssqlTx, tokenHash: string): Promise<InvitationRow | undefined> {
-    const r = await tx
-      .selectFrom('invitations')
-      .selectAll()
-      .where('token_hash', '=', tokenHash)
-      .executeTakeFirst();
-    return r && opened(r);
   }
 
   /**
@@ -456,72 +350,7 @@ export class CawiStore {
     }
   }
 
-  async markSuppressed(tx: MssqlTx, id: string): Promise<void> {
-    await tx
-      .updateTable('invitations')
-      .set({ status: 'suppressed', lease_until: null, lease_owner: null })
-      .where('id', '=', id)
-      .execute();
-  }
-
   // Tracking (each is recorded once, the first time)
-
-  async track(
-    tx: MssqlTx,
-    id: string,
-    event: 'delivered' | 'opened' | 'clicked' | 'started',
-  ): Promise<void> {
-    const column = {
-      delivered: 'delivered_at',
-      opened: 'opened_at',
-      clicked: 'clicked_at',
-      started: 'started_at',
-    }[event];
-    await sql`UPDATE invitations SET ${sql.raw(column)} = SYSDATETIMEOFFSET() WHERE id = ${id} AND ${sql.raw(column)} IS NULL`.execute(
-      tx,
-    );
-  }
-
-  /** The respondent finished: the invitation is completed and tied to the interview. */
-  async markCompleted(tx: MssqlTx, id: string, interviewId: string): Promise<void> {
-    await tx
-      .updateTable('invitations')
-      .set({
-        status: 'completed',
-        completed_at: sql<Date>`COALESCE(completed_at, SYSDATETIMEOFFSET())`,
-        interview_id: interviewId,
-      })
-      .where('id', '=', id)
-      .execute();
-  }
-
-  /**
-   * A bounce reported by the provider: noted on the invitation and, if hard, the address is never
-   * mailed again. Returns whether it was recorded (it is not for an invitation that is gone).
-   */
-  async bounce(
-    tx: MssqlTx,
-    v: { tenantId: string; id: string; type: 'hard' | 'soft' | 'complaint' },
-  ): Promise<boolean> {
-    const inv = await this.invitation(tx, v.id);
-    if (!inv) return false;
-    await tx
-      .updateTable('invitations')
-      .set({
-        status: v.type === 'soft' ? inv.status : 'bounced',
-        bounced_at: sql<Date>`COALESCE(bounced_at, SYSDATETIMEOFFSET())`,
-        bounce_type: v.type,
-      })
-      .where('id', '=', v.id)
-      .execute();
-    if (v.type !== 'soft' && inv.email)
-      await this.suppress(tx, {
-        tenantId: v.tenantId,
-        email: inv.email,
-        reason: v.type === 'hard' ? 'hard_bounce' : 'complaint',
-      });
-    return true;
-  }
 
   // Suppressions
 
@@ -544,44 +373,6 @@ export class CawiStore {
           IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
         END CATCH
       END`.execute(tx);
-  }
-
-  /** Which of the addresses must not be mailed (address comparison ignores case). */
-  async suppressed(tx: MssqlTx, emails: string[]): Promise<Set<string>> {
-    const out = new Set<string>();
-    for (const part of chunks(emails, 1000)) {
-      if (!part.length) continue;
-      const byHash = new Map(part.map((e) => [contactSeal.hash(e), e.toLowerCase()]));
-      const rows = await tx
-        .selectFrom('suppressions')
-        .select(['email', 'email_hash'])
-        .where((eb) =>
-          eb.or([
-            eb('email_hash', 'in', [...byHash.keys()]),
-            eb.and([eb('email_hash', 'is', null), eb('email', 'in', part)]),
-          ]),
-        )
-        .execute();
-      for (const r of rows)
-        out.add(
-          r.email_hash
-            ? must(byHash.get(r.email_hash), 'the address of a suppressed hash')
-            : r.email.toLowerCase(),
-        );
-    }
-    return out;
-  }
-
-  async unsuppress(tx: MssqlTx, email: string): Promise<void> {
-    await tx
-      .deleteFrom('suppressions')
-      .where((eb) =>
-        eb.or([
-          eb('email_hash', '=', contactSeal.hash(email)),
-          eb.and([eb('email_hash', 'is', null), eb('email', '=', email)]),
-        ]),
-      )
-      .execute();
   }
 
   // Open links
@@ -608,151 +399,5 @@ export class CawiStore {
     await tx.updateTable('open_links').set({ active }).where('id', '=', id).execute();
   }
 
-  async openLink(tx: MssqlTx, id: string) {
-    return tx.selectFrom('open_links').selectAll().where('id', '=', id).executeTakeFirst();
-  }
-
   // Quick feedback
-
-  async createPoint(
-    tx: MssqlTx,
-    v: {
-      tenantId: string;
-      projectId: string;
-      name: string;
-      question: Record<string, string>;
-      faces?: 3 | 5;
-      askComment?: boolean;
-      slug: string;
-      items?: unknown[];
-    },
-  ): Promise<string> {
-    const id = randomUUID();
-    await tx
-      .insertInto('feedback_points')
-      .values({
-        id,
-        tenant_id: v.tenantId,
-        project_id: v.projectId,
-        name: v.name,
-        question: JSON.stringify(v.question),
-        faces: v.faces ?? 3,
-        ask_comment: v.askComment ?? true,
-        slug: v.slug,
-        items: JSON.stringify(v.items ?? []),
-      })
-      .execute();
-    return id;
-  }
-
-  /** Changing the questions or the follow-up items raises the version (the answers kept say which they answered). */
-  async updatePoint(
-    tx: MssqlTx,
-    id: string,
-    v: {
-      name?: string;
-      question?: Record<string, string>;
-      faces?: 3 | 5;
-      askComment?: boolean;
-      items?: unknown[];
-      active?: boolean;
-    },
-  ): Promise<void> {
-    const now = sql<Date>`SYSDATETIMEOFFSET()`;
-    await tx
-      .updateTable('feedback_points')
-      .set({
-        updated_at: now,
-        ...(v.name !== undefined ? { name: v.name } : {}),
-        ...(v.faces !== undefined ? { faces: v.faces } : {}),
-        ...(v.askComment !== undefined ? { ask_comment: v.askComment } : {}),
-        ...(v.active !== undefined ? { active: v.active } : {}),
-        ...(v.question !== undefined ? { question: JSON.stringify(v.question) } : {}),
-        ...(v.items !== undefined ? { items: JSON.stringify(v.items) } : {}),
-        ...(v.question !== undefined || v.items !== undefined || v.faces !== undefined
-          ? { version: sql<number>`version + 1` }
-          : {}),
-      })
-      .where('id', '=', id)
-      .execute();
-  }
-
-  async point(tx: MssqlTx, id: string) {
-    const p = await tx
-      .selectFrom('feedback_points')
-      .selectAll()
-      .where('id', '=', id)
-      .executeTakeFirst();
-    return (
-      p && {
-        ...p,
-        question: readJson<Record<string, string>>(p.question),
-        items: readJson<unknown[]>(p.items),
-      }
-    );
-  }
-
-  async addResponse(
-    tx: MssqlTx,
-    v: {
-      tenantId: string;
-      pointId: string;
-      score: number;
-      channel?: 'link' | 'widget' | 'paper';
-      ref?: string | null;
-      comment?: string | null;
-      editHash?: string | null;
-      answers?: unknown;
-    },
-  ): Promise<string> {
-    const id = randomUUID();
-    await tx
-      .insertInto('feedback_responses')
-      .values({
-        id,
-        tenant_id: v.tenantId,
-        point_id: v.pointId,
-        score: v.score,
-        channel: v.channel ?? 'link',
-        ref: v.ref ?? null,
-        comment: v.comment ?? null,
-        edit_hash: v.editHash ?? null,
-        answers: v.answers === undefined || v.answers === null ? null : JSON.stringify(v.answers),
-      })
-      .execute();
-    return id;
-  }
-
-  /** The browser that answered adds its comment once, with the key it was given. */
-  async addCommentOnce(
-    tx: MssqlTx,
-    v: { id: string; editHash: string; comment: string },
-  ): Promise<boolean> {
-    const r = await tx
-      .updateTable('feedback_responses')
-      .set({ comment: v.comment, edit_hash: null })
-      .where('id', '=', v.id)
-      .where('edit_hash', '=', v.editHash)
-      .where('comment', 'is', null)
-      .executeTakeFirst();
-    return Number(r.numUpdatedRows) > 0;
-  }
-
-  /** Answers per score, and the average, of a point. */
-  async scoreSummary(tx: MssqlTx, pointId: string) {
-    const rows = await tx
-      .selectFrom('feedback_responses')
-      .select(['score', sql<number>`COUNT(*)`.as('n')])
-      .where('point_id', '=', pointId)
-      .groupBy('score')
-      .orderBy('score')
-      .execute();
-    const total = rows.reduce((s, r) => s + r.n, 0);
-    const sum = rows.reduce((s, r) => s + r.score * r.n, 0);
-    return {
-      total,
-      average: total ? sum / total : null,
-      byScore: Object.fromEntries(rows.map((r) => [r.score, r.n])),
-    };
-  }
 }

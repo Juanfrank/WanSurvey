@@ -158,6 +158,12 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: sessions and tokens', () => {
   });
 
   it('works tokens once, also when two race, and not after they expire', async () => {
+    const peek = async (hash: string, purpose: string) => {
+      const r = await app.peekUserToken(hash, purpose);
+      return r
+        ? { userId: r.user_id.toLowerCase(), tenantId: r.tenant_id?.toLowerCase() ?? null }
+        : null;
+    };
     const issue = (hash: string, over: Record<string, unknown> = {}) =>
       app.withUser(ana, (tx) =>
         store.issueToken(tx, {
@@ -170,28 +176,26 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: sessions and tokens', () => {
         }),
       );
     await issue('t-1');
-    expect(await app.withUser(ana, (tx) => store.peekToken(tx, 't-1', 'password_reset'))).toEqual({
+    expect(await peek('t-1', 'password_reset')).toEqual({
       userId: ana,
       tenantId: null,
     });
-    expect(await app.withUser(ana, (tx) => store.peekToken(tx, 't-1', 'invitation'))).toBeNull();
+    expect(await peek('t-1', 'invitation')).toBeNull();
     const results = await Promise.all(
       Array.from({ length: 4 }, () => app.withUser(ana, (tx) => store.useToken(tx, 't-1'))),
     );
     expect(results.filter(Boolean)).toHaveLength(1);
-    expect(
-      await app.withUser(ana, (tx) => store.peekToken(tx, 't-1', 'password_reset')),
-    ).toBeNull();
+    expect(await peek('t-1', 'password_reset')).toBeNull();
 
     await issue('t-old', { expiresAt: new Date(Date.now() - 1000) });
     expect(await app.withUser(ana, (tx) => store.useToken(tx, 't-old'))).toBe(false);
 
     await issue('t-inv', { purpose: 'invitation', tenantId: a.id });
-    expect(await app.withUser(ana, (tx) => store.peekToken(tx, 't-inv', 'invitation'))).toEqual({
+    expect(await peek('t-inv', 'invitation')).toEqual({
       userId: ana,
       tenantId: a.id,
     });
     await app.withUser(ana, (tx) => store.voidTokens(tx, ana, 'invitation'));
-    expect(await app.withUser(ana, (tx) => store.peekToken(tx, 't-inv', 'invitation'))).toBeNull();
+    expect(await peek('t-inv', 'invitation')).toBeNull();
   });
 });

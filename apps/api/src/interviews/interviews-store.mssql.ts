@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable, type UpdateObject } from 'kysely';
-import { must } from '@wansurvey/schema';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { readJson } from '../db/mssql/json.js';
 
 /**
- * Interviews on SQL Server (Kysely): start or resume on a case, numbered changes from a device,
- * the snapshot, submission and the history, for `interviews.service.ts`. Takes the transaction of `MssqlDatabase.withTenant`.
+ * Interviews on SQL Server (Kysely): numbered changes from a device, the snapshot and submission,
+ * for `interviews-repo.ts` (which also starts the interviews). Takes the transaction of `MssqlDatabase.withTenant`.
  *
  * Idempotent replays rely on IGNORE_DUP_KEY unique indexes (mssql/0005): a change number sent
  * twice is dropped by the database, whatever the interleaving of two requests.
@@ -42,20 +41,6 @@ const canon = (v: unknown): string =>
       : x,
   );
 
-export interface NewInterview {
-  id: string;
-  tenantId: string;
-  projectId: string;
-  caseId: string | null;
-  questionnaireVersionId: string;
-  mode: string;
-  interviewerId: string | null;
-  language: string;
-  context: Record<string, unknown>;
-  deviceId: string;
-  entryPass?: number;
-}
-
 export interface AnswerOp {
   seq: number;
   variable: string;
@@ -76,40 +61,6 @@ export interface ParadataOp {
 }
 
 export class InterviewsStore {
-  /**
-   * Starts an interview with the id the device chose. A second open interview on the same case
-   * fails with SQL Server error 2601 (the unique index of mssql/0005); an id in use, with 2627.
-   */
-  async start(tx: MssqlTx, v: NewInterview): Promise<InterviewRow> {
-    await tx
-      .insertInto('interviews')
-      .values({
-        id: v.id,
-        tenant_id: v.tenantId,
-        project_id: v.projectId,
-        case_id: v.caseId,
-        questionnaire_version_id: v.questionnaireVersionId,
-        mode: v.mode,
-        interviewer_id: v.interviewerId,
-        language: v.language,
-        context: JSON.stringify(v.context),
-        device_id: v.deviceId,
-        entry_pass: v.entryPass ?? 1,
-        state: '{}',
-        answers: '{}',
-        flags: '{}',
-        ended_at: null,
-        submitted_at: null,
-        reviewed_by: null,
-        reviewed_at: null,
-        disposition: null,
-        position: null,
-        state_device: null,
-      })
-      .execute();
-    return must(await this.get(tx, v.id), 'the interview just inserted');
-  }
-
   async get(tx: MssqlTx, id: string): Promise<InterviewRow | undefined> {
     const r = await tx.selectFrom('interviews').selectAll().where('id', '=', id).executeTakeFirst();
     return r && toRow(r);
@@ -131,25 +82,6 @@ export class InterviewsStore {
       .where('status', '=', 'in_progress')
       .executeTakeFirst();
     return r && toRow(r);
-  }
-
-  /** Resuming: the person holding the case now works it, on this device. */
-  async resume(
-    tx: MssqlTx,
-    id: string,
-    interviewerId: string | null,
-    deviceId: string,
-  ): Promise<InterviewRow> {
-    await tx
-      .updateTable('interviews')
-      .set({
-        interviewer_id: interviewerId,
-        device_id: deviceId,
-        updated_at: sql<Date>`SYSDATETIMEOFFSET()`,
-      })
-      .where('id', '=', id)
-      .execute();
-    return must(await this.get(tx, id), 'the interview just resumed');
   }
 
   /** Notes the device and returns the last change number it has acknowledged (0 for a new one). */
@@ -315,45 +247,5 @@ export class InterviewsStore {
       })
       .where('id', '=', id)
       .execute();
-  }
-
-  // History
-
-  async answerHistory(tx: MssqlTx, interviewId: string) {
-    const rows = await tx
-      .selectFrom('interview_answer_events')
-      .select([
-        'device_id',
-        'seq',
-        'variable',
-        'old_value',
-        'new_value',
-        'at',
-        'source',
-        'reason',
-        'received_at',
-      ])
-      .where('interview_id', '=', interviewId)
-      .orderBy('at')
-      .orderBy('device_id')
-      .orderBy('seq')
-      .execute();
-    return rows.map((r) => ({
-      ...r,
-      old_value: readJson<unknown>(r.old_value),
-      new_value: readJson<unknown>(r.new_value),
-    }));
-  }
-
-  async paradata(tx: MssqlTx, interviewId: string) {
-    const rows = await tx
-      .selectFrom('interview_paradata')
-      .select(['device_id', 'seq', 'type', 'at', 'monotonic_ms', 'payload'])
-      .where('interview_id', '=', interviewId)
-      .orderBy('at')
-      .orderBy('device_id')
-      .orderBy('seq')
-      .execute();
-    return rows.map((r) => ({ ...r, payload: readJson<unknown>(r.payload) }));
   }
 }
