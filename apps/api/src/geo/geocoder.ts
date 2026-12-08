@@ -78,8 +78,8 @@ export class NominatimGeocoder implements Geocoder {
   }
 
   private hit(key: string): { point: GeoPoint | null } | undefined {
-    if (!this.cache.has(key)) return undefined;
-    const point = this.cache.get(key)!;
+    const point = this.cache.get(key);
+    if (point === undefined) return undefined;
     this.cache.delete(key);
     this.cache.set(key, point);
     return { point };
@@ -89,7 +89,11 @@ export class NominatimGeocoder implements Geocoder {
     this.cache.delete(key);
     this.cache.set(key, point);
     const max = this.limits.cacheMax ?? GEOCODER_CACHE_MAX;
-    while (this.cache.size > max) this.cache.delete(this.cache.keys().next().value!);
+    // The oldest first (a Map keeps its keys in the order they were set).
+    for (const k of this.cache.keys()) {
+      if (this.cache.size <= max) break;
+      this.cache.delete(k);
+    }
   }
 
   geocode(address: string): Promise<GeoPoint | null> {

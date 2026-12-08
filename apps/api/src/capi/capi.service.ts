@@ -6,6 +6,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
+import { must } from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
@@ -169,12 +170,18 @@ export class CapiService implements OnModuleInit {
         interview = p.interview;
         lastSeq = p.lastSeq;
         if (!versions.has(moved.questionnaireVersionId)) {
-          const v = await t.versionRow(moved.questionnaireVersionId);
-          versions.set(v!.id, v!);
+          const v = must(
+            await t.versionRow(moved.questionnaireVersionId),
+            "the version of the interview's questionnaire",
+          );
+          versions.set(v.id, v);
         }
       }
       // Minimised for the version the device will interview with (kept in its offline copy).
-      const versionId = interview?.questionnaireVersionId ?? latest!.id;
+      // Without an open interview the case was refused above unless a version is published.
+      const versionId =
+        interview?.questionnaireVersionId ??
+        must(latest, "the questionnaire's published version").id;
       const context = await this.runtime.caseContext(t, ctx, projectId, c, settings, {
         versionId,
         compiled: versions.get(versionId)?.compiled ?? latest?.compiled,
@@ -184,7 +191,7 @@ export class CapiService implements OnModuleInit {
         caseId: c.id,
         externalId: c.externalId,
         context,
-        questionnaireVersionId: interview?.questionnaireVersionId ?? latest!.id,
+        questionnaireVersionId: versionId,
         interview,
         lastSeq,
       });
@@ -348,7 +355,7 @@ export class CapiService implements OnModuleInit {
     deviceId: string,
     item: SyncItem,
   ): Promise<InterviewRow | string> {
-    const start = item.start!;
+    const start = must(item.start, 'the start of an interview made offline');
     if (start.mode !== 'CAPI') return 'BAD_START';
     const c = await t.lockCaseById(start.caseId);
     if (!c || c.checkedOutDevice !== deviceId || c.checkedOutBy !== ctx.userId)

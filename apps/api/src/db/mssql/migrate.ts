@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { must } from '@wansurvey/schema';
 import { sql, type Kysely } from 'kysely';
 import { createMssqlDb, parseMssqlUrl } from './connection.js';
 import { byCode } from '../../common/sort.js';
@@ -55,8 +56,9 @@ export function tablesOf(files: { batches: string[] }[]): Set<string> {
   const model = new RegExp(`CREATE\\s+TABLE\\s+bi\\.(${IDENT})(?![\\w.])`, 'gi');
   for (const f of files)
     for (const b of f.batches) {
-      for (const m of b.matchAll(re)) names.add(m[1]!.toLowerCase());
-      for (const m of b.matchAll(model)) names.add(`bi_${m[1]!.toLowerCase()}`);
+      for (const [, name] of b.matchAll(re)) names.add(must(name, 'a table name').toLowerCase());
+      for (const [, name] of b.matchAll(model))
+        names.add(`bi_${must(name, 'a table name').toLowerCase()}`);
     }
   return names;
 }

@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import { log, maskEmail } from './common/log.js';
 import { setupRequired } from './setup/setup.js';
 import type * as AppModule from './app.js';
@@ -20,12 +21,11 @@ async function boot(): Promise<void> {
     const { startSetup } = await import('./setup/setup-app.js');
     await startSetup();
   } else {
-    const owner = !!process.env.DATABASE_ADMIN_URL?.trim();
+    const adminUrl = process.env.DATABASE_ADMIN_URL;
     const { checkOwner, diagnose, ownerFailure } = await import('./setup/diagnose.js');
-    const url = process.env.DATABASE_URL!;
-    if (owner) {
+    const url = must(process.env.DATABASE_URL, 'DATABASE_URL (checked by setupRequired)');
+    if (adminUrl?.trim()) {
       // Where nothing else runs the migrations (App Service from a zip), the owner applies them at start.
-      const adminUrl = process.env.DATABASE_ADMIN_URL!;
       try {
         await checkOwner(adminUrl);
         await prepare();
@@ -135,8 +135,9 @@ async function prepare(): Promise<void> {
       config.DATABASE_ADMIN_URL,
       config.INITIAL_ADMIN_USER,
       {
-        entraTenantId: config.ENTRA_TENANT_ID!,
-        clientId: config.ENTRA_CLIENT_ID!,
+        // Checked by the configuration with INITIAL_ADMIN_USER.
+        entraTenantId: must(config.ENTRA_TENANT_ID, 'ENTRA_TENANT_ID'),
+        clientId: must(config.ENTRA_CLIENT_ID, 'ENTRA_CLIENT_ID'),
       },
       config.DATABASE_SCHEMA,
     );

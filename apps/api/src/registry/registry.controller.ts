@@ -201,20 +201,15 @@ export class RegistryController {
       const reason = reasonOf(r.reason);
       const channels = channelsOf(r.channels);
       const until = r.until?.trim() ? parseDate(r.until) : null;
-      const why = !c
-        ? 'contact'
-        : !reason
-          ? 'reason'
-          : channels === 'bad'
-            ? 'channels'
-            : r.until?.trim() && !until
-              ? 'until'
-              : null;
-      if (why) return void rejected.push({ row: i + 1, why });
+      const reject = (why: string) => void rejected.push({ row: i + 1, why });
+      if (!c) return reject('contact');
+      if (!reason) return reject('reason');
+      if (channels === 'bad') return reject('channels');
+      if (r.until?.trim() && !until) return reject('until');
       entries.push({
-        ...c!,
-        channels: channels as string[] | null,
-        reason: reason!,
+        ...c,
+        channels,
+        reason,
         source: 'import',
         note: r.note ?? null,
         expiresAt: until ? new Date(`${until}T23:59:59Z`) : null,
@@ -244,16 +239,12 @@ export class RegistryController {
       const c = parseContact(r.value, b.defaultCountryCode);
       const channel = r.channel.trim().toUpperCase();
       const date = parseDate(r.date);
-      const why = !c
-        ? 'contact'
-        : !(CONTACT_CHANNELS as readonly string[]).includes(channel)
-          ? 'channel'
-          : !date
-            ? 'date'
-            : null;
-      if (why) return void rejected.push({ row: i + 1, why });
+      const reject = (why: string) => void rejected.push({ row: i + 1, why });
+      if (!c) return reject('contact');
+      if (!(CONTACT_CHANNELS as readonly string[]).includes(channel)) return reject('channel');
+      if (!date) return reject('date');
       rows.push({
-        ...c!,
+        ...c,
         channel,
         occurredAt: new Date(`${date}T12:00:00Z`),
         result: r.result?.trim() || null,

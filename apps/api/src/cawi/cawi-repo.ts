@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { isClosedStatus } from '@wansurvey/schema';
+import { isClosedStatus, must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { contactSeal } from '../common/keys.js';
@@ -520,7 +520,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       linksExpireAt: v.linksExpireAt,
       createdBy: v.createdBy,
     });
-    return (await this.wave(id))!;
+    return must(await this.wave(id), 'the wave just created');
   }
 
   async waves(projectId: string) {
@@ -993,7 +993,8 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async lockLink(id: string) {
-    return (await this.lockInvitation(id))!;
+    // Found by its token in this transaction.
+    return must(await this.lockInvitation(id), 'the invitation of the link');
   }
 
   async lockSurvey(id: string, device: string) {

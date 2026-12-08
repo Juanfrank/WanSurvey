@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { LocalizedText } from '@wansurvey/schema';
+import { LocalizedText, must } from '@wansurvey/schema';
 import {
   FeedbackItems,
   feedbackAnswerError,
@@ -265,13 +265,13 @@ export class FeedbackService {
   /** What the public page and the widget show. */
   async publicPoint(slug: string) {
     return this.inPoint(slug, async (t, found) => {
-      const p = await t.pointById(found.id);
+      const p = must(await t.pointById(found.id), 'the feedback point found by its slug');
       return {
-        question: p!.question as Record<string, string>,
-        faces: p!.faces,
-        items: p!.items as FeedbackItem[],
+        question: p.question as Record<string, string>,
+        faces: p.faces,
+        items: p.items as FeedbackItem[],
         // Older pages read this; the comment is now an item.
-        askComment: (p!.items as FeedbackItem[]).length > 0,
+        askComment: (p.items as FeedbackItem[]).length > 0,
       };
     });
   }
@@ -279,10 +279,10 @@ export class FeedbackService {
   /** Records one face; the key lets the same browser add a comment to it. */
   async answer(slug: string, body: z.infer<typeof AnswerBody>) {
     return this.inPoint(slug, async (t, found) => {
-      const p = await t.pointById(found.id);
-      if (body.score > p!.faces)
+      const p = must(await t.pointById(found.id), 'the feedback point found by its slug');
+      if (body.score > p.faces)
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'No such face' });
-      const items = p!.items as FeedbackItem[];
+      const items = p.items as FeedbackItem[];
       // Questions a link parameter answers are recorded now and never shown.
       const preset: Record<string, unknown> = {};
       for (const it of items) {
@@ -308,14 +308,14 @@ export class FeedbackService {
   /** The follow-up answers of one face, once (the key is spent). */
   async followUp(slug: string, body: z.infer<typeof FollowUpBody>) {
     return this.inPoint(slug, async (t, found) => {
-      const p = await t.pointById(found.id);
+      const p = must(await t.pointById(found.id), 'the feedback point found by its slug');
       const r = await t.lockResponse(found.id, body.id);
       if (!r?.editHash || !safeEqual(r.editHash, sha256Hex(body.key)))
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
       const before = (r.answers ?? {}) as Record<string, unknown>;
       const answers: Record<string, unknown> = { ...before };
       const problems: Record<string, string> = {};
-      for (const it of p!.items as FeedbackItem[]) {
+      for (const it of p.items as FeedbackItem[]) {
         if (it.id in before || !feedbackItemShown(it, r.score)) continue;
         const v = body.answers[it.id] ?? null;
         const err = feedbackAnswerError(it, v);
@@ -328,7 +328,7 @@ export class FeedbackService {
           message: 'Check the answers',
           problems,
         });
-      const text = (p!.items as FeedbackItem[]).find((it) => it.type === 'text' && it.long);
+      const text = (p.items as FeedbackItem[]).find((it) => it.type === 'text' && it.long);
       await t.updateResponse(r.id, {
         answers,
         editHash: null,

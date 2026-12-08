@@ -9,6 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { must } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
@@ -63,6 +64,10 @@ const isAtCursor = (v: unknown): v is { at: string; id: string } =>
 const json = <T>(text: string | null, fallback: T): T =>
   text === null ? fallback : (JSON.parse(text) as T);
 
+/** The project a key is restricted to, if any (the guard sets the key on every ext/v1 request). */
+const keyProject = (ctx: AuthContext) =>
+  must(ctx.apiKey, 'the API key of an integration API request').projectId;
+
 /**
  * The integration API, version 1 (ADR 0001): read only, authenticated by a key (`Authorization:
  * Bearer wsk_…`), inside the key's organisation and, when it has one, its project. The shapes
@@ -81,7 +86,7 @@ export class ExtController {
 
   /** A key restricted to a project sees only that project. */
   private assertProject(ctx: AuthContext, projectId: string) {
-    const only = ctx.apiKey!.projectId;
+    const only = keyProject(ctx);
     if (only && only !== projectId)
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
   }
@@ -99,7 +104,7 @@ export class ExtController {
   @Get('projects')
   @RequireScope('projects:read')
   projects(@Auth() ctx: AuthContext) {
-    const only = ctx.apiKey!.projectId;
+    const only = keyProject(ctx);
     return this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
       let q = tx
         .selectFrom('projects')
@@ -195,7 +200,10 @@ export class ExtController {
           createdAt: new Date(c.created_at as never).toISOString(),
           updatedAt: new Date(c.updated_at as never).toISOString(),
         })),
-        next: rows.length > q.limit ? encode({ id: page.at(-1)!.id.toLowerCase() }) : null,
+        next:
+          rows.length > q.limit
+            ? encode({ id: must(page.at(-1), 'the last case of a full page').id.toLowerCase() })
+            : null,
       };
     });
   }
@@ -292,7 +300,7 @@ export class ExtController {
   ) {
     // The log holds people's e-mail addresses and addresses: a key restricted to a project
     // does not read the organisation's log.
-    if (ctx.apiKey!.projectId)
+    if (keyProject(ctx))
       throw new ForbiddenException({
         code: 'PROJECT_KEY',
         message: 'A key restricted to a project cannot read the organisation’s log',

@@ -5,7 +5,7 @@ import {
   type CompiledQuestionnaire,
   type InterviewSession,
 } from '@wansurvey/logic';
-import type { AnswerValue, Question } from '@wansurvey/schema';
+import { must, type AnswerValue, type Question } from '@wansurvey/schema';
 
 const FIRST_NAMES = ['Ana', 'Luis', 'María', 'José', 'Rosa', 'Carlos', 'Lucía', 'Jorge', 'Elena'];
 
@@ -19,7 +19,7 @@ export function simulateInterview(
   opts: { mode: string; seed: string; caseData?: Record<string, unknown>; now?: Date },
 ): InterviewSession {
   const rnd = seededRandom(opts.seed);
-  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
+  const pick = <T>(xs: readonly T[]): T => must(xs[Math.floor(rnd() * xs.length)], 'a choice');
   const int = (lo: number, hi: number) => lo + Math.floor(rnd() * (hi - lo + 1));
   const now = opts.now ?? new Date();
   const s = createInterview(compiled, {

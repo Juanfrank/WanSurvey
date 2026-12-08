@@ -1,4 +1,4 @@
-import { orgTheme, TERMS_VERSION } from '@wansurvey/schema';
+import { must, orgTheme, TERMS_VERSION } from '@wansurvey/schema';
 import {
   BadRequestException,
   ConflictException,
@@ -190,7 +190,8 @@ export class AuthService implements OnModuleInit {
     // again would reset it between guesses of the code.
     if (!user.totpEnabled) await this.repo.succeeded(user.id);
     const tenants = await this.openable(user.id);
-    if (tenants.length === 0) throw invalidCredentials();
+    const [firstTenant] = tenants;
+    if (!firstTenant) throw invalidCredentials();
     // Organisations that require Microsoft sign-in accept a password only from their owners.
     const enforced = new Set(
       (await this.ssoConfigs.enforced(tenants.map((t) => t.id))).map((e) => e.tenantId),
@@ -212,8 +213,9 @@ export class AuthService implements OnModuleInit {
     } else {
       const usable: UserTenant[] = [];
       for (const t of tenants) if (await passwordAllowed(t)) usable.push(t);
-      if (usable.length === 0) throw this.ssoRequired(tenants[0]!);
-      chosen = usable.find((t) => t.id === user.lastTenantId) ?? usable[0]!;
+      const [firstUsable] = usable;
+      if (!firstUsable) throw this.ssoRequired(firstTenant);
+      chosen = usable.find((t) => t.id === user.lastTenantId) ?? firstUsable;
     }
     const session = await this.openSession(chosen.id, user.id, {
       totpEnabled: user.totpEnabled,
@@ -269,7 +271,7 @@ export class AuthService implements OnModuleInit {
             details: { to: target.id },
           }),
         );
-        return account!.totpEnabled;
+        return must(account, "the signed-in user's account").totpEnabled;
       },
       ctx.userId,
     );
@@ -517,8 +519,8 @@ export class AuthService implements OnModuleInit {
     return this.repo.inTenant(
       ctx.tenantId,
       async (t) => {
-        const user = await t.credentials(ctx.userId);
-        if (user!.totpEnabled)
+        const user = must(await t.credentials(ctx.userId), "the signed-in user's credentials");
+        if (user.totpEnabled)
           throw new ConflictException({
             code: 'TWOFA_ENABLED',
             message: 'Two-factor authentication is already enabled',
@@ -528,7 +530,7 @@ export class AuthService implements OnModuleInit {
           ctx.userId,
           encryptField(secret, keysOf(this.config), SEALED.totp(ctx.userId)),
         );
-        return { secret, otpauthUrl: otpauthUrl(secret, user!.email) };
+        return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
       },
       ctx.userId,
     );
@@ -538,19 +540,19 @@ export class AuthService implements OnModuleInit {
     await this.repo.inTenant(
       ctx.tenantId,
       async (t) => {
-        const user = await t.credentials(ctx.userId);
-        if (user!.totpEnabled)
+        const user = must(await t.credentials(ctx.userId), "the signed-in user's credentials");
+        if (user.totpEnabled)
           throw new ConflictException({
             code: 'TWOFA_ENABLED',
             message: 'Two-factor authentication is already enabled',
           });
-        if (!user!.totpSecretEnc)
+        if (!user.totpSecretEnc)
           throw new BadRequestException({
             code: 'SETUP_NOT_STARTED',
             message: 'Start the setup first',
           });
         const secret = decryptField(
-          user!.totpSecretEnc,
+          user.totpSecretEnc,
           keysOf(this.config),
           SEALED.totp(ctx.userId),
         );
@@ -819,8 +821,8 @@ export class AuthService implements OnModuleInit {
     const token = await this.repo.inUser(user.id, async (t) => {
       const state = derived ? await t.tokenState(derived) : null;
       if (state === 'spent') return null;
-      const row = await t.credentials(user.id);
-      if (state === 'live') return { raw: derived!, email: row!.email, issued: false };
+      const row = must(await t.credentials(user.id), 'the row of the user asking for a reset link');
+      if (state === 'live' && derived) return { raw: derived, email: row.email, issued: false };
       await t.voidTokens(user.id, 'password_reset');
       const raw = await t.issueToken({
         tenantId: null,
@@ -829,7 +831,7 @@ export class AuthService implements OnModuleInit {
         ttlHours: 2,
         ...(derived ? { raw: derived } : {}),
       });
-      return { raw, email: row!.email, issued: true };
+      return { raw, email: row.email, issued: true };
     });
     if (!token) return;
     if (token.issued)

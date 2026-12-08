@@ -49,7 +49,8 @@ export class GeoController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body(new ZodPipe(GeocodeBody)) body: z.infer<typeof GeocodeBody>,
   ) {
-    if (!this.geo.geocoder)
+    const geocoder = this.geo.geocoder;
+    if (!geocoder)
       throw new BadRequestException({
         code: 'GEOCODER_OFF',
         message: 'Geocoding is not set up on this server (GEOCODER)',
@@ -73,7 +74,7 @@ export class GeoController {
           targetType: 'project',
           targetId: projectId,
           // Addresses leave the platform: record that, and to which service.
-          details: { addresses: todo.length, service: this.geo.geocoder!.name },
+          details: { addresses: todo.length, service: geocoder.name },
         }),
       ),
     );

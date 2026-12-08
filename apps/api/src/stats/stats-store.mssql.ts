@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import { sql, type Selectable } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
@@ -129,7 +130,7 @@ export class StatsStore {
         ${v.from ? sql`AND day >= ${v.from}` : sql``} ${v.to ? sql`AND day <= ${v.to}` : sql``}`.execute(
       tx,
     );
-    const r = res.rows[0]!;
+    const r = must(res.rows[0], 'the row of the summed figures');
     return {
       submitted: r.submitted ?? 0,
       completes: r.completes ?? 0,

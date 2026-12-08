@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import type { MssqlDatabase } from '../db/mssql/database.js';
 import { zoneOffsets } from './zoned-day.js';
@@ -51,9 +52,11 @@ export class BiStore {
    * Returns whether it ran.
    */
   async refresh(db: MssqlDatabase, force = false): Promise<boolean> {
-    const state = (
-      await sql<{ actual: string; ultima: string | null }>`EXEC bi_estado_actual`.execute(db.db)
-    ).rows[0]!;
+    const state = must(
+      (await sql<{ actual: string; ultima: string | null }>`EXEC bi_estado_actual`.execute(db.db))
+        .rows[0],
+      'the row of bi_estado_actual',
+    );
     if (!force && state.actual === state.ultima) return false;
     await this.saveZones(db);
     // The dimensions of the hierarchy first (organisations, projects, instruments, versions,

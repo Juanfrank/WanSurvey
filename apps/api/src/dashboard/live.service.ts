@@ -15,7 +15,7 @@ import {
   type Scope,
   type Value,
 } from '@wansurvey/logic';
-import { caseExpiryOf, projectSettings } from '@wansurvey/schema';
+import { caseExpiryOf, must, projectSettings } from '@wansurvey/schema';
 import { Observable, type Subscriber } from 'rxjs';
 import { LIVE_REPO, type LiveRepo, type LiveTx } from './live-repo.js';
 import { loadConfig } from '../config.js';
@@ -200,7 +200,7 @@ export class LiveService implements BeforeApplicationShutdown {
         const scope = answersScope(r.a ?? {}, r.c ?? {}, r.mode);
         quotaDefs.forEach((q, i) => {
           if (q.qid === r.qid && q.expr.ast && truthy(evaluate(q.expr.ast, scope)))
-            quotas[i]!.count++;
+            must(quotas[i], `quota cell ${i}`).count++;
         });
       }
     }

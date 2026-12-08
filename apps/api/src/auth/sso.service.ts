@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import { must } from '@wansurvey/schema';
 import { uuidv7 } from 'uuidv7';
 import { decryptField, encryptField, randomToken, sha256Hex } from '../common/crypto.js';
 import { keysOf, SEALED } from '../common/keys.js';
@@ -133,7 +134,9 @@ export class SsoService {
     } else if (input.org) {
       config = await this.configs.startBySlug(input.org);
     } else if (input.email && input.email.includes('@')) {
-      const found = await this.configs.startByDomain(input.email.split('@').pop()!.trim());
+      const found = await this.configs.startByDomain(
+        input.email.slice(input.email.lastIndexOf('@') + 1).trim(),
+      );
       if (found === 'ambiguous') throw new SsoError('choose_organisation');
       config = found;
     } else {
@@ -251,10 +254,12 @@ export class SsoService {
     const fail = (c: string) => new SsoError(c, st.tenantId);
     const found = addressOf(claims);
     const email = found?.address ?? '';
-    const domain = email.includes('@') ? email.split('@').pop()! : '';
+    const domain = email.includes('@') ? email.slice(email.lastIndexOf('@') + 1) : '';
 
-    const issuer = claims.iss!;
-    const subject = claims.oid!;
+    // Both checked when the token was verified (the issuer by jwtVerify, the object id after).
+    const issuer = claims.iss;
+    const subject = claims.oid;
+    if (issuer === undefined || subject === undefined) throw fail('invalid_token');
     // Trust Microsoft's MFA: skip WanSurvey's TOTP when the token says MFA was performed.
     const mfa = Array.isArray(claims.amr) && claims.amr.includes('mfa');
 
@@ -407,8 +412,8 @@ export class SsoService {
             ...client,
           });
         }
-        const u = await t.credentials(userId);
-        return { provisioned, totpEnabled: u!.totpEnabled };
+        const u = must(await t.credentials(userId), 'the row of the user signing in');
+        return { provisioned, totpEnabled: u.totpEnabled };
       },
       userId,
     );

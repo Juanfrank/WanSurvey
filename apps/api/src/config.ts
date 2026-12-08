@@ -600,9 +600,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   // with the name of the setting; an OPTIONAL or CONDITIONAL one counts as not set (if the condition
   // holds, the rule of that setting says it is missing).
   const left = Object.entries(env).filter(
-    ([, v]) => typeof v === 'string' && TEMPLATE.test(v.trim()),
+    (e): e is [string, string] => typeof e[1] === 'string' && TEMPLATE.test(e[1].trim()),
   );
-  const required = left.filter(([, v]) => v!.trim().startsWith('<REQUIRED'));
+  const required = left.filter(([, v]) => v.trim().startsWith('<REQUIRED'));
   if (required.length)
     throw new Error(
       `Invalid configuration:\n  ${required.map(([k]) => `${k}: still the placeholder of the template (REQUIRED): give it a value`).join('\n  ')}`,

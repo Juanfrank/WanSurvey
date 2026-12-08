@@ -1,5 +1,6 @@
 import { telemetry } from '../observability/app-insights.js';
 import { Inject, Injectable, Logger, Optional, type OnApplicationBootstrap } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { Queue, Worker, type Job } from 'bullmq';
 import { CronExpressionParser } from 'cron-parser';
 import { Redis } from 'ioredis';
@@ -224,7 +225,9 @@ export class JobsService implements OnApplicationBootstrap {
       return;
     }
     if (this.queue) {
-      const queue = HEAVY.has(name) ? this.heavyQueue! : this.queue;
+      const queue = HEAVY.has(name)
+        ? must(this.heavyQueue, 'the heavy queue (made with the other)')
+        : this.queue;
       await withTimeout(
         ENQUEUE_TIMEOUT_MS,
         queue.add(name, data, {
@@ -350,7 +353,9 @@ export class JobsService implements OnApplicationBootstrap {
       for (const s of this.schedules)
         await this.queue.upsertJobScheduler(
           s.name,
-          s.everyMs ? { every: s.everyMs } : { pattern: s.cron!, tz: 'UTC' },
+          s.everyMs
+            ? { every: s.everyMs }
+            : { pattern: must(s.cron, `the cron of ${s.name}`), tz: 'UTC' },
           { name: s.name, opts: { removeOnComplete: true, removeOnFail: KEEP_FAILED } },
         );
       // A schedule this start does not make (turned off by configuration, such as
@@ -369,7 +374,9 @@ export class JobsService implements OnApplicationBootstrap {
         [HEAVY_QUEUE, this.config.HEAVY_JOB_CONCURRENCY],
       ] as const) {
         // Workers block on Redis and wait for it to come back.
-        const connection = new Redis(this.config.REDIS_URL!, { maxRetriesPerRequest: null });
+        const connection = new Redis(must(this.config.REDIS_URL, 'REDIS_URL (the queues use it)'), {
+          maxRetriesPerRequest: null,
+        });
         connection.on('error', (e: Error) => this.logger.warn(`Redis: ${e.message}`));
         this.connections.push(connection);
         const worker = new Worker(

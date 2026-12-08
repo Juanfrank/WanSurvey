@@ -1,3 +1,5 @@
+import { must } from '@wansurvey/schema';
+
 /**
  * Local days of a project's time zone as UTC instants. The statistics group submissions by the
  * project's local day, and SQL Server's `AT TIME ZONE` takes Windows zone names, not the IANA
@@ -23,7 +25,8 @@ export function offsetMinutes(timeZone: string, at: number): number {
     fmt.set(timeZone, f);
   }
   const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, x.value]));
-  const asUtc = Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!, +p.second!);
+  const n = (type: string) => +must(p[type], `the ${type} of a time in ${timeZone}`);
+  const asUtc = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'));
   return Math.round((asUtc - Math.floor(at / 1000) * 1000) / 60_000);
 }
 
@@ -66,11 +69,12 @@ export function zoneOffsets(
   to: Date,
 ): { start: Date; minutes: number }[] {
   const STEP = 6 * 3_600_000;
-  const out = [{ start: from, minutes: offsetMinutes(timeZone, from.getTime()) }];
+  let current = { start: from, minutes: offsetMinutes(timeZone, from.getTime()) };
+  const out = [current];
   let prev = from.getTime();
   for (let t = prev + STEP; ; t += STEP) {
     const at = Math.min(t, to.getTime());
-    const last = out[out.length - 1]!.minutes;
+    const last = current.minutes;
     if (offsetMinutes(timeZone, at) !== last) {
       // The change is in (prev, at]: find the minute it happens.
       let lo = prev;
@@ -82,7 +86,8 @@ export function zoneOffsets(
       }
       // Clocks change on whole minutes.
       const start = Math.floor(hi / 60_000) * 60_000;
-      out.push({ start: new Date(start), minutes: offsetMinutes(timeZone, start) });
+      current = { start: new Date(start), minutes: offsetMinutes(timeZone, start) };
+      out.push(current);
     }
     prev = at;
     if (at >= to.getTime()) break;

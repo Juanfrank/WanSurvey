@@ -210,8 +210,9 @@ export class FieldSealing {
     for (;;) {
       const n = await this.db.withTenantForRetention(tenantId, async (tx) => {
         const rows = await this.batch(tx, tenantId, c, where, after);
-        if (!rows.length) return 0;
-        after = c.key.map((k) => rows[rows.length - 1]![k]);
+        const last = rows.at(-1);
+        if (!last) return 0;
+        after = c.key.map((k) => last[k]);
         const changed: { k: unknown[]; old: string; value: string; hash: string | null }[] = [];
         for (const r of rows) {
           try {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { must } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 
@@ -126,7 +127,7 @@ export class PeopleStore {
       .groupBy(['c.assigned_to', 'c.project_id', 'p.name'])
       .execute();
     return rows.map((r) => ({
-      userId: r.assigned_to!.toLowerCase(),
+      userId: must(r.assigned_to, 'the assignee (filtered on)').toLowerCase(),
       projectId: r.project_id.toLowerCase(),
       projectName: r.name,
       open: Number(r.open),

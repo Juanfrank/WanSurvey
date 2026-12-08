@@ -4,8 +4,8 @@ import type { NextFunction, Request, Response } from 'express';
 /** The address as the proxy saw it: App Service writes `ip:port`, and IPv4 may come mapped. */
 export function clientAddress(raw: string | undefined): string {
   let ip = (raw ?? '').trim();
-  const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(ip);
-  if (bracketed) ip = bracketed[1]!;
+  const [, bracketed] = /^\[([^\]]+)\](?::\d+)?$/.exec(ip) ?? [];
+  if (bracketed !== undefined) ip = bracketed;
   else if (/^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(ip)) ip = ip.slice(0, ip.lastIndexOf(':'));
   return ip.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
 }

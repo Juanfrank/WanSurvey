@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
-import { isClosedStatus } from '@wansurvey/schema';
+import { isClosedStatus, must } from '@wansurvey/schema';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
@@ -178,7 +178,7 @@ export class ProjectsStore {
         settings: JSON.stringify(v.settings ?? {}),
       })
       .execute();
-    return (await this.get(tx, id))!;
+    return must(await this.get(tx, id), 'the project just created');
   }
 
   /** Changes fields; `settings` merges into the current ones. */
@@ -255,7 +255,7 @@ export class ProjectsStore {
         WHERE questionnaire_id = q.id AND status = 'published' ORDER BY version DESC
       ) v
       WHERE q.project_id = ${projectId} AND q.state = 'active'`.execute(tx);
-    const c = counts.rows[0]!;
+    const c = must(counts.rows[0], 'the row of the setup counts');
     return {
       roles: roles.rows.map((r) => r.role),
       published: published.rows.map((r) => ({
@@ -312,7 +312,7 @@ export class ProjectsStore {
           WHERE project_id = ${projectId}) AS projectMembers,
         (SELECT COUNT(*) FROM cases WHERE project_id = ${projectId}
           AND checked_out_device IS NOT NULL) AS casesOnDevices`.execute(tx);
-    const row = r.rows[0]!;
+    const row = must(r.rows[0], 'the row of the closing counts');
     // Active members only: someone deactivated reaches nothing anyway.
     const grants = await sql<
       Pick<Selectable<MssqlSchema['memberships']>, 'user_id' | 'role' | 'project_id'>

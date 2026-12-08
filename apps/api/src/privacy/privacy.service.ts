@@ -9,7 +9,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import type { Question } from '@wansurvey/schema';
+import { must, type Question } from '@wansurvey/schema';
 import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { CasesService } from '../cases/cases.service.js';
@@ -183,7 +183,8 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
       });
     return {
       sealed: sealedCount,
-      next: rows.length === SEAL_BATCH ? rows[rows.length - 1]!.id : null,
+      next:
+        rows.length === SEAL_BATCH ? must(rows.at(-1), 'the last case of a full page').id : null,
     };
   }
 

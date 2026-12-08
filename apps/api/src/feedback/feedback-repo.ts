@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { Engine } from '../db/engine.js';
@@ -187,7 +188,7 @@ export class MssqlFeedbackTx implements FeedbackTx {
         items: JSON.stringify(v.items),
       })
       .execute();
-    return (await this.pointById(id))!;
+    return must(await this.pointById(id), 'the feedback point just created');
   }
 
   async updatePoint(projectId: string, id: string, patch: PointPatchView, asked: boolean) {

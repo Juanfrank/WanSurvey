@@ -1,4 +1,5 @@
 import type { Column, ColumnSource, Table } from '@wansurvey/exporters';
+import { must } from '@wansurvey/schema';
 import type { ExportBody } from './exports.service.js';
 import { COUNTED_LIST } from '../common/statuses.js';
 
@@ -161,7 +162,7 @@ function build(input: SqlExportInput): string {
             s,
             agg(
               max(
-                `${at(s)} and (r.fila_codigo = ${lit(s.row!)} ` +
+                `${at(s)} and (r.fila_codigo = ${lit(must(s.row, `the row of ${s.variable}`))} ` +
                   `or (r.especial = 1 and r.posicion is null and r.fila_codigo is null))`,
               ),
             ),
@@ -171,7 +172,7 @@ function build(input: SqlExportInput): string {
           const n = agg(`sum(case when ${at(s)} then 1 else 0 end)`);
           const sp = agg(max(`${at(s)} and r.especial = 1 and r.posicion is null`));
           const hit = agg(
-            `sum(case when ${at(s)} and r.posicion is not null and r.valor = ${lit(s.code!)} then 1 else 0 end)`,
+            `sum(case when ${at(s)} and r.posicion is not null and r.valor = ${lit(must(s.code, `the option of ${s.variable}`))} then 1 else 0 end)`,
           );
           return labels
             ? `case when ${n} = 0 then null when ${sp} is not null then coalesce(${label(s.variable, sp)}, ${sp}) when ${hit} > 0 then N'Sí' else N'No' end`

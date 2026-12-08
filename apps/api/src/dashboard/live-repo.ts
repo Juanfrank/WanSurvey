@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
+import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
@@ -195,7 +196,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
              COUNT(started_at) AS started, COUNT(completed_at) AS completed,
              SUM(CASE WHEN bounce_type = 'hard' THEN 1 ELSE 0 END) AS bounced
       FROM invitations WHERE project_id = ${projectId}`.execute(this.xtx);
-    const r = res.rows[0]!;
+    const r = must(res.rows[0], 'the row of the invitation counts');
     return { ...r, bounced: r.bounced ?? 0 };
   }
 

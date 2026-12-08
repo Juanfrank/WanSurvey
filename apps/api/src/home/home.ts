@@ -78,6 +78,7 @@ export function homeProjects(m: MembershipGrant[], d: HomeData): HomeProject[] {
     .sort()
     .map((id) => {
       const f = field.get(id);
+      const lastAt = last.get(id);
       const r = review.get(id);
       const o = mine.get(id);
       return {
@@ -89,7 +90,7 @@ export function homeProjects(m: MembershipGrant[], d: HomeData): HomeProject[] {
               unassigned: f?.unassigned ?? 0,
               callbacksDue: f?.callbacksDue ?? 0,
               activeNow: active.get(id)?.n ?? 0,
-              lastActivityAt: last.get(id) ? new Date(last.get(id)!.at).toISOString() : null,
+              lastActivityAt: lastAt ? new Date(lastAt.at).toISOString() : null,
             }
           : null,
         review: any(m, REVIEW, id)
