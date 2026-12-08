@@ -37,7 +37,7 @@ import {
   startOfDay,
   type OutcomeGroup,
 } from './calls-logic.js';
-import { useGoals } from '../queries.js';
+import { useGoals, useSaveMutation } from '../queries.js';
 import type { Goal } from '../types/goal.js';
 
 interface Script {
@@ -245,6 +245,47 @@ export function CallsTab({
     setOutcomeAt(0);
   };
 
+  // The writes of the workspace. Their failures are shown by the callers (they also have to
+  // end the busy state), except the pin's, which has nothing else to do.
+  /** Asks the queue for a case (to call a given one, or the next in line). */
+  const takeNext = useSaveMutation({
+    mutationFn: (v: { questionnaireId?: string; caseId?: string }) =>
+      apiFull<Served>(`/projects/${projectId}/cati/next`, { method: 'POST', body: v }),
+  });
+  /** The outcome of the call being made. */
+  const saveOutcome = useSaveMutation({
+    mutationFn: (v: { attemptId: string; body: Record<string, unknown> }) =>
+      api<{
+        outcome: CallOutcome;
+        disposition?: string;
+        final?: boolean;
+        nextContactAt?: string | null;
+        interview?: InterviewPayload;
+      }>(`/cati/attempts/${v.attemptId}/outcome`, { method: 'POST', body: v.body }),
+    // Not awaited: the workspace moves on at once, the lists catch up.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['cati-callbacks', projectId] });
+      void qc.invalidateQueries({ queryKey: ['cati-shift', projectId] });
+    },
+  });
+  /** Gives the open call back to the queue. */
+  const release = useSaveMutation({
+    mutationFn: (attemptId: string) =>
+      api(`/cati/attempts/${attemptId}/release`, { method: 'POST' }),
+  });
+  /** Pins a callback to the top of the list, or lets it go. */
+  const pin = useSaveMutation({
+    mutationFn: (c: Callback) =>
+      api(`/projects/${projectId}/cati/callbacks/${c.caseId}/pin`, {
+        method: c.pinned ? 'DELETE' : 'POST',
+      }),
+    invalidate: [['cati-callbacks', projectId]],
+    setNote: setMessage,
+  });
+  const { mutateAsync: requestNext } = takeNext;
+  const { mutateAsync: requestOutcome } = saveOutcome;
+  const { mutateAsync: requestRelease } = release;
+
   // A request for a case made while another request runs (N pressed as the tab opens and
   // checks for an open call, say) is served when that one ends, not dropped.
   // A case chosen in its drawer is called once the open call (if any) has been checked.
@@ -267,9 +308,9 @@ export function CallsTab({
       try {
         const r = current
           ? await apiFull<Served>(`/projects/${projectId}/cati/current`)
-          : await apiFull<Served>(`/projects/${projectId}/cati/next`, {
-              method: 'POST',
-              body: { ...(qid ? { questionnaireId: qid } : {}), ...(caseId ? { caseId } : {}) },
+          : await requestNext({
+              ...(qid ? { questionnaireId: qid } : {}),
+              ...(caseId ? { caseId } : {}),
             });
         if (current && r.status === 204) return;
         reset();
@@ -296,7 +337,7 @@ export function CallsTab({
         setSeeking(false);
       }
     },
-    [busy, projectId, qid, qc, setMessage],
+    [busy, projectId, qid, qc, setMessage, requestNext],
   );
 
   // An open call (after a reload or coming back from the interview) is shown straight away.
@@ -368,13 +409,7 @@ export function CallsTab({
           deviceId: await deviceId(),
           questionnaireId: qid || served.questionnaireId,
         };
-      const r = await api<{
-        outcome: CallOutcome;
-        disposition?: string;
-        final?: boolean;
-        nextContactAt?: string | null;
-        interview?: InterviewPayload;
-      }>(`/cati/attempts/${served.attempt.id}/outcome`, { method: 'POST', body });
+      const r = await requestOutcome({ attemptId: served.attempt.id, body });
       if (r.interview) {
         await keepOnDevice(r.interview);
         await navigate({
@@ -406,8 +441,6 @@ export function CallsTab({
       setServed(null);
       setIdle(null);
       reset();
-      void qc.invalidateQueries({ queryKey: ['cati-callbacks', projectId] });
-      void qc.invalidateQueries({ queryKey: ['cati-shift', projectId] });
       requestAnimationFrame(() => nextRef.current?.focus());
     } catch (e) {
       setMessage({ error: e });
@@ -429,7 +462,7 @@ export function CallsTab({
     qid,
     navigate,
     projectId,
-    qc,
+    requestOutcome,
     setMessage,
   ]);
 
@@ -437,7 +470,7 @@ export function CallsTab({
     if (!served) return;
     setBusy(true);
     try {
-      await api(`/cati/attempts/${served.attempt.id}/release`, { method: 'POST' });
+      await requestRelease(served.attempt.id);
       setServed(null);
       reset();
       requestAnimationFrame(() => nextRef.current?.focus());
@@ -539,16 +572,7 @@ export function CallsTab({
                 drawer.setOpen(false);
                 void next(false, c.caseId);
               }}
-              onPin={async (c) => {
-                try {
-                  await api(`/projects/${projectId}/cati/callbacks/${c.caseId}/pin`, {
-                    method: c.pinned ? 'DELETE' : 'POST',
-                  });
-                  await qc.invalidateQueries({ queryKey: ['cati-callbacks', projectId] });
-                } catch (e) {
-                  setMessage({ error: e });
-                }
-              }}
+              onPin={(c) => pin.mutate(c)}
             />
           </SideDrawer>
         </div>

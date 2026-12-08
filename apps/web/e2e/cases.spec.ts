@@ -10,6 +10,7 @@ import {
   gotoTab,
   openFilters,
   closeFilters,
+  acceptConfirm,
 } from './helpers.js';
 
 const CLERK = 'data.entry@demo.wansurvey.test';
@@ -154,8 +155,8 @@ test('sampling selector: load a frame from Excel, see the problems, select a cen
   expect(b!.y).toBeGreaterThan(a!.y + 30);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => window.scrollTo(0, 0));
-  page.once('dialog', (d) => void d.accept());
   await selector.getByRole('button', { name: 'Select the sample and create the cases…' }).click();
+  await acceptConfirm(page);
   await expect(selector.getByTestId('selected-on')).toBeVisible();
   await expect(selector.locator('[data-role="main"]')).toContainText('10');
 

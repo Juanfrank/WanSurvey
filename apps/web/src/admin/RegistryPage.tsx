@@ -17,7 +17,7 @@ import {
   DataTable,
 } from '../routes/ui.js';
 import { parseTable, pick } from './registry-csv.js';
-import { locale } from '../format.js';
+import { dayPlain } from '../format.js';
 
 const REASONS = ['do_not_contact', 'not_interested', 'complaint', 'deceased', 'other'] as const;
 const CHANNELS = ['CATI', 'CAPI', 'CAWI', 'PAPI'] as const;
@@ -59,7 +59,7 @@ const PAGE = 20;
  * adding and loading files open in side panels.
  */
 export function RegistryPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const me = useMe();
   const canManage = !!me.data?.permissions.includes('registry.manage');
@@ -88,7 +88,7 @@ export function RegistryPage() {
     placeholderData: keepPreviousData,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['registry-no-contact'] });
-  const when = (iso: string) => new Date(iso).toLocaleDateString(locale(i18n.language));
+  const when = dayPlain;
   const channelsText = (c: string[] | null) => (c ? c.join(', ') : t('admin.registry.allChannels'));
 
   // Add one

@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
@@ -7,6 +6,7 @@ import { controlCls, smallBtn } from '../ui/fields.js';
 import { useCan } from '../ui/useCan.js';
 import { type Note, useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
+import { useSaveMutation } from '../queries.js';
 
 /**
  * Withdraws the selected cases at once, with one reason for all of them, which goes in each
@@ -22,13 +22,12 @@ export function BulkWithdraw({
   onDone(message: Note): void;
 }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const can = useCan('cases.edit', projectId);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useNote();
   const formId = useId();
-  const send = useMutation({
+  const send = useSaveMutation({
     mutationFn: () =>
       api<{ withdrawn: number; skipped: number }>(`/projects/${projectId}/cases/withdraw`, {
         method: 'POST',
@@ -39,9 +38,9 @@ export function BulkWithdraw({
       setReason('');
       setError(null);
       onDone({ key: 'cases.withdraw.done', vars: { count: r.withdrawn, skipped: r.skipped } });
-      await qc.invalidateQueries({ queryKey: ['cases', projectId] });
     },
-    onError: (e) => setError({ error: e }),
+    invalidate: [['cases', projectId]],
+    setNote: setError,
   });
   if (!can) return null;
   return (

@@ -1,5 +1,5 @@
 import './sampling-i18n.js';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { planChecks, planSizes, type PlanCheck } from '@wansurvey/logic';
 import { DISPOSITIONS, must } from '@wansurvey/schema';
 import {
@@ -30,6 +30,8 @@ import {
   YesNo,
 } from './samplingControls.js';
 import { BatchForm, FieldForm, ReleaseForm } from './samplingForms.js';
+import { useConfirm } from '../ui/confirm.js';
+import { useSaveMutation } from '../queries.js';
 
 type Plan = SamplingPlanInput;
 type Family = Plan['design']['family'];
@@ -83,6 +85,7 @@ const METHODS: Record<Family, readonly [Method, ...Method[]]> = {
  */
 export function SamplingTab({ projectId }: { projectId: string }) {
   const { t, i18n } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const scoped = useScoped();
   const questionnaire = useQuestionnaireScope();
@@ -100,8 +103,12 @@ export function SamplingTab({ projectId }: { projectId: string }) {
   const [importFooter, setImportFooter] = useState<HTMLDivElement | null>(null);
   // An upload being mapped or checked: closing the panel asks first, since it would be lost.
   const [importBusy, setImportBusy] = useState(false);
-  const closeImport = () => {
-    if (importBusy && !window.confirm(t('cases.sampling.importDiscard'))) return;
+  const closeImport = async () => {
+    if (
+      importBusy &&
+      !(await confirm({ message: t('cases.sampling.importDiscard'), danger: true }))
+    )
+      return;
     setImportBusy(false);
     setImporting(false);
   };
@@ -114,7 +121,7 @@ export function SamplingTab({ projectId }: { projectId: string }) {
     await qc.invalidateQueries({ queryKey: ['sampling', projectId] });
     await qc.invalidateQueries({ queryKey: ['cases', projectId] });
   };
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: (p: Plan) =>
       api(scoped(`/projects/${projectId}/sampling`), { method: 'PUT', body: p }),
     onSuccess: async () => {
@@ -122,9 +129,9 @@ export function SamplingTab({ projectId }: { projectId: string }) {
       setError(null);
       await refresh();
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
-  const runPreview = useMutation({
+  const runPreview = useSaveMutation({
     mutationFn: async (p: Plan) => {
       await api(scoped(`/projects/${projectId}/sampling`), { method: 'PUT', body: p });
       return api<Preview>(scoped(`/projects/${projectId}/sampling/preview`), { method: 'POST' });
@@ -134,9 +141,9 @@ export function SamplingTab({ projectId }: { projectId: string }) {
       setError(null);
       await refresh();
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
-  const select = useMutation({
+  const select = useSaveMutation({
     mutationFn: async (p: Plan) => {
       await api(scoped(`/projects/${projectId}/sampling`), { method: 'PUT', body: p });
       return api<{ created: number }>(scoped(`/projects/${projectId}/sampling/select`), {
@@ -148,12 +155,12 @@ export function SamplingTab({ projectId }: { projectId: string }) {
       setError(null);
       await refresh();
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
-  const clear = useMutation({
+  const clear = useSaveMutation({
     mutationFn: () => api(scoped(`/projects/${projectId}/sampling/frame`), { method: 'DELETE' }),
     onSuccess: refresh,
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
 
   const d = data.data;
@@ -295,7 +302,10 @@ export function SamplingTab({ projectId }: { projectId: string }) {
                 <button
                   type="button"
                   className={smallBtn}
-                  onClick={() => window.confirm(t('cases.sampling.confirmClear')) && clear.mutate()}
+                  onClick={async () =>
+                    (await confirm({ message: t('cases.sampling.confirmClear'), danger: true })) &&
+                    clear.mutate()
+                  }
                 >
                   {t('cases.sampling.clearFrame')}
                 </button>
@@ -1049,8 +1059,9 @@ export function SamplingTab({ projectId }: { projectId: string }) {
             <Button
               type="button"
               disabled={select.isPending || checks.some((c) => c.severity === 'error')}
-              onClick={() =>
-                window.confirm(t('cases.sampling.confirmSelect')) && select.mutate(plan)
+              onClick={async () =>
+                (await confirm({ message: t('cases.sampling.confirmSelect') })) &&
+                select.mutate(plan)
               }
             >
               {t('cases.sampling.select')}

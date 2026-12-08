@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Map as LeafletMap } from 'leaflet';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { smallBtn } from '../ui/fields.js';
 import { useCan } from '../ui/useCan.js';
 import { useNote } from '../i18n-messages.js';
+import { useSaveMutation } from '../queries.js';
 
 interface Point {
   caseId: string;
@@ -72,13 +73,13 @@ export function CaseMap({
       void qc.invalidateQueries({ queryKey: ['cases-map', projectId] });
     wasRunning.current = running;
   }, [running, qc, projectId]);
-  const start = useMutation({
+  const start = useSaveMutation({
     mutationFn: () => api(`/projects/${projectId}/geocode`, { method: 'POST', body: {} }),
     onSuccess: async () => {
       setMessage(null);
-      await qc.invalidateQueries({ queryKey: ['geocode-status', projectId] });
     },
-    onError: (e) => setMessage({ error: e }),
+    invalidate: [['geocode-status', projectId]],
+    setNote: setMessage,
   });
 
   // Leaflet is loaded only when the map is shown.

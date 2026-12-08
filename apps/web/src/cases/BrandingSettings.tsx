@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CawiTheme } from '@wansurvey/schema';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, upload } from '../api.js';
 import type { Project } from '../types/project.js';
@@ -11,6 +11,7 @@ import { themeProblems } from '../respondent/theme.js';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { queryKeys } from '../queries.js';
+import { LogoUploader } from '../ui/LogoUploader.js';
 
 const FONTS = ['sans', 'system', 'serif'] as const;
 const CORNERS = ['rounded', 'square', 'pill'] as const;
@@ -23,7 +24,6 @@ const PLACES = ['left', 'center', 'hidden'] as const;
 export function BrandingSettings({ project }: { project: Project }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const file = useRef<HTMLInputElement>(null);
   const [theme, setTheme] = useState<CawiTheme>(project.settings.cawi.theme);
   const [message, setMessage] = useNote();
   const [error, setError] = useNote();
@@ -79,47 +79,26 @@ export function BrandingSettings({ project }: { project: Project }) {
           {t('cases.look.logo')}
         </h3>
         <FoldedHelp className="max-w-prose">{t('cases.look.logoHelp')}</FoldedHelp>
-        <div className="flex flex-wrap items-center gap-3">
-          {project.logoUpdatedAt ? (
-            <span className="rounded-md border border-slate-200 bg-white p-2">
-              <ProjectLogo project={project} className="h-12 w-auto max-w-[12rem]" />
-            </span>
-          ) : (
-            <span className="text-slate-600">{t('cases.look.noLogo')}</span>
-          )}
-          <input
-            ref={file}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className="sr-only"
-            aria-label={t('cases.look.choose')}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) sendLogo.mutate(f);
-              e.target.value = '';
-            }}
-          />
-          <Button
-            type="button"
-            size="sm"
-            disabled={sendLogo.isPending}
-            onClick={() => file.current?.click()}
-          >
-            {project.logoUpdatedAt ? t('cases.look.replace') : t('cases.look.upload')}
-          </Button>
-          {project.logoUpdatedAt ? (
-            <button
-              type="button"
-              className={smallBtn}
-              disabled={removeLogo.isPending}
-              onClick={() => {
-                if (window.confirm(t('cases.look.confirmRemove'))) removeLogo.mutate();
-              }}
-            >
-              {t('cases.look.remove')}
-            </button>
-          ) : null}
-        </div>
+        <LogoUploader
+          preview={
+            project.logoUpdatedAt ? (
+              <span className="rounded-md border border-slate-200 bg-white p-2">
+                <ProjectLogo project={project} className="h-12 w-auto max-w-[12rem]" />
+              </span>
+            ) : null
+          }
+          noLogoText={t('cases.look.noLogo')}
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          chooseLabel={t('cases.look.choose')}
+          uploadLabel={t('cases.look.upload')}
+          replaceLabel={t('cases.look.replace')}
+          removeLabel={t('cases.look.remove')}
+          confirmRemove={t('cases.look.confirmRemove')}
+          uploading={sendLogo.isPending}
+          removing={removeLogo.isPending}
+          onPick={(f) => sendLogo.mutate(f)}
+          onRemove={() => removeLogo.mutate()}
+        />
       </section>
 
       <section aria-labelledby="look-theme" className="flex flex-col gap-3">

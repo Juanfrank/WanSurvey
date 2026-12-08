@@ -8,6 +8,7 @@ import {
   login,
   shot,
   pickOrganisation,
+  acceptConfirm,
 } from './helpers.js';
 
 const outlineItem = (page: Page, name: string) =>
@@ -301,8 +302,8 @@ test('a questionnaire takes its modes at creation (Q1)', async ({ page }) => {
   await menu.getByRole('menuitem', { name: 'Rename…' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'Phone and web (copy)' })).toBeVisible();
   await page.getByRole('button', { name: 'Actions for Phone and web (copy)' }).click();
-  page.once('dialog', (d) => void d.accept());
   await page.getByRole('menuitem', { name: 'Delete…' }).click();
+  await acceptConfirm(page);
   await expect(page.getByText('Deleted Phone and web (copy).')).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'Phone and web' })).toHaveCount(0);
 });
@@ -639,8 +640,8 @@ test('reviewers comment, editors see who is here, and items go to and from the l
   await pm.getByRole('menuitem', { name: /From the library/ }).click();
   await lib.getByLabel('Search the library').fill('Consent question');
   await expect(lib.getByTestId('library-preview')).toContainText('Consent question');
-  pm.once('dialog', (d) => void d.accept());
   await lib.getByRole('button', { name: 'Remove from library' }).click();
+  await acceptConfirm(pm);
   await expect(lib.getByRole('status')).toContainText('Removed Consent question from the library.');
   await expect(outlineItem(pm, 'A_CONSENT_2')).toBeVisible();
 });

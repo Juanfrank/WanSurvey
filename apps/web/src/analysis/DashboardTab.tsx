@@ -16,7 +16,7 @@ import {
   type PaceState,
   type QuotaState,
 } from './pace.js';
-import { locale, wordsLocale } from '../format.js';
+import { dayMonth, locale } from '../format.js';
 import { useGoals } from '../queries.js';
 
 export interface LiveSnapshot {
@@ -162,12 +162,7 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
 
   const time = (iso: string) =>
     new Date(iso).toLocaleTimeString(locale(i18n.language), { hour: '2-digit', minute: '2-digit' });
-  const day = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString(wordsLocale(i18n.language), {
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'UTC',
-    });
+  const day = dayMonth;
   const plan = snap?.plan;
   const funnel = snap?.funnel;
   const pace =

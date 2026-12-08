@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.js';
-import { expectAccessible, login, pickOrganisation, shot } from './helpers.js';
+import { expectAccessible, login, pickOrganisation, shot, acceptConfirm } from './helpers.js';
 
 test('a questionnaire is disabled, enabled again, and completed with a continuation', async ({
   page,
@@ -26,9 +26,9 @@ test('a questionnaire is disabled, enabled again, and completed with a continuat
   const row = page.getByRole('row').filter({ hasText: name });
   const actions = () => row.getByRole('button', { name: `Actions for ${name}` }).click();
 
-  page.once('dialog', (d) => void d.accept());
   await actions();
   await page.getByRole('menuitem', { name: 'Disable' }).click();
+  await acceptConfirm(page);
   await expect(page.getByText(`${name} was disabled.`)).toBeVisible();
   await expect(row.getByTestId('q-state')).toContainText('Disabled');
   await actions();
@@ -67,8 +67,8 @@ test('a questionnaire is disabled, enabled again, and completed with a continuat
   await actions();
   await page.getByRole('menuitem', { name: 'Reopen' }).click();
   await expect(row.getByTestId('q-state')).not.toContainText('Fieldwork closed');
-  page.once('dialog', (d) => void d.accept());
   await actions();
   await page.getByRole('menuitem', { name: 'Delete…' }).click();
+  await acceptConfirm(page);
   await expect(row).toHaveCount(0);
 });

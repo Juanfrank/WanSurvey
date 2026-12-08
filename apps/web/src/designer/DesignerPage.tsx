@@ -50,6 +50,7 @@ import { caseVariables, nodeName, variablesOf, type SampleField } from './vars.j
 import { localiseDiagnostic, useNote } from '../i18n-messages.js';
 import { dateTime, timeOnly } from '../format.js';
 import { useProject } from '../queries.js';
+import { useConfirm } from '../ui/confirm.js';
 
 const TOPS = ['design', 'settings'] as const;
 type Top = (typeof TOPS)[number];
@@ -1436,6 +1437,7 @@ function VersionsPanel({
   draft: DraftApi['questionnaire'];
 }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const versions = useVersions(projectId, qid);
   const retire = useRetire(projectId, qid);
   const [viewing, setViewing] = useState<number | null>(null);
@@ -1525,9 +1527,12 @@ function VersionsPanel({
                   type: 'item' as const,
                   id: 'retire',
                   label: t('designer.versions.retire'),
-                  onSelect: () => {
+                  onSelect: async () => {
                     if (
-                      window.confirm(t('designer.versions.confirmRetire', { version: v.version }))
+                      await confirm({
+                        message: t('designer.versions.confirmRetire', { version: v.version }),
+                        danger: true,
+                      })
                     )
                       retire.mutate(v.version);
                   },

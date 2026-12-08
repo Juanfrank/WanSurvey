@@ -20,8 +20,9 @@ import {
 } from '../routes/ui.js';
 import { fmtNum, fmtPct } from './charts.js';
 import { ToplineItems, type ToplineItem } from './Topline.js';
-import { locale } from '../format.js';
+import { calendarDay, dayPlain } from '../format.js';
 import { must } from '@wansurvey/schema';
+import { useSaveMutation } from '../queries.js';
 
 export interface DataFilters {
   questionnaireId?: string;
@@ -128,10 +129,9 @@ export function useDataFilterChips(
   value: DataFilters,
   patch: (p: DataFilters) => void,
 ): ActiveFilter[] {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const qs = useDataQuestionnaires(projectId);
-  const day = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(i18n.language), { timeZone: 'UTC' });
+  const day = calendarDay;
   const q = qs.data?.find((x) => x.id === value.questionnaireId);
   // The first questionnaire is the one shown when none is chosen: choosing it narrows nothing.
   const narrowed = !!value.questionnaireId && value.questionnaireId !== qs.data?.[0]?.id;
@@ -645,7 +645,7 @@ interface ShareLink {
 }
 
 function ShareLinks({ projectId }: { projectId: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [days, setDays] = useState('30');
   // A client gets reviewed figures unless the manager chooses otherwise.
@@ -657,7 +657,7 @@ function ShareLinks({ projectId }: { projectId: string }) {
     queryFn: () => api<ShareLink[]>(`/projects/${projectId}/share-links`),
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['share-links', projectId] });
-  const create = useMutation({
+  const create = useSaveMutation({
     mutationFn: () =>
       api(`/projects/${projectId}/share-links`, {
         method: 'POST',
@@ -665,14 +665,14 @@ function ShareLinks({ projectId }: { projectId: string }) {
         idempotent: true,
       }),
     onSuccess: refresh,
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
   const revoke = useMutation({
     mutationFn: (id: string) =>
       api(`/projects/${projectId}/share-links/${id}/revoke`, { method: 'POST' }),
     onSuccess: refresh,
   });
-  const date = (iso: string) => new Date(iso).toLocaleDateString(locale(i18n.language));
+  const date = dayPlain;
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p className="text-slate-600">{t('analysis.results.share.help')}</p>

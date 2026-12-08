@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   FEEDBACK_ITEM_TYPES,
   MAX_FEEDBACK_ITEMS,
@@ -14,6 +14,7 @@ import { Button, ErrorText } from '../routes/ui.js';
 import { Face } from './Faces.js';
 import type { FeedbackPoint } from './FeedbackParts.js';
 import { must } from '@wansurvey/schema';
+import { useSaveMutation } from '../queries.js';
 
 type ItemType = (typeof FEEDBACK_ITEM_TYPES)[number];
 
@@ -76,7 +77,7 @@ export function FeedbackDesigner({
   const [items, setItems] = useState<FeedbackItem[]>(point.items);
   const [status, setStatus] = useNote();
   const [error, setError] = useNote();
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api<FeedbackPoint>(`/projects/${projectId}/feedback/${point.id}`, {
         method: 'PATCH',
@@ -95,7 +96,7 @@ export function FeedbackDesigner({
       await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
       onSaved(p);
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
   const patch = (i: number, v: Partial<FeedbackItem>) =>
     setItems(items.map((it, j) => (j === i ? { ...it, ...v } : it)));

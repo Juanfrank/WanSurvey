@@ -1,6 +1,14 @@
 import { expect, test } from './fixtures.js';
 import { connectDb } from './db.js';
-import { PM, expectAccessible, gotoTab, login, pickOrganisation, shot } from './helpers.js';
+import {
+  PM,
+  expectAccessible,
+  gotoTab,
+  login,
+  pickOrganisation,
+  shot,
+  acceptConfirm,
+} from './helpers.js';
 
 const INTERVIEWER = 'interviewer@demo.wansurvey.test';
 const PROJECT = 'Household Survey 2026';
@@ -54,11 +62,8 @@ test('closing a project warns first, hides it from field roles and clears their 
     ).toContainText('stop seeing the project');
     await shot(page, 'project-close-warnings');
     await expectAccessible(page);
-    page.once('dialog', (d) => {
-      expect(d.message()).toContain('field roles stop seeing the project');
-      void d.accept();
-    });
     await status.getByRole('button', { name: 'Close the project' }).click();
+    await acceptConfirm(page, 'field roles stop seeing the project');
     await expect(status.getByTestId('project-status-current')).toContainText('Closed');
     await expect(status.getByTestId('project-closed-note')).toContainText('Closed on');
     await shot(page, 'project-closed');

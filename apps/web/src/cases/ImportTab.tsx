@@ -1,5 +1,5 @@
 import './sampling-i18n.js';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,7 @@ import { Button, Card, ErrorText, FileInput } from '../routes/ui.js';
 import { dateTime } from '../format.js';
 import { headerLooksPersonal } from '@wansurvey/schema/sampling';
 import { must } from '@wansurvey/schema';
+import { useSaveMutation } from '../queries.js';
 
 type FieldType = 'text' | 'number' | 'date' | 'code';
 type Column =
@@ -137,9 +138,8 @@ export function ImportTab({
         scoped(`/projects/${projectId}/imports`),
       ),
   });
-  const fail = (e: unknown) => setError({ error: e });
 
-  const send = useMutation({
+  const send = useSaveMutation({
     mutationFn: (file: File) => {
       const form = new FormData();
       form.append('file', file);
@@ -158,9 +158,9 @@ export function ImportTab({
       setSummary(null);
       setError(null);
     },
-    onError: fail,
+    setNote: setError,
   });
-  const validate = useMutation({
+  const validate = useSaveMutation({
     mutationFn: (m: Mapping) =>
       api<Report>(
         `/projects/${projectId}/imports/${must(uploaded, 'an uploaded file').id}/mapping`,
@@ -173,9 +173,9 @@ export function ImportTab({
       setReport(r);
       setError(null);
     },
-    onError: fail,
+    setNote: setError,
   });
-  const commit = useMutation({
+  const commit = useSaveMutation({
     mutationFn: async () => {
       const { id } = must(uploaded, 'an uploaded file');
       // The skip-invalid choice is part of the stored mapping.
@@ -190,13 +190,15 @@ export function ImportTab({
     onSuccess: async (s) => {
       setSummary(s);
       setError(null);
-      await qc.invalidateQueries({ queryKey: ['cases', projectId] });
-      await qc.invalidateQueries({ queryKey: ['imports', projectId] });
-      await qc.invalidateQueries({ queryKey: ['sample-fields', projectId] });
-      await qc.invalidateQueries({ queryKey: ['assignees', projectId] });
-      await qc.invalidateQueries({ queryKey: ['sampling', projectId] });
     },
-    onError: fail,
+    invalidate: [
+      ['cases', projectId],
+      ['imports', projectId],
+      ['sample-fields', projectId],
+      ['assignees', projectId],
+      ['sampling', projectId],
+    ],
+    setNote: setError,
   });
 
   const setColumn = (i: number, c: Column) => {

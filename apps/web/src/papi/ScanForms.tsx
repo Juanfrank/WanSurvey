@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { deviceId, keepOnDevice, type InterviewPayload } from '../interview/useI
 import { ShowMoreButton, useShowMore } from '../routes/ShowMore.js';
 import { Button, DataTable, Drawer, FileInput, type DataColumn } from '../routes/ui.js';
 import { InfoTip } from '../cases/samplingControls.js';
+import { useSaveMutation } from '../queries.js';
 
 interface ScanForm {
   id: string;
@@ -51,7 +52,6 @@ export function ScanForms({
   canComplete: boolean;
 }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const navigate = useNavigate();
   const [files, setFiles] = useState<File[]>([]);
   // What to say, not the text: it follows the interface language when it changes.
@@ -68,7 +68,7 @@ export function ScanForms({
   });
   // Many uploads come in blocks of 10 batches, the newest first.
   const batches = useShowMore(list.data?.length ?? 0, 10);
-  const send = useMutation({
+  const send = useSaveMutation({
     mutationFn: () => {
       const form = new FormData();
       for (const f of files) form.append('files', f);
@@ -79,9 +79,9 @@ export function ScanForms({
       setUploading(false);
       setFiles([]);
       setInputKey((k) => k + 1);
-      await qc.invalidateQueries({ queryKey: ['papi-scans', projectId] });
     },
-    onError: (e) => setMessage({ error: e }),
+    invalidate: [['papi-scans', projectId]],
+    setNote: setMessage,
   });
   // The second round: this device takes the form's interview, which opens like any keyed form.
   const complete = async (f: ScanForm) => {

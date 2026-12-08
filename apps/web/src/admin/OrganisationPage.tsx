@@ -10,7 +10,7 @@ import { InfoTip } from '../cases/samplingControls.js';
 import { Button, Card, ErrorText, Field, PageHeader } from '../routes/ui.js';
 import { useFacts } from '../routes/InfoPages.js';
 import { Link } from '@tanstack/react-router';
-import { locale, setFormatLocale } from '../format.js';
+import { dateTimePlain, setFormatLocale } from '../format.js';
 import { OrgAppearance } from './OrgAppearance.js';
 import { localiseError } from '../i18n-messages.js';
 
@@ -606,7 +606,7 @@ const BI_CHOICES = ['', '15', '30', '60', '180', '360', '720', '1440', '10080', 
 
 /** How often the analysis model (Power BI, SQL export) is refreshed; one setting for the installation. */
 function BiFrequency() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const me = useMe();
   const singleTenant = !!me.data?.singleTenant;
@@ -637,9 +637,7 @@ function BiFrequency() {
     mutationFn: () => api<{ ran: boolean }>('/app-settings/bi/refresh', { method: 'POST' }),
     onSuccess: (r) => setSaved(r.ran ? 'admin.org.bi.refreshed' : 'admin.org.bi.upToDate'),
   });
-  const last = setting.data?.lastRunAt
-    ? new Date(setting.data.lastRunAt).toLocaleString(locale(i18n.language))
-    : null;
+  const last = setting.data?.lastRunAt ? dateTimePlain(setting.data.lastRunAt) : null;
   return (
     <Card className="p-5!">
       <form

@@ -18,6 +18,7 @@ import {
   type DataColumn,
 } from '../routes/ui.js';
 import { locale } from '../format.js';
+import { useConfirm } from '../ui/confirm.js';
 
 export const WEBHOOK_EVENTS = [
   'interview.submitted',
@@ -48,6 +49,7 @@ interface Delivery {
 /** Outgoing webhooks: who is told when something happens, and how the telling went. */
 export function WebhooksPage() {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const me = useMe();
   // Who reads the activity log sees the webhooks, read only.
@@ -228,8 +230,13 @@ export function WebhooksPage() {
                     type: 'item',
                     id: 'rotate',
                     label: t('admin.webhooksPage.rotate'),
-                    onSelect: () => {
-                      if (window.confirm(t('admin.webhooksPage.confirmRotate')))
+                    onSelect: async () => {
+                      if (
+                        await confirm({
+                          message: t('admin.webhooksPage.confirmRotate'),
+                          danger: true,
+                        })
+                      )
                         act.mutate({ path: `/webhooks/${e.id}/rotate-secret`, method: 'POST' });
                     },
                   },
@@ -238,8 +245,13 @@ export function WebhooksPage() {
                     type: 'item',
                     id: 'delete',
                     label: t('admin.webhooksPage.remove'),
-                    onSelect: () => {
-                      if (window.confirm(t('admin.webhooksPage.confirmDelete')))
+                    onSelect: async () => {
+                      if (
+                        await confirm({
+                          message: t('admin.webhooksPage.confirmDelete'),
+                          danger: true,
+                        })
+                      )
                         act.mutate({ path: `/webhooks/${e.id}`, method: 'DELETE' });
                     },
                   },

@@ -41,11 +41,12 @@ import { type MenuEntry } from '../ui/Menu.js';
 import { DataTable } from '../routes/DataTable.js';
 import { useCan } from '../ui/useCan.js';
 import type { Project } from '../types/project.js';
-import { useProject } from '../queries.js';
+import { useProject, useSaveMutation } from '../queries.js';
 import { dateTime, locale } from '../format.js';
 import { DeviceStatusLink } from '../device/status.js';
 import { useMedia } from '../routes/SideDrawer.js';
 import { SetupBanner } from '../wizard/hooks.js';
+import { useConfirm } from '../ui/confirm.js';
 
 export interface QuestionnaireRow {
   id: string;
@@ -286,6 +287,7 @@ export function QuestionnairesSection({
   onDistribution(qid: string, sub: DistributionSub): void;
 }) {
   const { t, i18n } = useTranslation();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const canEdit = useCan('questionnaires.edit', projectId);
@@ -294,7 +296,7 @@ export function QuestionnairesSection({
   const [status, setStatus] = useNote();
   // A questionnaire's web survey and paper forms are fieldwork: the project's Distribution tab.
   const openDistribution = onDistribution;
-  const rename = useMutation({
+  const rename = useSaveMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) =>
       api<{ name: string }>(`/projects/${projectId}/questionnaires/${id}`, {
         method: 'PATCH',
@@ -302,11 +304,11 @@ export function QuestionnairesSection({
       }),
     onSuccess: async (r) => {
       setStatus({ key: 'designer.qActions.renamed', vars: { name: r.name } });
-      await qc.invalidateQueries({ queryKey: ['questionnaires', projectId] });
     },
-    onError: (e) => setStatus({ error: e }),
+    invalidate: [['questionnaires', projectId]],
+    setNote: setStatus,
   });
-  const changeState = useMutation({
+  const changeState = useSaveMutation({
     mutationFn: (v: {
       q: QuestionnaireRow;
       state: QuestionnaireRow['state'];
@@ -327,10 +329,12 @@ export function QuestionnairesSection({
               ? { key: 'designer.qActions.reopened', vars: { name: v.q.name } }
               : { key: 'designer.qActions.enabled', vars: { name: v.q.name } },
       );
-      await qc.invalidateQueries({ queryKey: ['questionnaires', projectId] });
-      await qc.invalidateQueries({ queryKey: ['cases', projectId] });
     },
-    onError: (e) => setStatus({ error: e }),
+    invalidate: [
+      ['questionnaires', projectId],
+      ['cases', projectId],
+    ],
+    setNote: setStatus,
   });
   const remove = useMutation({
     mutationFn: (q: QuestionnaireRow) =>
@@ -347,7 +351,7 @@ export function QuestionnairesSection({
       ),
   });
   const feedback = useFeedbackPoints(projectId, canWeb);
-  const fbPatch = useMutation({
+  const fbPatch = useSaveMutation({
     mutationFn: ({ p, body }: { p: FeedbackPoint; body: { name?: string; active?: boolean } }) =>
       api<FeedbackPoint>(`/projects/${projectId}/feedback/${p.id}`, { method: 'PATCH', body }),
     onSuccess: async (r, { body }) => {
@@ -358,9 +362,9 @@ export function QuestionnairesSection({
             ? { key: 'feedback.switchedOn', vars: { name: r.name } }
             : { key: 'feedback.switchedOff', vars: { name: r.name } },
       );
-      await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
     },
-    onError: (e) => setStatus({ error: e }),
+    invalidate: [['feedback', projectId]],
+    setNote: setStatus,
   });
   const fbRemove = useMutation({
     mutationFn: (p: FeedbackPoint) =>
@@ -425,8 +429,13 @@ export function QuestionnairesSection({
       type: 'item',
       id: 'delete',
       label: t('designer.qActions.delete'),
-      onSelect: () => {
-        if (window.confirm(t('designer.qActions.confirmDelete', { name: p.name })))
+      onSelect: async () => {
+        if (
+          await confirm({
+            message: t('designer.qActions.confirmDelete', { name: p.name }),
+            danger: true,
+          })
+        )
           fbRemove.mutate(p);
       },
     },
@@ -497,8 +506,13 @@ export function QuestionnairesSection({
                 type: 'item' as const,
                 id: 'disable',
                 label: t('designer.qActions.disable'),
-                onSelect: () => {
-                  if (window.confirm(t('designer.qActions.confirmDisable', { name: q.name })))
+                onSelect: async () => {
+                  if (
+                    await confirm({
+                      message: t('designer.qActions.confirmDisable', { name: q.name }),
+                      danger: true,
+                    })
+                  )
                     changeState.mutate({ q, state: 'disabled' });
                 },
               }
@@ -530,8 +544,13 @@ export function QuestionnairesSection({
             type: 'item' as const,
             id: 'delete',
             label: t('designer.qActions.delete'),
-            onSelect: () => {
-              if (window.confirm(t('designer.qActions.confirmDelete', { name: q.name })))
+            onSelect: async () => {
+              if (
+                await confirm({
+                  message: t('designer.qActions.confirmDelete', { name: q.name }),
+                  danger: true,
+                })
+              )
                 remove.mutate(q);
             },
           },
@@ -564,7 +583,7 @@ export function QuestionnairesSection({
     faces: 3,
     askComment: true,
   });
-  const createFeedback = useMutation({
+  const createFeedback = useSaveMutation({
     mutationFn: () =>
       api<FeedbackPoint>(`/projects/${projectId}/feedback`, {
         method: 'POST',
@@ -585,9 +604,9 @@ export function QuestionnairesSection({
       await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
       onPanel({ kind: 'feedbackDesign', name: p.name, point: p });
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
-  const create = useMutation({
+  const create = useSaveMutation({
     mutationFn: () =>
       api<{ id: string }>(`/projects/${projectId}/questionnaires`, {
         method: 'POST',
@@ -609,7 +628,7 @@ export function QuestionnairesSection({
         params: { projectId, qid: q.id },
       });
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
 
   if (panel)

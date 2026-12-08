@@ -8,6 +8,7 @@ import {
   pickOrganisation,
   gotoTab,
   realPointer,
+  acceptConfirm,
 } from './helpers.js';
 
 const INTERVIEWER = 'interviewer@demo.wansurvey.test';
@@ -267,8 +268,8 @@ test('a supervisor sees the attempts used against the limit; whoever runs the pr
     const reopen = drawer.getByRole('button', { name: `Reopen with ${max} new attempts` });
     await expect(reopen).toBeVisible();
     await shot(page, 'v2-cati-exhausted-case', { fullPage: false });
-    page.once('dialog', (d) => void d.accept());
     await reopen.click();
+    await acceptConfirm(page);
     await expect(drawer).toContainText(`Case reopened with ${max} new attempts.`);
     await expect(drawer.getByTestId('case-header')).toContainText('Assigned');
     await expect(reopen).toHaveCount(0);

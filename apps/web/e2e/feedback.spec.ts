@@ -1,5 +1,5 @@
 import { devices, expect, test } from './fixtures.js';
-import { PM, expectAccessible, login, pickOrganisation, shot } from './helpers.js';
+import { PM, expectAccessible, login, pickOrganisation, shot, acceptConfirm } from './helpers.js';
 
 test('a face link records the answer; slips print; results count every channel', async ({
   page,
@@ -114,8 +114,8 @@ test('a face link records the answer; slips print; results count every channel',
 
   // Answered points cannot be deleted: they are switched off instead.
   await page.getByRole('button', { name: 'Back to questionnaires' }).click();
-  page.once('dialog', (d) => void d.accept());
   await (await actions()).getByRole('menuitem', { name: 'Delete…' }).click();
+  await acceptConfirm(page);
   await expect(page.getByText('It already has answers: switch it off instead')).toBeVisible();
   await (await actions()).getByRole('menuitem', { name: 'Switch off' }).click();
   await expect(row).toContainText('Switched off');

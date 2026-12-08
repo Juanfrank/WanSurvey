@@ -15,7 +15,8 @@ import { InfoTip } from '../cases/samplingControls.js';
 import { maskLink } from './linkParams.js';
 import { Button, Drawer, type MenuEntry } from '../routes/ui.js';
 import { DataTable, type DataColumn } from '../routes/DataTable.js';
-import { queryKeys } from '../queries.js';
+import { queryKeys, useSaveMutation } from '../queries.js';
+import { useConfirm } from '../ui/confirm.js';
 
 interface TemplateRow {
   kind: 'invitation' | 'reminder';
@@ -129,7 +130,7 @@ function SendingSettings({ project }: { project: Project }) {
   const [form, setForm] = useState<CawiSettings>(project.settings.cawi);
   const [message, setMessage] = useNote();
   useEffect(() => setForm(project.settings.cawi), [project.settings.cawi]);
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api<Project>(`/projects/${project.id}`, {
         method: 'PATCH',
@@ -139,7 +140,7 @@ function SendingSettings({ project }: { project: Project }) {
       qc.setQueryData(queryKeys.project(project.id), p);
       setMessage({ key: 'cawi.settings.saved' });
     },
-    onError: (e) => setMessage({ error: e }),
+    setNote: setMessage,
   });
   return (
     <form
@@ -260,7 +261,7 @@ function TemplatesSection({ projectId }: { projectId: string }) {
       setBody(currentBody);
     }
   }, [currentKey, currentSubject, currentBody]);
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api<TemplateRow[]>(`/projects/${projectId}/email-templates`, {
         method: 'PUT',
@@ -270,7 +271,7 @@ function TemplatesSection({ projectId }: { projectId: string }) {
       qc.setQueryData(['email-templates', projectId], rows);
       setMessage({ key: 'cawi.templates.saved' });
     },
-    onError: (e) => setMessage({ error: e }),
+    setNote: setMessage,
   });
   const example = sample.data?.rows[0];
   const shown = example?.sample ?? {};
@@ -375,6 +376,7 @@ function WavesSection({
   questionnaireId: string;
 }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const all = useQuery({
     queryKey: ['waves', projectId],
@@ -430,7 +432,7 @@ function WavesSection({
     },
     // Shown in the side panel, which stays open.
   });
-  const send = useMutation({
+  const send = useSaveMutation({
     mutationFn: ({ id, confirm }: { id: string; confirm?: boolean }) =>
       api<{
         queued: number;
@@ -465,9 +467,9 @@ function WavesSection({
             },
           ],
         });
-      await qc.invalidateQueries({ queryKey: ['waves', projectId] });
     },
-    onError: (e) => setMessage({ error: e }),
+    invalidate: [['waves', projectId]],
+    setNote: setMessage,
   });
 
   /** An SMS wave costs money: what it would do and cost is shown first, and a large one asks twice. */
@@ -480,8 +482,8 @@ function WavesSection({
         needsConfirmation: boolean;
         confirmAbove: number;
       }>(`/projects/${projectId}/waves/${w.id}/preview`);
-      if (!window.confirm(t('cawi.sms.confirm', { name: w.name, ...p }))) return;
-      if (p.needsConfirmation && !window.confirm(t('cawi.sms.confirmBig', p))) return;
+      if (!(await confirm({ message: t('cawi.sms.confirm', { name: w.name, ...p }) }))) return;
+      if (p.needsConfirmation && !(await confirm({ message: t('cawi.sms.confirmBig', p) }))) return;
       send.mutate({ id: w.id, confirm: p.needsConfirmation });
     } catch (e) {
       setMessage({ error: e });
@@ -738,6 +740,7 @@ function linksPage(
  */
 function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const [extra, setExtra] = useState('');
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useNote();
@@ -754,11 +757,11 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
     setNote({ key, values });
     void qc.invalidateQueries({ queryKey: ['wave-links', wave.id] });
   };
-  const revoke = useMutation({
+  const revoke = useSaveMutation({
     mutationFn: (l: WaveLink) =>
       api(`/projects/${projectId}/waves/${wave.id}/links/${l.id}/revoke`, { method: 'POST' }),
     onSuccess: (_, l) => changed('cawi.links.revoked', { id: l.externalId }),
-    onError: (e) => setProblem({ error: e }),
+    setNote: setProblem,
   });
   const expiry = useMutation({
     mutationFn: ({ l, day }: { l: WaveLink; day: string }) =>
@@ -872,8 +875,14 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
       id: 'revoke',
       label: t('cawi.links.revokeOne', { id: l.externalId }),
       disabled: closed(l) || revoke.isPending,
-      onSelect: () => {
-        if (window.confirm(t('cawi.links.revokeConfirm', { id: l.externalId }))) revoke.mutate(l);
+      onSelect: async () => {
+        if (
+          await confirm({
+            message: t('cawi.links.revokeConfirm', { id: l.externalId }),
+            danger: true,
+          })
+        )
+          revoke.mutate(l);
       },
     },
   ];

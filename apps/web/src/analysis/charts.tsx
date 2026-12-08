@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { locale, wordsLocale } from '../format.js';
+import { dayMonth, locale } from '../format.js';
 import { must } from '@wansurvey/schema';
 
 export const fmtPct = (lang: string, v: number | null | undefined, digits = 0) =>
@@ -125,16 +125,11 @@ export function DayColumns({
   /** A dashed line across the columns (the completes needed per day), with its label. */
   goal?: { value: number; label: string } | null;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   if (!given.length) return <p className="text-slate-600">–</p>;
   const days = fillDays(given);
   const max = Math.max(1, goal?.value ?? 0, ...days.map((d) => d.completes));
-  const short = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString(wordsLocale(i18n.language), {
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'UTC',
-    });
+  const short = dayMonth;
   return (
     <div>
       <div

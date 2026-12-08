@@ -31,6 +31,8 @@ export const uiEn = {
   backTo: 'Back to {{place}}',
   /** The phone's «⋯» with the page's actions, in the top bar. */
   pageActions: 'Actions of the page',
+  /** The in-app confirmation (`useConfirm`) that replaces the browser's. */
+  confirm: { title: 'Please confirm', ok: 'Confirm', cancel: 'Cancel' },
 };
 
 export const uiEs: typeof uiEn = {
@@ -59,4 +61,5 @@ export const uiEs: typeof uiEn = {
   moreBulkActions: 'Más acciones',
   backTo: 'Volver a {{place}}',
   pageActions: 'Acciones de la página',
+  confirm: { title: 'Confirme', ok: 'Confirmar', cancel: 'Cancelar' },
 };

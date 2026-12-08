@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { ReadOnlyBadge } from './ReadOnlyBadge.js';
+import { useConfirm } from '../ui/confirm.js';
 import { inputCls } from '../ui/fields.js';
 import { useMe } from '../routes/AppLayout.js';
 import {
@@ -36,6 +37,7 @@ interface Person {
 /** Teams of the organisation: a name, a leader and members. */
 export function TeamsPage() {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const me = useMe();
   const canManage = !!me.data?.permissions.includes('users.manage');
@@ -150,8 +152,13 @@ export function TeamsPage() {
                     type: 'item',
                     id: 'remove',
                     label: t('admin.teamsPage.removeMenu'),
-                    onSelect: () => {
-                      if (window.confirm(t('admin.teamsPage.confirmRemove', { name: team.name })))
+                    onSelect: async () => {
+                      if (
+                        await confirm({
+                          message: t('admin.teamsPage.confirmRemove', { name: team.name }),
+                          danger: true,
+                        })
+                      )
                         remove.mutate(team);
                     },
                   },

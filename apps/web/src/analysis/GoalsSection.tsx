@@ -13,8 +13,9 @@ import { InfoTip } from '../cases/samplingControls.js';
 import { wordsLocale } from '../format.js';
 import { DataTable } from '../routes/DataTable.js';
 import { useMedia } from '../routes/SideDrawer.js';
-import { queryKeys, useGoals } from '../queries.js';
+import { queryKeys, useGoals, useSaveMutation } from '../queries.js';
 import { FREQUENCIES, type Frequency, type Goal } from '../types/goal.js';
+import { useConfirm } from '../ui/confirm.js';
 
 const STATE_CLS: Record<Goal['state'], string> = {
   upcoming: 'bg-slate-100 text-slate-800',
@@ -38,6 +39,7 @@ export function GoalsSection({
   manage?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const canAssign = useCan('cases.assign', projectId);
   const canSet = canAssign && manage;
@@ -70,7 +72,7 @@ export function GoalsSection({
     setError(null);
   };
   const refresh = () => qc.invalidateQueries({ queryKey: queryKeys.goals(projectId) });
-  const create = useMutation({
+  const create = useSaveMutation({
     mutationFn: () =>
       api(`/projects/${projectId}/goals`, {
         method: 'POST',
@@ -89,7 +91,7 @@ export function GoalsSection({
       setForm(blank);
       await refresh();
     },
-    onError: (e) => setError({ error: e }),
+    setNote: setError,
   });
   const remove = useMutation({
     mutationFn: (id: string) => api(`/projects/${projectId}/goals/${id}`, { method: 'DELETE' }),
@@ -122,8 +124,11 @@ export function GoalsSection({
     ]
       .filter(Boolean)
       .join(' · ');
-  const askRemove = (g: Goal) =>
-    window.confirm(t('analysis.goals.confirmRemove', { name: who(g) })) && remove.mutate(g.id);
+  const askRemove = async (g: Goal) =>
+    (await confirm({
+      message: t('analysis.goals.confirmRemove', { name: who(g) }),
+      danger: true,
+    })) && remove.mutate(g.id);
   // Cards from 600 px down (DataTable): there the remove is in the card's «⋯».
   const phone = useMedia('(max-width: 599px)');
   // The questionnaire only matters when some goal counts a single one.

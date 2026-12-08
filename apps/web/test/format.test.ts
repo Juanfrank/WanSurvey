@@ -1,8 +1,12 @@
 import i18next from 'i18next';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
+  calendarDay,
   chosenFormatLocale,
   dateOnly,
+  dateTimePlain,
+  dayMonth,
+  dayPlain,
   dateTime,
   dateTimeFull,
   fileSize,
@@ -94,5 +98,22 @@ describe('regional format', () => {
     expect(wordsLocale()).toBe('en-ES-u-hc-h23');
     setFormatLocale('');
     expect(chosenFormatLocale()).toBeNull();
+  });
+});
+
+describe('shared day formats', () => {
+  it('write the same text the local copies wrote, in the language and the regional format', async () => {
+    await i18next.changeLanguage('es');
+    expect(dayPlain(at)).toBe(at.toLocaleDateString('es'));
+    expect(dateTimePlain(at)).toBe(at.toLocaleString('es'));
+    expect(calendarDay('2026-12-31')).toBe(
+      new Date('2026-12-31T12:00:00Z').toLocaleDateString('es', { timeZone: 'UTC' }),
+    );
+    expect(dayMonth('2026-12-31')).toBe('31 dic');
+    setFormatLocale('en-US');
+    expect(dayPlain(at)).toBe('12/31/2026');
+    expect(calendarDay('2026-12-31')).toBe('12/31/2026');
+    // Words stay in the interface language.
+    expect(dayMonth('2026-12-31')).toBe('31 dic');
   });
 });

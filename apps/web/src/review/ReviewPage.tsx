@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import {
   createInterview,
@@ -24,9 +24,10 @@ import {
 import { useMe } from '../routes/AppLayout.js';
 import { Button, PageHeader } from '../routes/ui.js';
 import { FlagChips, minutes } from './ReviewTab.js';
-import { locale } from '../format.js';
+import { dateTime, dateTimePlain } from '../format.js';
 import { must } from '@wansurvey/schema';
-import { useProject } from '../queries.js';
+import { useProject, useSaveMutation } from '../queries.js';
+import { useConfirm } from '../ui/confirm.js';
 
 type To = 'in_review' | 'approved' | 'returned' | 'rejected';
 
@@ -103,7 +104,8 @@ export function ReviewPage() {
   const { projectId, interviewId } = useParams({
     from: '/app/projects/$projectId/review/$interviewId',
   });
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const detail = useQuery({
     queryKey: ['review', interviewId],
@@ -138,7 +140,7 @@ export function ReviewPage() {
   }, [d]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['review', interviewId] });
-  const move = useMutation({
+  const move = useSaveMutation({
     mutationFn: (v: { to: To; comment?: string }) =>
       api(`/review/interviews/${interviewId}/transition`, { method: 'POST', body: v }),
     onSuccess: async (_r, v) => {
@@ -151,7 +153,7 @@ export function ReviewPage() {
       await qc.invalidateQueries({ queryKey: ['review-queue', projectId] });
       await refresh();
     },
-    onError: (e) => setMessage({ error: e }),
+    setNote: setMessage,
   });
 
   useEffect(() => {
@@ -265,10 +267,11 @@ export function ReviewPage() {
               size="sm"
               disabled={move.isPending}
               aria-keyshortcuts={to === 'approved' ? 'A' : to === 'returned' ? 'R' : undefined}
-              onClick={() => {
+              onClick={async () => {
                 if (to === 'returned' || to === 'rejected') return setDialog(to);
                 // Reopening an approved interview (only whoever runs the project is offered it).
-                if (reopening && !window.confirm(t('review.screen.reopenConfirm'))) return;
+                if (reopening && !(await confirm({ message: t('review.screen.reopenConfirm') })))
+                  return;
                 move.mutate({ to });
               }}
             >
@@ -360,7 +363,7 @@ export function ReviewPage() {
                             {h.reason
                               ? ` (${t(`interview.reason.${h.reason}`, { defaultValue: h.reason })})`
                               : ''}{' '}
-                            · {new Date(h.at).toLocaleString(locale(i18n.language))}
+                            · {dateTimePlain(h.at)}
                           </li>
                         ))}
                       </ul>
@@ -493,7 +496,7 @@ export function CommentList({
   comments: ReviewComment[];
   onChange?: () => unknown;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   if (!comments.length) return null;
   return (
     <ul className="flex flex-col gap-1" data-testid="comments">
@@ -503,12 +506,7 @@ export function CommentList({
           className={`rounded-md border-l-4 px-2 py-1 text-sm ${c.resolvedAt ? 'border-slate-300 bg-slate-50 text-slate-600' : 'border-amber-400 bg-amber-50'}`}
         >
           <span className="font-medium">{c.author ?? '—'}</span>{' '}
-          <span className="text-xs text-slate-600">
-            {new Date(c.createdAt).toLocaleString(locale(i18n.language), {
-              dateStyle: 'short',
-              timeStyle: 'short',
-            })}
-          </span>
+          <span className="text-xs text-slate-600">{dateTime(c.createdAt)}</span>
           {c.resolvedAt ? (
             <span className="ml-1 text-xs">({t('review.screen.resolved')})</span>
           ) : null}
