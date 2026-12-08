@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CasesStore } from '../../src/cases/cases-store.mssql.js';
 import { createOwnerDb } from '../../src/db/mssql/owner-schema.js';
 import { MssqlDatabase } from '../../src/db/mssql/database.js';
 import { runMssqlMigrations } from '../../src/db/mssql/migrate.js';
 import { InterviewsStore } from '../../src/interviews/interviews-store.mssql.js';
 import { QuestionnaireStore } from '../../src/questionnaires/questionnaire-store.mssql.js';
 import { ReviewStore } from '../../src/review/review-store.mssql.js';
+import { answerHistory, caseRow, reviewTx, seedCases, seedInterview } from './tx.js';
 
 /**
  * Review on SQL Server (mssql/0006): the queue and its filters, comments, review status and its
@@ -21,7 +21,6 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
   let app: MssqlDatabase;
   const review = new ReviewStore();
   const interviews = new InterviewsStore();
-  const cases = new CasesStore();
   const questionnaires = new QuestionnaireStore();
   const stamp = Date.now().toString(36);
   const a = { id: randomUUID(), slug: `ra-${stamp}`, project: randomUUID() };
@@ -118,24 +117,17 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
   ) => {
     const project = over.project ?? a.project;
     const [caseId] = await app.withTenant(a.id, (tx) =>
-      cases.insertCases(tx, {
-        tenantId: a.id,
-        projectId: project,
-        cases: [{ externalId: `${name}-${stamp}` }],
-      }),
+      seedCases(tx, a.id, project, [{ externalId: `${name}-${stamp}` }]),
     );
     const id = randomUUID();
     await app.withTenant(a.id, (tx) =>
-      interviews.start(tx, {
+      seedInterview(tx, a.id, {
         id,
-        tenantId: a.id,
         projectId: project,
         caseId: caseId!,
         questionnaireVersionId: versionId,
         mode: over.mode ?? 'CATI',
         interviewerId: over.interviewer ?? ana,
-        language: 'es',
-        context: {},
         deviceId: 'd',
       }),
     );
@@ -215,9 +207,9 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
     expect(p2.rows.map((r) => r.id)).toEqual([i1.id]);
   });
 
-  it('resolves a comment once', async () => {
+  it('lists the comments of an interview and marks one resolved', async () => {
     const { id } = await make('comment');
-    const c = await app.withTenant(a.id, (tx) =>
+    await app.withTenant(a.id, (tx) =>
       review.addComment(tx, {
         tenantId: a.id,
         interviewId: id,
@@ -234,10 +226,11 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
         authorId: reviewer,
       }),
     );
-    expect(await app.withTenant(a.id, (tx) => review.resolveComment(tx, c))).toBe(true);
-    expect(await app.withTenant(a.id, (tx) => review.resolveComment(tx, c))).toBe(false);
-    const list = await app.withTenant(a.id, (tx) => review.comments(tx, id));
-    expect(Object.fromEntries(list.map((x) => [x.body, x.resolved_at !== null]))).toEqual({
+    const list = await app.withTenant(a.id, (tx) => reviewTx(tx, a.id).comments(id));
+    const first = list.find((x) => x.body === '¿Seguro?')!;
+    await app.withTenant(a.id, (tx) => reviewTx(tx, a.id).setResolved(first.id, new Date()));
+    const after = await app.withTenant(a.id, (tx) => reviewTx(tx, a.id).comments(id));
+    expect(Object.fromEntries(after.map((x) => [x.body, x.resolvedAt !== null]))).toEqual({
       '¿Seguro?': true,
       'En general bien': false,
     });
@@ -246,7 +239,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
   it('moves the interview through review and what it does to the case', async () => {
     const sent = await make('return');
     await app.withTenant(a.id, async (tx) => {
-      await review.setReviewStatus(tx, sent.id, 'returned', reviewer);
+      await reviewTx(tx, a.id).setReviewStatus(sent.id, 'returned', reviewer, new Date());
       await review.caseInProgress(tx, sent.caseId);
       await review.addComment(tx, {
         tenantId: a.id,
@@ -263,9 +256,9 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
       mode: 'CATI',
     });
     expect(row.reviewed_at).toBeInstanceOf(Date);
-    expect(
-      (await app.withTenant(a.id, (tx) => cases.get(tx, a.project, sent.caseId)))!.status,
-    ).toBe('in_progress');
+    expect((await app.withTenant(a.id, (tx) => caseRow(tx, a.project, sent.caseId)))!.status).toBe(
+      'in_progress',
+    );
     expect(
       (await app.withTenant(a.id, (tx) => review.returnedTo(tx, a.project, luis))).some(
         (m) => m.id === sent.id,
@@ -287,15 +280,17 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
       await review.reopenCase(tx, free.caseId);
       await review.reopenCase(tx, held.caseId);
     });
-    expect(await app.withTenant(a.id, (tx) => cases.get(tx, a.project, free.caseId))).toMatchObject(
-      { status: 'fresh', disposition: null },
-    );
-    expect(await app.withTenant(a.id, (tx) => cases.get(tx, a.project, held.caseId))).toMatchObject(
-      { status: 'assigned', disposition: null },
-    );
+    expect(await app.withTenant(a.id, (tx) => caseRow(tx, a.project, free.caseId))).toMatchObject({
+      status: 'fresh',
+      disposition: null,
+    });
+    expect(await app.withTenant(a.id, (tx) => caseRow(tx, a.project, held.caseId))).toMatchObject({
+      status: 'assigned',
+      disposition: null,
+    });
     await app.withTenant(a.id, (tx) => review.setCaseDisposition(tx, held.caseId, 'PARTIAL'));
     expect(
-      (await app.withTenant(a.id, (tx) => cases.get(tx, a.project, held.caseId)))!.disposition,
+      (await app.withTenant(a.id, (tx) => caseRow(tx, a.project, held.caseId)))!.disposition,
     ).toBe('PARTIAL');
   });
 
@@ -316,7 +311,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
         ),
       ),
     );
-    const history = await app.withTenant(a.id, (tx) => interviews.answerHistory(tx, id));
+    const history = await app.withTenant(a.id, (tx) => answerHistory(tx, id));
     const mine = history.filter((h) => h.device_id === 'review');
     expect(mine.map((h) => h.seq)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
     expect(mine.every((h) => h.source === 'reviewer')).toBe(true);
@@ -326,10 +321,13 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
   it('writes a corrected snapshot that devices will take, with the new disposition', async () => {
     const { id } = await make('correct');
     await app.withTenant(a.id, (tx) =>
-      review.writeCorrection(tx, id, {
+      reviewTx(tx, a.id).saveCorrection(id, {
         state: { cursor: 4 },
         answers: { P1: 'b' },
+        stateVersion: 1,
+        stateDevice: 'review',
         disposition: 'PARTIAL',
+        now: new Date(),
       }),
     );
     expect(await app.withTenant(a.id, (tx) => interviews.get(tx, id))).toMatchObject({
@@ -435,7 +433,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
         undefined,
       ]);
       expect(answers[0]!.answers.P1).toBe(1);
-      const history = await app.withTenant(a.id, (tx) => interviews.answerHistory(tx, ids[0]!));
+      const history = await app.withTenant(a.id, (tx) => answerHistory(tx, ids[0]!));
       expect(history.filter((h) => h.device_id === 'review')).toEqual([
         expect.objectContaining({
           variable: `${variable}_CODE`,
@@ -504,7 +502,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: review', () => {
         )
       ).total,
     ).toBe(0);
-    expect(await app.withTenant(b.id, (tx) => review.comments(tx, id))).toEqual([]);
+    expect(await app.withTenant(b.id, (tx) => reviewTx(tx, b.id).comments(id))).toEqual([]);
     await expect(
       app.withTenant(b.id, (tx) =>
         review.addComment(tx, { tenantId: a.id, interviewId: id, body: 'x', authorId: reviewer }),

@@ -3,7 +3,6 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SAMPLE_PII_CONTEXT } from '../../src/cases/pii.js';
 import { CASES_REPO, type CasesRepo } from '../../src/cases/cases-repo.js';
-import { CawiStore } from '../../src/cawi/cawi-store.mssql.js';
 import {
   decryptField,
   encryptField,
@@ -27,6 +26,7 @@ import {
   createUser,
   type MssqlTestApp,
 } from './harness.js';
+import { cawiTx } from './tx.js';
 
 /** A value as the former format sealed it: "v1.<iv>.<tag>.<ciphertext>", no key id or context. */
 function v1(plain: string, keyB64: string): string {
@@ -125,8 +125,8 @@ describe.skipIf(!configured)('SQL Server: contacts sealed at rest', () => {
     await inTenant(async (tx) => {
       const blocked = await registry.blocked(tx, tenant.id, [{ kind: 'phone', value: PHONE }]);
       expect([...blocked.values()].map((b) => b.value)).toEqual([PHONE]);
-      expect(await new CawiStore().suppressed(tx, [MAIL.toLowerCase()])).toEqual(
-        new Set([MAIL.toLowerCase()]),
+      expect((await cawiTx(tx, tenant.id).suppressedHashes()).has(contactSeal.hash(MAIL))).toBe(
+        true,
       );
     });
     expect(await engine.tenantsInvitedAt(MAIL.toLowerCase())).toContain(tenant.id);
@@ -182,9 +182,9 @@ describe.skipIf(!configured)('SQL Server: contacts sealed at rest', () => {
       });
       expect(list.rows.map((r) => r.value)).toEqual([PHONE]);
       // Addresses ignore case, as they did in the database.
-      expect(await new CawiStore().suppressed(tx, [MAIL.toLowerCase(), 'x@example.org'])).toEqual(
-        new Set([MAIL.toLowerCase()]),
-      );
+      const suppressed = await cawiTx(tx, tenant.id).suppressedHashes();
+      expect(suppressed.has(contactSeal.hash(MAIL))).toBe(true);
+      expect(suppressed.has(contactSeal.hash('x@example.org'))).toBe(false);
       // A new entry for the same value takes the place of the sealed one (no duplicate).
       const r = await registry.upsert(tx, tenant.id, null, [
         { kind: 'phone', value: PHONE, channels: ['CATI'], reason: 'complaint', source: 'manual' },

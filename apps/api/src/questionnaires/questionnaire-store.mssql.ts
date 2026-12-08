@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
-import { idOrder } from '../db/mssql/order.js';
 import { readJson } from '../db/mssql/json.js';
 
 /**
@@ -67,16 +66,6 @@ export class QuestionnaireStore {
       .where('project_id', '=', projectId)
       .executeTakeFirst();
     return r && toQuestionnaire(r);
-  }
-
-  async list(tx: MssqlTx, projectId: string) {
-    return tx
-      .selectFrom('questionnaires')
-      .select(['id', 'name', 'state', 'draft_revision', 'updated_at', 'created_at'])
-      .where('project_id', '=', projectId)
-      .orderBy('created_at')
-      .orderBy(idOrder)
-      .execute();
   }
 
   /** Row lock for the rest of the transaction: saves and publishes of one questionnaire queue up. */
@@ -182,15 +171,6 @@ export class QuestionnaireStore {
     return r && toVersion(r);
   }
 
-  async versions(tx: MssqlTx, questionnaireId: string) {
-    return tx
-      .selectFrom('questionnaire_versions')
-      .select(['version', 'status', 'hash', 'published_by', 'published_at', 'retired_at'])
-      .where('questionnaire_id', '=', questionnaireId)
-      .orderBy('version', 'desc')
-      .execute();
-  }
-
   /** Publishes the next version of the questionnaire (under the draft's row lock). */
   async publish(
     tx: MssqlTx,
@@ -227,15 +207,6 @@ export class QuestionnaireStore {
       .where('version', '=', version)
       .executeTakeFirstOrThrow();
     return { version, status: row.status, hash: row.hash, publishedAt: row.published_at };
-  }
-
-  async retire(tx: MssqlTx, questionnaireId: string, version: number): Promise<void> {
-    await tx
-      .updateTable('questionnaire_versions')
-      .set({ status: 'retired', retired_at: sql<Date>`SYSDATETIMEOFFSET()` })
-      .where('questionnaire_id', '=', questionnaireId)
-      .where('version', '=', version)
-      .execute();
   }
 
   // Scenarios
@@ -326,16 +297,6 @@ export class QuestionnaireStore {
     return id;
   }
 
-  async comments(tx: MssqlTx, questionnaireId: string) {
-    return tx
-      .selectFrom('questionnaire_comments')
-      .selectAll()
-      .where('questionnaire_id', '=', questionnaireId)
-      .orderBy('created_at')
-      .orderBy(idOrder)
-      .execute();
-  }
-
   /** Only threads (first comments) are resolved; replies follow their thread. */
   async resolveThread(tx: MssqlTx, id: string, userId: string, resolved: boolean): Promise<void> {
     await tx
@@ -373,16 +334,6 @@ export class QuestionnaireStore {
       END CATCH`.execute(tx);
   }
 
-  /** Who was seen in the last `withinSeconds`. */
-  async presence(tx: MssqlTx, questionnaireId: string, withinSeconds = 30) {
-    return tx
-      .selectFrom('questionnaire_presence')
-      .select(['user_id', 'item_id', 'last_seen'])
-      .where('questionnaire_id', '=', questionnaireId)
-      .where(sql<boolean>`last_seen > DATEADD(second, ${-withinSeconds}, SYSDATETIMEOFFSET())`)
-      .execute();
-  }
-
   // Library of saved items
 
   async saveLibraryItem(
@@ -412,22 +363,6 @@ export class QuestionnaireStore {
       })
       .execute();
     return id;
-  }
-
-  /** Items whose name contains `text` or that carry the tag, by name. */
-  async searchLibrary(tx: MssqlTx, opts: { text?: string; tag?: string } = {}) {
-    let q = tx
-      .selectFrom('library_items')
-      .select(['id', 'name', 'description', 'tags', 'languages']);
-    if (opts.text) q = q.where('name', 'like', `%${opts.text.replace(/[%_[]/g, '[$&]')}%`);
-    if (opts.tag)
-      q = q.where(sql<boolean>`EXISTS (SELECT 1 FROM OPENJSON(tags) WHERE [value] = ${opts.tag})`);
-    const rows = await q.orderBy('name').execute();
-    return rows.map((r) => ({
-      ...r,
-      tags: readJson<string[]>(r.tags),
-      languages: readJson<string[]>(r.languages),
-    }));
   }
 
   async deleteLibraryItem(tx: MssqlTx, id: string): Promise<void> {

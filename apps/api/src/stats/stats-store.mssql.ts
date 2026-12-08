@@ -1,7 +1,5 @@
-import { must } from '@wansurvey/schema';
-import { sql, type Selectable } from 'kysely';
+import { sql } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
-import type { MssqlSchema } from '../db/mssql/schema.js';
 import { COUNTED } from '../review/review-store.mssql.js';
 import { dayBounds, localDay, nextDay } from './zoned-day.js';
 
@@ -80,63 +78,5 @@ export class StatsStore {
       n++;
     }
     return n;
-  }
-
-  /** The figures between two local days (inclusive), days as YYYY-MM-DD. */
-  async daily(
-    tx: MssqlTx,
-    v: { projectId: string; from?: string; to?: string; mode?: string; interviewerId?: string },
-  ) {
-    const res = await sql<
-      Pick<
-        Selectable<MssqlSchema['stats_daily']>,
-        'mode' | 'interviewer_id' | 'submitted' | 'completes' | 'approved' | 'rejected'
-      > & {
-        // The day as YYYY-MM-DD text; active_ms is a bigint, which the driver returns as a string.
-        day: string;
-        active_ms: string;
-      }
-    >`
-      SELECT CONVERT(varchar(10), day, 23) AS day, mode, interviewer_id, submitted, completes,
-        approved, rejected, active_ms
-      FROM stats_daily
-      WHERE project_id = ${v.projectId}
-        ${v.from ? sql`AND day >= ${v.from}` : sql``}
-        ${v.to ? sql`AND day <= ${v.to}` : sql``}
-        ${v.mode ? sql`AND mode = ${v.mode}` : sql``}
-        ${v.interviewerId ? sql`AND interviewer_id = ${v.interviewerId}` : sql``}
-      ORDER BY day, mode, interviewer_id`.execute(tx);
-    return res.rows.map((r) => ({
-      ...r,
-      interviewer_id: r.interviewer_id?.toLowerCase() ?? null,
-      active_ms: Number(r.active_ms),
-    }));
-  }
-
-  /** Totals of a project over a range of local days. */
-  async totals(tx: MssqlTx, v: { projectId: string; from?: string; to?: string }) {
-    // NULL over no rows; the sum of active_ms (bigint) is a bigint, returned as a string.
-    const res = await sql<{
-      submitted: number | null;
-      completes: number | null;
-      approved: number | null;
-      rejected: number | null;
-      active_ms: string | null;
-    }>`
-      SELECT SUM(submitted) AS submitted, SUM(completes) AS completes, SUM(approved) AS approved,
-        SUM(rejected) AS rejected, SUM(active_ms) AS active_ms
-      FROM stats_daily
-      WHERE project_id = ${v.projectId}
-        ${v.from ? sql`AND day >= ${v.from}` : sql``} ${v.to ? sql`AND day <= ${v.to}` : sql``}`.execute(
-      tx,
-    );
-    const r = must(res.rows[0], 'the row of the summed figures');
-    return {
-      submitted: r.submitted ?? 0,
-      completes: r.completes ?? 0,
-      approved: r.approved ?? 0,
-      rejected: r.rejected ?? 0,
-      activeMs: Number(r.active_ms ?? 0),
-    };
   }
 }
