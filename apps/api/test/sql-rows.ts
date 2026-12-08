@@ -42,6 +42,12 @@ export interface SqlRowsReport {
   queries: number;
   /** Raw expressions with a single value's type (`sql<Date>\`SYSDATETIMEOFFSET()\``), not rows. */
   scalars: number;
+  /**
+   * Raw expressions selected as a column of a builder query (`sql<number>\`COUNT(*)\`.as('n')`):
+   * the only single values whose type reaches a result row. Writes (`.set`, `.values`) are
+   * checked by the compiler against schema.ts; conditions are never read back.
+   */
+  selected: number;
   /** Fields compared with a column of schema.ts. */
   checked: number;
   /** Computed fields whose type the SQL states (COUNT, COUNT_BIG, CAST, CONVERT), compared. */
@@ -193,6 +199,7 @@ export function checkSqlRows(tsconfig: string, schemaFile: string): SqlRowsRepor
   const report: SqlRowsReport = {
     queries: 0,
     scalars: 0,
+    selected: 0,
     checked: 0,
     inferred: 0,
     computed: 0,
@@ -202,7 +209,10 @@ export function checkSqlRows(tsconfig: string, schemaFile: string): SqlRowsRepor
   };
   for (const file of program.getSourceFiles()) {
     if (file.isDeclarationFile || !file.fileName.includes('/src/')) continue;
+    // Builder queries selecting raw expressions, by the statement that holds them.
+    const builderShapes = new Map<ts.Node, QueryShape>();
     const visit = (node: ts.Node): void => {
+      selectedRaw(node);
       if (
         ts.isTaggedTemplateExpression(node) &&
         node.typeArguments?.length === 1 &&
@@ -342,7 +352,79 @@ export function checkSqlRows(tsconfig: string, schemaFile: string): SqlRowsRepor
       }
       ts.forEachChild(node, visit);
     };
+    /** `<raw builder>.as('alias')`: a column of the query, of the builder's type. */
+    const selectedRaw = (node: ts.Node) => {
+      if (
+        !ts.isCallExpression(node) ||
+        !ts.isPropertyAccessExpression(node.expression) ||
+        node.expression.name.text !== 'as'
+      )
+        return;
+      const [alias] = node.arguments;
+      if (!alias || !ts.isStringLiteralLike(alias)) return;
+      const object = node.expression.expression;
+      const type = checker.getTypeAtLocation(object);
+      if (type.getSymbol()?.getName() !== 'RawBuilder') return;
+      const [value] = checker.getTypeArguments(type as ts.TypeReference);
+      if (!value) return;
+      const statement = ts.findAncestor(
+        node,
+        (n) => ts.isExpressionStatement(n) || ts.isVariableStatement(n) || ts.isReturnStatement(n),
+      );
+      if (!statement) return;
+      report.selected++;
+      const d = describe(checker, value);
+      const field: FieldShape = { kinds: [...d.kinds].sort(), nullable: d.nullable };
+      // A raw template written in place may state its type (COUNT, CAST…): compare it here too.
+      if (ts.isTaggedTemplateExpression(object)) {
+        const stated = statedKind(
+          `${sqlText(checker, object.template).trim()} AS ${alias.text}`,
+          alias.text,
+        );
+        if (stated) {
+          field.static = true;
+          report.inferred++;
+          if (d.kinds.size !== 1 || !d.kinds.has(stated)) {
+            const { line } = file.getLineAndCharacterOfPosition(node.getStart());
+            report.problems.push({
+              where: `${file.fileName.replace(/^.*\/apps\/api\//, '')}:${line + 1}`,
+              field: alias.text,
+              tables: [],
+              problem: `the expression says ${d.text}; the SQL gives ${stated}`,
+            });
+          }
+        }
+      }
+      let shape = builderShapes.get(statement);
+      if (!shape) {
+        // A query kept in a variable (`let q = tx.selectFrom(…)`) runs where it is last used.
+        let end = file.getLineAndCharacterOfPosition(statement.getEnd()).line + 1;
+        const declared = ts.isVariableStatement(statement)
+          ? statement.declarationList.declarations[0]?.name
+          : undefined;
+        if (declared && ts.isIdentifier(declared)) {
+          const symbol = checker.getSymbolAtLocation(declared);
+          const scope = ts.findAncestor(statement, ts.isFunctionLike) ?? file;
+          const uses = (n: ts.Node): void => {
+            if (ts.isIdentifier(n) && n !== declared && checker.getSymbolAtLocation(n) === symbol)
+              end = Math.max(end, file.getLineAndCharacterOfPosition(n.getEnd()).line + 1);
+            ts.forEachChild(n, uses);
+          };
+          uses(scope);
+        }
+        shape = {
+          file: file.fileName,
+          start: file.getLineAndCharacterOfPosition(statement.getStart()).line + 1,
+          from: file.getLineAndCharacterOfPosition(statement.getStart()).line + 1,
+          end,
+          fields: {},
+        };
+        builderShapes.set(statement, shape);
+      }
+      shape.fields[alias.text] = field;
+    };
     visit(file);
+    report.shapes.push(...builderShapes.values());
   }
   return report;
 }

@@ -12,6 +12,8 @@ describe('raw sql<Row> types', () => {
     // A guard against the check silently reading nothing.
     expect(report.queries).toBeGreaterThan(150);
     expect(report.checked).toBeGreaterThan(800);
+    // Raw expressions selected as columns of builder queries (`sql<number>`COUNT(*)`.as('n')`).
+    expect(report.selected).toBeGreaterThan(25);
   }, 120_000);
 });
 
