@@ -1,6 +1,9 @@
+/** `JSON.stringify`, typed as it behaves: undefined, a function or a symbol has no JSON. */
+const toJson = (value: unknown): string | undefined => JSON.stringify(value);
+
 /** JSON with sorted object keys, so equal documents always serialise identically. */
 export function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (value === null || typeof value !== 'object') return toJson(value) ?? 'null';
   if (Array.isArray(value))
     return `[${value.map((v) => (v === undefined ? 'null' : stableStringify(v))).join(',')}]`;
   const entries = Object.entries(value as Record<string, unknown>)

@@ -1,5 +1,5 @@
 import { NAMESPACES, type Node } from './ast.js';
-import { opArity, type ConditionOp, type Literal } from './conditionModel.js';
+import { opArity, UNARY_TESTS, type ConditionOp, type Literal } from './conditionModel.js';
 import { tryParse } from './parser.js';
 import { printExpr } from './print.js';
 
@@ -108,9 +108,7 @@ function rowOf(n: Node): CondRow | null {
       const left = n.args[0] ? operandOf(n.args[0]) : null;
       if (!left || !isRef(left)) return null;
       if (n.args.length === 1) {
-        const op = ({ answered: 'answered', isDK: 'isDK', isRefused: 'isRF' } as const)[
-          n.name as 'answered' | 'isDK' | 'isRefused'
-        ];
+        const op = UNARY_TESTS[n.name];
         return op ? { type: 'row', left, op, right: [] } : null;
       }
       if (n.name === 'contains' && n.args.length === 2) {

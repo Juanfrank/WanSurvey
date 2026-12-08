@@ -304,6 +304,9 @@ function checkLinkParams(model: Model, add: (d: Diagnostic) => void) {
   }
 }
 
+/** The texts of a label, which a draft or an older stored questionnaire may lack. */
+const labelTexts = (label: Record<string, string> | undefined) => Object.values(label ?? {});
+
 function checkQuestion(
   model: Model,
   node: CompiledNode,
@@ -352,7 +355,7 @@ function checkQuestion(
   // Options and grid rows need a label: a code alone means nothing to whoever answers.
   const unlabelled = (list: { code: string | number; label: Record<string, string> }[]) =>
     list
-      .filter((o) => !Object.values(o.label ?? {}).some((v) => v.trim() !== ''))
+      .filter((o) => !labelTexts(o.label).some((v) => v.trim() !== ''))
       .map((o) => String(o.code));
   const noLabel = unlabelled(q.answerSetId ? [] : (q.options ?? []));
   if (noLabel.length)
@@ -512,7 +515,7 @@ function checkMethod(model: Model, node: CompiledNode, add: (d: Diagnostic) => v
   // An "Other" option should ask what the other thing is.
   if (!q.answerSetId) {
     const other = (q.options ?? []).filter(
-      (o) => !o.otherSpecify && Object.values(o.label ?? {}).some((l) => OTHER_LABEL.test(l)),
+      (o) => !o.otherSpecify && labelTexts(o.label).some((l) => OTHER_LABEL.test(l)),
     );
     if (other.length)
       warn(
@@ -731,6 +734,12 @@ function collectExprRefs(node: Node, out: Set<string>) {
         break;
       case 'between':
         stack.push(n.value, n.low, n.high);
+        break;
+      case 'num':
+      case 'str':
+      case 'bool':
+      case 'null':
+        // Literals refer to nothing.
         break;
     }
   }

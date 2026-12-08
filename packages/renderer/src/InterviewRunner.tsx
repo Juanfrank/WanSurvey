@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
+import { mediaQuery } from './dom.js';
 import { RENDERER_NS } from './i18n.js';
 import { useRendererNote, type RendererNote } from './note.js';
 import { isTypingTarget, matchTypedCode, TYPED_CODE_TIMEOUT_MS } from './keyboard.js';
@@ -50,12 +51,11 @@ export const DEFAULT_SPECIAL_KEYS: SpecialKeys = { DK: 'F7', RF: 'F8' };
 
 function useNarrow(force?: boolean): boolean {
   const query = '(max-width: 640px)';
-  const get = () =>
-    typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(query).matches : false;
+  const get = () => mediaQuery(query)?.matches ?? false;
   const [narrow, setNarrow] = useState(get);
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia(query);
+    const mq = mediaQuery(query);
+    if (!mq) return;
     const on = () => setNarrow(mq.matches);
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);

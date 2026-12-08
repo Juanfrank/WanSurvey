@@ -1,4 +1,11 @@
-import type { ContainerItem, LocalizedText, Questionnaire, Section } from '@wansurvey/schema';
+import type {
+  ContainerItem,
+  LocalizedText,
+  ModeVariant,
+  Questionnaire,
+  Section,
+  SpecialCodeConfig,
+} from '@wansurvey/schema';
 import { byCode } from './compare.js';
 
 /**
@@ -21,6 +28,13 @@ export interface TextEntry {
 type Path = (string | number)[];
 
 export function extractTexts(q: Questionnaire): TextEntry[] {
+  // The designer's draft may come from an older stored version, or be mid-edit (a variant just
+  // removed): the parts the schema now fills with defaults may be missing.
+  const stored: {
+    answerSets?: Questionnaire['answerSets'];
+    settings?: { specialCodes?: Partial<Record<'DK' | 'RF' | 'NA', SpecialCodeConfig>> };
+    scripts?: Questionnaire['scripts'];
+  } = q;
   const out: TextEntry[] = [];
   const add = (key: string, context: string, texts: LocalizedText | undefined, path: Path) => {
     if (texts) out.push({ key, context, texts: { ...texts }, path });
@@ -73,7 +87,7 @@ export function extractTexts(q: Questionnaire): TextEntry[] {
       );
     }
     if ('variants' in it && it.variants)
-      for (const [mode, v] of Object.entries(it.variants)) {
+      for (const [mode, v] of Object.entries<ModeVariant | undefined>(it.variants)) {
         if (!v) continue;
         const vp = [...path, 'variants', mode];
         add(`${it.id}.${mode}.text`, `${what}: ${mode} wording`, v.text, [...vp, 'text']);
@@ -90,7 +104,7 @@ export function extractTexts(q: Questionnaire): TextEntry[] {
   };
   q.sections.forEach((s, i) => item(s, ['sections', i]));
 
-  for (const [name, options] of Object.entries(q.answerSets ?? {}))
+  for (const [name, options] of Object.entries(stored.answerSets ?? {}))
     options.forEach((o, i) =>
       add(`answerSet.${name}.${o.code}`, `Answer set ${name}: option ${o.code}`, o.label, [
         'answerSets',
@@ -100,13 +114,13 @@ export function extractTexts(q: Questionnaire): TextEntry[] {
       ]),
     );
   for (const kind of ['DK', 'RF', 'NA'] as const)
-    add(`special.${kind}`, `Special code ${kind}`, q.settings?.specialCodes?.[kind]?.label, [
+    add(`special.${kind}`, `Special code ${kind}`, stored.settings?.specialCodes?.[kind]?.label, [
       'settings',
       'specialCodes',
       kind,
       'label',
     ]);
-  (q.scripts ?? []).forEach((s, i) =>
+  (stored.scripts ?? []).forEach((s, i) =>
     add(`script.${s.id}`, `Interviewer script ${s.id}`, s.body, ['scripts', i, 'body']),
   );
   return out;

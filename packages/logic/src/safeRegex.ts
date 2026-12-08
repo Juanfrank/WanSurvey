@@ -291,10 +291,11 @@ export function regexTest(pattern: string, text: string, opts: RegexOptions = {}
   const chars = Array.from(text);
   const n = chars.length;
   let current = new Set<number>();
-  let matched = false;
 
-  // Adds a state and everything reachable without reading a character.
-  const follow = (set: Set<number>, s: number, pos: number) => {
+  // Adds a state and everything reachable without reading a character; true when that reaches
+  // the match.
+  const follow = (set: Set<number>, s: number, pos: number): boolean => {
+    let matched = false;
     const stack = [s];
     while (stack.length) {
       const id = stack.pop()!;
@@ -314,19 +315,18 @@ export function regexTest(pattern: string, text: string, opts: RegexOptions = {}
         if (st.k === 'match') matched = true;
       }
     }
+    return matched;
   };
 
   for (let pos = 0; pos <= n; pos++) {
-    if (pos === 0 || !anchored) follow(current, start, pos);
-    if (matched) return true;
+    if ((pos === 0 || !anchored) && follow(current, start, pos)) return true;
     if (pos === n) break;
     const ch = chars[pos]!;
     const next = new Set<number>();
     for (const id of current) {
       const st = states[id]!;
-      if (st.k === 'test' && st.f(ch)) follow(next, st.out, pos + 1);
+      if (st.k === 'test' && st.f(ch) && follow(next, st.out, pos + 1)) return true;
     }
-    if (matched) return true;
     current = next;
   }
   return false;

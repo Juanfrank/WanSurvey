@@ -572,7 +572,7 @@ export class TableBuilder {
     if (this.opts.rosters === 'wide')
       for (const [k, fs] of this.chains) {
         let rows = this.seen.get(k);
-        if (!rows) this.seen.set(k, (rows = new Map()));
+        if (!rows) this.seen.set(k, (rows = new Map<string, number[]>()));
         for (const r of rosterRows(i.answers, fs[0]!.chain)) rows.set(r.idx.join('_'), r.idx);
       }
   }

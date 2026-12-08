@@ -3,6 +3,7 @@ import type { AnswerValue, Question } from '@wansurvey/schema';
 import { MAX_TEXT_ANSWER } from '@wansurvey/schema/constants';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { canAnimate, mediaQuery } from './dom.js';
 import { RENDERER_NS } from './i18n.js';
 import { useRendererNote, type RendererNote } from './note.js';
 import { scaleColor } from './scaleColors.js';
@@ -794,15 +795,13 @@ export function Ranking(p: ControlProps) {
       (same && !same.disabled ? same : other)?.focus();
     }
     const items = listRef.current?.querySelectorAll<HTMLElement>('[data-rank-code]') ?? [];
-    const reduce =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduce = mediaQuery('(prefers-reduced-motion: reduce)')?.matches;
     items.forEach((el) => {
       const code = el.dataset.rankCode!;
       const top = el.offsetTop;
       const before = positions.current.get(code);
       positions.current.set(code, top);
-      if (reduce || before === undefined || before === top || !el.animate) return;
+      if (reduce || before === undefined || before === top || !canAnimate(el)) return;
       el.animate(
         [
           { transform: `translateY(${before - top}px)`, backgroundColor: 'rgb(238 242 255)' },

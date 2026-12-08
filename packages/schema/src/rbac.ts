@@ -357,8 +357,10 @@ export function withoutClosedProjects<G extends ProjectGrant>(
 ): G[] {
   if (!closed.length) return [...grants];
   const shut = new Set(closed.map((id) => id.toLowerCase()));
+  // A grant's role comes from a stored session: one this version no longer knows has no entry.
+  const byRole: Partial<Record<string, readonly Permission[]>> = matrix;
   return grants.flatMap((g) => {
-    if (staysWhenClosed(g.permissions ?? matrix[g.role] ?? [])) return [g];
+    if (staysWhenClosed(g.permissions ?? byRole[g.role] ?? [])) return [g];
     if (g.projectId !== null) return shut.has(g.projectId.toLowerCase()) ? [] : [g];
     return [{ ...g, exceptProjects: [...shut] }];
   });

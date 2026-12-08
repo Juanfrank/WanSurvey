@@ -57,7 +57,7 @@ export function PaperForm({ compiled, lang, formatLocale, context = {}, formId }
   // Every text on the form, in its language and with its pipes made printable.
   const tx = (text: Parameters<typeof pick>[0], l: string) => {
     const v = pick(text, l);
-    return v === null || v === undefined ? v : paperText(v, context);
+    return v === undefined ? v : paperText(v, context);
   };
   const { t } = useTranslation(RENDERER_NS);
   const q = compiled.questionnaire;

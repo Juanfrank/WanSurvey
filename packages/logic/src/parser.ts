@@ -70,6 +70,12 @@ class Parser {
     const t = this.peek();
     return t.type === 'punct' && t.value === value;
   }
+  /** Consumes the punctuation if it comes next. */
+  private eatPunct(value: string): boolean {
+    if (!this.isPunct(value)) return false;
+    this.next();
+    return true;
+  }
   private expectPunct(value: string): Token {
     const t = this.peek();
     if (t.type !== 'punct' || t.value !== value) {
@@ -172,7 +178,7 @@ class Parser {
     if (!this.isPunct(')')) {
       do {
         list.push(this.parseAdditive());
-      } while (this.isPunct(',') && this.next());
+      } while (this.eatPunct(','));
     }
     const close = this.expectPunct(')');
     if (list.length === 0) throw new LogicSyntaxError("'in' needs at least one value", close.span);
@@ -283,7 +289,7 @@ class Parser {
           if (!this.isPunct(')')) {
             do {
               args.push(this.parseExpression());
-            } while (this.isPunct(',') && this.next());
+            } while (this.eatPunct(','));
           }
           const close = this.expectPunct(')');
           return {

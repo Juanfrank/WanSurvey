@@ -56,6 +56,12 @@ export interface ConditionRows {
 const NS = new Set<string>(NAMESPACES);
 const COMPARE = new Set(['==', '!=', '<', '<=', '>', '>=']);
 const FLIP: Record<string, ConditionOp> = { '<': '>', '<=': '>=', '>': '<', '>=': '<=' };
+/** The one-argument tests a row can show, by function name (any other name is not one). */
+export const UNARY_TESTS: Partial<Record<string, 'answered' | 'isDK' | 'isRF'>> = {
+  answered: 'answered',
+  isDK: 'isDK',
+  isRefused: 'isRF',
+};
 
 function operand(n: Node): string | null {
   if (n.type === 'var' && !NS.has(n.name)) return n.name;
@@ -105,9 +111,7 @@ function rowOf(n: Node): ConditionRow | null {
       const left = n.args[0] ? operand(n.args[0]) : null;
       if (left === null) return null;
       if (n.args.length === 1) {
-        const op = ({ answered: 'answered', isDK: 'isDK', isRefused: 'isRF' } as const)[
-          n.name as 'answered' | 'isDK' | 'isRefused'
-        ];
+        const op = UNARY_TESTS[n.name];
         return op ? { left, op, values: [] } : null;
       }
       if (n.name === 'contains' && n.args.length === 2) {

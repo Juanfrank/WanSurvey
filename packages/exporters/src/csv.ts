@@ -26,7 +26,8 @@ export function csvEncoder(
   const line = (row: Cell[]) => {
     const shown = readable ? readable(row) : row;
     return row
-      .map((cell, i) => {
+      .map((cell: Cell | undefined, i) => {
+        // Rows come from callers (the API passes database rows): a missing cell is empty.
         if (cell === null || cell === undefined) return '';
         const col = columns[i]!;
         if (opts.labels && typeof cell === 'number' && col.valueLabels?.has(cell))

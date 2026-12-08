@@ -6,6 +6,7 @@ import type {
   Mode,
   Block,
   Question,
+  Questionnaire,
   Roster,
   Section,
   SpecialKind,
@@ -753,7 +754,9 @@ export class InterviewSession {
     const frames =
       anchor.at === 'item' ? (this.activeKeys.get(anchor.key)?.frames ?? []) : ([] as Frame[]);
     const itemId = anchor.at === 'item' ? this.activeKeys.get(anchor.key)?.id : undefined;
-    return (this.compiled.questionnaire.scripts ?? [])
+    // A questionnaire compiled before scripts existed has none.
+    const q: { scripts?: Questionnaire['scripts'] } = this.compiled.questionnaire;
+    return (q.scripts ?? [])
       .filter((sc) => (sc.modes as string[]).includes(this.mode))
       .filter((sc) => {
         const a = sc.anchor;
@@ -1172,7 +1175,7 @@ export class InterviewSession {
   ) {
     const w = this.walking!;
     if (existing.length === n) return;
-    const container = this.container(frames, n > 0)!;
+    const container = this.container(frames, n > 0);
     const rows = existing.slice();
     if (rows.length > n) {
       for (let row = rows.length; row > n; row--) {
@@ -1499,8 +1502,7 @@ export class InterviewSession {
       case 'datetime':
         return typeof value === 'string' ? null : DEFAULT_MESSAGES.date;
       case 'grid':
-        return value !== null &&
-          typeof value === 'object' &&
+        return typeof value === 'object' &&
           !Array.isArray(value) &&
           Object.values(value).every((v) => isCode(v) || isSpecial(v))
           ? null

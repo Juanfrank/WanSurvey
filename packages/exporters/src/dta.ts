@@ -93,7 +93,7 @@ export function dtaEncoder(
 
   const head = () => {
     const b = new Bytes();
-    const map: number[] = new Array(14).fill(0);
+    const map = new Array<number>(14).fill(0);
     b.ascii('<stata_dta><header><release>118</release><byteorder>LSF</byteorder>');
     b.ascii('<K>').u16(K).ascii('</K>');
     b.ascii('<N>').u64(stats.rows).ascii('</N>');

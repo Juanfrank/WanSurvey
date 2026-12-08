@@ -495,10 +495,9 @@ export function sensitiveAsPersonal<T extends { sections: { items: unknown[] }[]
  */
 export function opensWithNotice(q: { sections: { items: unknown[] }[] }): boolean {
   let consent = false;
-  let found: boolean | null = null;
-  const walk = (items: unknown[]) => {
+  // The answer of the first question met, or null while none was met.
+  const walk = (items: unknown[]): boolean | null => {
     for (const raw of items) {
-      if (found !== null) return;
       const it = raw as {
         kind: string;
         role?: string;
@@ -507,15 +506,19 @@ export function opensWithNotice(q: { sections: { items: unknown[] }[] }): boolea
       };
       if (it.kind === 'static' && it.role === 'consent') consent = true;
       else if (it.kind === 'question')
-        found = consent && (it.endIf ?? []).some((e) => e.disposition === 'REFUSAL');
-      else if (Array.isArray(it.items)) walk(it.items);
+        return consent && (it.endIf ?? []).some((e) => e.disposition === 'REFUSAL');
+      else if (Array.isArray(it.items)) {
+        const found = walk(it.items);
+        if (found !== null) return found;
+      }
     }
+    return null;
   };
   for (const s of q.sections) {
-    walk(s.items);
-    if (found !== null) break;
+    const found = walk(s.items);
+    if (found !== null) return found;
   }
-  return found === true;
+  return false;
 }
 
 /**
