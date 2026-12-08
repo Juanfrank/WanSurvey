@@ -69,7 +69,7 @@ export function applyCleaning(
     .filter((r) => r.enabled)
     .map((r) => ({ rule: r, test: compileRule(r.expression) }));
   const perRule = new Map<string, { id: string; name: string; count: number }>();
-  const excludedRows: PreparedRow[] = [];
+  const excludedRows: { rowNo: number; externalId: string; rule: string }[] = [];
   const left = (r: PreparedRow) => !!r.crossChecked || !!r.excluded;
 
   if (rules.length)
@@ -84,7 +84,7 @@ export function applyCleaning(
       const hit = rules.find((x) => x.test(row));
       if (!hit) continue;
       r.excluded = { rule: hit.rule.id, name: hit.rule.name };
-      excludedRows.push(r);
+      excludedRows.push({ rowNo: r.rowNo, externalId: r.externalId, rule: hit.rule.name });
       const e = perRule.get(hit.rule.id) ?? { id: hit.rule.id, name: hit.rule.name, count: 0 };
       e.count++;
       perRule.set(hit.rule.id, e);
@@ -130,7 +130,7 @@ export function applyCleaning(
       blocking: false,
       examples: excludedRows.slice(0, maxExamples).map((r) => ({
         row: r.rowNo,
-        column: r.excluded!.name,
+        column: r.rule,
         value: r.externalId,
       })),
     });

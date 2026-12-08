@@ -31,6 +31,7 @@ import { StatsService } from '../stats/stats.service.js';
 import { FLAG_KINDS, computeFlags, inSample, type Flags } from './flags.js';
 import {
   farFromAddress,
+  median as medianOf,
   medianDwell,
   positionCluster,
   riskOf,
@@ -150,11 +151,8 @@ export function keepCodes(
 const REVIEW_DEVICE = 'review';
 const REVIEWABLE = ['submitted', 'in_review'];
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-const baseName = (key: string) =>
-  key
-    .replace(/\[\d+\]/g, '')
-    .split('.')
-    .pop()!;
+// The last dotted part, without row numbers: `HH[1].AGE` is `AGE`.
+const baseName = (key: string) => key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
 
 /**
  * Answer review (spec §10.1; decisions R1–R6): quality flags and a random sample at every
@@ -221,9 +219,12 @@ export class ReviewService implements OnModuleInit {
 
       const gps = (await t.paradataOf(row.id, ['gps']))
         .map((p) => p.payload as { when?: string; lat?: number; lng?: number })
-        .find((p) => p.when === 'start' && typeof p.lat === 'number' && typeof p.lng === 'number');
+        .find(
+          (p): p is Point & { when: string } =>
+            p.when === 'start' && typeof p.lat === 'number' && typeof p.lng === 'number',
+        );
       if (gps) {
-        const mine: Point = { lat: gps.lat!, lng: gps.lng! };
+        const mine: Point = { lat: gps.lat, lng: gps.lng };
         if (row.interviewerId) {
           const others = await t.interviewerPositions(
             row.projectId,
@@ -799,12 +800,7 @@ export class ReviewService implements OnModuleInit {
       .filter((r) => r.disposition === 'COMPLETE' && COUNTED.includes(r.status))
       .map((r) => r.activeMs)
       .sort((a, b) => a - b);
-    const mid = lengths.length >> 1;
-    const median = !lengths.length
-      ? null
-      : lengths.length % 2
-        ? lengths[mid]!
-        : (lengths[mid - 1]! + lengths[mid]!) / 2;
+    const median = lengths.length ? medianOf(lengths) : null;
     return {
       submitted: rows.length,
       approved: count('approved'),

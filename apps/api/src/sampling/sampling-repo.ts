@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { contactSeal } from '../common/keys.js';
@@ -593,7 +594,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
         contacts: contactSeal.sealList('frame_units.contacts', this.tenant, r.contacts),
         importId: r.importId,
       }));
-      const first = rows[0]!;
+      const first = must(rows[0], 'a unit to insert');
       await ksql`
         INSERT INTO frame_units (id, tenant_id, project_id, questionnaire_id, external_id,
           source_label, sample, sample_pii, contacts, import_id)

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { contactSeal } from '../common/keys.js';
@@ -486,7 +487,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
         next_contact_at: null,
         callback_user_id: null,
       })
-      .where('id', '=', row.caseId!)
+      .where('id', '=', must(row.caseId, 'the case of a telephone interview'))
       .execute();
   }
 

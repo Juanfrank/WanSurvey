@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
+import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
@@ -653,7 +654,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       })
       .where('id', '=', id)
       .execute();
-    return (await this.fresh(id))!;
+    return must(await this.fresh(id), 'the interview just taken over');
   }
 
   async insertInterview(v: Parameters<InterviewsTx['insertInterview']>[0]) {
@@ -684,7 +685,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
         ...(v.startedAt ? { started_at: instant(v.startedAt) } : {}),
       })
       .execute();
-    return (await this.fresh(v.id))!;
+    return must(await this.fresh(v.id), 'the interview just inserted');
   }
 
   async ensureDevice(interviewId: string, deviceId: string) {
@@ -760,7 +761,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       flags: v.extra.flags as Record<string, unknown> | undefined,
       sampled: v.extra.sampled,
     });
-    return (await this.fresh(id))!;
+    return must(await this.fresh(id), 'the interview just submitted');
   }
 
   async latestPublished(projectId: string, qid: string) {

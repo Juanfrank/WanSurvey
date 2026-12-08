@@ -125,6 +125,7 @@ export class InterviewsController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       // A device marked lost sends nothing more: it deletes its data instead (M10).
       await refuseRevokedDevice(t, body.deviceId);
+      const createOffline = this.runtime.createOffline;
       const out = await this.runtime.sync(
         t,
         { tenantId: ctx.tenantId, userId: ctx.userId, ctx },
@@ -141,9 +142,7 @@ export class InterviewsController {
             : isClosed(ctx, row.projectId) && row.interviewerId === ctx.userId
               ? 'PROJECT_CLOSED'
               : 'NOT_FOUND',
-        this.runtime.createOffline
-          ? (item) => this.runtime.createOffline!(t, ctx, body.deviceId, item)
-          : undefined,
+        createOffline ? (item) => createOffline(t, ctx, body.deviceId, item) : undefined,
       );
       // A device's "Sync now" for a project: when it last reached the server (169).
       if (body.projectId && can(ctx.memberships, CONDUCT, body.projectId))

@@ -1,5 +1,5 @@
 import { questionOptions, type CompiledQuestionnaire } from '@wansurvey/logic';
-import type { LocalizedText, Question, SpecialKind } from '@wansurvey/schema';
+import { must, type LocalizedText, type Question, type SpecialKind } from '@wansurvey/schema';
 
 /**
  * The layout of a machine-readable paper form: every mark, box and text at an exact place on
@@ -283,21 +283,22 @@ export function layoutForm(
       const colW = WIDTH / cols;
       for (let i = 0; i < options.length; i += cols) {
         const chunk = options.slice(i, i + cols);
-        const lines = chunk.map((o) =>
-          wrap(`${o.code}  ${tx(o.label, lang)}`, colW - 26, TEXT, 'regular', measure),
-        );
-        const h = Math.max(...lines.map((l) => l.length)) * LINE + 4;
+        const cells = chunk.map((o) => ({
+          o,
+          lines: wrap(`${o.code}  ${tx(o.label, lang)}`, colW - 26, TEXT, 'regular', measure),
+        }));
+        const h = Math.max(...cells.map((l) => l.lines.length)) * LINE + 4;
         rows.push({
           h,
           draw: (p, yy) => {
             const out: { ops: DrawOp[]; bubbles: Bubble[] } = { ops: [], bubbles: [] };
-            chunk.forEach((o, c) => {
+            cells.forEach(({ o, lines }, c) => {
               const x = LEFT + c * colW;
               const bx = x + BUBBLE_R + 2;
               const by = yy + BUBBLE_R + 1.5;
               out.ops.push({ page: p, op: 'bubble', x: bx, y: by });
               out.bubbles.push({ page: p, x: bx, y: by, code: o.code });
-              lines[c]!.forEach((line, k) =>
+              lines.forEach((line, k) =>
                 out.ops.push({
                   page: p,
                   op: 'text',
@@ -473,15 +474,15 @@ export function parsePageCode(s: string) {
       s,
     );
   if (!m || Number(m[2]) !== LAYOUT_VERSION) return null;
-  const ids = Buffer.from(m[3]!, 'base64url');
+  const ids = Buffer.from(must(m[3], 'the ids of a page code'), 'base64url');
   if (ids.length !== 32) return null;
   return {
     caseId: uuidOf(ids.subarray(0, 16)),
     versionId: uuidOf(ids.subarray(16)),
-    lang: m[4]!,
+    lang: must(m[4], 'the language of a page code'),
     page: Number(m[5]),
     pages: Number(m[6]),
-    text: m[1]!,
+    text: must(m[1], 'the signed part of a page code'),
     mac: m[7] ?? null,
   };
 }

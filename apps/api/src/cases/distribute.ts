@@ -1,10 +1,14 @@
 import { randomInt } from 'node:crypto';
+import { must } from '@wansurvey/schema';
 
 /** Shuffles in place (Fisher–Yates with a cryptographic source), so no one can predict it. */
 export function shuffle<T>(items: T[]): T[] {
   for (let i = items.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
-    [items[i], items[j]] = [items[j]!, items[i]!];
+    [items[i], items[j]] = [
+      must(items[j], `item ${j} of the list to shuffle`),
+      must(items[i], `item ${i} of the list to shuffle`),
+    ];
   }
   return items;
 }
@@ -19,18 +23,27 @@ export function distribute(
   people: string[],
   held: Map<string, number> = new Map(),
 ): Map<string, string[]> {
-  const out = new Map(people.map((p) => [p, [] as string[]]));
-  const load = new Map(people.map((p) => [p, held.get(p) ?? 0]));
-  const order = shuffle([...people]);
-  for (const id of shuffle([...caseIds])) {
-    let best = order[0]!;
-    for (const p of order) if (load.get(p)! < load.get(best)!) best = p;
-    out.get(best)!.push(id);
-    load.set(best, load.get(best)! + 1);
-    // Rotate, so ties do not always favour the same person.
-    order.push(order.shift()!);
+  const slots = new Map<string, { load: number; cases: string[] }>();
+  const order: { load: number; cases: string[] }[] = [];
+  for (const p of people) {
+    let slot = slots.get(p);
+    if (!slot) {
+      slot = { load: held.get(p) ?? 0, cases: [] };
+      slots.set(p, slot);
+    }
+    order.push(slot);
   }
-  return out;
+  shuffle(order);
+  for (const id of shuffle([...caseIds])) {
+    let best = must(order[0], 'someone to hand the cases to');
+    for (const s of order) if (s.load < best.load) best = s;
+    best.cases.push(id);
+    best.load += 1;
+    // Rotate, so ties do not always favour the same person.
+    const first = order.shift();
+    if (first) order.push(first);
+  }
+  return new Map([...slots].map(([p, s]) => [p, s.cases]));
 }
 
 /**
@@ -48,42 +61,48 @@ export function quotas(
   room: Map<string, number> = new Map(),
 ): Map<string, number> {
   const out = new Map(people.map((p) => [p, 0]));
+  // Everyone in `active` is one of `people`, so has an entry in `out`, and a weight above 0.
+  const given = (p: string) => out.get(p) ?? 0;
+  const weight = (p: string) => weights.get(p) ?? 0;
   let left = count;
-  let active = people.filter((p) => (weights.get(p) ?? 0) > 0 && (room.get(p) ?? Infinity) > 0);
+  let active = people.filter((p) => weight(p) > 0 && (room.get(p) ?? Infinity) > 0);
   while (left > 0 && active.length) {
-    const W = active.reduce((s, p) => s + weights.get(p)!, 0);
-    const T = left + active.reduce((s, p) => s + (base.get(p) ?? 0) + out.get(p)!, 0);
-    const ideal = new Map(
-      active.map((p) => [p, (weights.get(p)! / W) * T - (base.get(p) ?? 0) - out.get(p)!]),
-    );
+    const W = active.reduce((s, p) => s + weight(p), 0);
+    const T = left + active.reduce((s, p) => s + (base.get(p) ?? 0) + given(p), 0);
+    const shares = active.map((p) => ({
+      p,
+      ideal: (weight(p) / W) * T - (base.get(p) ?? 0) - given(p),
+    }));
     // Already past their share: nothing more, and the shares are worked out again without them.
-    const past = active.filter((p) => ideal.get(p)! <= 0);
+    const past = shares.filter((s) => s.ideal <= 0).map((s) => s.p);
     if (past.length) {
       active = active.filter((p) => !past.includes(p));
       continue;
     }
     // Reaching their limit: they get up to it, and leave.
-    const full = active.filter((p) => ideal.get(p)! >= (room.get(p) ?? Infinity) - out.get(p)!);
+    const full = shares
+      .filter((s) => s.ideal >= (room.get(s.p) ?? Infinity) - given(s.p))
+      .map((s) => s.p);
     if (full.length) {
       for (const p of full) {
-        const give = Math.min(left, room.get(p)! - out.get(p)!);
-        out.set(p, out.get(p)! + give);
+        const give = Math.min(left, (room.get(p) ?? Infinity) - given(p));
+        out.set(p, given(p) + give);
         left -= give;
       }
       active = active.filter((p) => !full.includes(p));
       continue;
     }
     // Whole parts first, then one more to the largest remainders (ties in a random order).
-    const order = shuffle([...active]);
-    for (const p of order) {
-      const whole = Math.floor(ideal.get(p)!);
-      out.set(p, out.get(p)! + whole);
+    const order = shuffle(shares);
+    for (const { p, ideal } of order) {
+      const whole = Math.floor(ideal);
+      out.set(p, given(p) + whole);
       left -= whole;
     }
-    order.sort((a, b) => (ideal.get(b)! % 1) - (ideal.get(a)! % 1));
-    for (const p of order) {
+    order.sort((a, b) => (b.ideal % 1) - (a.ideal % 1));
+    for (const { p } of order) {
       if (left <= 0) break;
-      out.set(p, out.get(p)! + 1);
+      out.set(p, given(p) + 1);
       left--;
     }
     break;
@@ -96,8 +115,7 @@ export function deal(caseIds: string[], amounts: Map<string, number>): Map<strin
   const ids = shuffle([...caseIds]);
   const out = new Map<string, string[]>();
   let at = 0;
-  for (const p of shuffle([...amounts.keys()])) {
-    const n = amounts.get(p)!;
+  for (const [p, n] of shuffle([...amounts])) {
     out.set(p, ids.slice(at, at + n));
     at += n;
   }

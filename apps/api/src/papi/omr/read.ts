@@ -4,6 +4,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import jsQRModule from 'jsqr';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PNG } from 'pngjs';
+import { must } from '@wansurvey/schema';
 import { BUBBLE_R, FIDUCIAL, fiducialCentres, QR_AT, QR_SIZE, type Bubble } from './layout.js';
 
 // The package is CommonJS: its function is the module itself.
@@ -15,6 +16,11 @@ const FONTS = `${join(dirname(createRequire(import.meta.url).resolve('pdfjs-dist
 
 /** Scans are read at this resolution: enough for marks, small enough to keep. */
 export const DPI = 150;
+
+/** For pixel loops, called only on a miss: an index that should be inside the image is not. */
+function outside(): never {
+  throw new Error('Expected a pixel inside the image');
+}
 
 export interface PageImage {
   width: number;
@@ -99,7 +105,9 @@ export async function* scanPages(pdf: Buffer, dpi = DPI): AsyncGenerator<PageIma
       const grey = new Uint8Array(width * height);
       for (let i = 0; i < grey.length; i++)
         grey[i] = Math.round(
-          0.299 * rgba[i * 4]! + 0.587 * rgba[i * 4 + 1]! + 0.114 * rgba[i * 4 + 2]!,
+          0.299 * (rgba[i * 4] ?? outside()) +
+            0.587 * (rgba[i * 4 + 1] ?? outside()) +
+            0.114 * (rgba[i * 4 + 2] ?? outside()),
         );
       // Kept as a grey PNG, as scanned forms were stored before.
       const png = PNG.sync.write(
@@ -125,6 +133,8 @@ type Pt = { x: number; y: number };
 /** Page points to image pixels: x' = a·x + b·y + c, y' = d·x + e·y + f. */
 export type Affine = [number, number, number, number, number, number];
 
+type Vec3 = [number, number, number];
+
 export const apply = (t: Affine, p: Pt): Pt => ({
   x: t[0] * p.x + t[1] * p.y + t[2],
   y: t[3] * p.x + t[4] * p.y + t[5],
@@ -133,50 +143,45 @@ export const apply = (t: Affine, p: Pt): Pt => ({
 /** Least-squares affine map from `from` to `to` (three points or more). */
 export function fitAffine(from: Pt[], to: Pt[]): Affine | null {
   // Normal equations for [a b c] (and [d e f]) over rows [x y 1].
-  const m = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  const vx = [0, 0, 0];
-  const vy = [0, 0, 0];
-  from.forEach((p, i) => {
-    const r = [p.x, p.y, 1];
-    for (let a = 0; a < 3; a++) {
-      for (let b = 0; b < 3; b++) m[a * 3 + b]! += r[a]! * r[b]!;
-      vx[a]! += r[a]! * to[i]!.x;
-      vy[a]! += r[a]! * to[i]!.y;
-    }
-  });
-  const solve = (v: number[]) => {
-    const [a, b, c, d, e, f, g, h, k] = m as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
+  // The sums of the products of x, y and 1, two by two.
+  let xx = 0;
+  let xy = 0;
+  let x1 = 0;
+  let yy = 0;
+  let y1 = 0;
+  let n = 0;
+  const vx: Vec3 = [0, 0, 0];
+  const vy: Vec3 = [0, 0, 0];
+  for (const [i, p] of from.entries()) {
+    const q = must(to[i], `the point that point ${i} maps to`);
+    xx += p.x * p.x;
+    xy += p.x * p.y;
+    x1 += p.x;
+    yy += p.y * p.y;
+    y1 += p.y;
+    n += 1;
+    vx[0] += p.x * q.x;
+    vx[1] += p.y * q.x;
+    vx[2] += q.x;
+    vy[0] += p.x * q.y;
+    vy[1] += p.y * q.y;
+    vy[2] += q.y;
+  }
+  const solve = ([v0, v1, v2]: Vec3): Vec3 | null => {
+    const [a, b, c, d, e, f, g, h, k] = [xx, xy, x1, xy, yy, y1, x1, y1, n];
     const det = a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g);
     if (Math.abs(det) < 1e-9) return null;
-    const inv = [
-      e * k - f * h,
-      c * h - b * k,
-      b * f - c * e,
-      f * g - d * k,
-      a * k - c * g,
-      c * d - a * f,
-      d * h - e * g,
-      b * g - a * h,
-      a * e - b * d,
-    ].map((x) => x / det);
-    return [0, 1, 2].map(
-      (i) => inv[i * 3]! * v[0]! + inv[i * 3 + 1]! * v[1]! + inv[i * 3 + 2]! * v[2]!,
-    );
+    const inv = (x: number) => x / det;
+    return [
+      inv(e * k - f * h) * v0 + inv(c * h - b * k) * v1 + inv(b * f - c * e) * v2,
+      inv(f * g - d * k) * v0 + inv(a * k - c * g) * v1 + inv(c * d - a * f) * v2,
+      inv(d * h - e * g) * v0 + inv(b * g - a * h) * v1 + inv(a * e - b * d) * v2,
+    ];
   };
   const x = solve(vx);
   const y = solve(vy);
   if (!x || !y) return null;
-  return [x[0]!, x[1]!, x[2]!, y[0]!, y[1]!, y[2]!];
+  return [...x, ...y];
 }
 
 /** Pixels per point of a map (its mean scale). */
@@ -186,7 +191,7 @@ const rgba = (img: PageImage, x0: number, y0: number, w: number, h: number) => {
   const out = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const v = img.grey[(y0 + y) * img.width + x0 + x]!;
+      const v = img.grey[(y0 + y) * img.width + x0 + x] ?? outside();
       const i = (y * w + x) * 4;
       out[i] = out[i + 1] = out[i + 2] = v;
       out[i + 3] = 255;
@@ -249,7 +254,8 @@ function zoomed(img: PageImage, x0: number, y0: number, w: number, h: number, k:
       const sx = Math.min(w - 1.001, x / k);
       const ix = Math.floor(sx);
       const fx = sx - ix;
-      const g = (dx: number, dy: number) => img.grey[(y0 + iy + dy) * img.width + x0 + ix + dx]!;
+      const g = (dx: number, dy: number) =>
+        img.grey[(y0 + iy + dy) * img.width + x0 + ix + dx] ?? outside();
       const v =
         g(0, 0) * (1 - fx) * (1 - fy) +
         g(1, 0) * fx * (1 - fy) +
@@ -280,7 +286,7 @@ function findFiducial(img: PageImage, guess: Pt, side: number): Pt | null {
       if (y < 0 || y >= img.height) continue;
       for (let x = Math.round(c.x) - r; x <= Math.round(c.x) + r; x++) {
         if (x < 0 || x >= img.width) continue;
-        if (img.grey[y * img.width + x]! < INK) {
+        if ((img.grey[y * img.width + x] ?? outside()) < INK) {
           sx += x;
           sy += y;
           count++;
@@ -334,7 +340,7 @@ export function fill(img: PageImage, t: Affine, b: Bubble): number {
       if ((x - c.x) ** 2 + (y - c.y) ** 2 > r2) continue;
       if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
       all++;
-      if (img.grey[y * img.width + x]! < INK) dark++;
+      if ((img.grey[y * img.width + x] ?? outside()) < INK) dark++;
     }
   return all ? dark / all : 0;
 }

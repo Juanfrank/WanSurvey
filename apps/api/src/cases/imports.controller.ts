@@ -40,6 +40,7 @@ import { chunks, CasesService } from './cases.service.js';
 import { SamplingService } from '../sampling/sampling.service.js';
 import { CrossChecker } from '../sampling/cross-check.js';
 import { RegistryService, key as registryKey } from '../registry/registry.service.js';
+import { must } from '@wansurvey/schema';
 import { CrossCheck } from '@wansurvey/schema/sampling';
 
 const CrossCheckList = z.array(CrossCheck);
@@ -613,18 +614,17 @@ export class ImportsController {
         e.rows++;
         perProject.set(p.projectId, e);
       }
-    const rows = [...found.keys()].map(Number).sort((a, b) => a - b);
+    const rows = [...found]
+      .map(([row, projects]) => ({ row: Number(row), projects }))
+      .sort((a, b) => a.row - b.row);
     report.elsewhere = [...perProject.values()].sort((a, b) => a.name.localeCompare(b.name));
     report.issues.push({
       code: 'duplicate_elsewhere',
       count: rows.length,
       blocking: false,
-      examples: rows.slice(0, maxExamples).map((row) => ({
+      examples: rows.slice(0, maxExamples).map(({ row, projects }) => ({
         row,
-        column: found
-          .get(String(row))!
-          .map((p) => p.name)
-          .join(', '),
+        column: projects.map((p) => p.name).join(', '),
         value: '',
       })),
     });
@@ -725,7 +725,7 @@ export class ImportsController {
     await t.insertContacts(
       rows.flatMap((r) =>
         r.contacts.map((c) => ({
-          caseId: idByExternal.get(r.externalId)!,
+          caseId: must(idByExternal.get(r.externalId), `the new id of case ${r.externalId}`),
           type: c.type,
           value: c.value,
           label: c.label,

@@ -15,7 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
-import { caseExpiryHours, caseExpiryOf, MANAGE_PROJECT, MODES } from '@wansurvey/schema';
+import { caseExpiryHours, caseExpiryOf, MANAGE_PROJECT, MODES, must } from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import {
@@ -779,8 +779,9 @@ export class CasesController {
     // The weights.
     let weights = new Map(people.map((p) => [p, 1]));
     const source = new Map<string, ShareRow['source']>(people.map((p) => [p, 'even']));
-    if (body.method === 'capacity' && body.weights) {
-      weights = new Map(people.map((p) => [p, body.weights![p] ?? 0]));
+    const manual = body.weights;
+    if (body.method === 'capacity' && manual) {
+      weights = new Map(people.map((p) => [p, manual[p] ?? 0]));
       people.forEach((p) => source.set(p, 'manual'));
     } else if (body.method === 'capacity') {
       const goals = await this.goalRates(t, projectId, people, body.questionnaireId);
@@ -800,22 +801,25 @@ export class CasesController {
     const total = movable.length + people.reduce((s, p) => s + (base.get(p) ?? 0), 0);
     for (const p of people) {
       let r = Infinity;
-      if (body.cap) r = Math.max(0, body.cap - held.get(p)!);
+      if (body.cap) r = Math.max(0, body.cap - must(held.get(p), `the load of ${p}`));
       if (body.method === 'fair')
         r = Math.min(r, Math.max(0, Math.ceil((1.2 * total) / people.length) - (base.get(p) ?? 0)));
       if (r !== Infinity) room.set(p, r);
     }
     const amounts = quotas(people, weights, movable.length, base, room);
     const W = [...weights.values()].reduce((s, v) => s + v, 0) || 1;
-    const rows: ShareRow[] = people.map((p) => ({
-      userId: p,
-      weight: weights.get(p)!,
-      share: weights.get(p)! / W,
-      source: source.get(p)!,
-      held: held.get(p)!,
-      receive: amounts.get(p)!,
-      limit: room.get(p) ?? null,
-    }));
+    const rows: ShareRow[] = people.map((p) => {
+      const weight = must(weights.get(p), `the weight of ${p}`);
+      return {
+        userId: p,
+        weight,
+        share: weight / W,
+        source: must(source.get(p), `where the weight of ${p} comes from`),
+        held: must(held.get(p), `the load of ${p}`),
+        receive: must(amounts.get(p), `the share of ${p}`),
+        limit: room.get(p) ?? null,
+      };
+    });
     const given = rows.reduce((s, r) => s + r.receive, 0);
     return {
       movable,
@@ -849,15 +853,16 @@ export class CasesController {
     }
     const weights = new Map<string, number>();
     const source = new Map<string, ShareRow['source']>();
-    const ownValues = people.filter((x) => own.has(x)).map((x) => own.get(x)!);
+    const ownValues = people.flatMap((x) => own.get(x) ?? []);
     const fallback = team
       ? team / people.length
       : ownValues.length
         ? ownValues.reduce((s, v) => s + v, 0) / ownValues.length
         : 1;
     for (const x of people) {
-      if (own.has(x)) {
-        weights.set(x, own.get(x)!);
+      const mine = own.get(x);
+      if (mine !== undefined) {
+        weights.set(x, mine);
         source.set(x, 'goal');
       } else {
         weights.set(x, fallback);

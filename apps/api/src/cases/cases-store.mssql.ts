@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
+import { must } from '@wansurvey/schema';
 import { sql, type Selectable } from 'kysely';
 import { contactSeal } from '../common/keys.js';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -140,7 +141,7 @@ export class CasesStore {
       const contacts = part.flatMap((c, i) =>
         (c.contacts ?? []).map((k) => ({
           id: randomUUID(),
-          caseId: rows[i]!.id,
+          caseId: must(rows[i], `the row of case ${i} of the part`).id,
           type: k.type,
           value: contactSeal.seal('contacts.value', v.tenantId, k.value),
           hash: contactSeal.hash(k.value),
@@ -179,13 +180,14 @@ export class CasesStore {
     page: { limit: number; after?: { priority: number; id: string } } = FIRST_PAGE,
   ): Promise<CaseRow[]> {
     let q = tx.selectFrom('cases').selectAll().where('project_id', '=', f.projectId);
-    if (f.questionnaireId !== undefined)
+    const questionnaireId = f.questionnaireId;
+    if (questionnaireId !== undefined)
       q =
-        f.questionnaireId === null
+        questionnaireId === null
           ? q.where('questionnaire_id', 'is', null)
           : q.where((eb) =>
               eb.or([
-                eb('questionnaire_id', '=', f.questionnaireId!),
+                eb('questionnaire_id', '=', questionnaireId),
                 eb('questionnaire_id', 'is', null),
               ]),
             );
@@ -227,7 +229,12 @@ export class CasesStore {
       .where('assigned_to', 'is not', null)
       .groupBy('assigned_to')
       .execute();
-    return new Map(rows.map((r) => [r.assigned_to!.toLowerCase(), r.n]));
+    return new Map(
+      rows.map((r) => [
+        must(r.assigned_to, 'the assignee of a case counted by assignee').toLowerCase(),
+        r.n,
+      ]),
+    );
   }
 
   // History (append-only)

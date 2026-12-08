@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { roleMatrix, type Role } from '@wansurvey/schema';
+import { must, roleMatrix, type Role } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { CasesStore } from '../cases/cases-store.mssql.js';
@@ -640,14 +640,14 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     const res = await ksql<{ n: number }>`
       SELECT ISNULL(MAX(seq), 0) + 1 AS n FROM interview_answer_events
       WHERE interview_id = ${interviewId} AND device_id = ${deviceId}`.execute(this.pmtx);
-    return Number(res.rows[0]!.n);
+    return Number(must(res.rows[0], 'the row of an aggregate').n);
   }
 
   async openMismatches(secondInterviewId: string) {
     const res = await ksql<{ n: number }>`
       SELECT COUNT(*) AS n FROM entry_mismatches
       WHERE second_interview_id = ${secondInterviewId} AND status = 'open'`.execute(this.pmtx);
-    return Number(res.rows[0]!.n);
+    return Number(must(res.rows[0], 'the row of a count').n);
   }
 
   async insertBatch(v: { projectId: string; uploadedBy: string; fileName: string; pdf: Buffer }) {

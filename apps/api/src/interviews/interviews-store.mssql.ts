@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
+import { must } from '@wansurvey/schema';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { readJson } from '../db/mssql/json.js';
@@ -106,7 +107,7 @@ export class InterviewsStore {
         state_device: null,
       })
       .execute();
-    return (await this.get(tx, v.id))!;
+    return must(await this.get(tx, v.id), 'the interview just inserted');
   }
 
   async get(tx: MssqlTx, id: string): Promise<InterviewRow | undefined> {
@@ -148,7 +149,7 @@ export class InterviewsStore {
       })
       .where('id', '=', id)
       .execute();
-    return (await this.get(tx, id))!;
+    return must(await this.get(tx, id), 'the interview just resumed');
   }
 
   /** Notes the device and returns the last change number it has acknowledged (0 for a new one). */
@@ -265,17 +266,13 @@ export class InterviewsStore {
     if (v.touch) {
       const set: Record<string, unknown> = { updated_at: sql<Date>`SYSDATETIMEOFFSET()` };
       if (v.hasState && v.state) {
-        const current = await this.get(tx, v.id);
+        const current = (await this.get(tx, v.id))?.answers ?? {};
         const next = (v.state.answers ?? {}) as Record<string, unknown>;
         const kept: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(current?.answers ?? {})) {
+        for (const [key, value] of Object.entries(current)) {
           if (!key.endsWith('_CODE')) continue;
           const other = `${key.slice(0, -5)}_OTHER`;
-          if (
-            other in next &&
-            other in (current?.answers ?? {}) &&
-            canon(next[other]) === canon(current!.answers[other])
-          )
+          if (other in next && other in current && canon(next[other]) === canon(current[other]))
             kept[key] = value;
         }
         set.state = JSON.stringify(v.state);

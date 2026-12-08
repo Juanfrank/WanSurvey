@@ -266,11 +266,12 @@ export function validateRows(
     }
     const before = [...issues.values()].reduce((n, x) => n + (x.blocking ? x.count : 0), 0);
     const externalId = idCol >= 0 ? (cells[idCol] ?? '') : '';
-    if (!externalId) issue('missing_id', rowNo, headers[idCol] ?? 'id', '');
-    else if (seen.has(externalId)) issue('duplicate_id', rowNo, headers[idCol]!, externalId);
+    const idHeader = headers[idCol] ?? 'id';
+    if (!externalId) issue('missing_id', rowNo, idHeader, '');
+    else if (seen.has(externalId)) issue('duplicate_id', rowNo, idHeader, externalId);
     seen.add(externalId);
     const exists = !!externalId && existingIds.has(externalId);
-    if (exists) issue('existing_id', rowNo, headers[idCol]!, externalId);
+    if (exists) issue('existing_id', rowNo, idHeader, externalId);
 
     const row: PreparedRow = { rowNo, externalId, sample: {}, contacts: [], valid: true, exists };
     mapping.columns.forEach((col, c) => {
