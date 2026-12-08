@@ -1,7 +1,6 @@
 import {
   formatKey,
   isSpecial,
-  own,
   type InterviewSession,
   type TraceEntry,
   type ValidationMessage,
@@ -22,6 +21,7 @@ import {
 } from './controls.js';
 import { messageText, RENDERER_NS } from './i18n.js';
 import { useRendererNote } from './note.js';
+import { nodeOf } from './nodes.js';
 import { keyId } from './text.js';
 
 export interface QuestionViewProps {
@@ -49,9 +49,9 @@ const INTERVIEWER_MODES: Mode[] = ['CATI', 'CAPI', 'PAPI'];
 export function QuestionView(p: QuestionViewProps) {
   const { t } = useTranslation(RENDERER_NS);
   const [localError, setLocalError] = useRendererNote();
-  const { session, entry } = p;
+  const { session, entry, onRevertPrefill } = p;
   const compiled = session.compiled;
-  const node = compiled.nodes[own(compiled.byId, entry.id)!]!;
+  const node = nodeOf(compiled, entry.id);
   const domId = `q-${keyId(entry.key)}`;
   const interviewer = INTERVIEWER_MODES.includes(p.mode);
   const text = session.text(entry.key) ?? '';
@@ -121,8 +121,9 @@ export function QuestionView(p: QuestionViewProps) {
       q.type === 'scale'
         ? (() => {
             const out: number[] = [];
-            const sc = q.scale!;
-            if (sc.style !== 'slider')
+            // A scale without its points (the schema allows it) shows no routes.
+            const sc = q.scale;
+            if (sc && sc.style !== 'slider')
               for (let n = sc.min; n <= sc.max; n += sc.step ?? 1) out.push(n);
             return out;
           })()
@@ -187,7 +188,12 @@ export function QuestionView(p: QuestionViewProps) {
       control = <DateTimeInput {...props} />;
       break;
     case 'scale':
-      control = <Scale {...props} />;
+      // A scale without its points (the schema allows it) takes a number, as the engine checks it.
+      control = q.scale ? (
+        <Scale {...props} scale={q.scale} />
+      ) : (
+        <NumericInput {...props} onInvalid={setLocalError} />
+      );
       break;
     case 'grid':
       control = <Grid {...props} />;
@@ -273,12 +279,12 @@ export function QuestionView(p: QuestionViewProps) {
           {t('question.prefilled')}
         </p>
       ) : null}
-      {p.onRevertPrefill && session.canRevertToPrefill(entry.key) ? (
+      {onRevertPrefill && session.canRevertToPrefill(entry.key) ? (
         <div>
           <button
             type="button"
             className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
-            onClick={() => p.onRevertPrefill!(entry.key)}
+            onClick={() => onRevertPrefill(entry.key)}
           >
             {t('question.restorePrefill')}
           </button>

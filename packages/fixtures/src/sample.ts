@@ -1,3 +1,5 @@
+import { must } from '@wansurvey/schema';
+
 /** Deterministic demo sample: households with contacts, for the seed, tests and E2E files. */
 export interface SampleRow {
   id: string;
@@ -18,14 +20,14 @@ const CITIES = ['Lima', 'Arequipa', 'Cusco'];
 /** `n` households; region cycles 1–3 so a third of them are in region 1. */
 export function sampleRows(n = 50): SampleRow[] {
   return Array.from({ length: n }, (_, i) => {
-    const first = FIRST[i % FIRST.length]!;
-    const last = LAST[(i * 3) % LAST.length]!;
+    const first = must(FIRST[i % FIRST.length], 'a first name');
+    const last = must(LAST[(i * 3) % LAST.length], 'a last name');
     return {
       id: `HH${String(i + 1).padStart(4, '0')}`,
       first_name: first,
       last_name: last,
       region: (i % 3) + 1,
-      city: CITIES[i % 3]!,
+      city: must(CITIES[i % 3], 'a city'),
       age: 20 + ((i * 7) % 60),
       phone: `9${String(10000000 + i * 7919).slice(-8)}`,
       email: `${first.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')}.${i + 1}@example.org`,
@@ -53,9 +55,10 @@ export const SAMPLE_HEADERS = [
 export function sampleTable(n = 50, withErrors = false): string[][] {
   const rows = sampleRows(n).map((r) => SAMPLE_HEADERS.map((h) => String(r[h])));
   if (withErrors) {
-    rows[4]![7] = 'not-an-email';
-    rows[11]![7] = 'someone@';
-    rows.push([...rows[0]!]);
+    // Rows 5 and 12 must exist: a sample with errors has at least 12 rows.
+    must(rows[4], 'row 5 of the sample with errors')[7] = 'not-an-email';
+    must(rows[11], 'row 12 of the sample with errors')[7] = 'someone@';
+    rows.push([...must(rows[0], 'row 1 of the sample with errors')]);
   }
   return [[...SAMPLE_HEADERS], ...rows];
 }

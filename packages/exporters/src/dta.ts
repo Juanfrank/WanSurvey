@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import {
   Bytes,
   encodeAll,
@@ -55,12 +56,18 @@ export function dtaEncoder(
   const now = opts.now ?? new Date();
   const names = stataNames(columns.map((c) => c.name));
   const cols = columns.map((c, i) => {
-    const width = c.type === 'string' ? Math.min(DTA_MAX_STRING, Math.max(1, stats.widths[i]!)) : 0;
+    const width =
+      c.type === 'string'
+        ? Math.min(
+            DTA_MAX_STRING,
+            Math.max(1, must(stats.widths[i], `the width of column ${c.name}`)),
+          )
+        : 0;
     const labels =
       c.type === 'numeric' && c.valueLabels
         ? [...c.valueLabels].filter(([v]) => Number.isInteger(v) && Math.abs(v) < 2 ** 31)
         : [];
-    return { ...c, width, name: names[i]!, labels };
+    return { ...c, width, name: must(names[i], `the Stata name of ${c.name}`), labels };
   });
   const K = cols.length;
   const rowBytes = cols.reduce((n, c) => n + (c.type === 'string' ? c.width : 8), 0);

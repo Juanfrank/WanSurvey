@@ -1,5 +1,5 @@
 import { questionOptions, type CompiledQuestionnaire } from '@wansurvey/logic';
-import type { LocalizedText, Question } from '@wansurvey/schema';
+import { must, type LocalizedText, type Question } from '@wansurvey/schema';
 import type { Cell, Column, ColumnSource, Table } from './table.js';
 
 /** Orders texts by code unit, as `.sort()` does, but explicit. */
@@ -347,14 +347,23 @@ function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boole
 
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 
+/** The two meta columns that also lead every roster table. */
+const INTERVIEW_ID: Column = {
+  name: 'interview_id',
+  source: { kind: 'meta', field: 'interview_id' },
+  label: 'Interview id',
+  type: 'string',
+};
+const CASE_ID: Column = {
+  name: 'case_id',
+  source: { kind: 'meta', field: 'case_id' },
+  label: 'Case id',
+  type: 'string',
+};
+
 const META: Column[] = [
-  {
-    name: 'interview_id',
-    source: { kind: 'meta', field: 'interview_id' },
-    label: 'Interview id',
-    type: 'string',
-  },
-  { name: 'case_id', source: { kind: 'meta', field: 'case_id' }, label: 'Case id', type: 'string' },
+  INTERVIEW_ID,
+  CASE_ID,
   {
     name: 'case_code',
     source: { kind: 'meta', field: 'case_code' },
@@ -525,6 +534,9 @@ const byIndex = (a: number[], b: number[]) => {
   return 0;
 };
 
+/** The roster chain of the fields kept under `k` (a list holds at least the field that made it). */
+const chainOf = (k: string, fs: Field[]) => must(fs[0], `a field of roster ${k}`).chain;
+
 /**
  * The dataset of a questionnaire's interviews, built one interview at a time so an export of
  * any size needs memory for one page of interviews only: `observe` every interview first (the
@@ -573,7 +585,7 @@ export class TableBuilder {
       for (const [k, fs] of this.chains) {
         let rows = this.seen.get(k);
         if (!rows) this.seen.set(k, (rows = new Map<string, number[]>()));
-        for (const r of rosterRows(i.answers, fs[0]!.chain)) rows.set(r.idx.join('_'), r.idx);
+        for (const r of rosterRows(i.answers, chainOf(k, fs))) rows.set(r.idx.join('_'), r.idx);
       }
   }
 
@@ -616,9 +628,9 @@ export class TableBuilder {
         rosters.push({
           name: k.replace(/\./g, '_'),
           columns: [
-            META[0]!,
-            META[1]!,
-            ...fs[0]!.chain.map((r, level) => ({
+            INTERVIEW_ID,
+            CASE_ID,
+            ...chainOf(k, fs).map((r, level) => ({
               name: `${r}_row`,
               label: `${r} row`,
               type: 'numeric' as const,
@@ -672,8 +684,8 @@ export class TableBuilder {
   /** An interview's rows of a long roster table (by its index in `layout().rosters`). */
   rosterRows(i: ExportInterview, table: number): Cell[][] {
     if (!this.frozen) this.fix();
-    const fs = [...this.chains.values()][table]!;
-    return rosterRows(i.answers, fs[0]!.chain).map((r) => [
+    const [k, fs] = must([...this.chains][table], `roster table ${table} of the layout`);
+    return rosterRows(i.answers, chainOf(k, fs)).map((r) => [
       i.id,
       i.caseId,
       ...r.idx,
@@ -683,7 +695,7 @@ export class TableBuilder {
 
   private fix() {
     this.layout();
-    return this.frozen!;
+    return must(this.frozen, 'the layout just fixed');
   }
 }
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { mixed, mixedWith } from './cawi-theme.js';
+import { must } from './must.js';
 
 /**
  * The look of an organisation (ADR 0001, decision 7): a default for people who have not chosen
@@ -116,8 +117,8 @@ function luminance([r, g, b]: RGB): number {
 
 /** WCAG contrast ratio of two `#rrggbb` colours. */
 export function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(fromHex(a)), luminance(fromHex(b))].sort((x, y) => y - x);
-  return (hi! + 0.05) / (lo! + 0.05);
+  const [x, y] = [luminance(fromHex(a)), luminance(fromHex(b))];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
 const color = (hue: number, sat: number, light: number) => hex(hslToRgb(hue, sat, light / 100));
@@ -162,7 +163,7 @@ function darkestOn(h: Hue, on: string[], aim: number, sat = h.sat): number {
 export type Tokens = Record<string, string>;
 
 /** The light tints of a hue (indigo-50 and -100), behind selected rows and chips. */
-const lightTintsOf = (h: Hue) => [
+const lightTintsOf = (h: Hue): [string, string] => [
   color(h.hue, Math.min(h.sat, 0.8), 96),
   color(h.hue, Math.min(h.sat, 0.8), 93),
 ];
@@ -177,38 +178,43 @@ const fillGrounds = (h: Hue) => ['#ffffff', SURFACES.light.ground, ...lightTints
  */
 function scaleTokens(h: Hue, mode: 'light' | 'dark', fill600: number, exact?: string): Tokens {
   const lightTints = lightTintsOf(h);
-  const tints =
+  const tints: [string, string] =
     mode === 'light'
       ? lightTints
       : [color(h.hue, Math.min(h.sat, 0.5), 15), color(h.hue, Math.min(h.sat, 0.5), 20)];
   // The button takes white text; the same colour is text on white, on the ground and on the
   // tints. Fills are the same in both themes, so a button looks alike in both.
+  const shade600 = exact ?? color(h.hue, h.sat, fill600);
+  const shade700 = color(h.hue, h.sat, Math.max(fill600 - 8, 8));
+  const shade800 = color(h.hue, h.sat, Math.max(fill600 - 17, 7));
+  const shade900 = color(h.hue, h.sat, Math.max(fill600 - 24, 6));
+  const shade950 = color(h.hue, h.sat, Math.max(fill600 - 29, 4));
   const fills: Tokens = {
     'indigo-400': color(h.hue, h.sat, Math.min(fill600 + 14, 66)),
     'indigo-500': color(h.hue, h.sat, Math.min(fill600 + 7, 58)),
-    'indigo-600': exact ?? color(h.hue, h.sat, fill600),
-    'indigo-700': color(h.hue, h.sat, Math.max(fill600 - 8, 8)),
-    'indigo-800': color(h.hue, h.sat, Math.max(fill600 - 17, 7)),
-    'indigo-900': color(h.hue, h.sat, Math.max(fill600 - 24, 6)),
-    'indigo-950': color(h.hue, h.sat, Math.max(fill600 - 29, 4)),
+    'indigo-600': shade600,
+    'indigo-700': shade700,
+    'indigo-800': shade800,
+    'indigo-900': shade900,
+    'indigo-950': shade950,
   };
   if (mode === 'light') {
-    const sidebar = darkestOn(h, [fills['indigo-800']!], 7, Math.min(h.sat, 0.6));
+    const sidebar = darkestOn(h, [shade800], 7, Math.min(h.sat, 0.6));
     return {
       ...fills,
-      'indigo-50': lightTints[0]!,
-      'indigo-100': lightTints[1]!,
+      'indigo-50': lightTints[0],
+      'indigo-100': lightTints[1],
       'indigo-200': color(h.hue, Math.min(h.sat, 0.75), 85),
       'indigo-300': color(h.hue, h.sat, 68),
-      'indigo-ink-600': fills['indigo-600']!,
-      'indigo-ink-700': fills['indigo-700']!,
-      'indigo-ink-800': fills['indigo-800']!,
-      'indigo-ink-900': fills['indigo-900']!,
-      'indigo-ink-950': fills['indigo-950']!,
-      navy: fills['indigo-800']!,
-      'navy-2': fills['indigo-900']!,
+      'indigo-ink-600': shade600,
+      'indigo-ink-700': shade700,
+      'indigo-ink-800': shade800,
+      'indigo-ink-900': shade900,
+      'indigo-ink-950': shade950,
+      navy: shade800,
+      'navy-2': shade900,
       // The side panel takes the darkest shade, with its text checked on it.
-      'navy-fill': fills['indigo-800']!,
+      'navy-fill': shade800,
       sidebar: color(h.hue, Math.min(h.sat, 0.6), sidebar),
     };
   }
@@ -223,8 +229,8 @@ function scaleTokens(h: Hue, mode: 'light' | 'dark', fill600: number, exact?: st
     color(h.hue, Math.min(h.sat + 0.1, 1), Math.min(ink600 + extra, 96));
   return {
     ...fills,
-    'indigo-50': tints[0]!,
-    'indigo-100': tints[1]!,
+    'indigo-50': tints[0],
+    'indigo-100': tints[1],
     'indigo-200': color(h.hue, Math.min(h.sat, 0.5), 29),
     'indigo-300': color(h.hue, Math.min(h.sat, 0.45), 40),
     'indigo-ink-600': ink(0),
@@ -288,8 +294,10 @@ export const textOn = (fill: string) => (contrast(fill, '#ffffff') >= 4.5 ? '#ff
  * `bg-sidebar-fg/10` on the side panel looks like.
  */
 export function over(top: string, under: string, alpha: number): string {
-  const [a, b] = [fromHex(top), fromHex(under)];
-  return hex(a.map((v, i) => Math.round(v * alpha + b[i]! * (1 - alpha))) as RGB);
+  const [r1, g1, b1] = fromHex(top);
+  const [r2, g2, b2] = fromHex(under);
+  const lay = (x: number, y: number) => Math.round(x * alpha + y * (1 - alpha));
+  return hex([lay(r1, r2), lay(g1, g2), lay(b1, b2)]);
 }
 
 /** The panel's text reads on the panel, on a hovered row and on the open page. */
@@ -382,28 +390,41 @@ export function checkTheme(theme: Partial<OrgTheme>): ContrastFailure[] {
     // The blue as it ships has no overrides: the stylesheet's own values are checked by its tests.
     if (t['indigo-600']) {
       need(mode, 'white on the button (indigo-600)', '#ffffff', t['indigo-600']);
-      need(mode, 'white on the hovered button (indigo-500)', '#ffffff', t['indigo-500']!, 3);
+      // The shades come together (scaleTokens): where indigo-600 is set, so are these.
+      const token = (k: string) => must(t[k], `the theme's ${k} with its indigo-600 (${mode})`);
+      need(mode, 'white on the hovered button (indigo-500)', '#ffffff', token('indigo-500'), 3);
       for (const k of ['600', '700', '800', '900', '950'])
         for (const [name, bg] of [
           ['card', card],
           ['ground', ground],
-          ['indigo-50', t['indigo-50']!],
-          ['indigo-100', t['indigo-100']!],
+          ['indigo-50', token('indigo-50')],
+          ['indigo-100', token('indigo-100')],
         ] as const)
-          need(mode, `indigo-ink-${k} on ${name}`, t[`indigo-ink-${k}`]!, bg);
-      need(mode, 'navy on the card', t.navy!, card);
-      need(mode, 'navy on the ground', t.navy!, ground);
+          need(mode, `indigo-ink-${k} on ${name}`, token(`indigo-ink-${k}`), bg);
+      need(mode, 'navy on the card', token('navy'), card);
+      need(mode, 'navy on the ground', token('navy'), ground);
     }
     if (t['navy-fill']) {
       const panel = t['navy-fill'];
       const fg = t['sidebar-fg'] ?? '#ffffff';
       need(mode, 'text on the side panel', fg, panel);
-      need(mode, 'second text on the side panel', t.sidebar!, panel);
+      need(
+        mode,
+        'second text on the side panel',
+        must(t.sidebar, `the theme's sidebar with its navy-fill (${mode})`),
+        panel,
+      );
       // A row under the pointer, and the open page, are the text over a little of itself.
       need(mode, 'text on a hovered row of the side panel', fg, over(fg, panel, 0.1));
       need(mode, 'text on the open page in the side panel', fg, over(fg, panel, 0.15));
     }
-    if (t.accent) need(mode, 'text on the accent', t['on-accent']!, t.accent);
+    if (t.accent)
+      need(
+        mode,
+        'text on the accent',
+        must(t['on-accent'], `the theme's on-accent with its accent (${mode})`),
+        t.accent,
+      );
   }
   return out;
 }

@@ -42,7 +42,8 @@ export function paperText(src: string, ctx: PaperContext = {}): string {
       const [scope, ...path] = raw.trim().split('.');
       const from =
         scope === 'case' ? ctx.case : scope === 'respondent' ? ctx.respondent : undefined;
-      const v = from && path.length === 1 ? from[path[0]!] : undefined;
+      const [field, ...deeper] = path;
+      const v = from && field !== undefined && !deeper.length ? from[field] : undefined;
       if (v !== undefined && v !== null && v !== '' && v !== '•••') return String(v);
       const fallback = /\|\s*default\s*:\s*(?:"([^"]*)"|'([^']*)')/.exec(filters ?? '');
       return fallback ? (fallback[1] ?? fallback[2] ?? '') : '________';
@@ -72,15 +73,17 @@ export function PaperForm({ compiled, lang, formatLocale, context = {}, formId }
   }
   const numberOfVar = (name: string) => {
     const info = own(compiled.vars, name);
-    return info ? (numbers.get(compiled.nodes[info.node]!.id) ?? name) : name;
+    const node = info && compiled.nodes[info.node];
+    return node ? (numbers.get(node.id) ?? name) : name;
   };
 
   const ctx: DescribeContext = {
     ref: numberOfVar,
     label: (name, code) => {
       const info = own(compiled.vars, name);
-      if (!info || info.kind !== 'question') return null;
-      const def = compiled.nodes[info.node]!.def as Question;
+      const node = info?.kind === 'question' ? compiled.nodes[info.node] : undefined;
+      if (!node) return null;
+      const def = node.def as Question;
       const o = questionOptions(def, q).find((x) => String(x.code) === String(code));
       return o ? (tx(o.label, lang) ?? null) : null;
     },
@@ -90,13 +93,16 @@ export function PaperForm({ compiled, lang, formatLocale, context = {}, formId }
   const targetText = (target: number | string | null): string => {
     if (target === SKIP_END) return t('paper.toEnd');
     if (target === SKIP_END_ROW) return t('paper.endOfRow');
-    if (typeof target !== 'number') return '?';
-    const node = compiled.nodes[target]!;
+    const node = typeof target === 'number' ? compiled.nodes[target] : undefined;
+    if (!node) return '?';
     if (node.kind === 'question') return numbers.get(node.id) ?? node.id;
     if (node.kind === 'section') return tx((node.def as Section).title, lang) ?? node.id;
     // Block/roster: its first question.
-    const first = compiled.nodes.slice(node.index, node.end + 1).find((x) => numbers.has(x.id));
-    return first ? numbers.get(first.id)! : node.id;
+    for (const x of compiled.nodes.slice(node.index, node.end + 1)) {
+      const number = numbers.get(x.id);
+      if (number) return number;
+    }
+    return node.id;
   };
 
   const specialCodes = Object.entries(q.settings.specialCodes).filter(
@@ -211,32 +217,34 @@ export function PaperForm({ compiled, lang, formatLocale, context = {}, formId }
         </ul>
       </>
     );
+    // Boxes: as set for paper, else enough for the maximum; decimals likewise (0: none).
+    const numberBoxes = () => {
+      const digits =
+        layout?.boxes ?? Math.max(2, String(Math.trunc(Math.abs(def.max ?? 9999))).length);
+      const decimals = layout?.decimals ?? def.decimals ?? 0;
+      return (
+        <p className="flex items-center gap-2">
+          {boxes(digits, t('paper.writeNumber'))}
+          {decimals ? (
+            <>
+              <span className="text-xl font-bold">
+                {(1.5).toLocaleString(formatLocale ?? lang).charAt(1)}
+              </span>
+              {boxes(decimals, t('paper.writeNumber'))}
+            </>
+          ) : null}
+          {def.unit ? <span>{tx(def.unit, lang)}</span> : null}
+        </p>
+      );
+    };
     switch (def.type) {
       case 'single':
       case 'yesno':
         return optionList(t('paper.selectOne'));
       case 'multi':
         return optionList(t('paper.selectAll'));
-      case 'numeric': {
-        // Boxes: as set for paper, else enough for the maximum; decimals likewise (0: none).
-        const digits =
-          layout?.boxes ?? Math.max(2, String(Math.trunc(Math.abs(def.max ?? 9999))).length);
-        const decimals = layout?.decimals ?? def.decimals ?? 0;
-        return (
-          <p className="flex items-center gap-2">
-            {boxes(digits, t('paper.writeNumber'))}
-            {decimals ? (
-              <>
-                <span className="text-xl font-bold">
-                  {(1.5).toLocaleString(formatLocale ?? lang).charAt(1)}
-                </span>
-                {boxes(decimals, t('paper.writeNumber'))}
-              </>
-            ) : null}
-            {def.unit ? <span>{tx(def.unit, lang)}</span> : null}
-          </p>
-        );
-      }
+      case 'numeric':
+        return numberBoxes();
       case 'text':
         // Formatted texts (phone, e-mail) and texts with a set number of boxes get one box per
         // character; open answers keep lines (they are read by people, not machines).
@@ -266,7 +274,9 @@ export function PaperForm({ compiled, lang, formatLocale, context = {}, formId }
       case 'time':
         return timeBoxes();
       case 'scale': {
-        const s = def.scale!;
+        // A scale without its points (the schema allows it) takes a number, as the engine checks it.
+        const s = def.scale;
+        if (!s) return numberBoxes();
         const points: number[] = [];
         for (
           let v = s.min;
@@ -320,7 +330,8 @@ export function PaperForm({ compiled, lang, formatLocale, context = {}, formId }
   };
 
   const renderNode = (index: number): ReactNode => {
-    const node = compiled.nodes[index]!;
+    const node = compiled.nodes[index];
+    if (!node) return null;
     switch (node.kind) {
       case 'section': {
         const def = node.def as Section;
