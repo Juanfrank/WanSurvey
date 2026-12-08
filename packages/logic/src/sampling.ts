@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import type { SamplingPlanInput } from '@wansurvey/schema/sampling';
 import { seededRandom } from './hash.js';
 import { byCode } from './compare.js';
@@ -12,30 +13,32 @@ export function normalQuantile(p: number): number {
   const a = [
     -39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716,
     2.506628277459239,
-  ];
+  ] as const;
   const b = [
     -54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972,
     -13.28068155288572,
-  ];
+  ] as const;
   const c = [
     -0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734,
     4.374664141464968, 2.938163982698783,
-  ];
-  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  ] as const;
+  const d = [
+    0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416,
+  ] as const;
   const lo = 0.02425;
   if (p < lo) {
     const q = Math.sqrt(-2 * Math.log(p));
     return (
-      (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) /
-      ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1)
+      (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
     );
   }
   if (p > 1 - lo) return -normalQuantile(1 - p);
   const q = p - 0.5;
   const r = q * q;
   return (
-    ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) /
-    (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1)
+    ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) /
+    (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
   );
 }
 
@@ -196,7 +199,9 @@ function shuffle<T>(xs: T[], rnd: () => number): T[] {
   const a = [...xs];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
-    [a[i], a[j]] = [a[j]!, a[i]!];
+    const x = must(a[i], 'an element of the list to shuffle');
+    a[i] = must(a[j], 'an element of the list to shuffle');
+    a[j] = x;
   }
   return a;
 }
@@ -208,32 +213,36 @@ export function allocate(
   how: 'proportional' | 'equal' | 'manual',
   manual: Record<string, number> = {},
 ): Record<string, number> {
-  const keys = Object.keys(sizes).sort(byCode);
-  const N = keys.reduce((s, k) => s + sizes[k]!, 0);
+  const strata = Object.entries(sizes).sort(([a], [b]) => byCode(a, b));
+  const N = strata.reduce((s, [, size]) => s + size, 0);
   const out: Record<string, number> = {};
   if (how === 'manual') {
-    for (const k of keys) out[k] = Math.min(sizes[k]!, Math.max(0, Math.floor(manual[k] ?? 0)));
+    for (const [k, size] of strata)
+      out[k] = Math.min(size, Math.max(0, Math.floor(manual[k] ?? 0)));
     return out;
   }
   if (how === 'equal') {
-    const each = Math.floor(n / keys.length);
-    let left = n - each * keys.length;
-    for (const k of keys) {
-      out[k] = Math.min(sizes[k]!, each + (left > 0 ? 1 : 0));
+    const each = Math.floor(n / strata.length);
+    let left = n - each * strata.length;
+    for (const [k, size] of strata) {
+      out[k] = Math.min(size, each + (left > 0 ? 1 : 0));
       if (left > 0) left--;
     }
     return out;
   }
-  const exact = keys.map((k) => ({ k, x: N ? (n * sizes[k]!) / N : 0 }));
-  for (const e of exact) out[e.k] = Math.min(sizes[e.k]!, Math.floor(e.x));
-  let left = n - keys.reduce((s, k) => s + out[k]!, 0);
+  const exact = strata.map(([k, size]) => {
+    const x = N ? (n * size) / N : 0;
+    return { k, size, x, taken: Math.min(size, Math.floor(x)) };
+  });
+  let left = n - exact.reduce((s, e) => s + e.taken, 0);
   for (const e of [...exact].sort((a, b) => (b.x % 1) - (a.x % 1))) {
     if (left <= 0) break;
-    if (out[e.k]! < sizes[e.k]!) {
-      out[e.k]!++;
+    if (e.taken < e.size) {
+      e.taken++;
       left--;
     }
   }
+  for (const e of exact) out[e.k] = e.taken;
   return out;
 }
 
@@ -243,7 +252,9 @@ function systematic<T>(list: T[], n: number, rnd: () => number): T[] {
   if (n >= list.length) return [...list];
   const k = list.length / n;
   const start = rnd() * k;
-  return Array.from({ length: n }, (_, i) => list[Math.floor(start + i * k)]!);
+  return Array.from({ length: n }, (_, i) =>
+    must(list[Math.floor(start + i * k)], 'a unit at a point of the systematic selection'),
+  );
 }
 
 /** Systematic PPS selection of m clusters by size; returns the clusters and their π. */
@@ -323,7 +334,7 @@ export function selectSample(
     spare.forEach((u, i) =>
       reserve.push({ id: u.id, prob, stratum: stratum || null, order: i + 1 }),
     );
-    const s = strataOut.get(stratum)!;
+    const s = must(strataOut.get(stratum), `the counts of stratum '${stratum}'`);
     s.selected += take;
     s.reserve += spare.length;
     if (take === 1) warnings.push(`single_unit_stratum:${stratum || '-'}`);
@@ -342,11 +353,14 @@ export function selectSample(
       const c = u.cluster ?? '';
       groups.set(c, [...(groups.get(c) ?? []), u]);
     }
-    if (groups.has('')) warnings.push(`units_without_cluster:${groups.get('')!.length}`);
-    const clusters = [...groups.keys()].sort(byCode).map((key) => ({
-      key,
-      size: pps ? groups.get(key)!.reduce((s, u) => s + (u.size ?? 1), 0) : groups.get(key)!.length,
-    }));
+    const unclustered = groups.get('');
+    if (unclustered) warnings.push(`units_without_cluster:${unclustered.length}`);
+    const clusters = [...groups]
+      .sort(([a], [b]) => byCode(a, b))
+      .map(([key, members]) => ({
+        key,
+        size: pps ? members.reduce((s, u) => s + (u.size ?? 1), 0) : members.length,
+      }));
     const M = clusters.length;
     if (m > M) warnings.push(`too_few_clusters:${stratum || '-'}:${M}:${m}`);
     const chosen = pps
@@ -354,9 +368,9 @@ export function selectSample(
       : shuffle(clusters, rnd)
           .slice(0, Math.min(m, M))
           .map((c) => ({ key: c.key, prob: M ? Math.min(m, M) / M : 0 }));
-    const s = strataOut.get(stratum)!;
+    const s = must(strataOut.get(stratum), `the counts of stratum '${stratum}'`);
     for (const c of chosen) {
-      const members = groups.get(c.key)!;
+      const members = must(groups.get(c.key), `the units of cluster '${c.key}'`);
       const take = perCluster ? Math.min(perCluster, members.length) : members.length;
       const within = members.length ? take / members.length : 0;
       const picked = shuffle(members, rnd).slice(0, take);
@@ -379,7 +393,8 @@ export function selectSample(
   switch (design.method) {
     case 'census':
       for (const u of units) main.push({ id: u.id, prob: 1, stratum: u.stratum ?? null, order: 0 });
-      for (const [k, v] of byStratum) strataOut.get(k)!.selected = v.length;
+      for (const [k, v] of byStratum)
+        must(strataOut.get(k), `the counts of stratum '${k}'`).selected = v.length;
       break;
     case 'srs':
       // Without stratification the strata play no part.

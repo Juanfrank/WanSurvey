@@ -46,28 +46,28 @@ export function tokenize(src: string): Token[] {
   const tokens: Token[] = [];
   let i = 0;
   while (i < src.length) {
-    const ch = src[i]!;
+    const ch = src.charAt(i);
     if (/\s/.test(ch)) {
       i++;
       continue;
     }
     const start = i;
     if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(src[i + 1] ?? ''))) {
-      while (i < src.length && /[0-9]/.test(src[i]!)) i++;
+      while (i < src.length && /[0-9]/.test(src.charAt(i))) i++;
       if (src[i] === '.' && /[0-9]/.test(src[i + 1] ?? '')) {
         i++;
-        while (i < src.length && /[0-9]/.test(src[i]!)) i++;
+        while (i < src.length && /[0-9]/.test(src.charAt(i))) i++;
       }
       if ((src[i] === 'e' || src[i] === 'E') && /[0-9+-]/.test(src[i + 1] ?? '')) {
         i++;
         if (src[i] === '+' || src[i] === '-') i++;
-        while (i < src.length && /[0-9]/.test(src[i]!)) i++;
+        while (i < src.length && /[0-9]/.test(src.charAt(i))) i++;
       }
       tokens.push({ type: 'num', value: src.slice(start, i), span: { start, end: i } });
       continue;
     }
     if (/[A-Za-z_]/.test(ch)) {
-      while (i < src.length && /[A-Za-z0-9_]/.test(src[i]!)) i++;
+      while (i < src.length && /[A-Za-z0-9_]/.test(src.charAt(i))) i++;
       const word = src.slice(start, i);
       const lower = word.toLowerCase();
       tokens.push({
@@ -83,7 +83,7 @@ export function tokenize(src: string): Token[] {
       let value = '';
       while (i < src.length && src[i] !== quote) {
         if (src[i] === '\\' && i + 1 < src.length) {
-          const next = src[i + 1]!;
+          const next = src.charAt(i + 1);
           value += next === 'n' ? '\n' : next === 't' ? '\t' : next;
           i += 2;
         } else {

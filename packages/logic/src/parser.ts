@@ -51,7 +51,9 @@ class Parser {
   }
 
   private peek(offset = 0): Token {
-    return this.tokens[Math.min(this.pos + offset, this.tokens.length - 1)]!;
+    const t = this.tokens[Math.min(this.pos + offset, this.tokens.length - 1)];
+    if (!t) throw new Error('Expected a token (the list ends with eof)');
+    return t;
   }
   private next(): Token {
     const t = this.peek();

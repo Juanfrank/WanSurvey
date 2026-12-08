@@ -1,4 +1,4 @@
-import type { Question, Questionnaire, VersionMapping } from '@wansurvey/schema';
+import { must, type Question, type Questionnaire, type VersionMapping } from '@wansurvey/schema';
 import { buildModel, type Model, type VariableInfo } from './model.js';
 import type { MessageRef } from './typecheck.js';
 
@@ -152,7 +152,8 @@ export function validateMapping(
       const target = Object.prototype.hasOwnProperty.call(b.vars, action.to)
         ? b.vars[action.to]
         : undefined;
-      const source = a.vars[c.variable]!;
+      const source = must(a.vars[c.variable], `variable ${c.variable} of the previous version`);
+      const earlier = renamedTo.get(action.to);
       if (!target) {
         problems.push({
           changeId: c.id,
@@ -185,13 +186,13 @@ export function validateMapping(
           message: `${action.to} is not in the same roster as ${c.variable}`,
           msg: { id: 'target_roster', params: { name: action.to, old: c.variable } },
         });
-      } else if (renamedTo.has(action.to)) {
+      } else if (earlier !== undefined) {
         problems.push({
           changeId: c.id,
-          message: `${renamedTo.get(action.to)} is already renamed to ${action.to}`,
+          message: `${earlier} is already renamed to ${action.to}`,
           msg: {
             id: 'target_twice',
-            params: { name: action.to, other: renamedTo.get(action.to)! },
+            params: { name: action.to, other: earlier },
           },
         });
       } else renamedTo.set(action.to, c.variable);

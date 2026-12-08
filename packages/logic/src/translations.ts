@@ -1,10 +1,11 @@
-import type {
-  ContainerItem,
-  LocalizedText,
-  ModeVariant,
-  Questionnaire,
-  Section,
-  SpecialCodeConfig,
+import {
+  must,
+  type ContainerItem,
+  type LocalizedText,
+  type ModeVariant,
+  type Questionnaire,
+  type Section,
+  type SpecialCodeConfig,
 } from '@wansurvey/schema';
 import { byCode } from './compare.js';
 
@@ -44,7 +45,7 @@ export function extractTexts(q: Questionnaire): TextEntry[] {
   const item = (it: ContainerItem | Section, path: Path) => {
     const kind = 'kind' in it ? it.kind : 'section';
     const name = 'name' in it && it.name && it.name !== it.id ? ` (${it.name})` : '';
-    const what = `${kind[0]!.toUpperCase()}${kind.slice(1)} ${it.id}${name}`;
+    const what = `${kind.charAt(0).toUpperCase()}${kind.slice(1)} ${it.id}${name}`;
     if ('title' in it) add(`${it.id}.title`, `${what}: title`, it.title, [...path, 'title']);
     if ('text' in it) add(`${it.id}.text`, `${what}: wording`, it.text, [...path, 'text']);
     if ('kind' in it && it.kind === 'question') {
@@ -214,7 +215,7 @@ export function parseCsv(text: string): string[][] {
   let cell = '';
   let quoted = false;
   for (let i = 0; i < src.length; i++) {
-    const c = src[i]!;
+    const c = src.charAt(i);
     if (quoted) {
       if (c === '"' && src[i + 1] === '"') {
         cell += '"';
@@ -249,12 +250,11 @@ export function textsFromCsv(text: string): TextRow[] {
   const langCols = cols
     .map((c, i) => ({ c, i }))
     .filter(({ c, i }) => i !== keyAt && c && c !== 'context');
-  return body
-    .filter((r) => r[keyAt]?.trim())
-    .map((r) => ({
-      key: r[keyAt]!.trim(),
-      texts: Object.fromEntries(langCols.map(({ c, i }) => [c, r[i] ?? ''])),
-    }));
+  return body.flatMap((r) => {
+    const key = r[keyAt]?.trim();
+    if (!key) return [];
+    return [{ key, texts: Object.fromEntries(langCols.map(({ c, i }) => [c, r[i] ?? ''])) }];
+  });
 }
 
 // ---- XLIFF 2.0 -----------------------------------------------------------------------------
@@ -298,17 +298,24 @@ export function textsToXliff(q: Questionnaire, srcLang: string, trgLang: string)
 
 /** Targets of an XLIFF 2.0 file, as rows for `applyTexts`. */
 export function textsFromXliff(xml: string): { trgLang: string; rows: TextRow[] } {
-  const root = /<xliff\b([^>]*)>/.exec(xml);
-  if (!root || !/version="2\.\d"/.test(root[1]!)) throw new Error('Not an XLIFF 2 file');
-  const trgLang = /trgLang="([^"]+)"/.exec(root[1]!)?.[1];
+  const attributes = /<xliff\b([^>]*)>/.exec(xml)?.[1];
+  if (attributes === undefined || !/version="2\.\d"/.test(attributes))
+    throw new Error('Not an XLIFF 2 file');
+  const trgLang = /trgLang="([^"]+)"/.exec(attributes)?.[1];
   if (!trgLang) throw new Error('The XLIFF file names no target language (trgLang)');
   const rows: TextRow[] = [];
   for (const unit of xml.matchAll(/<unit\b[^>]*\bid="([^"]*)"[^>]*>([\s\S]*?)<\/unit>/g)) {
-    const targets = [...unit[2]!.matchAll(/<target\b[^>]*>([\s\S]*?)<\/target>/g)].map((m) =>
-      xmlUnescape(m[1]!.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')),
+    const body = must(unit[2], 'the body of a <unit>');
+    const targets = [...body.matchAll(/<target\b[^>]*>([\s\S]*?)<\/target>/g)].map((m) =>
+      xmlUnescape(
+        must(m[1], 'the content of a <target>').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1'),
+      ),
     );
     if (targets.length)
-      rows.push({ key: xmlUnescape(unit[1]!), texts: { [trgLang]: targets.join('') } });
+      rows.push({
+        key: xmlUnescape(must(unit[1], 'the id of a <unit>')),
+        texts: { [trgLang]: targets.join('') },
+      });
   }
   return { trgLang, rows };
 }

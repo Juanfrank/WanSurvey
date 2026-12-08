@@ -102,9 +102,9 @@ class Checker {
         return this.checkBinary(node, chain);
       case 'in': {
         const v = this.check(node.value, chain);
-        const list = node.list.map((n) => this.check(n, chain));
-        list.forEach((t, i) =>
-          this.expectComparable(v.t === 'array' ? { t: 'code' } : v, t, node.list[i]!.span),
+        const list = node.list.map((n) => ({ t: this.check(n, chain), span: n.span }));
+        list.forEach(({ t, span }) =>
+          this.expectComparable(v.t === 'array' ? { t: 'code' } : v, t, span),
         );
         node.list.forEach((n) => this.checkCode(node.value, n));
         return { t: 'boolean' };

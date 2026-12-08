@@ -1,10 +1,10 @@
-import type { Node } from './ast.js';
+import type { BinaryOp, Node } from './ast.js';
 
 /*
  * Binding strength of each node, matching the parser's precedence (lowest first):
  *   or 1 · and 2 · not 3 · comparison / in / between 4 · + - 5 · * / % 6 · unary - 7 · ^ 8 · postfix 9
  */
-const BINARY_LEVEL: Record<string, number> = {
+const BINARY_LEVEL: Record<BinaryOp, number> = {
   or: 1,
   and: 2,
   '==': 4,
@@ -24,7 +24,7 @@ const BINARY_LEVEL: Record<string, number> = {
 function level(n: Node): number {
   switch (n.type) {
     case 'binary':
-      return BINARY_LEVEL[n.op]!;
+      return BINARY_LEVEL[n.op];
     case 'unary':
       return n.op === 'not' ? 3 : 7;
     case 'in':
@@ -73,7 +73,7 @@ export function printExpr(n: Node): string {
     case 'unary':
       return n.op === 'not' ? `not ${at(n.arg, 3)}` : `-${at(n.arg, 7)}`;
     case 'binary': {
-      const l = BINARY_LEVEL[n.op]!;
+      const l = BINARY_LEVEL[n.op];
       if (l === 4) return `${at(n.left, 5)} ${n.op} ${at(n.right, 5)}`;
       // ^ is right-associative and its base is a postfix expression.
       if (n.op === '^') return `${at(n.left, 9)} ^ ${at(n.right, 7)}`;

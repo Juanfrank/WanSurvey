@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import type { Node } from './ast.js';
 import { evaluate, type Scope } from './evaluator.js';
 import { referencedVariable } from './functions.js';
@@ -98,9 +99,9 @@ class TemplateParser {
         continue;
       }
       if (!inner) throw new TemplateError('Empty pipe {{}}', open);
-      const parts = splitFilters(inner);
-      const exprSrc = parts[0]!.trim();
-      const filters = parts.slice(1).map((f) => parseFilter(f.trim(), open));
+      const [exprPart, ...filterParts] = splitFilters(inner);
+      const exprSrc = must(exprPart, 'the expression before the filters').trim();
+      const filters = filterParts.map((f) => parseFilter(f.trim(), open));
       segments.push({ type: 'expr', src: exprSrc, expr: this.parseExpr(exprSrc, open), filters });
     }
     return { segments };
@@ -139,8 +140,8 @@ export function splitFilters(s: string): string[] {
 
 function parseFilter(s: string, offset: number): PipeFilter {
   const m = /^([A-Za-z]+)\s*(?::\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_-]+)))?$/.exec(s);
-  if (!m) throw new TemplateError(`Malformed filter '${s}'`, offset);
-  const name = m[1]!;
+  const name = m?.[1];
+  if (!m || name === undefined) throw new TemplateError(`Malformed filter '${s}'`, offset);
   if (!(PIPE_FILTERS as readonly string[]).includes(name))
     throw new TemplateError(`Unknown filter '${name}'`, offset);
   const arg = m[2] ?? m[3] ?? m[4];

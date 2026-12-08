@@ -12,6 +12,7 @@ import type {
   SpecialKind,
   StaticText,
 } from '@wansurvey/schema';
+import { must } from '@wansurvey/schema';
 import { MAX_TEXT_ANSWER, SKIP_END, SKIP_END_ROW } from '@wansurvey/schema/constants';
 import type { Namespace } from './ast.js';
 import type { CompiledQuestionnaire } from './compile.js';
@@ -260,7 +261,7 @@ class InterviewScope implements Scope {
     return this.s.context[ns];
   }
   rowIndex() {
-    return this.frames.length ? this.frames[this.frames.length - 1]!.row : null;
+    return this.frames.at(-1)?.row ?? null;
   }
   rowScope(rosterName: string, row: number): Scope | null {
     const info = own(this.s.compiled.vars, rosterName);
@@ -438,9 +439,7 @@ export class InterviewSession {
     const answered = questions.filter(
       (e) =>
         isAnswered(this.getAnswer(e.key) as Value) ||
-        (this.visited.has(e.key) &&
-          (this.compiled.nodes[own(this.compiled.byId, e.id)!]!.def as Question).required ===
-            false),
+        (this.visited.has(e.key) && (this.nodeById(e.id).def as Question).required === false),
     ).length;
     return {
       state: this.completed ? (this.ended ? 'ended' : 'completed') : 'in_progress',
@@ -464,11 +463,11 @@ export class InterviewSession {
     const info = own(this.compiled.vars, parsed.name);
     if (!info || (info.kind !== 'question' && info.kind !== 'other'))
       return fail(`'${parsed.name}' is not a question`);
-    const questionKey = formatKey(parsed.frames, this.compiled.nodes[info.node]!.name!);
-    if (!this.activeKeys.has(questionKey)) return fail(`${questionKey} is not on the current path`);
-    if (this.activeKeys.get(questionKey)!.auto && source !== 'system')
-      return fail(`${questionKey} is answered automatically`);
-    const node = this.compiled.nodes[info.node]!;
+    const node = this.nodeAt(info.node);
+    const questionKey = formatKey(parsed.frames, must(node.name, 'the name of a question node'));
+    const active = this.activeKeys.get(questionKey);
+    if (!active) return fail(`${questionKey} is not on the current path`);
+    if (active.auto && source !== 'system') return fail(`${questionKey} is answered automatically`);
     // No text longer than the server keeps: the change would be refused when sent.
     if (typeof value === 'string' && value.length > MAX_TEXT_ANSWER)
       return fail(DEFAULT_MESSAGES.maxLength(MAX_TEXT_ANSWER));
@@ -514,7 +513,7 @@ export class InterviewSession {
     if (!parsed) return null;
     const info = own(this.compiled.vars, parsed.name);
     if (!info || info.kind !== 'question') return null;
-    const node = this.compiled.nodes[info.node]!;
+    const node = this.nodeAt(info.node);
     if (!node.prefill?.ast) return null;
     const v = evaluate(node.prefill.ast, new InterviewScope(this, parsed.frames));
     return isAnswered(v) && !this.shapeError(node, v as AnswerValue) ? (v as AnswerValue) : null;
@@ -562,7 +561,7 @@ export class InterviewSession {
     const { frames, node } = this.rosterAt(rosterKey);
     const r = node.def as Roster;
     if (r.count.type !== 'open') throw new EngineError(`Roster ${r.name} does not accept new rows`);
-    const container = this.container(frames, true)!;
+    const container = this.container(frames, true);
     const rows = Array.isArray(container[r.name]) ? (container[r.name] as AnswerValue[]) : [];
     if (rows.length >= (r.count.max ?? MAX_ROWS)) throw new EngineError(`Roster ${r.name} is full`);
     rows.push({});
@@ -625,7 +624,7 @@ export class InterviewSession {
     const entry = this.activeKeys.get(key);
     const result: ValidationResult = { errors: [], warnings: [], canProceed: true };
     if (!entry || entry.kind !== 'question') return result;
-    const node = this.compiled.nodes[own(this.compiled.byId, entry.id)!]!;
+    const node = this.nodeById(entry.id);
     const q = node.def as Question;
     const value = this.getAnswer(key) as Value;
     const scope = new InterviewScope(this, entry.frames);
@@ -658,7 +657,10 @@ export class InterviewSession {
       }
       for (const rule of node.validations) {
         if (!rule.expr.ast || !truthy(evaluate(rule.expr.ast, scope))) continue;
-        const def = q.validations!.find((v) => v.id === rule.id)!;
+        const def = must(
+          q.validations?.find((v) => v.id === rule.id),
+          `the definition of validation ${rule.id} of ${q.name}`,
+        );
         const message = this.renderText(def.message, entry.frames) ?? rule.id;
         if (rule.severity === 'error') error(rule.id, message, false);
         else {
@@ -692,7 +694,7 @@ export class InterviewSession {
       this.reposition();
       return { ok: false, key: this.position };
     }
-    const key = this.position!;
+    const key = must(this.position, 'the position, found on the path');
     const validation = this.validate(key);
     if (!validation.canProceed) return { ok: false, key, validation };
     this.visited.add(key);
@@ -713,7 +715,7 @@ export class InterviewSession {
     }
     const idx = this.indexOnPath(this.position);
     if (idx <= 0) return { ok: false, key: this.position };
-    this.position = this.path_[idx - 1]!.key;
+    this.position = must(this.path_[idx - 1], 'the previous item on the path').key;
     return { ok: true, key: this.position };
   }
 
@@ -739,7 +741,7 @@ export class InterviewSession {
   text(key: string, field: 'text' | 'interviewerInstruction' | 'helpText' = 'text'): string | null {
     const entry = this.activeKeys.get(key);
     if (!entry) return null;
-    const node = this.compiled.nodes[own(this.compiled.byId, entry.id)!]!;
+    const node = this.nodeById(entry.id);
     const def = node.def as Question | StaticText;
     const variant = def.variants?.[this.mode];
     const source = variant?.[field] ?? (field === 'text' ? def.text : undefined);
@@ -794,7 +796,7 @@ export class InterviewSession {
   optionsFor(key: string): { options: RenderedOption[]; special: SpecialKind[] } {
     const entry = this.activeKeys.get(key);
     if (!entry || entry.kind !== 'question') return { options: [], special: [] };
-    const node = this.compiled.nodes[own(this.compiled.byId, entry.id)!]!;
+    const node = this.nodeById(entry.id);
     const q = node.def as Question;
     const visible = this.visibleOptions(node, entry.frames, key);
     return {
@@ -815,7 +817,7 @@ export class InterviewSession {
   routeFor(key: string, value: AnswerValue): Route {
     const entry = this.activeKeys.get(key);
     if (!entry || entry.kind !== 'question') return { kind: 'next' };
-    const node = this.compiled.nodes[own(this.compiled.byId, entry.id)!]!;
+    const node = this.nodeById(entry.id);
     const q = node.def as Question;
     const scope = new OverrideScope(
       new InterviewScope(this, entry.frames),
@@ -836,7 +838,7 @@ export class InterviewSession {
       if (s.target === SKIP_END) return { kind: 'finish' };
       if (s.target === SKIP_END_ROW) return { kind: 'endRow' };
       if (typeof s.target === 'number') {
-        const target = this.compiled.nodes[s.target]!;
+        const target = this.nodeAt(s.target);
         return { kind: 'skip', to: target.id, name: target.name ?? target.id };
       }
     }
@@ -847,7 +849,7 @@ export class InterviewSession {
   hasRouting(key: string): boolean {
     const entry = this.activeKeys.get(key);
     if (!entry || entry.kind !== 'question') return false;
-    const node = this.compiled.nodes[own(this.compiled.byId, entry.id)!]!;
+    const node = this.nodeById(entry.id);
     return node.skips.length > 0 || node.endIf.length > 0;
   }
 
@@ -855,7 +857,7 @@ export class InterviewSession {
     if (isSpecial(code)) return this.specialLabel(code.$special);
     const info = own(this.compiled.vars, name);
     if (!info || info.kind !== 'question') return null;
-    const q = this.compiled.nodes[info.node]!.def as Question;
+    const q = this.nodeAt(info.node).def as Question;
     const option = questionOptions(q, this.compiled.questionnaire).find((o) =>
       looseEquals(o.code, code),
     );
@@ -874,6 +876,8 @@ export class InterviewSession {
   // --- internals: storage ------------------------------------------------------
 
   /** Object holding the variables of the given roster rows (the answers root for no frames). */
+  container(frames: Frame[], create: true): Record<string, AnswerValue>;
+  container(frames: Frame[], create: boolean): Record<string, AnswerValue> | null;
   container(frames: Frame[], create: boolean): Record<string, AnswerValue> | null {
     let obj: Record<string, AnswerValue> = this.answers;
     for (const f of frames) {
@@ -887,7 +891,7 @@ export class InterviewSession {
       if (row === undefined || row === null || typeof row !== 'object' || Array.isArray(row)) {
         if (!create) return null;
         while ((rows as AnswerValue[]).length < f.row) (rows as AnswerValue[]).push({});
-        row = (rows as AnswerValue[])[f.row - 1]!;
+        row = must((rows as AnswerValue[])[f.row - 1], `row ${f.row} of ${f.name} to be an object`);
       }
       obj = row as Record<string, AnswerValue>;
     }
@@ -916,7 +920,8 @@ export class InterviewSession {
       this.cache.set(node.index, m);
     }
     const k = `${slot}|${framesKey(frames)}`;
-    if (m.has(k)) return m.get(k)!;
+    const hit = m.get(k);
+    if (hit !== undefined) return hit;
     const v = evaluate(expr.ast, new InterviewScope(this, frames));
     m.set(k, v);
     return v;
@@ -977,7 +982,7 @@ export class InterviewSession {
       depth,
       frames,
     };
-    this.walking!.entries.push(e);
+    this.currentWalk().entries.push(e);
     return e;
   }
 
@@ -987,7 +992,7 @@ export class InterviewSession {
     skip: { target: number | null; from: string },
     depth: number,
   ): void {
-    const w = this.walking!;
+    const w = this.currentWalk();
     if (w.ended)
       return this.off(
         node,
@@ -1059,7 +1064,7 @@ export class InterviewSession {
       case 'block': {
         this.entry(node, frames, 'active', shownWhy(node), depth);
         for (const c of this.childOrder(node, frames))
-          this.visit(this.compiled.nodes[c]!, frames, skip, depth + 1);
+          this.visit(this.nodeAt(c), frames, skip, depth + 1);
         return;
       }
       case 'roster':
@@ -1067,24 +1072,26 @@ export class InterviewSession {
       case 'question':
         return this.visitQuestion(node, frames, skip, depth);
       case 'computed': {
+        const formula = must(node.formula, 'the formula of a computed node');
+        const name = must(node.name, 'the name of a computed node');
         this.entry(
           node,
           frames,
           'active',
           {
             code: 'computed',
-            params: { expr: node.formula!.src },
-            text: `Computed: ${node.formula!.src}`,
+            params: { expr: formula.src },
+            text: `Computed: ${formula.src}`,
           },
           depth,
         );
-        const v = this.cached(node, 'formula', node.formula!, frames);
+        const v = this.cached(node, 'formula', formula, frames);
         const value = capText((isAnswered(v) ? v : null) as AnswerValue);
-        const old = this.container(frames, false)?.[node.name!] ?? null;
+        const old = this.container(frames, false)?.[name] ?? null;
         if (!jsonEqual(old, value)) {
-          this.write(frames, node.name!, value);
+          this.write(frames, name, value);
           this.events.push({
-            key: formatKey(frames, node.name!),
+            key: formatKey(frames, name),
             oldValue: old,
             newValue: value,
             source: 'system',
@@ -1092,7 +1099,7 @@ export class InterviewSession {
           });
         }
         if (frames.length === 0 && isAnswered(value))
-          this.checkQuotas(formatKey(frames, node.name!), (refs) => refs.includes(node.name!));
+          this.checkQuotas(formatKey(frames, name), (refs) => refs.includes(name));
         return;
       }
       default:
@@ -1108,7 +1115,7 @@ export class InterviewSession {
   private childOrder(node: CompiledNode, frames: Frame[]): number[] {
     const order = (node.def as Section | Block).itemOrder;
     if (!order) return node.children;
-    const byId = new Map(node.children.map((c) => [this.compiled.nodes[c]!.id, c]));
+    const byId = new Map(node.children.map((c) => [this.nodeAt(c).id, c]));
     const ids = orderItems(
       [...byId.keys()],
       order,
@@ -1128,7 +1135,11 @@ export class InterviewSession {
         });
       }
     }
-    return ids.map((id) => byId.get(id)!);
+    return ids.map((id) => {
+      const child = byId.get(id);
+      if (child === undefined) throw new Error(`Expected item ${id} among those of ${node.id}`);
+      return child;
+    });
   }
 
   private visitRoster(node: CompiledNode, frames: Frame[], depth: number) {
@@ -1145,7 +1156,8 @@ export class InterviewSession {
       n = r.count.n;
       reason = { code: 'rosterFixed', params: { n }, text: `${n} fixed row(s)` };
     } else if (r.count.type === 'expression') {
-      const v = toNumber(this.cached(node, 'count', node.rosterCount!, frames));
+      const count = must(node.rosterCount, 'the count expression of a roster node');
+      const v = toNumber(this.cached(node, 'count', count, frames));
       n = v === null ? 0 : Math.max(0, Math.min(r.count.max ?? MAX_ROWS, Math.trunc(v)));
       reason = {
         code: 'rosterFrom',
@@ -1161,8 +1173,7 @@ export class InterviewSession {
     for (let row = 1; row <= n; row++) {
       const rowFrames = [...frames, { name: r.name, row }];
       const rowSkip = { target: null as number | null, from: '' };
-      for (const c of node.children)
-        this.visit(this.compiled.nodes[c]!, rowFrames, rowSkip, depth + 1);
+      for (const c of node.children) this.visit(this.nodeAt(c), rowFrames, rowSkip, depth + 1);
     }
   }
 
@@ -1173,13 +1184,13 @@ export class InterviewSession {
     existing: AnswerValue[],
     n: number,
   ) {
-    const w = this.walking!;
+    const w = this.currentWalk();
     if (existing.length === n) return;
     const container = this.container(frames, n > 0);
     const rows = existing.slice();
     if (rows.length > n) {
       for (let row = rows.length; row > n; row--) {
-        const removed = rows.pop()!;
+        const removed = rows.pop();
         const rowKey = `${key}[${row}]`;
         if (removed && typeof removed === 'object' && Object.keys(removed).length > 0) {
           this.stash[rowKey] = removed;
@@ -1225,7 +1236,7 @@ export class InterviewSession {
     skip: { target: number | null; from: string },
     depth: number,
   ) {
-    const w = this.walking!;
+    const w = this.currentWalk();
     const q = node.def as Question;
     const key = formatKey(frames, q.name);
     this.restoreIfMissing(frames, q.name, key);
@@ -1262,7 +1273,10 @@ export class InterviewSession {
       setAuto(fromLink, 'url_param');
       auto = 'urlParam';
     } else if (node.prefill && (q.prefillMode === 'fixed' || q.prefillMode === 'ifMissing')) {
-      const v = evaluate(node.prefill.ast!, new InterviewScope(this, frames));
+      // An expression that did not parse gives no value, as everywhere else in the walk.
+      const v = node.prefill.ast
+        ? evaluate(node.prefill.ast, new InterviewScope(this, frames))
+        : null;
       const ok = isAnswered(v) && !this.shapeError(node, v as AnswerValue);
       if (ok) {
         setAuto(v as AnswerValue, 'prefill');
@@ -1272,9 +1286,9 @@ export class InterviewSession {
     if (auto) {
       const e = this.entry(node, frames, 'active', shownWhy(node), depth);
       e.auto = auto;
-    } else if (!isAnswered(value) && node.prefill && !this.prefilled.has(key)) {
+    } else if (!isAnswered(value) && node.prefill?.ast && !this.prefilled.has(key)) {
       const v = capText(
-        evaluate(node.prefill.ast!, new InterviewScope(this, frames)) as AnswerValue,
+        evaluate(node.prefill.ast, new InterviewScope(this, frames)) as AnswerValue,
       );
       if (isAnswered(v) && !this.shapeError(node, v)) {
         this.write(frames, q.name, v);
@@ -1326,7 +1340,7 @@ export class InterviewSession {
         truthy(evaluate(quota.expr.ast, new InterviewScope(this, []))) &&
         this.quotas.isFull(quota.id)
       ) {
-        this.walking!.ended = {
+        this.currentWalk().ended = {
           disposition: quota.disposition,
           byKey,
           reason: 'quota',
@@ -1345,7 +1359,7 @@ export class InterviewSession {
     if (current !== undefined && current !== null) return;
     delete this.stash[key];
     this.write(frames, name, back);
-    this.walking!.restored.push({ key, value: back });
+    this.currentWalk().restored.push({ key, value: back });
     this.events.push({
       key,
       oldValue: null,
@@ -1363,7 +1377,7 @@ export class InterviewSession {
     reason: Why,
     depth: number,
   ) {
-    const w = this.walking!;
+    const w = this.currentWalk();
     this.entry(node, frames, status, reason, depth);
     const clear = (name: string) => {
       const c = this.container(frames, false);
@@ -1385,13 +1399,15 @@ export class InterviewSession {
       delete this.confirmations[key];
     };
     switch (node.kind) {
-      case 'question':
-        clear(node.name!);
-        clear(`${node.name!}_OTHER`);
+      case 'question': {
+        const name = must(node.name, 'the name of a question node');
+        clear(name);
+        clear(`${name}_OTHER`);
         return;
+      }
       case 'computed':
       case 'roster':
-        clear(node.name!);
+        clear(must(node.name, 'the name of a computed or roster node'));
         return;
       case 'section':
       case 'block': {
@@ -1408,8 +1424,7 @@ export class InterviewSession {
             reason: 'path_change',
           });
         }
-        for (const c of node.children)
-          this.off(this.compiled.nodes[c]!, frames, status, reason, depth + 1);
+        for (const c of node.children) this.off(this.nodeAt(c), frames, status, reason, depth + 1);
         return;
       }
       default:
@@ -1424,6 +1439,26 @@ export class InterviewSession {
     this.position = firstOpen?.key ?? this.path_[this.path_.length - 1]?.key ?? null;
   }
 
+  /** The walk in progress: set by `walk` around the visits that record into it. */
+  private currentWalk(): WalkState {
+    if (!this.walking) throw new Error('Expected a walk in progress');
+    return this.walking;
+  }
+
+  /** A compiled node by its index (from the compiled questionnaire itself). */
+  private nodeAt(index: number): CompiledNode {
+    const node = this.compiled.nodes[index];
+    if (!node) throw new Error(`Expected compiled node ${index}`);
+    return node;
+  }
+
+  /** The compiled node of an item the walk put on the trace. */
+  private nodeById(id: string): CompiledNode {
+    const index = own(this.compiled.byId, id);
+    if (index === undefined) throw new Error(`Expected a compiled node for item ${id}`);
+    return this.nodeAt(index);
+  }
+
   private indexOnPath(key: string | null): number {
     if (key === null) return -1;
     return this.path_.findIndex((e) => e.key === key);
@@ -1436,7 +1471,7 @@ export class InterviewSession {
       throw new EngineError(`'${rosterKey}' is not a roster`);
     if (!this.activeKeys.has(rosterKey))
       throw new EngineError(`${rosterKey} is not on the current path`);
-    return { frames: parsed.frames, node: this.compiled.nodes[info.node]! };
+    return { frames: parsed.frames, node: this.nodeAt(info.node) };
   }
 
   // --- internals: answer checks ---------------------------------------------------
@@ -1466,10 +1501,12 @@ export class InterviewSession {
       const movable = options.filter((o) => !o.fixedPosition);
       for (let i = movable.length - 1; i > 0; i--) {
         const j = Math.floor(rnd() * (i + 1));
-        [movable[i], movable[j]] = [movable[j]!, movable[i]!];
+        const a = must(movable[i], 'a movable option');
+        movable[i] = must(movable[j], 'a movable option');
+        movable[j] = a;
       }
       let m = 0;
-      options = options.map((o) => (o.fixedPosition ? o : movable[m++]!));
+      options = options.map((o) => (o.fixedPosition ? o : must(movable[m++], 'a movable option')));
     }
     return options;
   }
