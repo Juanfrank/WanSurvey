@@ -1,5 +1,5 @@
 import { HttpException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { sql, type Kysely, type RawBuilder, type Transaction } from 'kysely';
+import { sql, type Kysely, type RawBuilder, type Selectable, type Transaction } from 'kysely';
 import { contactSeal } from '../../common/keys.js';
 import { log } from '../../common/log.js';
 import { isUuid } from '../common.js';
@@ -16,6 +16,9 @@ import { inTransactionScope, outsideTransaction } from './tx-scope.js';
 import type { MssqlSchema } from './schema.js';
 
 export type MssqlTx = Transaction<MssqlSchema>;
+
+/** A table's row as read, for the rows of the owner procedures below. */
+type Row<T extends keyof MssqlSchema> = Selectable<MssqlSchema[T]>;
 
 /** Lookups by a public key (link token, slug) that find the organisation before any context. */
 export type PublicLookup =
@@ -86,13 +89,8 @@ export interface MssqlLimits {
  * pooled again (`discardConnection`). So a connection never carries one organisation's context
  * into another's work, even one that sets no organisation (`withUser`).
  */
-interface SsoRow {
-  tenant_id: string;
-  slug: string;
-  entra_tenant_id: string;
-  client_id: string;
-  enabled: boolean;
-}
+type SsoRow = Pick<Row<'tenants'>, 'slug'> &
+  Pick<Row<'tenant_sso'>, 'tenant_id' | 'entra_tenant_id' | 'client_id' | 'enabled'>;
 const ssoPublic = (r: SsoRow) => ({
   tenantId: r.tenant_id.toLowerCase(),
   slug: r.slug,
@@ -393,7 +391,9 @@ export class MssqlDatabase {
 
   /** An organisation's id by slug, before any session (a procedure that runs as the owner). */
   async tenantIdBySlug(slug: string): Promise<string | null> {
-    const res = await this.read(sql<{ id: string }>`EXEC tenant_id_by_slug @slug = ${slug}`);
+    const res = await this.read(
+      sql<Pick<Row<'tenants'>, 'id'>>`EXEC tenant_id_by_slug @slug = ${slug}`,
+    );
     const id = res.rows[0]?.id.toLowerCase() ?? null;
     return id && (await this.opens(id)) ? id : null;
   }
@@ -408,20 +408,16 @@ export class MssqlDatabase {
     last_tenant_id: string | null;
   } | null> {
     const res = await this.read(
-      sql<{
-        id: string;
-        password_hash: string | null;
-        status: string;
-        totp_enabled: boolean;
-        last_tenant_id: string | null;
-      }>`EXEC auth_user_by_email @email = ${email}`,
+      sql<
+        Pick<Row<'users'>, 'id' | 'password_hash' | 'status' | 'totp_enabled' | 'last_tenant_id'>
+      >`EXEC auth_user_by_email @email = ${email}`,
     );
     return res.rows[0] ?? null;
   }
 
   /** The organisation and id of a live share link, from the hash of its token. */
   async shareLinkByHash(hash: string): Promise<{ id: string; tenantId: string } | null> {
-    const res = await this.read(sql<{ id: string; tenant_id: string }>`
+    const res = await this.read(sql<Pick<Row<'share_links'>, 'id' | 'tenant_id'>>`
       EXEC share_link_by_hash @hash = ${hash}`);
     const r = res.rows[0];
     if (!r || !(await this.opens(r.tenant_id))) return null;
@@ -431,7 +427,7 @@ export class MssqlDatabase {
   /** The organisation of an invitation (a mail provider's event carries only its id). */
   async invitationTenant(id: string, opts: { evenClosed?: boolean } = {}): Promise<string | null> {
     if (!isUuid(id)) return null;
-    const res = await this.read(sql<{ tenant_id: string }>`
+    const res = await this.read(sql<Pick<Row<'invitations'>, 'tenant_id'>>`
       EXEC invitation_tenant @id = ${id}`);
     const t = res.rows[0]?.tenant_id.toLowerCase() ?? null;
     return t && (opts.evenClosed || (await this.opens(t))) ? t : null;
@@ -439,7 +435,9 @@ export class MssqlDatabase {
 
   /** The organisations with invitations or reminders to send. */
   async tenantsWithMailDue(): Promise<string[]> {
-    const res = await this.read(sql<{ tenant_id: string }>`EXEC tenants_with_mail_due`);
+    const res = await this.read(
+      sql<Pick<Row<'invitations'>, 'tenant_id'>>`EXEC tenants_with_mail_due`,
+    );
     return this.open(
       res.rows.map((r) => r.tenant_id.toLowerCase()),
       (t) => t,
@@ -448,7 +446,9 @@ export class MssqlDatabase {
 
   /** The organisations with web notifications due. */
   async tenantsWithPushDue(): Promise<string[]> {
-    const res = await this.read(sql<{ tenant_id: string }>`EXEC tenants_with_push_due`);
+    const res = await this.read(
+      sql<Pick<Row<'push_outbox'>, 'tenant_id'>>`EXEC tenants_with_push_due`,
+    );
     return this.open(
       res.rows.map((r) => r.tenant_id.toLowerCase()),
       (t) => t,
@@ -457,7 +457,7 @@ export class MssqlDatabase {
 
   /** The organisations that invited this address (an SMS reply carries only the number). */
   async tenantsInvitedAt(address: string, opts: { evenClosed?: boolean } = {}): Promise<string[]> {
-    const res = await this.read(sql<{ tenant_id: string }>`
+    const res = await this.read(sql<Pick<Row<'invitations'>, 'tenant_id'>>`
       EXEC tenants_invited_at @address = ${address}, @hash = ${contactSeal.hash(address)}`);
     const all = res.rows.map((r) => r.tenant_id.toLowerCase());
     return opts.evenClosed ? all : this.open(all, (t) => t);
@@ -465,7 +465,9 @@ export class MssqlDatabase {
 
   /** The organisations with webhook deliveries due. */
   async tenantsWithWebhooksDue(): Promise<string[]> {
-    const res = await this.read(sql<{ tenant_id: string }>`EXEC tenants_with_webhooks_due`);
+    const res = await this.read(
+      sql<Pick<Row<'webhook_deliveries'>, 'tenant_id'>>`EXEC tenants_with_webhooks_due`,
+    );
     return this.open(
       res.rows.map((r) => r.tenant_id.toLowerCase()),
       (t) => t,
@@ -509,7 +511,7 @@ export class MssqlDatabase {
 
   /** The account an external identity is linked to, in any organisation. */
   async userByIdentity(issuer: string, subject: string): Promise<string | null> {
-    const res = await this.read(sql<{ user_id: string }>`
+    const res = await this.read(sql<Pick<Row<'user_identities'>, 'user_id'>>`
       EXEC user_by_identity @issuer = ${issuer}, @subject = ${subject}`);
     return res.rows[0]?.user_id.toLowerCase() ?? null;
   }
@@ -519,7 +521,7 @@ export class MssqlDatabase {
     tokenHash: string,
     purpose: string,
   ): Promise<{ user_id: string; tenant_id: string | null } | null> {
-    const res = await this.read(sql<{ user_id: string; tenant_id: string | null }>`
+    const res = await this.read(sql<Pick<Row<'user_tokens'>, 'user_id' | 'tenant_id'>>`
       EXEC peek_user_token @token_hash = ${tokenHash}, @purpose = ${purpose}`);
     const r = res.rows[0];
     // A token for a closed organisation (an invitation to it) is no token here.
@@ -530,17 +532,20 @@ export class MssqlDatabase {
   /** The key a request presents, before any organisation is known (the caller checks it). */
   async apiKeyLookup(keyId: string) {
     const res = await this.read(
-      sql<{
-        id: string;
-        tenant_id: string;
-        secret_hash: string;
-        scopes: string;
-        project_id: string | null;
-        allowed_ips: string | null;
-        expires_at: Date;
-        created_by: string;
-        revoked_at: Date | null;
-      }>`EXEC api_key_lookup @key_id = ${keyId}`,
+      sql<
+        Pick<
+          Row<'api_keys'>,
+          | 'id'
+          | 'tenant_id'
+          | 'secret_hash'
+          | 'scopes'
+          | 'project_id'
+          | 'allowed_ips'
+          | 'expires_at'
+          | 'created_by'
+          | 'revoked_at'
+        >
+      >`EXEC api_key_lookup @key_id = ${keyId}`,
     );
     const r = res.rows[0];
     return r && (await this.opens(r.tenant_id)) ? r : null;
@@ -596,12 +601,9 @@ export class MssqlDatabase {
     includeInactive = false,
     evenClosed = false,
   ): Promise<{ id: string; slug: string; name: string; memberStatus: string }[]> {
-    const res = await this.read(sql<{
-      id: string;
-      slug: string;
-      name: string;
-      member_status: string;
-    }>`
+    const res = await this.read(sql<
+      Pick<Row<'tenants'>, 'id' | 'slug' | 'name'> & { member_status: string }
+    >`
       EXEC user_tenants @user_id = ${userId}, @include_inactive = ${includeInactive ? 1 : 0}`);
     const all = res.rows.map((r) => ({
       id: r.id.toLowerCase(),
@@ -617,7 +619,7 @@ export class MssqlDatabase {
     tenantIds: string[],
   ): Promise<{ tenantId: string; entraTenantId: string }[]> {
     if (tenantIds.length === 0) return [];
-    const res = await this.read(sql<{ tenant_id: string; entra_tenant_id: string }>`
+    const res = await this.read(sql<Pick<Row<'tenant_sso'>, 'tenant_id' | 'entra_tenant_id'>>`
       EXEC sso_enforced_tenants @tenant_ids = ${JSON.stringify(tenantIds)}`);
     return this.open(
       res.rows.map((r) => ({

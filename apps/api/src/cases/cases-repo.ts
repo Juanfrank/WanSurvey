@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { contactSeal } from '../common/keys.js';
 import type { AuditEntry } from '../audit/audit.service.js';
 import { AuditStore } from '../audit/audit-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { instant } from '../db/mssql/instant.js';
 import type { ProjectView } from '../projects/org-repo.js';
 import { CasesStore } from './cases-store.mssql.js';
@@ -618,7 +619,7 @@ export class MssqlCasesTx implements CasesTx {
           : 'c.external_id';
     let query = this.base(q)
       .select([
-        ksql<boolean>`CASE WHEN ${RETURNED} THEN 1 ELSE 0 END`.as('returned'),
+        ksql<number>`CASE WHEN ${RETURNED} THEN 1 ELSE 0 END`.as('returned'),
         REVIEW.as('review'),
         'c.next_contact_at',
         'c.id',
@@ -726,7 +727,7 @@ export class MssqlCasesTx implements CasesTx {
   async withdrawMany(projectId: string, ids: string[]) {
     const out: string[] = [];
     for (let i = 0; i < ids.length; i += CHUNK) {
-      const res = await ksql<{ id: string }>`
+      const res = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id'>>`
         UPDATE c SET status = 'withdrawn', updated_at = SYSDATETIMEOFFSET()
         OUTPUT inserted.id
         FROM cases c
@@ -780,7 +781,7 @@ export class MssqlCasesTx implements CasesTx {
   }
 
   async lockSample(projectId: string, id: string) {
-    const res = await ksql<{ sample: string; sample_pii: string | null }>`
+    const res = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'sample' | 'sample_pii'>>`
       SELECT sample, sample_pii FROM cases WITH (UPDLOCK, ROWLOCK)
       WHERE id = ${id} AND project_id = ${projectId}`.execute(this.tx);
     const r = res.rows[0];
@@ -1197,13 +1198,12 @@ export class MssqlCasesTx implements CasesTx {
   }
 
   async goalsInForce(projectId: string, today: string, questionnaireId?: string) {
-    const res = await ksql<{
-      user_id: string | null;
-      frequency: string;
-      starts_on: string;
-      ends_on: string;
-      target: number;
-    }>`
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['interviewer_goals']>, 'user_id' | 'frequency' | 'target'> & {
+        starts_on: string;
+        ends_on: string;
+      }
+    >`
       SELECT user_id, frequency, CONVERT(varchar(10), starts_on, 23) AS starts_on,
              CONVERT(varchar(10), ends_on, 23) AS ends_on, target
       FROM interviewer_goals
@@ -1308,13 +1308,14 @@ export class MssqlCasesTx implements CasesTx {
 
   async contactMatches(projectId: string, pairs: [string, string][]) {
     if (!pairs.length) return [];
-    const rows = await ksql<{
-      type: string;
-      value: string;
-      case_id: string;
-      project_id: string;
-      name: string;
-    }>`
+    const rows = await ksql<
+      Pick<Selectable<MssqlSchema['contacts']>, 'type'> &
+        Pick<Selectable<MssqlSchema['projects']>, 'name'> & {
+          value: string;
+          case_id: string;
+          project_id: string;
+        }
+    >`
       SELECT c.type, j.value, k.id AS case_id, p.id AS project_id, p.name
       FROM contacts c
       JOIN cases k ON k.id = c.case_id
@@ -1345,12 +1346,9 @@ export class MssqlCasesTx implements CasesTx {
   async expireDue(projectId: string, now: Date) {
     // Unassigned cases expire too: with a deadline counted from their addition or a date, the
     // period belongs to the case, not to whoever holds it.
-    const res = await ksql<{
-      id: string;
-      assigned_to: string | null;
-      assigned_at: Date | null;
-      due_at: Date | null;
-    }>`
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['cases']>, 'id' | 'assigned_to' | 'assigned_at' | 'due_at'>
+    >`
       UPDATE c SET status = 'finalised', disposition = 'EXPIRED', next_contact_at = NULL,
                    updated_at = ${instant(now)}
       OUTPUT inserted.id, inserted.assigned_to, inserted.assigned_at, inserted.due_at

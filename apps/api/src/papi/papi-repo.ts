@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { roleMatrix, type Role } from '@wansurvey/schema';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { instant } from '../db/mssql/instant.js';
 import { MAX_JOB_ATTEMPTS, STUCK_AFTER_MS } from '../jobs/claims.js';
 import { claimJob, fenceClaim, holdsClaim } from '../jobs/claim.mssql.js';
@@ -296,64 +297,63 @@ const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 const json = (v: unknown) => (v === undefined || v === null ? null : JSON.stringify(v));
 
-function toMismatch(r: Record<string, unknown>): MismatchRow {
-  const g = (k: string) => r[k] as never;
+type Row<T extends keyof MssqlSchema> = Selectable<MssqlSchema[T]>;
+
+function toMismatch(r: Row<'entry_mismatches'>): MismatchRow {
   return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    caseId: low(r.case_id as string),
-    firstInterviewId: low(r.first_interview_id as string),
-    secondInterviewId: low(r.second_interview_id as string),
-    variable: g('variable'),
-    firstValue: readJson(r.first_value as string | null),
-    secondValue: readJson(r.second_value as string | null),
-    status: g('status'),
-    resolvedValue: readJson(r.resolved_value as string | null),
-    resolvedBy: lowOrNull((r.resolved_by as string | null) ?? null),
-    resolvedAt: g('resolved_at'),
-    createdAt: g('created_at'),
+    id: low(r.id),
+    tenantId: low(r.tenant_id),
+    projectId: low(r.project_id),
+    caseId: low(r.case_id),
+    firstInterviewId: low(r.first_interview_id),
+    secondInterviewId: low(r.second_interview_id),
+    variable: r.variable,
+    firstValue: readJson(r.first_value),
+    secondValue: readJson(r.second_value),
+    status: r.status,
+    resolvedValue: readJson(r.resolved_value),
+    resolvedBy: lowOrNull(r.resolved_by),
+    resolvedAt: r.resolved_at,
+    createdAt: r.created_at,
   };
 }
 
-function toBatch(r: Record<string, unknown>): BatchView {
-  const g = (k: string) => r[k] as never;
+function toBatch(r: Row<'papi_scan_batches'>): BatchView {
   return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    uploadedBy: lowOrNull((r.uploaded_by as string | null) ?? null),
-    fileName: g('file_name'),
-    pdf: g('pdf'),
-    status: g('status'),
-    pages: g('pages'),
-    error: g('error'),
-    createdAt: g('created_at'),
-    finishedAt: g('finished_at'),
-    startedAt: g('started_at'),
-    attempts: g('attempts'),
-    claimToken: r.claim_token ? low(r.claim_token as string) : null,
+    id: low(r.id),
+    tenantId: low(r.tenant_id),
+    projectId: low(r.project_id),
+    uploadedBy: lowOrNull(r.uploaded_by),
+    fileName: r.file_name,
+    pdf: r.pdf,
+    status: r.status,
+    pages: r.pages,
+    error: r.error,
+    createdAt: r.created_at,
+    finishedAt: r.finished_at,
+    startedAt: r.started_at,
+    attempts: r.attempts,
+    claimToken: r.claim_token ? low(r.claim_token) : null,
   };
 }
 
-function toForm(r: Record<string, unknown>): FormView {
-  const g = (k: string) => r[k] as never;
+function toForm(r: Row<'papi_scan_forms'>): FormView {
   return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    batchId: low(r.batch_id as string),
-    caseId: low(r.case_id as string),
-    questionnaireVersionId: low(r.questionnaire_version_id as string),
-    lang: g('lang'),
-    interviewId: lowOrNull((r.interview_id as string | null) ?? null),
-    status: g('status'),
-    pagesExpected: g('pages_expected'),
-    pagesFound: readJson(r.pages_found as string),
-    issues: readJson(r.issues as string),
-    createdAt: g('created_at'),
-    updatedAt: g('updated_at'),
-  } as unknown as FormView;
+    id: low(r.id),
+    tenantId: low(r.tenant_id),
+    projectId: low(r.project_id),
+    batchId: low(r.batch_id),
+    caseId: low(r.case_id),
+    questionnaireVersionId: low(r.questionnaire_version_id),
+    lang: r.lang,
+    interviewId: lowOrNull(r.interview_id),
+    status: r.status,
+    pagesExpected: r.pages_expected,
+    pagesFound: readJson<number[]>(r.pages_found),
+    issues: readJson(r.issues),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
 }
 
 export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
@@ -370,7 +370,19 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     projectId: string,
     q: { userId: string | null; caseIds?: string[]; questionnaireId?: string },
   ) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<
+      Pick<
+        Row<'cases'>,
+        | 'id'
+        | 'external_id'
+        | 'sample'
+        | 'sample_pii'
+        | 'status'
+        | 'priority'
+        | 'mode_preference'
+        | 'assigned_to'
+      >
+    >`
       SELECT id, external_id, sample, sample_pii, status, priority, mode_preference, assigned_to
       FROM cases
       WHERE project_id = ${projectId}
@@ -387,19 +399,19 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
         }
       ORDER BY external_id`.execute(this.pmtx);
     return res.rows.map((r) => ({
-      id: low(r.id as string),
-      externalId: r.external_id as string,
-      sample: readJson(r.sample as string),
-      samplePii: (r.sample_pii as string | null) ?? null,
-      status: r.status as string,
-      priority: r.priority as number,
-      modePreference: (r.mode_preference as string | null) ?? null,
-      assignedTo: lowOrNull((r.assigned_to as string | null) ?? null),
+      id: low(r.id),
+      externalId: r.external_id,
+      sample: readJson(r.sample),
+      samplePii: r.sample_pii,
+      status: r.status,
+      priority: r.priority,
+      modePreference: r.mode_preference,
+      assignedTo: lowOrNull(r.assigned_to),
     }));
   }
 
   async paperInterviews(caseId: string) {
-    const res = await ksql<{ id: string }>`
+    const res = await ksql<Pick<Row<'interviews'>, 'id'>>`
       SELECT id FROM interviews WHERE case_id = ${caseId} AND mode = 'PAPI'
       ORDER BY started_at DESC`.execute(this.pmtx);
     const out: InterviewRow[] = [];
@@ -472,7 +484,27 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async mismatches(projectId: string, status: 'open' | 'resolved' | 'all') {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<
+      Pick<
+        Row<'entry_mismatches'>,
+        | 'id'
+        | 'case_id'
+        | 'variable'
+        | 'first_value'
+        | 'second_value'
+        | 'status'
+        | 'resolved_value'
+        | 'resolved_at'
+        | 'first_interview_id'
+      > &
+        Pick<Row<'cases'>, 'external_id'> &
+        Pick<Row<'interviews'>, 'questionnaire_version_id'> & {
+          // LEFT JOINs.
+          resolver: string | null;
+          first_clerk: string | null;
+          second_clerk: string | null;
+        }
+    >`
       SELECT TOP (1000) m.id, m.case_id, c.external_id, m.variable, m.first_value, m.second_value,
         m.status, m.resolved_value, u.name AS resolver, m.resolved_at, m.first_interview_id,
         i.questionnaire_version_id, u1.name AS first_clerk, u2.name AS second_clerk
@@ -486,20 +518,20 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       WHERE m.project_id = ${projectId} ${status === 'all' ? ksql`` : ksql`AND m.status = ${status}`}
       ORDER BY c.external_id, m.variable`.execute(this.pmtx);
     return res.rows.map((r) => ({
-      id: low(r.id as string),
-      caseId: low(r.case_id as string),
-      externalId: r.external_id as string,
-      variable: r.variable as string,
-      firstValue: readJson(r.first_value as string | null),
-      secondValue: readJson(r.second_value as string | null),
-      status: r.status as string,
-      resolvedValue: readJson(r.resolved_value as string | null),
-      resolvedBy: (r.resolver as string | null) ?? null,
-      resolvedAt: (r.resolved_at as Date | null) ?? null,
-      firstInterviewId: low(r.first_interview_id as string),
-      questionnaireVersionId: low(r.questionnaire_version_id as string),
-      firstClerk: (r.first_clerk as string | null) ?? null,
-      secondClerk: (r.second_clerk as string | null) ?? null,
+      id: low(r.id),
+      caseId: low(r.case_id),
+      externalId: r.external_id,
+      variable: r.variable,
+      firstValue: readJson(r.first_value),
+      secondValue: readJson(r.second_value),
+      status: r.status,
+      resolvedValue: readJson(r.resolved_value),
+      resolvedBy: r.resolver,
+      resolvedAt: r.resolved_at,
+      firstInterviewId: low(r.first_interview_id),
+      questionnaireVersionId: low(r.questionnaire_version_id),
+      firstClerk: r.first_clerk,
+      secondClerk: r.second_clerk,
     }));
   }
 
@@ -514,7 +546,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       SELECT COUNT(*) AS forms, ISNULL(SUM(CASE WHEN p.type = 'entries_differ' THEN 1 ELSE 0 END), 0)
         AS differ
       FROM (${pairs}) p`.execute(this.pmtx);
-    const forms = await ksql<{ id: string; name: string; forms: number }>`
+    const forms = await ksql<Pick<Row<'users'>, 'id' | 'name'> & { forms: number }>`
       SELECT u.id, u.name, COUNT(*) AS forms
       FROM (${pairs}) p
       CROSS APPLY (VALUES (p.f), (p.s)) v (iid)
@@ -534,7 +566,9 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
           <> ISNULL(m.resolved_value, N'null') COLLATE Latin1_General_BIN2
         AND i.interviewer_id IS NOT NULL
       GROUP BY i.interviewer_id`.execute(this.pmtx);
-    const variables = await ksql<{ variable: string; differences: number }>`
+    const variables = await ksql<
+      Pick<Row<'entry_mismatches'>, 'variable'> & { differences: number }
+    >`
       SELECT TOP (5) variable, COUNT(*) AS differences FROM entry_mismatches
       WHERE project_id = ${projectId}
       GROUP BY variable ORDER BY COUNT(*) DESC, variable`.execute(this.pmtx);
@@ -557,7 +591,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async lockMismatch(projectId: string, id: string) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<Row<'entry_mismatches'>>`
       SELECT * FROM entry_mismatches WITH (UPDLOCK, ROWLOCK)
       WHERE id = ${id} AND project_id = ${projectId}`.execute(this.pmtx);
     return res.rows[0] ? toMismatch(res.rows[0]) : null;
@@ -664,7 +698,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       .set({
         status: 'failed',
         error,
-        pdf: ksql<Buffer>`CAST(NULL AS varbinary(max))`,
+        pdf: ksql<null>`CAST(NULL AS varbinary(max))`,
         finished_at: ksql<Date>`SYSDATETIMEOFFSET()`,
       })
       .where('id', '=', id)
@@ -680,7 +714,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       .set({
         status: 'done',
         pages,
-        pdf: ksql<Buffer>`CAST(NULL AS varbinary(max))`,
+        pdf: ksql<null>`CAST(NULL AS varbinary(max))`,
         finished_at: ksql<Date>`SYSDATETIMEOFFSET()`,
       })
       .where('id', '=', id)
@@ -691,9 +725,9 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async caseInProject(projectId: string, id: string) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<Row<'cases'>>`
       SELECT * FROM cases WHERE id = ${id} AND project_id = ${projectId}`.execute(this.pmtx);
-    return res.rows[0] ? toCase(res.rows[0] as never) : null;
+    return res.rows[0] ? toCase(res.rows[0]) : null;
   }
 
   async seesAllCases(projectId: string, userId: string) {
@@ -790,7 +824,16 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async batches(projectId: string, viewer: string | null) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<
+      Pick<
+        Row<'papi_scan_batches'>,
+        'id' | 'file_name' | 'status' | 'pages' | 'error' | 'created_at'
+      > & {
+        // LEFT JOIN.
+        uploader: string | null;
+        mine: number;
+      }
+    >`
       SELECT TOP (50) b.id, b.file_name, b.status, b.pages, b.error, b.created_at, u.name AS uploader,
         CASE WHEN b.uploaded_by = ${viewer} THEN 1 ELSE 0 END AS mine
       FROM papi_scan_batches b LEFT JOIN users u ON u.id = b.uploaded_by
@@ -804,19 +847,35 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
         }
       ORDER BY b.created_at DESC`.execute(this.pmtx);
     return res.rows.map((r) => ({
-      id: low(r.id as string),
-      fileName: r.file_name as string,
-      status: r.status as string,
-      pages: r.pages as number,
-      error: (r.error as string | null) ?? null,
-      createdAt: r.created_at as Date,
-      uploadedBy: (r.uploader as string | null) ?? null,
-      mine: Number(r.mine) === 1,
+      id: low(r.id),
+      fileName: r.file_name,
+      status: r.status,
+      pages: r.pages,
+      error: r.error,
+      createdAt: r.created_at,
+      uploadedBy: r.uploader,
+      mine: r.mine === 1,
     }));
   }
 
   async scanForms(batchIds: string[], holder: string | null) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<
+      Pick<
+        Row<'papi_scan_forms'>,
+        | 'id'
+        | 'batch_id'
+        | 'case_id'
+        | 'interview_id'
+        | 'status'
+        | 'pages_expected'
+        | 'pages_found'
+        | 'issues'
+      > &
+        Pick<Row<'cases'>, 'external_id'> & {
+          // LEFT JOIN.
+          interview_status: string | null;
+        }
+    >`
       SELECT f.id, f.batch_id, f.case_id, c.external_id, f.interview_id, f.status,
         f.pages_expected, f.pages_found, f.issues, i.status AS interview_status
       FROM papi_scan_forms f
@@ -826,29 +885,29 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
         ${holder ? ksql`AND c.assigned_to = ${holder}` : ksql``}
       ORDER BY c.external_id`.execute(this.pmtx);
     return res.rows.map((r) => ({
-      id: low(r.id as string),
-      batchId: low(r.batch_id as string),
-      caseId: low(r.case_id as string),
-      externalId: r.external_id as string,
-      interviewId: lowOrNull((r.interview_id as string | null) ?? null),
-      status: r.status as string,
-      pagesExpected: r.pages_expected as number,
-      pagesFound: readJson<number[]>(r.pages_found as string),
-      issues: readJson(r.issues as string),
-      interviewStatus: (r.interview_status as string | null) ?? null,
+      id: low(r.id),
+      batchId: low(r.batch_id),
+      caseId: low(r.case_id),
+      externalId: r.external_id,
+      interviewId: lowOrNull(r.interview_id),
+      status: r.status,
+      pagesExpected: r.pages_expected,
+      pagesFound: readJson<number[]>(r.pages_found),
+      issues: readJson(r.issues),
+      interviewStatus: r.interview_status,
     }));
   }
 
   async strayPages(batchIds: string[]) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<Pick<Row<'papi_scan_pages'>, 'batch_id' | 'page_no' | 'problem'>>`
       SELECT batch_id, page_no, problem FROM papi_scan_pages
       WHERE batch_id IN (SELECT value FROM OPENJSON(${JSON.stringify(batchIds)}))
         AND problem IS NOT NULL
       ORDER BY page_no`.execute(this.pmtx);
     return res.rows.map((r) => ({
-      batchId: low(r.batch_id as string),
-      pageNo: r.page_no as number,
-      problem: (r.problem as string | null) ?? null,
+      batchId: low(r.batch_id),
+      pageNo: r.page_no,
+      problem: r.problem,
     }));
   }
 
@@ -888,7 +947,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async pageImage(projectId: string, pageId: string, viewer: string | null) {
-    const res = await ksql<{ image: Buffer }>`
+    const res = await ksql<Pick<Row<'papi_scan_pages'>, 'image'>>`
       SELECT p.image FROM papi_scan_pages p
       JOIN papi_scan_batches b ON b.id = p.batch_id
       WHERE p.id = ${pageId} AND b.project_id = ${projectId}
@@ -906,7 +965,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async claimInterview(interviewId: string, userId: string) {
-    const res = await ksql<{ id: string }>`
+    const res = await ksql<Pick<Row<'interviews'>, 'id'>>`
       UPDATE interviews SET interviewer_id = ${userId}, updated_at = SYSDATETIMEOFFSET()
       OUTPUT inserted.id
       WHERE id = ${interviewId} AND status = 'in_progress'`.execute(this.pmtx);

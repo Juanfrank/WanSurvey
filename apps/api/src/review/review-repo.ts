@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
 
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { instant } from '../db/mssql/instant.js';
 import { MssqlInterviewsTx, type InterviewsTx } from '../interviews/interviews-repo.js';
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
@@ -357,7 +358,9 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
     // Locked: two misidentifications of the same case at once wait for each other, so the
     // second sees MISIDENTIFIED and adds no second comment or event.
     const r = (
-      await ksql<{ id: string; external_id: string; status: string; disposition: string | null }>`
+      await ksql<
+        Pick<Selectable<MssqlSchema['cases']>, 'id' | 'external_id' | 'status' | 'disposition'>
+      >`
         SELECT id, external_id, status, disposition FROM cases WITH (UPDLOCK, ROWLOCK)
         WHERE id = ${caseId} AND project_id = ${projectId}`.execute(this.mtx)
     ).rows[0];

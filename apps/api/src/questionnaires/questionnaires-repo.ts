@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import type { AuditEntry } from '../audit/audit.service.js';
 import { AuditStore } from '../audit/audit-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { instant } from '../db/mssql/instant.js';
 import { QuestionnaireStore } from './questionnaire-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
@@ -84,6 +85,26 @@ export interface ApprovalView {
   decidedByName: string | null;
   decidedAt: Date | null;
   decisionNote: string | null;
+}
+
+/**
+ * A row of `publish_requests` (a table outside `MssqlSchema`, read only by raw queries here) with
+ * the names of the people (`approvalColumns`; null when the person is gone or not decided yet).
+ */
+interface ApprovalRow {
+  id: string;
+  tenant_id: string;
+  questionnaire_id: string;
+  draft_revision: number;
+  status: string;
+  note: string | null;
+  requested_by: string;
+  requested_at: Date;
+  decided_by: string | null;
+  decided_at: Date | null;
+  decision_note: string | null;
+  requested_by_name: string | null;
+  decided_by_name: string | null;
 }
 
 export interface QuestionnairesTx {
@@ -497,7 +518,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
         'v.version',
         'v.status',
         'v.hash',
-        ksql<boolean>`CASE WHEN v.mapping IS NOT NULL THEN 1 ELSE 0 END`.as('has_mapping'),
+        ksql<number>`CASE WHEN v.mapping IS NOT NULL THEN 1 ELSE 0 END`.as('has_mapping'),
         'v.published_at',
         'u.name as published_by',
         'v.retired_at',
@@ -606,7 +627,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
   }
 
   async closePendingCases(id: string, actorUserId: string) {
-    const res = await ksql<{ id: string }>`
+    const res = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id'>>`
       UPDATE c SET status = 'finalised', disposition = 'FIELDWORK_CLOSED',
                    next_contact_at = NULL, updated_at = SYSDATETIMEOFFSET()
       OUTPUT inserted.id
@@ -966,21 +987,24 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
     };
   }
 
-  private approvalView(r: Record<string, unknown>): ApprovalView {
-    const id = (k: string) => (r[k] ? String(r[k]).toLowerCase() : null);
+  private approvalView(r: ApprovalRow): ApprovalView {
+    const id = (k: 'id' | 'questionnaire_id' | 'requested_by' | 'decided_by') => {
+      const v = r[k];
+      return v ? v.toLowerCase() : null;
+    };
     return {
       id: id('id')!,
       questionnaireId: id('questionnaire_id')!,
-      draftRevision: Number(r.draft_revision),
+      draftRevision: r.draft_revision,
       status: r.status as ApprovalView['status'],
-      note: (r.note as string | null) ?? null,
+      note: r.note,
       requestedBy: id('requested_by')!,
-      requestedByName: (r.requested_by_name as string | null) ?? null,
-      requestedAt: r.requested_at as Date,
+      requestedByName: r.requested_by_name,
+      requestedAt: r.requested_at,
       decidedBy: id('decided_by'),
-      decidedByName: (r.decided_by_name as string | null) ?? null,
-      decidedAt: (r.decided_at as Date | null) ?? null,
-      decisionNote: (r.decision_note as string | null) ?? null,
+      decidedByName: r.decided_by_name,
+      decidedAt: r.decided_at,
+      decisionNote: r.decision_note,
     };
   }
 
@@ -989,7 +1013,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
          (SELECT u.name FROM users u WHERE u.id = r.decided_by) AS decided_by_name`;
 
   async approvals(questionnaireId: string) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<ApprovalRow>`
       SELECT TOP (20) ${this.approvalColumns} FROM publish_requests r
       WHERE r.questionnaire_id = ${questionnaireId} ORDER BY r.requested_at DESC, r.id`.execute(
       this.tx,
@@ -998,7 +1022,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
   }
 
   async approval(id: string) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<ApprovalRow>`
       SELECT ${this.approvalColumns} FROM publish_requests r WHERE r.id = ${id}`.execute(this.tx);
     return res.rows[0] ? this.approvalView(res.rows[0]) : null;
   }
@@ -1032,7 +1056,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
   }
 
   async approvedFor(questionnaireId: string, draftRevision: number) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<ApprovalRow>`
       SELECT TOP (1) ${this.approvalColumns} FROM publish_requests r
       WHERE r.questionnaire_id = ${questionnaireId} AND r.draft_revision = ${draftRevision}
         AND r.status = 'approved' ORDER BY r.decided_at DESC`.execute(this.tx);
