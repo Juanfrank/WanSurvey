@@ -1,4 +1,5 @@
 import type { Node } from './ast.js';
+import { walkAst } from './astWalk.js';
 import { tryParse } from './parser.js';
 import { hasPipes, parseTemplate, templateExpressions } from './piping.js';
 
@@ -53,45 +54,25 @@ export function caseFieldsUsed(definition: unknown): CaseFieldsUsed {
   const isNs = (n: Node | undefined): n is Extract<Node, { type: 'var' }> =>
     !!n && n.type === 'var' && (n.name === 'case' || n.name === 'respondent');
   /** A syntax tree (parsed here, or compiled in the definition). */
-  const walk = (n: Node | undefined): void => {
-    if (!n || typeof n !== 'object') return;
-    switch (n.type) {
-      case 'var':
-        if (isNs(n)) all = true;
-        return;
-      case 'member':
-        if (isNs(n.object)) field(n.object.name, n.property);
-        else walk(n.object);
-        return;
-      case 'index':
-        if (isNs(n.object) && n.index.type === 'str') field(n.object.name, n.index.value);
-        else {
-          walk(n.object);
-          walk(n.index);
-        }
-        return;
-      case 'call':
-        n.args.forEach(walk);
-        return;
-      case 'unary':
-        walk(n.arg);
-        return;
-      case 'binary':
-        walk(n.left);
-        walk(n.right);
-        return;
-      case 'in':
-        walk(n.value);
-        n.list.forEach(walk);
-        return;
-      case 'between':
-        walk(n.value);
-        walk(n.low);
-        walk(n.high);
-        return;
-      default:
-        return;
-    }
+  const walk = (root: Node | undefined): void => {
+    if (!root || typeof root !== 'object') return;
+    walkAst(root, (n) => {
+      switch (n.type) {
+        case 'var':
+          if (isNs(n)) all = true;
+          return;
+        case 'member':
+          if (!isNs(n.object)) return;
+          field(n.object.name, n.property);
+          return false;
+        case 'index':
+          if (!isNs(n.object) || n.index.type !== 'str') return;
+          field(n.object.name, n.index.value);
+          return false;
+        default:
+          return;
+      }
+    });
   };
   const text = (s: string) => {
     if (!MENTION.test(s)) return;

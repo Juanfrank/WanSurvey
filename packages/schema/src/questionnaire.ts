@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Disposition } from './disposition.js';
+import { walkItems } from './tree.js';
 import {
   Expression,
   ItemId,
@@ -457,14 +458,11 @@ export type QuestionnaireInput = z.input<typeof Questionnaire>;
 type AnyItem = { kind: string; items?: AnyItem[]; sensitive?: string; personal?: boolean };
 
 function eachQuestion(q: { sections: { items: unknown[] }[] }, fn: (it: AnyItem) => void) {
-  const walk = (items: unknown[]) => {
-    for (const raw of items) {
-      const it = raw as AnyItem;
-      if (it.kind === 'question') fn(it);
-      else if (Array.isArray(it.items)) walk(it.items);
-    }
-  };
-  for (const s of q.sections) walk(s.items);
+  walkItems<AnyItem>(q, (it) => {
+    if (it.kind !== 'question') return;
+    fn(it);
+    return false;
+  });
 }
 
 /** Whether any question of the questionnaire is marked as special-category data. */
@@ -495,30 +493,16 @@ export function sensitiveAsPersonal<T extends { sections: { items: unknown[] }[]
  */
 export function opensWithNotice(q: { sections: { items: unknown[] }[] }): boolean {
   let consent = false;
-  // The answer of the first question met, or null while none was met.
-  const walk = (items: unknown[]): boolean | null => {
-    for (const raw of items) {
-      const it = raw as {
-        kind: string;
-        role?: string;
-        endIf?: { disposition?: string }[];
-        items?: unknown[];
-      };
-      if (it.kind === 'static' && it.role === 'consent') consent = true;
-      else if (it.kind === 'question')
-        return consent && (it.endIf ?? []).some((e) => e.disposition === 'REFUSAL');
-      else if (Array.isArray(it.items)) {
-        const found = walk(it.items);
-        if (found !== null) return found;
-      }
+  let answer = false;
+  walkItems<{ kind: string; role?: string; endIf?: { disposition?: string }[] }>(q, (it) => {
+    if (it.kind === 'static' && it.role === 'consent') consent = true;
+    else if (it.kind === 'question') {
+      // The first question met decides.
+      answer = consent && (it.endIf ?? []).some((e) => e.disposition === 'REFUSAL');
+      return 'stop';
     }
-    return null;
-  };
-  for (const s of q.sections) {
-    const found = walk(s.items);
-    if (found !== null) return found;
-  }
-  return false;
+  });
+  return answer;
 }
 
 /**
@@ -527,23 +511,14 @@ export function opensWithNotice(q: { sections: { items: unknown[] }[] }): boolea
  */
 export function hasAgeScreen(q: { sections: { items: unknown[] }[] }): boolean {
   let found = false;
-  const walk = (items: unknown[]) => {
-    for (const raw of items) {
-      const it = raw as {
-        kind: string;
-        name?: string;
-        endIf?: { disposition?: string }[];
-        items?: unknown[];
-      };
-      if (it.kind === 'question') {
-        if (
-          /age|edad|birth|nacim/i.test(it.name ?? '') &&
-          (it.endIf ?? []).some((e) => e.disposition === 'SCREENED_OUT')
-        )
-          found = true;
-      } else if (Array.isArray(it.items)) walk(it.items);
-    }
-  };
-  for (const s of q.sections) walk(s.items);
+  walkItems<{ kind: string; name?: string; endIf?: { disposition?: string }[] }>(q, (it) => {
+    if (it.kind !== 'question') return;
+    if (
+      /age|edad|birth|nacim/i.test(it.name ?? '') &&
+      (it.endIf ?? []).some((e) => e.disposition === 'SCREENED_OUT')
+    )
+      found = true;
+    return false;
+  });
   return found;
 }

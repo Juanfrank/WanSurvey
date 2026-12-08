@@ -8,7 +8,7 @@ import type {
   Section,
 } from '@wansurvey/schema';
 import { renameInExpression, renameInTemplate } from '@wansurvey/logic';
-import { must } from '@wansurvey/schema';
+import { must, opensWithNotice, walkItems } from '@wansurvey/schema';
 
 /**
  * Pure edits on a questionnaire draft, addressed by item/section id. Every function returns a
@@ -261,29 +261,7 @@ const noticeIn = (lang: string, from: Record<'es' | 'en', string>) =>
 
 /** Whether the draft opens with an information notice (a consent text, then the refusing question). */
 export function hasNotice(draft: Draft): boolean {
-  // Set by `walk`: held in an object so the checks after calling it are not narrowed to the
-  // initial values.
-  const seen: { consent: boolean; found: boolean | null } = { consent: false, found: null };
-  const walk = (items: readonly unknown[]) => {
-    for (const raw of items) {
-      if (seen.found !== null) return;
-      const it = raw as {
-        kind: string;
-        role?: string;
-        endIf?: { disposition?: string }[];
-        items?: unknown[];
-      };
-      if (it.kind === 'static' && it.role === 'consent') seen.consent = true;
-      else if (it.kind === 'question')
-        seen.found = seen.consent && (it.endIf ?? []).some((e) => e.disposition === 'REFUSAL');
-      else if (Array.isArray(it.items)) walk(it.items);
-    }
-  };
-  for (const s of draft.sections) {
-    walk(s.items);
-    if (seen.found !== null) break;
-  }
-  return seen.found === true;
+  return opensWithNotice(draft);
 }
 
 /**
@@ -526,13 +504,11 @@ export function libraryContentOf(draft: Draft, id: string): LibraryContent | nul
   if (!at || isSection(at.node)) return null;
   const node = structuredClone<ContainerItem>(at.node);
   const sets: Record<string, AnswerOption[]> = {};
-  const walk = (n: TreeNode) => {
+  walkItems<TreeNode>([node], (n) => {
     const set = (n as { answerSetId?: string }).answerSetId;
     const options = set ? draft.answerSets?.[set] : undefined;
     if (set && options) sets[set] = options;
-    if (hasItems(n)) n.items.forEach(walk);
-  };
-  walk(node);
+  });
   return { node, answerSets: sets };
 }
 

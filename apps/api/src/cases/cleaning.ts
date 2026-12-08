@@ -1,4 +1,4 @@
-import { regexProblem, tryParse, type Node } from '@wansurvey/logic';
+import { regexProblem, tryParse, walkAst } from '@wansurvey/logic';
 import type { CleaningSettings } from '@wansurvey/schema';
 import { compileRule, ruleError } from './case-logic.js';
 import type { ImportReport, PreparedRow } from './sample-mapping.js';
@@ -31,18 +31,12 @@ export function ruleProblem(expression: string): string | null {
   if (!parsed.ok) return parsed.error.message;
   // Set by `walk`: typed this way so the check below is not narrowed to its first value.
   let problem = null as string | null;
-  const walk = (n: Node): void => {
+  walkAst(parsed.node, (n) => {
     if (n.type === 'call' && n.name === 'matches') {
       const pattern = n.args[1];
       if (pattern?.type === 'str') problem ??= regexProblem(pattern.value);
     }
-    for (const [k, v] of Object.entries(n)) {
-      if (k === 'span' || !v || typeof v !== 'object') continue;
-      if (Array.isArray(v)) v.forEach((x) => walk(x as Node));
-      else if ('type' in v) walk(v as Node);
-    }
-  };
-  walk(parsed.node);
+  });
   return problem ? `matches(): ${problem}` : null;
 }
 

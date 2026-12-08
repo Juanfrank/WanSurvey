@@ -5,6 +5,7 @@ export * from './text.js';
 export * from './disposition.js';
 export * from './constants.js';
 export * from './questionnaire.js';
+export * from './tree.js';
 export * from './interview.js';
 export * from './rbac.js';
 export * from './scenario.js';

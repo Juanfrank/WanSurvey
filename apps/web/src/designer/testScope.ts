@@ -5,6 +5,7 @@ import {
   type Node,
   type Scope,
   type Value,
+  walkAst,
 } from '@wansurvey/logic';
 
 /** Names an expression reads: variables (`Q1`) and namespaced fields (`case.region`). */
@@ -12,43 +13,14 @@ export function readNames(node: Node): string[] {
   const out: string[] = [];
   const ns = new Set<string>(NAMESPACES);
   const add = (n: string) => !out.includes(n) && out.push(n);
-  const walk = (n: Node): void => {
-    switch (n.type) {
-      case 'var':
-        if (!ns.has(n.name) && n.name !== 'mode' && n.name !== 'index') add(n.name);
-        return;
-      case 'member':
-        if (n.object.type === 'var' && ns.has(n.object.name)) add(`${n.object.name}.${n.property}`);
-        else walk(n.object);
-        return;
-      case 'index':
-        walk(n.object);
-        walk(n.index);
-        return;
-      case 'call':
-        n.args.forEach(walk);
-        return;
-      case 'unary':
-        walk(n.arg);
-        return;
-      case 'binary':
-        walk(n.left);
-        walk(n.right);
-        return;
-      case 'in':
-        walk(n.value);
-        n.list.forEach(walk);
-        return;
-      case 'between':
-        walk(n.value);
-        walk(n.low);
-        walk(n.high);
-        return;
-      default:
-        return;
+  walkAst(node, (n) => {
+    if (n.type === 'var') {
+      if (!ns.has(n.name) && n.name !== 'mode' && n.name !== 'index') add(n.name);
+    } else if (n.type === 'member' && n.object.type === 'var' && ns.has(n.object.name)) {
+      add(`${n.object.name}.${n.property}`);
+      return false;
     }
-  };
-  walk(node);
+  });
   return out;
 }
 

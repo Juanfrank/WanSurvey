@@ -1,4 +1,5 @@
 import { cleanText } from './cleaning.js';
+import { EMAIL_PATTERN } from '@wansurvey/logic';
 import { MODES } from '@wansurvey/schema';
 import { headerLooksPersonal } from '@wansurvey/schema/sampling';
 import { z } from 'zod';
@@ -96,12 +97,9 @@ export function suggestMapping(headers: string[], sample: string[][] = []): Impo
 // Value checks
 // ---------------------------------------------------------------------------
 
-// Linear: the labels of the domain cannot hold dots, so they cannot overlap.
-const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
-
 export function normaliseEmail(v: string): string | null {
   const e = v.trim().toLowerCase();
-  return EMAIL.test(e) && e.length - e.lastIndexOf('.') > 2 ? e : null;
+  return EMAIL_PATTERN.test(e) && e.length - e.lastIndexOf('.') > 2 ? e : null;
 }
 
 /**

@@ -1,6 +1,6 @@
-import { matchesPattern, YES_NO_OPTIONS } from '@wansurvey/logic';
+import { matchesPattern, matchesTextFormat, YES_NO_OPTIONS } from '@wansurvey/logic';
 import { pick } from '@wansurvey/renderer';
-import type { Question } from '@wansurvey/schema';
+import { walkItems, type Question } from '@wansurvey/schema';
 
 /** A question a link can answer beforehand (`urlParam`), as the link builder offers it. */
 export interface ParamQuestion {
@@ -18,7 +18,7 @@ export interface ParamQuestion {
   format?: 'phone' | 'email';
 }
 
-type Item = { kind?: string; items?: Item[] } & Record<string, unknown>;
+type Item = { kind?: string } & Record<string, unknown>;
 
 /**
  * The questions of a questionnaire that a link can answer: those with a link parameter, outside
@@ -29,35 +29,32 @@ export function paramQuestions(
   lang: string,
 ): ParamQuestion[] {
   const out: ParamQuestion[] = [];
-  const visit = (items: unknown[] | undefined) => {
-    for (const raw of items ?? []) {
-      const it = raw as Item;
-      if (it.kind === 'block') visit(it.items);
-      else if (it.kind === 'question' && typeof it.urlParam === 'string') {
-        const q = it as unknown as Question;
-        const opts =
-          q.options && q.options.length
-            ? q.options
-            : q.answerSetId
-              ? ((def.answerSets?.[q.answerSetId] ?? []) as NonNullable<Question['options']>)
-              : q.type === 'yesno'
-                ? YES_NO_OPTIONS
-                : [];
-        out.push({
-          param: it.urlParam,
-          name: q.name,
-          text: pick(q.text, lang) ?? q.name,
-          type: q.type,
-          options: opts.map((o) => ({ code: String(o.code), label: pick(o.label, lang) ?? '' })),
-          ...(q.scale ? { scale: { min: q.scale.min, max: q.scale.max } } : {}),
-          ...(q.maxLength ? { maxLength: q.maxLength } : {}),
-          ...(q.pattern ? { pattern: q.pattern } : {}),
-          ...(q.format ? { format: q.format } : {}),
-        });
-      }
+  walkItems<Item>({ sections: def.sections ?? [] }, (it) => {
+    // Rosters are left out; blocks are read through.
+    if (it.kind === 'roster') return false;
+    if (it.kind === 'question' && typeof it.urlParam === 'string') {
+      const q = it as unknown as Question;
+      const opts =
+        q.options && q.options.length
+          ? q.options
+          : q.answerSetId
+            ? ((def.answerSets?.[q.answerSetId] ?? []) as NonNullable<Question['options']>)
+            : q.type === 'yesno'
+              ? YES_NO_OPTIONS
+              : [];
+      out.push({
+        param: it.urlParam,
+        name: q.name,
+        text: pick(q.text, lang) ?? q.name,
+        type: q.type,
+        options: opts.map((o) => ({ code: String(o.code), label: pick(o.label, lang) ?? '' })),
+        ...(q.scale ? { scale: { min: q.scale.min, max: q.scale.max } } : {}),
+        ...(q.maxLength ? { maxLength: q.maxLength } : {}),
+        ...(q.pattern ? { pattern: q.pattern } : {}),
+        ...(q.format ? { format: q.format } : {}),
+      });
     }
-  };
-  for (const s of def.sections ?? []) visit(s.items);
+  });
   return out;
 }
 
@@ -92,8 +89,8 @@ export function valueProblem(q: ParamQuestion, value: string): string | null {
       // As the survey checks a text: the whole of it must match the pattern, and the format.
       // With the survey's own matcher (linear time; null: one it cannot run, the survey decides).
       if (q.pattern && matchesPattern(q.pattern, v) === false) return 'badFormat';
-      if (q.format === 'email' && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(v)) return 'badFormat';
-      if (q.format === 'phone' && !/^\+?[\d\s\-().]{6,20}$/.test(v)) return 'badFormat';
+      if ((q.format === 'email' || q.format === 'phone') && !matchesTextFormat(q.format, v))
+        return 'badFormat';
       return null;
     }
     case 'date':

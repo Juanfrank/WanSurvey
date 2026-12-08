@@ -1,4 +1,5 @@
 export * from './ast.js';
+export { childNodes, walkAst, collectIdentifiers } from './astWalk.js';
 export { tokenize, LogicSyntaxError } from './lexer.js';
 export { parse, tryParse, MAX_NESTING } from './parser.js';
 export { renameInExpression, renameInTemplate } from './rename.js';
@@ -130,4 +131,5 @@ export {
   type Selected,
   type SelectionResult,
 } from './sampling.js';
+export { EMAIL_PATTERN, PHONE_PATTERN, matchesTextFormat } from './textFormats.js';
 export { matchesPattern, regexProblem, regexTest, RegexError } from './safeRegex.js';

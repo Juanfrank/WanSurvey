@@ -1,4 +1,10 @@
-import { must, type ContainerItem, type Questionnaire, type Section } from '@wansurvey/schema';
+import {
+  must,
+  walkItems,
+  type ContainerItem,
+  type Questionnaire,
+  type Section,
+} from '@wansurvey/schema';
 
 /** Fields that hold expressions; their changes are shown as logic, in plain language. */
 const LOGIC_KEYS = new Set([
@@ -44,13 +50,12 @@ interface Placed {
 
 function index(q: Questionnaire): Map<string, Placed> {
   const out = new Map<string, Placed>();
-  const walk = (list: (Section | ContainerItem)[], parentId: string | null) => {
-    for (const node of list) {
-      out.set(node.id, { node, parentId });
-      if ('items' in node && Array.isArray(node.items)) walk(node.items, node.id);
-    }
-  };
-  walk(q.sections, null);
+  for (const section of q.sections) {
+    out.set(section.id, { node: section, parentId: null });
+    walkItems<ContainerItem>(section, (node, { parent }) => {
+      out.set(node.id, { node, parentId: parent?.id ?? section.id });
+    });
+  }
   return out;
 }
 

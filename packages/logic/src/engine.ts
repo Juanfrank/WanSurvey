@@ -19,6 +19,7 @@ import type { CompiledQuestionnaire } from './compile.js';
 import { evaluate, type Scope } from './evaluator.js';
 import { seededRandom } from './hash.js';
 import { matchesPattern } from './safeRegex.js';
+import { matchesTextFormat } from './textFormats.js';
 import { formatKey, framesKey, parseKey, type Frame } from './keys.js';
 import { questionOptions, type CompiledExpr, type CompiledNode } from './model.js';
 import { orderItems } from './order.js';
@@ -1632,9 +1633,9 @@ export class InterviewSession {
         // time in proportion to whatever length was sent.
         if (q.pattern !== undefined && !tooLong && matchesPattern(q.pattern, s) === false)
           add('pattern', DEFAULT_MESSAGES.pattern);
-        if (q.format === 'email' && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(s))
+        if (q.format === 'email' && !matchesTextFormat('email', s))
           add('email', DEFAULT_MESSAGES.email);
-        if (q.format === 'phone' && !/^\+?[\d\s\-().]{6,20}$/.test(s))
+        if (q.format === 'phone' && !matchesTextFormat('phone', s))
           add('phone', DEFAULT_MESSAGES.phone);
         break;
       }

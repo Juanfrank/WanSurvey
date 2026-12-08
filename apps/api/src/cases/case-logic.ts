@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { evaluateCondition, tryParse, type Node, type Scope, type Value } from '@wansurvey/logic';
+import { evaluateCondition, tryParse, walkAst, type Scope, type Value } from '@wansurvey/logic';
 
 export const MASK = '•••';
 
@@ -15,20 +15,12 @@ export function ruleError(filter: string): string | null {
   const r = tryParse(filter);
   if (!r.ok) return r.error.message;
   const bad: string[] = [];
-  const walk = (n: Node): void => {
+  walkAst(r.node, (n) => {
     if (n.type === 'var' && !['status', 'priority', 'modePreference', 'case'].includes(n.name))
       bad.push(n.name);
-    if (n.type === 'member') {
-      if (!(n.object.type === 'var' && n.object.name === 'case')) walk(n.object);
-      return;
-    }
-    for (const [k, v] of Object.entries(n)) {
-      if (k === 'span' || !v || typeof v !== 'object') continue;
-      if (Array.isArray(v)) v.forEach((x) => walk(x as Node));
-      else if ('type' in v) walk(v as Node);
-    }
-  };
-  walk(r.node);
+    // `case.x`: the field belongs to the sample, only other objects are read further.
+    if (n.type === 'member' && n.object.type === 'var' && n.object.name === 'case') return false;
+  });
   return bad.length
     ? `Rules can only use case.*, status, priority and modePreference (not ${bad.join(', ')})`
     : null;
@@ -43,19 +35,14 @@ export function ruleError(filter: string): string | null {
 export function ruleSummary(filter: string): { fields: string[]; length: number; sha256: string } {
   const fields = new Set<string>();
   const r = tryParse(filter);
-  const walk = (n: Node): void => {
-    if (n.type === 'member' && n.object.type === 'var' && n.object.name === 'case') {
-      fields.add(`case.${n.property}`);
-      return;
-    }
-    if (n.type === 'var') fields.add(n.name);
-    for (const [k, v] of Object.entries(n)) {
-      if (k === 'span' || !v || typeof v !== 'object') continue;
-      if (Array.isArray(v)) v.forEach((x) => walk(x as Node));
-      else if ('type' in v) walk(v as Node);
-    }
-  };
-  if (r.ok) walk(r.node);
+  if (r.ok)
+    walkAst(r.node, (n) => {
+      if (n.type === 'member' && n.object.type === 'var' && n.object.name === 'case') {
+        fields.add(`case.${n.property}`);
+        return false;
+      }
+      if (n.type === 'var') fields.add(n.name);
+    });
   return {
     fields: [...fields].sort(),
     length: filter.length,

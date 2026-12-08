@@ -11,6 +11,7 @@ import type {
 } from '@wansurvey/schema';
 import { SKIP_END, SKIP_END_ROW } from '@wansurvey/schema/constants';
 import { NAMESPACES, RESERVED_IDENTIFIERS, type Node, type Span } from './ast.js';
+import { walkAst } from './astWalk.js';
 import type { TypeTag } from './functions.js';
 import { KEYWORDS } from './lexer.js';
 import { tryParse } from './parser.js';
@@ -147,41 +148,10 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
 
 /** Walks an AST collecting referenced variable names (excluding namespaces, members and reserved words). */
 export function collectRefs(node: Node, out: Set<string>): void {
-  switch (node.type) {
-    case 'var':
-      if (!RESERVED.has(node.name) || node.name === 'i') {
-        if (!NS.has(node.name)) out.add(node.name);
-      }
-      return;
-    case 'member':
-      collectRefs(node.object, out);
-      return;
-    case 'index':
-      collectRefs(node.object, out);
-      collectRefs(node.index, out);
-      return;
-    case 'call':
-      node.args.forEach((a) => collectRefs(a, out));
-      return;
-    case 'unary':
-      collectRefs(node.arg, out);
-      return;
-    case 'binary':
-      collectRefs(node.left, out);
-      collectRefs(node.right, out);
-      return;
-    case 'in':
-      collectRefs(node.value, out);
-      node.list.forEach((n) => collectRefs(n, out));
-      return;
-    case 'between':
-      collectRefs(node.value, out);
-      collectRefs(node.low, out);
-      collectRefs(node.high, out);
-      return;
-    default:
-      return;
-  }
+  walkAst(node, (n) => {
+    if (n.type === 'var' && (!RESERVED.has(n.name) || n.name === 'i') && !NS.has(n.name))
+      out.add(n.name);
+  });
 }
 
 export function buildModel(questionnaire: Questionnaire): Model {

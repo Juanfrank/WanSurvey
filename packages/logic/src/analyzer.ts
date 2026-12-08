@@ -11,6 +11,7 @@ import {
 } from '@wansurvey/schema';
 import { SKIP_END, SKIP_END_ROW } from '@wansurvey/schema/constants';
 import type { Node, Span } from './ast.js';
+import { collectIdentifiers, walkAst } from './astWalk.js';
 import { evaluate, type Scope } from './evaluator.js';
 import { regexProblem } from './safeRegex.js';
 import {
@@ -722,41 +723,7 @@ function checkTemplate(
 }
 
 function collectExprRefs(node: Node, out: Set<string>) {
-  const stack: Node[] = [node];
-  for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
-    switch (n.type) {
-      case 'var':
-        out.add(n.name);
-        break;
-      case 'member':
-        stack.push(n.object);
-        break;
-      case 'index':
-        stack.push(n.object, n.index);
-        break;
-      case 'call':
-        stack.push(...n.args);
-        break;
-      case 'unary':
-        stack.push(n.arg);
-        break;
-      case 'binary':
-        stack.push(n.left, n.right);
-        break;
-      case 'in':
-        stack.push(n.value, ...n.list);
-        break;
-      case 'between':
-        stack.push(n.value, n.low, n.high);
-        break;
-      case 'num':
-      case 'str':
-      case 'bool':
-      case 'null':
-        // Literals refer to nothing.
-        break;
-    }
-  }
+  for (const name of collectIdentifiers(node)) out.add(name);
 }
 
 function checkTexts(
@@ -960,26 +927,14 @@ const NO_SCOPE: Scope = {
 };
 
 function hasDynamicParts(node: Node): boolean {
-  switch (node.type) {
-    case 'var':
-      return true;
-    case 'call':
-      return node.name === 'today' || node.args.some(hasDynamicParts);
-    case 'member':
-      return true;
-    case 'index':
-      return true;
-    case 'unary':
-      return hasDynamicParts(node.arg);
-    case 'binary':
-      return hasDynamicParts(node.left) || hasDynamicParts(node.right);
-    case 'in':
-      return hasDynamicParts(node.value) || node.list.some(hasDynamicParts);
-    case 'between':
-      return hasDynamicParts(node.value) || hasDynamicParts(node.low) || hasDynamicParts(node.high);
-    default:
-      return false;
-  }
+  let dynamic = false;
+  walkAst(node, (n) => {
+    if (dynamic) return false;
+    if (n.type === 'var' || n.type === 'member' || n.type === 'index') dynamic = true;
+    else if (n.type === 'call' && n.name === 'today') dynamic = true;
+    return !dynamic;
+  });
+  return dynamic;
 }
 
 /** Constant-folds an expression; returns undefined when it depends on answers or context. */
