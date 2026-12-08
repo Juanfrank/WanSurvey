@@ -283,7 +283,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
     return rows.map((r) => ({
       type: r.type,
       payload: readJson<unknown>(r.payload),
-      at: r.at as Date,
+      at: r.at,
     }));
   }
 

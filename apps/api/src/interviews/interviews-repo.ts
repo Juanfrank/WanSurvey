@@ -861,7 +861,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     // Paradata come from the devices: the payload may be any JSON, `null` included.
     const d = readJson<Record<string, unknown> | null>(row.payload) ?? {};
     const text = typeof d.text === 'string' ? d.text : '';
-    return text ? { key: String(d.key ?? ''), text, at: row.at as Date } : null;
+    return text ? { key: String(d.key ?? ''), text, at: row.at } : null;
   }
 
   async projectName(projectId: string) {
@@ -934,7 +934,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       variable: r.variable,
       oldValue: readJson<unknown>(r.old_value),
       newValue: readJson<unknown>(r.new_value),
-      at: r.at as unknown as Date,
+      at: r.at,
       source: r.source,
       reason: r.reason,
       by: r.by,

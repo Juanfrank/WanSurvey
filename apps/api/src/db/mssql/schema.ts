@@ -8,6 +8,11 @@ type InstantOrNull = ColumnType<
   Date | string | null | undefined,
   Date | string | null
 >;
+/**
+ * A datetimeoffset (or a date, read at midnight UTC) with no default: the writer gives it, as a
+ * Date or an ISO string.
+ */
+type Given = ColumnType<Date, Date | string, Date | string>;
 /** JSON kept as text (ISJSON-checked), as the driver returns it. */
 type JsonText = ColumnType<string, string | undefined, string>;
 
@@ -48,7 +53,8 @@ export interface MssqlSchema {
     password_hash: string | null;
     totp_secret_enc: string | null;
     totp_enabled: Generated<boolean>;
-    totp_last_step: number | null;
+    /** bigint: the driver returns it as a string. */
+    totp_last_step: ColumnType<string | null, number | string | null, number | string | null>;
     /** The version of the terms of use this person accepted, and when. */
     terms_version: number | null;
     terms_accepted_at: Instant | null;
@@ -81,7 +87,7 @@ export interface MssqlSchema {
     user_agent: string | null;
     created_at: Instant;
     last_seen_at: Instant;
-    expires_at: Date | string;
+    expires_at: Given;
     revoked_at: InstantOrNull;
   };
   user_tokens: {
@@ -90,7 +96,7 @@ export interface MssqlSchema {
     user_id: string;
     purpose: string;
     token_hash: string;
-    expires_at: Date | string;
+    expires_at: Given;
     used_at: InstantOrNull;
     created_at: Instant;
   };
@@ -375,8 +381,8 @@ export interface MssqlSchema {
     source_label: string | null;
     sample: JsonText;
     sample_pii: string | null;
-    /** The JSON list, sealed (`contactSeal`); '[]' or plain JSON from before 0041. */
-    contacts: JsonText;
+    /** The JSON list, sealed (`contactSeal`); '[]' or plain JSON from before 0041 (no ISJSON since). */
+    contacts: Generated<string>;
     import_id: string | null;
     eligible: Generated<boolean>;
     exclusion: string | null;
@@ -396,8 +402,9 @@ export interface MssqlSchema {
     questionnaire_id: string | null;
     user_id: string | null;
     frequency: Generated<string>;
-    starts_on: string;
-    ends_on: string;
+    /** Dates, written as 'YYYY-MM-DD' (the raw reads CONVERT them back to that text). */
+    starts_on: Given;
+    ends_on: Given;
     target: number;
     created_by: string | null;
     created_at: Instant;
@@ -475,7 +482,7 @@ export interface MssqlSchema {
     variable: string;
     old_value: string | null;
     new_value: string | null;
-    at: Date | string;
+    at: Given;
     by_user_id: string | null;
     received_at: InstantOrNull;
     source: string;
@@ -488,7 +495,7 @@ export interface MssqlSchema {
     device_id: string;
     seq: number;
     type: string;
-    at: Date | string;
+    at: Given;
     monotonic_ms: number | null;
     payload: string;
   };
@@ -819,14 +826,15 @@ export interface MssqlSchema {
   stats_daily: {
     tenant_id: string;
     project_id: string;
-    day: string;
+    day: Given;
     mode: string;
     interviewer_id: string | null;
     submitted: Generated<number>;
     completes: Generated<number>;
     approved: Generated<number>;
     rejected: Generated<number>;
-    active_ms: Generated<number>;
+    /** bigint: the driver returns it as a string. */
+    active_ms: ColumnType<string, number | string | undefined, number | string>;
     updated_at: Instant;
   };
   exports: {

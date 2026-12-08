@@ -36,7 +36,7 @@ export class StatsStore {
     await tx
       .deleteFrom('stats_daily')
       .where('project_id', '=', v.projectId)
-      .where('day', '=', v.day)
+      .where('day', '=', sql<Date>`CAST(${v.day} AS date)`)
       .execute();
     await sql`
       INSERT INTO stats_daily (tenant_id, project_id, day, mode, interviewer_id, submitted,
