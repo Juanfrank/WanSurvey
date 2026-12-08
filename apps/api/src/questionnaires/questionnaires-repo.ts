@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import type { AuditEntry } from '../audit/audit.service.js';
@@ -769,7 +770,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
     body: string;
   }) {
     const id = await this.store.addComment(this.tx, { tenantId: this.tenantId, ...v });
-    return (await this.comment(v.questionnaireId, id))!;
+    return must(await this.comment(v.questionnaireId, id), 'the comment just added');
   }
 
   async setResolved(id: string, by: string | null) {
@@ -912,7 +913,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
 
   async libraryCreate(v: Parameters<QuestionnairesTx['libraryCreate']>[0]) {
     const id = await this.store.saveLibraryItem(this.tx, { tenantId: this.tenantId, ...v });
-    return (await this.libraryRow(id))!;
+    return must(await this.libraryRow(id), 'the library item just created');
   }
 
   async libraryUpdate(
@@ -988,20 +989,16 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
   }
 
   private approvalView(r: ApprovalRow): ApprovalView {
-    const id = (k: 'id' | 'questionnaire_id' | 'requested_by' | 'decided_by') => {
-      const v = r[k];
-      return v ? v.toLowerCase() : null;
-    };
     return {
-      id: id('id')!,
-      questionnaireId: id('questionnaire_id')!,
+      id: r.id.toLowerCase(),
+      questionnaireId: r.questionnaire_id.toLowerCase(),
       draftRevision: r.draft_revision,
       status: r.status as ApprovalView['status'],
       note: r.note,
-      requestedBy: id('requested_by')!,
+      requestedBy: r.requested_by.toLowerCase(),
       requestedByName: r.requested_by_name,
       requestedAt: r.requested_at,
-      decidedBy: id('decided_by'),
+      decidedBy: r.decided_by ? r.decided_by.toLowerCase() : null,
       decidedByName: r.decided_by_name,
       decidedAt: r.decided_at,
       decisionNote: r.decision_note,
@@ -1044,7 +1041,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
       VALUES (${id}, ${this.tenantId}, ${v.questionnaireId}, ${v.draftRevision}, ${v.note}, ${v.userId})`.execute(
       this.tx,
     );
-    return (await this.approval(id))!;
+    return must(await this.approval(id), 'the publish request just made');
   }
 
   async decideApproval(id: string, v: { approved: boolean; userId: string; note: string | null }) {

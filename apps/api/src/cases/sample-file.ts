@@ -171,10 +171,11 @@ export async function parseSampleFile(
     throw new SampleFileError('Upload a .csv or .xlsx file');
   }
   const rows = table.map(trimRow);
-  while (rows.length && isBlank(rows[rows.length - 1]!)) rows.pop();
+  for (let last = rows.at(-1); last && isBlank(last); last = rows.at(-1)) rows.pop();
   const headerIndex = rows.findIndex((r) => !isBlank(r));
-  if (headerIndex < 0) throw new SampleFileError('The file is empty');
-  const headers = rows[headerIndex]!.map((h, i) => h || `Column ${i + 1}`);
+  const headerRow = rows[headerIndex];
+  if (!headerRow) throw new SampleFileError('The file is empty');
+  const headers = headerRow.map((h, i) => h || `Column ${i + 1}`);
   const body = rows.slice(headerIndex + 1);
   if (body.length > opts.maxRows) {
     throw new SampleFileError(`The file has ${body.length} rows; the limit is ${opts.maxRows}`);

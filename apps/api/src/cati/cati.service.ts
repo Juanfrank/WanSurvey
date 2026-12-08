@@ -11,6 +11,7 @@ import {
   CALL_OUTCOMES,
   OUTCOME_DISPOSITION,
   isFinalOutcome,
+  must,
   needsCallbackTime,
   withinHours,
   type CallOutcome,
@@ -106,7 +107,7 @@ export class CatiService implements OnModuleInit {
     const open = await this.openAttempt(t, ctx, projectId);
     if (!open) return null;
     const c = await t.caseOf(open.caseId);
-    return this.serve(t, ctx, projectId, c!, open);
+    return this.serve(t, ctx, projectId, must(c, 'the case of the open call'), open);
   }
 
   /**
@@ -140,7 +141,14 @@ export class CatiService implements OnModuleInit {
           message: 'Finish the open call before calling another case',
         });
       const c = await t.caseOf(open.caseId);
-      return this.serve(t, ctx, projectId, c!, open, questionnaireId);
+      return this.serve(
+        t,
+        ctx,
+        projectId,
+        must(c, 'the case of the open call'),
+        open,
+        questionnaireId,
+      );
     }
     const pool = settings.assignmentMode === 'pool';
     if (caseId) {
@@ -247,7 +255,10 @@ export class CatiService implements OnModuleInit {
           : q.attempts === 0
             ? 'new'
             : 'retry';
-    const row = rows.find((r) => r.id === q.id)!;
+    const row = must(
+      rows.find((r) => r.id === q.id),
+      'the candidate picked from the queue',
+    );
     return {
       next: {
         kind,
@@ -360,7 +371,7 @@ export class CatiService implements OnModuleInit {
     const history = await this.history(t, c.id);
     // The sample fields' labels, so the caller reads "Nombre" rather than `first_name`.
     const fieldLabels = Object.fromEntries(
-      (await t.fields(projectId)).filter((f) => f.label).map((f) => [f.name, f.label!]),
+      (await t.fields(projectId)).flatMap((f) => (f.label ? [[f.name, f.label]] : [])),
     );
     return {
       attempt: {
@@ -574,7 +585,10 @@ export class CatiService implements OnModuleInit {
       (c.sample as Record<string, unknown>).timezone,
       await this.projectTimezone(t, a.projectId),
     );
-    let disposition: string = OUTCOME_DISPOSITION[body.outcome]!;
+    let disposition: string = must(
+      OUTCOME_DISPOSITION[body.outcome],
+      `a disposition for the outcome ${body.outcome}`,
+    );
     if (interrupted && (body.outcome === 'refusal' || body.outcome === 'do_not_contact'))
       disposition = 'BREAK_OFF';
     // The person asks not to be contacted again: every phone and e-mail of the case goes on the

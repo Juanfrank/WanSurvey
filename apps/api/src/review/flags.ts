@@ -1,5 +1,5 @@
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import type { Question, ReviewSettings } from '@wansurvey/schema';
+import { must, type Question, type ReviewSettings } from '@wansurvey/schema';
 import { createHash } from 'node:crypto';
 
 /** Quality flags on a submitted interview (R3). Absent keys are not flagged. */
@@ -48,11 +48,8 @@ function questionVars(compiled: CompiledQuestionnaire) {
   return out;
 }
 
-const baseName = (key: string) =>
-  key
-    .replace(/\[\d+\]/g, '')
-    .split('.')
-    .pop()!;
+// The last dotted part, without row numbers: `HH[1].AGE` is `AGE`.
+const baseName = (key: string) => key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
 
 export function computeFlags(input: {
   compiled: CompiledQuestionnaire;
@@ -79,7 +76,7 @@ export function computeFlags(input: {
   // questions sharing an answer set and the same code.
   const lined: string[] = [];
   for (const k of onPath) {
-    const q = qs.get(baseName(k))!;
+    const q = must(qs.get(baseName(k)), `the question of ${k}`);
     const v = answers[k];
     if (q.type === 'grid' && v && typeof v === 'object' && !Array.isArray(v)) {
       const codes = Object.values(v as Record<string, unknown>).filter((x) => !isSpecial(x));
@@ -97,7 +94,7 @@ export function computeFlags(input: {
     runCode = null;
   };
   for (const k of onPath) {
-    const q = qs.get(baseName(k))!;
+    const q = must(qs.get(baseName(k)), `the question of ${k}`);
     const set = q.type === 'single' && q.answerSetId ? q.answerSetId : null;
     const v = answers[k];
     const code = set && !isSpecial(v) ? String(v) : null;

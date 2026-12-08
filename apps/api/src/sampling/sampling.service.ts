@@ -14,6 +14,7 @@ import {
   type FrameStats,
   type FrameUnit,
 } from '@wansurvey/logic';
+import { must } from '@wansurvey/schema';
 import { SamplingPlanInput } from '@wansurvey/schema/sampling';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
@@ -346,9 +347,9 @@ export class SamplingService {
         });
       // Screening is recorded on every unit.
       await t.markUnits(
-        run.screened
-          .filter((s) => s.out)
-          .map((s) => ({ id: s.unit.id, eligible: s.out !== 'ineligible', exclusion: s.out! })),
+        run.screened.flatMap((s) =>
+          s.out ? [{ id: s.unit.id, eligible: s.out !== 'ineligible', exclusion: s.out }] : [],
+        ),
       );
       const byId = new Map(run.screened.map((s) => [s.unit.id, s.unit]));
       const prob = (p: number) => (run.probability ? p : null);
@@ -365,7 +366,7 @@ export class SamplingService {
         projectId,
         q,
         run.result.main.map((m) => ({
-          unit: byId.get(m.id)!,
+          unit: must(byId.get(m.id), `the screened unit ${m.id}`),
           role: 'main',
           prob: prob(m.prob),
           stratum: m.stratum,
@@ -402,9 +403,9 @@ export class SamplingService {
     const units = await t.unitsByIds(unitIds);
     const screened = this.screen(input, units, await this.checker(t, projectId, input));
     await t.markUnits(
-      screened
-        .filter((s) => s.out)
-        .map((s) => ({ id: s.unit.id, eligible: s.out !== 'ineligible', exclusion: s.out! })),
+      screened.flatMap((s) =>
+        s.out ? [{ id: s.unit.id, eligible: s.out !== 'ineligible', exclusion: s.out }] : [],
+      ),
     );
     const census = input.design.family === 'census';
     const created = await this.makeCases(
@@ -456,18 +457,17 @@ export class SamplingService {
           baseWeight: r.prob ? baseWeight(r.prob) : null,
         })),
       );
-      const byUnit = new Map(ins.map((x) => [x.frameUnitId!, x.id]));
+      // Every case here is made from a unit.
+      const byUnit = new Map<string, string>(
+        ins.flatMap((x) => (x.frameUnitId ? [[x.frameUnitId, x.id]] : [])),
+      );
       await t.insertContacts(
-        part.flatMap((r) =>
-          byUnit.has(r.unit.id)
-            ? r.unit.contacts.map((c) => ({
-                caseId: byUnit.get(r.unit.id)!,
-                type: c.type,
-                value: c.value,
-                label: c.label,
-              }))
-            : [],
-        ),
+        part.flatMap((r) => {
+          const caseId = byUnit.get(r.unit.id);
+          return caseId
+            ? r.unit.contacts.map((c) => ({ caseId, type: c.type, value: c.value, label: c.label }))
+            : [];
+        }),
       );
       for (const r of part) {
         const caseId = byUnit.get(r.unit.id);
@@ -484,18 +484,23 @@ export class SamplingService {
       await this.casesService.events(
         t,
         ctx.userId,
-        part
-          .filter((r) => byUnit.has(r.unit.id))
-          .map((r) => ({
-            caseId: byUnit.get(r.unit.id)!,
-            type: 'selected',
-            details: {
-              role: r.role,
-              probability: r.prob,
-              stratum: r.stratum,
-              ...(r.substituteFor ? { substituteFor: r.substituteFor } : {}),
-            },
-          })),
+        part.flatMap((r) => {
+          const caseId = byUnit.get(r.unit.id);
+          return caseId
+            ? [
+                {
+                  caseId,
+                  type: 'selected',
+                  details: {
+                    role: r.role,
+                    probability: r.prob,
+                    stratum: r.stratum,
+                    ...(r.substituteFor ? { substituteFor: r.substituteFor } : {}),
+                  },
+                },
+              ]
+            : [];
+        }),
       );
       created.push(...ins.map((x) => x.id));
     }
@@ -591,9 +596,9 @@ export class SamplingService {
         })),
       );
     await t.markUnits(
-      run.screened
-        .filter((s) => s.out)
-        .map((s) => ({ id: s.unit.id, eligible: s.out !== 'ineligible', exclusion: s.out! })),
+      run.screened.flatMap((s) =>
+        s.out ? [{ id: s.unit.id, eligible: s.out !== 'ineligible', exclusion: s.out }] : [],
+      ),
     );
     const byId = new Map(run.screened.map((s) => [s.unit.id, s.unit]));
     const created = await this.makeCases(
@@ -602,7 +607,7 @@ export class SamplingService {
       projectId,
       q,
       run.result.main.map((m) => ({
-        unit: byId.get(m.id)!,
+        unit: must(byId.get(m.id), `the screened unit ${m.id}`),
         role: 'main' as const,
         prob: m.prob,
         stratum: m.stratum,

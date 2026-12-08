@@ -1,4 +1,4 @@
-import type { RiskSettings } from '@wansurvey/schema';
+import { must, type RiskSettings } from '@wansurvey/schema';
 import type { Flags } from './flags.js';
 
 /** Fraud-risk signals (ADR 0001, decision 2): pure functions; the service feeds them data. */
@@ -23,21 +23,21 @@ export function median(values: number[]): number {
   if (!values.length) return 0;
   const v = [...values].sort((a, b) => a - b);
   const m = v.length >> 1;
-  return v.length % 2 ? v[m]! : (v[m - 1]! + v[m]!) / 2;
+  const mid = must(v[m], 'the middle value');
+  return v.length % 2 ? mid : (must(v[m - 1], 'the value before the middle') + mid) / 2;
 }
 
-const baseName = (key: string) =>
-  key
-    .replace(/\[\d+\]/g, '')
-    .split('.')
-    .pop()!;
+// The last dotted part, without row numbers: `HH[1].AGE` is `AGE`.
+const baseName = (key: string) => key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
 
 /** Median time on each question (by variable name) over other interviews' timings. */
 export function medianDwell(samples: { key: string; ms: number }[]): Map<string, number> {
   const by = new Map<string, number[]>();
   for (const s of samples) {
     const k = baseName(s.key);
-    (by.get(k) ?? by.set(k, []).get(k)!).push(s.ms);
+    const list = by.get(k);
+    if (list) list.push(s.ms);
+    else by.set(k, [s.ms]);
   }
   return new Map([...by].map(([k, v]) => [k, median(v)]));
 }

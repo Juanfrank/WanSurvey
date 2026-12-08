@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
+import { must } from '@wansurvey/schema';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { idOrder } from '../db/mssql/order.js';
@@ -142,7 +143,7 @@ export class ReviewStore {
     return {
       total: total.rows[0]?.n ?? 0,
       interviewers: people.rows.map((r) => ({
-        id: r.interviewer_id!.toLowerCase(),
+        id: must(r.interviewer_id, 'the interviewer of a counted interview').toLowerCase(),
         name: r.name,
         interviews: r.n,
         flagged: r.flagged,
@@ -485,11 +486,7 @@ export class ReviewStore {
     );
     // The variable is named with or without its `_OTHER` suffix; a roster row's key is
     // `HH[1].NAME_OTHER`, whose variable is the last part without the row number.
-    const last = (k: string) =>
-      k
-        .replace(/\[\d+\]/g, '')
-        .split('.')
-        .pop()!;
+    const last = (k: string) => k.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
     return res.rows
       .map((r) => ({ key: r.key, value: r.value, interview_id: r.interview_id.toLowerCase() }))
       .filter(
@@ -619,7 +616,9 @@ export class ReviewStore {
         SELECT answers FROM interviews WITH (UPDLOCK, ROWLOCK) WHERE id = ${h.interview_id}`.execute(
         tx,
       );
-      const answers = readJson<Record<string, unknown>>(locked.rows[0]!.answers);
+      const answers = readJson<Record<string, unknown>>(
+        must(locked.rows[0], `interview ${h.interview_id}`).answers,
+      );
       const old = answers[codeKey] ?? null;
       if (old === v.code) continue;
       if (v.code === null) delete answers[codeKey];

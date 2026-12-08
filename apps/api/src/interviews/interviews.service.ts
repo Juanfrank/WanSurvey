@@ -18,6 +18,7 @@ import {
 import {
   contactChannelOf,
   type ContainerItem,
+  must,
   type Mode,
   type ProjectSettings,
 } from '@wansurvey/schema';
@@ -537,7 +538,10 @@ export class InterviewsService {
   async compiledOf(tx: InterviewsTx, versionId: string) {
     const hit = compiledCache.get(versionId);
     if (hit) return hit;
-    const compiled = (await tx.compiledRaw(versionId))!;
+    const compiled = must(
+      await tx.compiledRaw(versionId),
+      `the compiled questionnaire of version ${versionId}`,
+    );
     compiledCache.set(versionId, compiled);
     return compiled;
   }
@@ -675,7 +679,10 @@ export class InterviewsService {
   ) {
     const t = tx;
     const seq = lastSeq !== undefined ? lastSeq : await t.deviceSeq(row.id, deviceId);
-    const v = await this.versionOf(t, row.questionnaireVersionId);
+    const v = must(
+      await this.versionOf(t, row.questionnaireVersionId),
+      `version ${row.questionnaireVersionId} of the interview's questionnaire`,
+    );
     const compiled = await this.compiledOf(t, row.questionnaireVersionId);
     const who = row.interviewerId ? await t.userName(row.interviewerId) : null;
     const projectSettings = settings ?? (await this.cases.settings(t, row.projectId));
@@ -684,9 +691,9 @@ export class InterviewsService {
         id: row.id,
         projectId: row.projectId,
         caseId: row.caseId,
-        questionnaireId: v!.questionnaireId,
+        questionnaireId: v.questionnaireId,
         questionnaireVersionId: row.questionnaireVersionId,
-        version: v!.version,
+        version: v.version,
         mode: row.mode,
         language: row.language,
         status: row.status,

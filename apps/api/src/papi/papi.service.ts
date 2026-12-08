@@ -191,19 +191,20 @@ export class PapiService implements OnModuleInit {
     row: InterviewRow,
     writer: { tenantId: string; userId: string | null },
   ) {
+    const caseId = row.caseId;
     // A resubmission after review is not a new entry.
-    if (row.mode !== 'PAPI' || !row.caseId || row.submissions > 1) return;
+    if (row.mode !== 'PAPI' || !caseId || row.submissions > 1) return;
     const settings = await this.cases.settings(tx, row.projectId);
     if (!settings.papi.doubleEntry) return;
-    const reopen = () => tx.reopenCase(row.caseId!);
+    const reopen = () => tx.reopenCase(caseId);
     if (row.entryPass === 1) {
       await reopen();
       await this.cases.events(tx, writer.userId, [
-        { caseId: row.caseId, type: 'first_entry_done', details: { interviewId: row.id } },
+        { caseId, type: 'first_entry_done', details: { interviewId: row.id } },
       ]);
       return;
     }
-    const first = await tx.firstEntry(row.caseId, KEYED);
+    const first = await tx.firstEntry(caseId, KEYED);
     if (!first) return;
     const a = (first.answers ?? {}) as Record<string, unknown>;
     const b = (row.answers ?? {}) as Record<string, unknown>;
@@ -214,7 +215,7 @@ export class PapiService implements OnModuleInit {
       await tx.insertMismatches(
         differ.map((variable) => ({
           projectId: row.projectId,
-          caseId: row.caseId!,
+          caseId,
           firstInterviewId: first.id,
           secondInterviewId: row.id,
           variable,
@@ -226,7 +227,7 @@ export class PapiService implements OnModuleInit {
     }
     await this.cases.events(tx, writer.userId, [
       {
-        caseId: row.caseId,
+        caseId,
         type: differ.length ? 'entries_differ' : 'entries_match',
         details: { first: first.id, second: row.id, differences: differ.length },
       },

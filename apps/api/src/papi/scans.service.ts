@@ -7,7 +7,7 @@ import {
   type CompiledQuestionnaire,
   type InterviewSession,
 } from '@wansurvey/logic';
-import type { AnswerValue, SpecialKind } from '@wansurvey/schema';
+import { must, type AnswerValue, type SpecialKind } from '@wansurvey/schema';
 import { uuidv7 } from 'uuidv7';
 import { AuditService } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
@@ -140,7 +140,12 @@ export class ScansService implements OnModuleInit {
   /** The machine-readable forms of the chosen cases, as one PDF. */
   async formsPdf(tx: PapiTx, ctx: AuthContext, projectId: string, q: z.infer<typeof FormsQuery>) {
     const f = await this.papi.forms(tx, ctx, projectId, q);
-    const v = { id: (await tx.versionIdOf(f.questionnaire.id, f.version))! };
+    const v = {
+      id: must(
+        await tx.versionIdOf(f.questionnaire.id, f.version),
+        `version ${f.version} of the questionnaire`,
+      ),
+    };
     const lang = f.compiled.questionnaire.defaultLanguage;
     const w = wordsFor(lang, f.compiled);
     const layout = await this.layout(v.id, f.compiled, lang);
@@ -204,15 +209,16 @@ export class ScansService implements OnModuleInit {
   async process(tenantId: string, batchId: string) {
     // Taken once: a queued batch, or one whose worker was lost (its heartbeat stale).
     const batch = await this.repo.inTenant(tenantId, (tx) => tx.claimBatch(batchId));
-    if (!batch?.pdf) return;
+    const pdf = batch?.pdf;
+    if (!batch || !pdf) return;
     // This worker's claim: renewed every minute while the batch is read (a long batch is not
     // taken by another worker), and checked by every write, which lands only while it holds.
-    const token = batch.claimToken!;
+    const token = must(batch.claimToken, 'the claim of a batch just taken');
     const hb = heartbeat(`Scanned batch ${batchId}`, () =>
       this.repo.inTenant(tenantId, (tx) => tx.holdsBatch(batchId, token)),
     );
     try {
-      await this.read(tenantId, batch, token, hb);
+      await this.read(tenantId, batch, pdf, token, hb);
     } catch (e) {
       // Taken by another worker, whose work this one leaves alone (that one ends it).
       if (!(e instanceof LostClaim)) throw e;
@@ -222,9 +228,14 @@ export class ScansService implements OnModuleInit {
     }
   }
 
-  private async read(tenantId: string, batch: BatchView, token: string, hb: { check(): void }) {
+  private async read(
+    tenantId: string,
+    batch: BatchView,
+    pdf: Buffer,
+    token: string,
+    hb: { check(): void },
+  ) {
     const batchId = batch.id;
-    const pdf = batch.pdf!;
     batch.pdf = null;
     // The pages an earlier attempt stored are read again.
     await this.repo.inTenant(tenantId, (tx) => tx.clearPages(batchId, token));
@@ -310,7 +321,7 @@ export class ScansService implements OnModuleInit {
       const locked = new Map(
         (
           await tx.lockCases(batch.projectId, [
-            ...new Set([...groups.keys()].map((k) => k.split('|')[0]!).filter(isUuid)),
+            ...new Set([...groups.keys()].flatMap((k) => k.split('|', 1)).filter(isUuid)),
           ])
         ).map((c) => [c.id, c]),
       );
@@ -332,21 +343,21 @@ export class ScansService implements OnModuleInit {
         // The version as CAPI takes it: published (not retired), of a questionnaire of the
         // project (the case's own, if it has one), open, and fielded on paper.
         const v = problem ? null : await tx.publishedVersion(batch.projectId, versionId);
-        if (!problem && (!v || (c!.questionnaireId && c!.questionnaireId !== v.questionnaireId)))
-          problem = 'unknown_version';
-        if (
-          !problem &&
-          (closedCode(v!.state) || !fieldedIn(v!.compiled as CompiledQuestionnaire, 'PAPI'))
-        )
-          problem = 'version_closed';
         const layout = layouts.get(`${versionId}|${lang}`);
-        if (!problem && !layout) problem = 'unknown_version';
-        if (problem) {
-          for (const p of pages) p.problem = problem;
-          continue;
+        // With no problem so far, the case is there (else it is 'unknown_case').
+        if (!problem) {
+          if (!c || !v || (c.questionnaireId && c.questionnaireId !== v.questionnaireId))
+            problem = 'unknown_version';
+          else if (closedCode(v.state) || !fieldedIn(v.compiled as CompiledQuestionnaire, 'PAPI'))
+            problem = 'version_closed';
+          else if (!layout) problem = 'unknown_version';
+          else {
+            const formId = await this.readForm(tx, batch, c, v, lang, layout, pages);
+            for (const p of pages) formOf.set(p, formId);
+            continue;
+          }
         }
-        const formId = await this.readForm(tx, batch, c!, v!, lang, layout!, pages);
-        for (const p of pages) formOf.set(p, formId);
+        for (const p of pages) p.problem = problem;
       }
       await tx.linkPages(
         found.map((f) => ({ id: f.id, formId: formOf.get(f) ?? null, problem: f.problem })),
@@ -391,7 +402,9 @@ export class ScansService implements OnModuleInit {
     pages: ScannedPage[],
   ) {
     const compiled = v.compiled as CompiledQuestionnaire;
-    const byPage = new Map(pages.map((p) => [p.code!.page, p]));
+    const byPage = new Map(
+      pages.map((p) => [must(p.code, 'the code of a page of a form').page, p]),
+    );
     const formId = uuidv7();
     const issues: ScanIssue[] = [];
     const answers = new Map<string, AnswerValue>();
@@ -402,7 +415,8 @@ export class ScansService implements OnModuleInit {
         continue;
       }
       const fills = new Map<Bubble, number>();
-      for (const b of q.bubbles) fills.set(b, byPage.get(b.page)!.fills.get(b) ?? 0);
+      for (const b of q.bubbles)
+        fills.set(b, must(byPage.get(b.page), `page ${b.page} of the form`).fills.get(b) ?? 0);
       const r = interpret(q, fills);
       if (r.value !== undefined) answers.set(q.name, r.value);
       else if (r.issue)
@@ -501,7 +515,7 @@ export class ScansService implements OnModuleInit {
     const open = issues.filter((i) => i.kind === 'off_path' || path.has(i.name));
     let status = 'review';
     if (!open.length && session.status().state !== 'in_progress') {
-      const fresh = (await tx.interview(interviewId))!;
+      const fresh = must(await tx.interview(interviewId), 'the interview just made from the form');
       await this.runtime.submit(
         tx,
         fresh,
@@ -525,9 +539,10 @@ export class ScansService implements OnModuleInit {
     for (let round = 0; round < 50; round++) {
       let changed = false;
       for (const key of session.pathKeys()) {
-        if (tried.has(key) || !answers.has(key)) continue;
+        const value = answers.get(key);
+        if (tried.has(key) || value === undefined) continue;
         tried.add(key);
-        const r = session.setAnswer(key, answers.get(key)!, 'interviewer');
+        const r = session.setAnswer(key, value, 'interviewer');
         if (!r.ok) {
           issues.set(key, { name: key, kind: 'invalid', detail: r.error });
           continue;
@@ -589,8 +604,11 @@ export class ScansService implements OnModuleInit {
   async forInterview(tx: PapiTx, interviewId: string) {
     const form = await tx.formOfInterview(interviewId);
     if (!form) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not read from a scan' });
-    const v = await tx.versionRow(form.questionnaireVersionId);
-    const layout = await this.layout(v!.id, v!.compiled as CompiledQuestionnaire, form.lang);
+    const v = must(
+      await tx.versionRow(form.questionnaireVersionId),
+      `version ${form.questionnaireVersionId} of the form`,
+    );
+    const layout = await this.layout(v.id, v.compiled as CompiledQuestionnaire, form.lang);
     const pages = await tx.formPages(form.id);
     const issues = form.issues as ScanIssue[];
     const at = (r: { page: number; x: number; y: number; w: number; h: number }) => {
@@ -599,13 +617,13 @@ export class ScansService implements OnModuleInit {
       const t = p.transform as Affine;
       // The rectangle's corners on the image, then their bounding box as fractions.
       const pts = [
-        [r.x, r.y],
-        [r.x + r.w, r.y],
-        [r.x, r.y + r.h],
-        [r.x + r.w, r.y + r.h],
-      ].map(([x, y]) => ({
-        x: t[0] * x! + t[1] * y! + t[2],
-        y: t[3] * x! + t[4] * y! + t[5],
+        { x: r.x, y: r.y },
+        { x: r.x + r.w, y: r.y },
+        { x: r.x, y: r.y + r.h },
+        { x: r.x + r.w, y: r.y + r.h },
+      ].map(({ x, y }) => ({
+        x: t[0] * x + t[1] * y + t[2],
+        y: t[3] * x + t[4] * y + t[5],
       }));
       const xs = pts.map((q) => q.x);
       const ys = pts.map((q) => q.y);
@@ -663,11 +681,11 @@ export class ScansService implements OnModuleInit {
     const form = await tx.formOf(projectId, formId);
     // Only the case's holder, or someone who may see every case, takes its form: taking it
     // makes them the case's holder.
-    const mine = async () =>
-      (await tx.caseInProject(projectId, form!.caseId))?.assignedTo === ctx.userId;
+    const mine = async (caseId: string) =>
+      (await tx.caseInProject(projectId, caseId))?.assignedTo === ctx.userId;
     if (
       !form?.interviewId ||
-      !(can(ctx.memberships, 'cases.read_all', projectId) || (await mine()))
+      !(can(ctx.memberships, 'cases.read_all', projectId) || (await mine(form.caseId)))
     )
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Form not found' });
     const id = await tx.claimInterview(form.interviewId, ctx.userId);

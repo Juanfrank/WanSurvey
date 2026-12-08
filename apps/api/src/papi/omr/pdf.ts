@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import QRCode from 'qrcode';
+import { must } from '@wansurvey/schema';
 import {
   BUBBLE_R,
   FIDUCIAL,
@@ -132,7 +133,7 @@ export async function scanFormsPdf(
       });
     });
     for (const op of layout.ops) {
-      const p = pages[op.page - 1]!;
+      const p = must(pages[op.page - 1], `page ${op.page} of the form`);
       if (op.op === 'text')
         p.drawText(op.text, { x: op.x, y: Y(op.y), size: op.size, font: fonts[op.font] });
       else if (op.op === 'bubble')

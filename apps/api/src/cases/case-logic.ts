@@ -71,7 +71,7 @@ function caseScope(c: CaseLike): Scope {
     modePreference: c.modePreference,
   };
   return {
-    get: (name) => (name in vars ? vars[name]! : undefined),
+    get: (name) => (name in vars ? vars[name] : undefined),
     namespace: (ns) => (ns === 'case' ? sample : undefined),
     rowIndex: () => null,
     rowScope: () => null,

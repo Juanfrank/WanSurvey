@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { contactSeal } from '../common/keys.js';
@@ -541,10 +542,11 @@ export class MssqlCasesTx implements CasesTx {
       .selectFrom('cases as c')
       .leftJoin('users as u', 'u.id', 'c.assigned_to')
       .where('c.project_id', '=', q.projectId);
-    if (q.questionnaireId)
+    const questionnaireId = q.questionnaireId;
+    if (questionnaireId)
       b = b.where((eb) =>
         eb.or([
-          eb('c.questionnaire_id', '=', q.questionnaireId!),
+          eb('c.questionnaire_id', '=', questionnaireId),
           eb('c.questionnaire_id', 'is', null),
         ]),
       );
@@ -983,7 +985,10 @@ export class MssqlCasesTx implements CasesTx {
       .where('status', 'in', ['assigned', 'in_progress'])
       .groupBy('assigned_to')
       .execute();
-    return rows.map((r) => ({ userId: low(r.assigned_to!), n: r.n }));
+    return rows.map((r) => ({
+      userId: low(must(r.assigned_to, 'the assignee of a case counted by assignee')),
+      n: r.n,
+    }));
   }
 
   async workload(projectId: string) {
@@ -1112,10 +1117,11 @@ export class MssqlCasesTx implements CasesTx {
       .where('a.project_id', '=', projectId);
     if (opts.activeOnly) q = q.where('a.active', '=', true);
     if (opts.ruleId) q = q.where('a.id', '=', opts.ruleId);
-    if (opts.questionnaireId)
+    const questionnaireId = opts.questionnaireId;
+    if (questionnaireId)
       q = q.where((eb) =>
         eb.or([
-          eb('a.questionnaire_id', '=', opts.questionnaireId!),
+          eb('a.questionnaire_id', '=', questionnaireId),
           eb('a.questionnaire_id', 'is', null),
         ]),
       );
@@ -1235,12 +1241,14 @@ export class MssqlCasesTx implements CasesTx {
       .where('i.entry_pass', '=', 1)
       .where('i.interviewer_id', 'in', people)
       .where('i.submitted_at', '>=', instant(new Date(Date.now() - days * 86_400_000)))
-      .$if(!!questionnaireId, (qb) => qb.where('v.questionnaire_id', '=', questionnaireId!))
+      .$call((qb) => (questionnaireId ? qb.where('v.questionnaire_id', '=', questionnaireId) : qb))
       .execute();
     const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz });
     const per = new Map<string, { completes: number; days: Set<string> }>();
     for (const r of rows) {
-      const id = low(r.interviewer_id!);
+      const id = low(
+        must(r.interviewer_id, 'the interviewer of an interview chosen by interviewer'),
+      );
       const o = per.get(id) ?? { completes: 0, days: new Set<string>() };
       if (
         r.disposition === 'COMPLETE' &&
@@ -1381,7 +1389,9 @@ export class MssqlCasesTx implements CasesTx {
         .where('actor_user_id', '=', actorUserId)
         .where('target_id', 'in', caseIds.slice(i, i + CHUNK))
         .execute();
-      rows.forEach((r) => out.add(low(r.target_id!)));
+      rows.forEach((r) =>
+        out.add(low(must(r.target_id, 'the target of a PII view looked up by target'))),
+      );
     }
     return out;
   }

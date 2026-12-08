@@ -1,4 +1,4 @@
-import type { AnswerValue, SpecialKind } from '@wansurvey/schema';
+import { must, type AnswerValue, type SpecialKind } from '@wansurvey/schema';
 import type { Bubble, LaidQuestion } from './layout.js';
 
 /** Fill at or above which a bubble is marked; between the two, it is doubtful. */
@@ -34,9 +34,10 @@ const pick = (reads: Read[]) => {
 function one(reads: Read[]): { value?: string | number | AnswerValue; issue?: IssueKind } {
   const { marked, faint } = pick(reads);
   if (marked.length > 1) return { issue: 'multiple' };
-  if (marked.length === 1) {
+  const [mark] = marked;
+  if (mark) {
     if (faint.length) return { issue: 'doubtful' };
-    const b = marked[0]!.b;
+    const b = mark.b;
     return { value: b.special ? special(b.special) : b.code };
   }
   return faint.length ? { issue: 'doubtful' } : { issue: 'blank' };
@@ -53,7 +54,11 @@ export function interpret(q: LaidQuestion, fills: Map<Bubble, number>): Reading 
     // Written by hand; only a marked "don't know" or "refused" can be read.
     const s = one(specials);
     if (s.value !== undefined) return { value: s.value };
-    return { issue: { kind: s.issue === 'blank' || !specials.length ? 'manual' : s.issue! } };
+    const kind =
+      s.issue === 'blank' || !specials.length
+        ? 'manual'
+        : must(s.issue, 'why the marks of the special bubbles were not read');
+    return { issue: { kind } };
   }
   if (q.type === 'grid') {
     const rows = new Map<string, Read[]>();
@@ -83,9 +88,10 @@ export function interpret(q: LaidQuestion, fills: Map<Bubble, number>): Reading 
     if (faint.length || s.faint.length) return { issue: { kind: 'doubtful' } };
     if (s.marked.length && (marked.length || s.marked.length > 1))
       return { issue: { kind: 'multiple' } };
-    if (s.marked.length) return { value: special(s.marked[0]!.b.special!) };
+    const [mark] = s.marked;
+    if (mark) return { value: special(must(mark.b.special, 'the kind of a special bubble')) };
     if (!marked.length) return { issue: { kind: 'blank' } };
-    return { value: marked.map((r) => r.b.code!) };
+    return { value: marked.map((r) => must(r.b.code, `the code of an option of ${q.name}`)) };
   }
   const o = one(reads);
   if (o.value !== undefined) return { value: o.value };

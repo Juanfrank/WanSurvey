@@ -380,7 +380,7 @@ export class CasesService {
       sample: this.pii.read({ sample: r.sample, samplePii }),
     }));
     const load = await t.heldTotals(projectId);
-    const held = new Map(load.filter((l) => l.userId).map((l) => [l.userId!, l.n]));
+    const held = new Map<string, number>(load.flatMap((l) => (l.userId ? [[l.userId, l.n]] : [])));
     const taken = new Set<string>();
     let total = 0;
     // A questionnaire's rules hand out its cases (and those of no questionnaire); rules for the

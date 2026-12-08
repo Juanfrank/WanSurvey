@@ -1,4 +1,4 @@
-import { isTimeZone, withinHours, type CatiSettings } from '@wansurvey/schema';
+import { isTimeZone, must, withinHours, type CatiSettings } from '@wansurvey/schema';
 
 /** A case as the call queue sees it. */
 export interface QueueCase {
@@ -74,7 +74,10 @@ export function rank(c: QueueCase, me: string): number[] {
 }
 
 const compare = (a: number[], b: number[]) => {
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+  for (const [i, x] of a.entries()) {
+    const y = must(b[i], `key ${i} of both cases`);
+    if (x !== y) return x - y;
+  }
   return 0;
 };
 
@@ -96,8 +99,9 @@ export function nextEligible(
   if (first) return { case: first };
   const counts = new Map<string, number>();
   for (const c of cs) {
-    const r = ineligible(c, o)!;
-    counts.set(r, (counts.get(r) ?? 0) + 1);
+    // None is eligible here, so each has a reason.
+    const r = ineligible(c, o);
+    if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
   }
   const top = [...counts].sort((a, b) => b[1] - a[1])[0];
   return { reason: top?.[0] ?? 'empty' };
@@ -114,7 +118,10 @@ export const lastDigits = (v: string) => `••${v.replace(/\D/g, '').slice(-4)
  * extension written after it ("x12", "ext. 12", "anexo 12") as `;ext=12`.
  */
 export function telLink(value: string): string {
-  const m = /^(.*?)(?:\s*(?:x|ext\.?|extension|anexo|anx\.?)\s*(\d+))?\s*$/i.exec(value)!;
-  const number = m[1]!.replace(/[^\d+]/g, '');
+  const m = must(
+    /^(.*?)(?:\s*(?:x|ext\.?|extension|anexo|anx\.?)\s*(\d+))?\s*$/i.exec(value),
+    'a phone number on one line',
+  );
+  const number = must(m[1], 'the number part of a phone number').replace(/[^\d+]/g, '');
   return `tel:${number}${m[2] ? `;ext=${m[2]}` : ''}`;
 }

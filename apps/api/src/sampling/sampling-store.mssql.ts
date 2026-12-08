@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
+import { must } from '@wansurvey/schema';
 import { contactSeal } from '../common/keys.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
@@ -322,7 +323,7 @@ export class SamplingStore {
             )
             .map((k) => ({
               tenantId,
-              caseId: caseOf.get(u.id.toLowerCase())!,
+              caseId: must(caseOf.get(u.id.toLowerCase()), `the case made from unit ${u.id}`),
               type: k.type,
               value: contactSeal.seal('contacts.value', tenantId, k.value),
               hash: contactSeal.hash(k.value),

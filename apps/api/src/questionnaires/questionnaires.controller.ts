@@ -24,6 +24,7 @@ import {
   hasAgeScreen,
   hasSensitiveQuestions,
   Mode,
+  must,
   opensWithNotice,
   Questionnaire,
   Scenario,
@@ -436,7 +437,7 @@ export class QuestionnairesController {
       if (check.unchanged) {
         throw new ConflictException({
           code: 'NOTHING_TO_PUBLISH',
-          message: `The draft is identical to version ${previous!.version}`,
+          message: `The draft is identical to version ${must(previous, 'the version the draft matches').version}`,
         });
       }
       if (!check.ok || !compiled || !questionnaire) {
@@ -625,7 +626,7 @@ export class QuestionnairesController {
           details: { draftRevision: r.draftRevision, approved: body.approve },
         }),
       );
-      return (await t.approval(id))!;
+      return must(await t.approval(id), 'the publish request just decided');
     });
   }
 

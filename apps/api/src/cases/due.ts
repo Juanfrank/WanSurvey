@@ -144,9 +144,10 @@ async function compute(
                 : sql``
             })
         ORDER BY c.id`.execute(tx);
-      if (!res.rows.length) break;
+      const head = res.rows[0];
+      if (!head) break;
       // The same first row twice: nothing written last time would be written now either.
-      const first = res.rows[0]!.id.toLowerCase();
+      const first = head.id.toLowerCase();
       if (first === last) break;
       last = first;
       const rows = res.rows.map((r) => ({

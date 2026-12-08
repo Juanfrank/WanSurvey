@@ -8,9 +8,9 @@ export const latestToday = (now = new Date()) =>
 /** Whether `s` is a real calendar day written as YYYY-MM-DD (2026-02-30 is not). */
 function realDay(s: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const [y, m, d] = s.split('-').map(Number);
-  const day = new Date(Date.UTC(y!, m! - 1, d));
-  return day.getUTCFullYear() === y && day.getUTCMonth() === m! - 1 && day.getUTCDate() === d;
+  const [y, m, d] = [Number(s.slice(0, 4)), Number(s.slice(5, 7)), Number(s.slice(8, 10))];
+  const day = new Date(Date.UTC(y, m - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d;
 }
 
 /**
