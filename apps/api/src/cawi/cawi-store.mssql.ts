@@ -1,4 +1,4 @@
-import { CLOSED_PROJECT_STATUSES } from '@wansurvey/schema';
+import { CLOSED_PROJECT_STATUSES, must } from '@wansurvey/schema';
 import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
 import { contactSeal } from '../common/keys.js';
@@ -560,7 +560,11 @@ export class CawiStore {
         )
         .execute();
       for (const r of rows)
-        out.add(r.email_hash ? byHash.get(r.email_hash)! : r.email.toLowerCase());
+        out.add(
+          r.email_hash
+            ? must(byHash.get(r.email_hash), 'the address of a suppressed hash')
+            : r.email.toLowerCase(),
+        );
     }
     return out;
   }

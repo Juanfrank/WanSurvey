@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { household, sampleRows } from '@wansurvey/fixtures';
 import { compile } from '@wansurvey/logic';
-import { Questionnaire, ROLES, TERMS_VERSION } from '@wansurvey/schema';
+import { must, Questionnaire, ROLES, TERMS_VERSION } from '@wansurvey/schema';
 import { sql, type Transaction } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import { hashPassword } from '../auth/auth.service.js';
@@ -39,7 +39,7 @@ export async function seed(
     }
     if (single) {
       const any = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM tenants`.execute(db);
-      if (Number(any.rows[0]!.n) > 0)
+      if (Number(must(any.rows[0], 'the count of organisations').n) > 0)
         throw new Error(
           'SINGLE_TENANT=true: the database already has an organisation; the demo would be a second one',
         );
@@ -122,7 +122,7 @@ export async function seed(
         await run(sql`INSERT INTO sample_fields (id, tenant_id, project_id, name, type, pii, position)
                       VALUES (${uuidv7()}, ${tenantId}, ${projectId}, ${name}, ${type}, ${pii ? 1 : 0}, ${i})`);
       }
-      const interviewer = userIds.interviewer!;
+      const interviewer = must(userIds.interviewer, 'the demo interviewer, made above');
       const key = process.env.ENCRYPTION_KEY;
       const cipher = key
         ? new PiiCipher(new FieldKeys(key, [], process.env.ENCRYPTION_INDEX_KEY || undefined))

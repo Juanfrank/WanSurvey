@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { must } from '@wansurvey/schema';
 import {
   APP_USER,
   DEFAULT_SCHEMA,
@@ -137,10 +138,15 @@ export function buildScript(options: ScriptOptions = {}): string {
   const names = { schema, appUser };
   const users = [appUser, ...(reader ? [reader] : [])];
   const migrations = `${schema}.__migrations`;
-  const first = (base ? { name: covers[0]! } : files[0]!).name;
-  const lastStructure = base ? covers.at(-1)! : files.at(-1)!.name;
+  const firstFile = must(files[0], 'a migration to write');
+  const lastFile = must(files.at(-1), 'a migration to write');
+  const first = base ? must(covers[0], 'a migration the baseline covers') : firstFile.name;
+  const lastStructure = base
+    ? must(covers.at(-1), 'a migration the baseline covers')
+    : lastFile.name;
   const last = (pendingFiles.at(-1) ?? { name: lastStructure }).name;
-  const previous = !base && files !== all ? all[all.indexOf(files[0]!) - 1]! : null;
+  // From the first migration there is none before it to check for.
+  const previous = !base && files !== all ? (all[all.indexOf(firstFile) - 1] ?? null) : null;
   const out: string[] = [];
   // One T-SQL batch for the whole file: a statement of the file runs through EXEC (as a string), so
   // that it is compiled when it is reached (after what comes before it exists), as a GO would do.
@@ -183,11 +189,11 @@ export function buildScript(options: ScriptOptions = {}): string {
       ? `; the structure is the baseline of ${covers.length} migrations
   (${first} to ${lastStructure}), written as plain CREATE statements${
     pendingFiles.length
-      ? `; ${pendingFiles.length} newer migration${pendingFiles.length === 1 ? '' : 's'} follow (${pendingFiles[0]!.name}${pendingFiles.length > 1 ? ` to ${last}` : ''})`
+      ? `; ${pendingFiles.length} newer migration${pendingFiles.length === 1 ? '' : 's'} follow (${must(pendingFiles[0], 'a newer migration').name}${pendingFiles.length > 1 ? ` to ${last}` : ''})`
       : '; no migration is newer'
   }`
       : ` from ${files.length} migrations
-  (${files[0]!.name} to ${files.at(-1)!.name})`
+  (${firstFile.name} to ${lastFile.name})`
   }.
   Do not edit it: generate it again.
 

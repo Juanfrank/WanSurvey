@@ -124,7 +124,7 @@ export class TenantsController {
     // A theme is kept only if its text stays readable, in both themes (a main colour of the
     // organisation's own is darkened where needed instead: see `primaryFill`).
     const theme = body.branding?.theme;
-    if (theme) {
+    if (body.branding && theme) {
       const failures = checkTheme(theme);
       if (failures.length)
         throw new BadRequestException({
@@ -133,7 +133,7 @@ export class TenantsController {
           failures,
         });
       // Colours are kept as #rrggbb in lower case, whatever was typed.
-      body.branding!.theme = lowerColours(theme);
+      body.branding.theme = lowerColours(theme);
     }
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const before = await t.tenant();

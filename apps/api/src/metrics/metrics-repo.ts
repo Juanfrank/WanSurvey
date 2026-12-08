@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
@@ -226,7 +227,7 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
         created_by: v.createdBy,
       })
       .execute();
-    return (await this.goal(v.projectId, id))!;
+    return must(await this.goal(v.projectId, id), 'the goal just created');
   }
 
   async goal(projectId: string, id: string) {
@@ -250,7 +251,8 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
       await this.xtx.updateTable('interviewer_goals').set(set).where('id', '=', id).execute();
     const res = await ksql<Parameters<typeof goalRow>[0]>`
       SELECT ${GOAL_COLS} FROM interviewer_goals WHERE id = ${id}`.execute(this.xtx);
-    return goalRow(res.rows[0]!);
+    // Read by the caller in this transaction.
+    return goalRow(must(res.rows[0], 'the goal being changed'));
   }
 
   async deleteGoal(projectId: string, id: string) {

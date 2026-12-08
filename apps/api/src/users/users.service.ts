@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   externalAccessOpened,
+  must,
   ROLE_PERMISSIONS,
   ROLE_RANK,
   roleMatrix,
@@ -201,8 +202,8 @@ export class UsersService {
           },
         }),
       );
-      const member = await t.member(userId);
-      return { member: member!, token, org: await t.slug() };
+      const member = must(await t.member(userId), 'the member just invited');
+      return { member, token, org: await t.slug() };
     });
     const invitationLink = await this.sendInvitation(
       result.member,
@@ -302,8 +303,9 @@ export class UsersService {
   async resendInvitation(ctx: AuthContext, userId: string) {
     const result = await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.loadTarget(t, ctx, userId);
-      const member = await t.member(userId);
-      if (member!.status !== 'invited')
+      // loadTarget found the member.
+      const member = must(await t.member(userId), 'the member');
+      if (member.status !== 'invited')
         throw new ConflictException({
           code: 'NOT_INVITED',
           message: 'This person has already accepted their invitation',
@@ -317,7 +319,7 @@ export class UsersService {
           targetId: userId,
         }),
       );
-      return { member: member!, token, org: await t.slug() };
+      return { member, token, org: await t.slug() };
     });
     // Whether the account is still only this organisation's invitee (see `linkShown`); read after
     // the transaction, which must not wait for a second connection while it holds one.
@@ -337,10 +339,11 @@ export class UsersService {
   async reactivate(ctx: AuthContext, userId: string) {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.loadTarget(t, ctx, userId);
-      const row = await t.member(userId);
-      if (row!.status !== 'deactivated')
+      // loadTarget found the member.
+      const row = must(await t.member(userId), 'the member');
+      if (row.status !== 'deactivated')
         throw new ConflictException({ code: 'NOT_DEACTIVATED', message: 'This person is active' });
-      await t.setMemberStatus(userId, row!.userStatus === 'pending' ? 'invited' : 'active');
+      await t.setMemberStatus(userId, row.userStatus === 'pending' ? 'invited' : 'active');
       await t.audit(
         this.audit.fromContext(ctx, {
           action: 'user.reactivated',

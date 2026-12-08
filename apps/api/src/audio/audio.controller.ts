@@ -64,7 +64,7 @@ export class AudioController {
     @Req() req: Request,
   ) {
     const durationMs = Number(duration);
-    if (!/^[0-9a-f]{64}$/i.test(sha256 ?? '') || !Number.isFinite(durationMs))
+    if (!sha256 || !/^[0-9a-f]{64}$/i.test(sha256) || !Number.isFinite(durationMs))
       throw new BadRequestException({
         code: 'BAD_HEADERS',
         message: 'x-sha256 and x-duration-ms are needed',
@@ -72,9 +72,9 @@ export class AudioController {
     const body = await readBody(req, MAX_SEGMENT_BYTES);
     await this.audio.upload(ctx, id, segment, body, {
       // "audio/webm;codecs=opus" is audio/webm.
-      contentType: (contentType ?? '').split(';')[0]!.trim().toLowerCase(),
+      contentType: (contentType ?? '').replace(/;.*/s, '').trim().toLowerCase(),
       durationMs,
-      sha256: sha256!,
+      sha256,
     });
   }
 

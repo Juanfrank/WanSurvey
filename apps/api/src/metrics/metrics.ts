@@ -1,3 +1,5 @@
+import { must } from '@wansurvey/schema';
+
 /**
  * Interviewer metrics (M4, M5): pure formulas, unit tested against hand-computed figures.
  * Rates are fractions (0–1) or null when the denominator is zero.
@@ -52,7 +54,8 @@ export function median(values: number[]): number | null {
   if (!values.length) return null;
   const s = [...values].sort((a, b) => a - b);
   const m = s.length >> 1;
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+  const hi = must(s[m], 'the middle value');
+  return s.length % 2 ? hi : (must(s[m - 1], 'the value below the middle') + hi) / 2;
 }
 
 export function mean(values: number[]): number | null {
@@ -68,7 +71,7 @@ export function outliers(values: (number | null)[], k = 2): (-1 | 0 | 1)[] {
   const present = values.filter((v): v is number => v !== null && Number.isFinite(v));
   const med = median(present);
   if (med === null || present.length < 4) return values.map(() => 0);
-  const mad = median(present.map((v) => Math.abs(v - med)))! * 1.4826;
+  const mad = must(median(present.map((v) => Math.abs(v - med))), 'the median deviation') * 1.4826;
   if (mad === 0) return values.map(() => 0);
   return values.map((v) =>
     v === null || !Number.isFinite(v) ? 0 : v > med + k * mad ? 1 : v < med - k * mad ? -1 : 0,
@@ -158,8 +161,9 @@ export function interviewerMetrics(x: InterviewerInput): InterviewerMetrics {
 export function rankTeam(rows: InterviewerMetrics[]): InterviewerMetrics[] {
   for (const key of METRIC_KEYS) {
     const flags = outliers(rows.map((r) => r.values[key]));
-    flags.forEach((f, i) => {
-      if (f) rows[i]!.outliers[key] = f;
+    rows.forEach((r, i) => {
+      const f = flags[i];
+      if (f) r.outliers[key] = f;
     });
   }
   return [...rows].sort(

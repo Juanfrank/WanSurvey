@@ -450,8 +450,8 @@ export class WebhooksService implements OnModuleInit {
           duration_ms: ms,
           claimed_until: null,
           delivered_at: ok ? new Date() : null,
-          ...(status === 'pending'
-            ? { next_attempt_at: new Date(Date.now() + retryIn! * 60_000) }
+          ...(status === 'pending' && retryIn !== undefined
+            ? { next_attempt_at: new Date(Date.now() + retryIn * 60_000) }
             : {}),
         })
         .where('id', '=', d.id)

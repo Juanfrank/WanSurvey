@@ -10,7 +10,7 @@ const WINDOW_MS = 60_000;
  * either form) is that IPv4 address.
  */
 export function ipKey(ip: string): string {
-  const addr = ip.split('%')[0]!.toLowerCase();
+  const addr = ip.replace(/%.*/s, '').toLowerCase();
   if (isIP(addr) !== 6) return ip;
   // The eight 16-bit groups; a dotted IPv4 ending is two of them.
   const parse = (part: string) =>
@@ -25,8 +25,14 @@ export function ipKey(ip: string): string {
   const left = parse(head);
   const right = tail === undefined ? [] : parse(tail);
   const groups = [...left, ...Array<number>(8 - left.length - right.length).fill(0), ...right];
-  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
-    const [hi, lo] = [groups[6]!, groups[7]!];
+  // A valid IPv6 address (checked above) has all eight.
+  const [hi, lo] = groups.slice(6);
+  if (
+    groups.slice(0, 5).every((g) => g === 0) &&
+    groups[5] === 0xffff &&
+    hi !== undefined &&
+    lo !== undefined
+  ) {
     return [Math.floor(hi / 256), hi % 256, Math.floor(lo / 256), lo % 256].join('.');
   }
   return `${groups

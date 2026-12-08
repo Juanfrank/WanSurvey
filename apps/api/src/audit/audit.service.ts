@@ -166,9 +166,9 @@ export class AuditService {
       const rows = await this.engine.sql.withTenant(ctx.tenantId, (tx) =>
         this.store.page(tx, filter, size, after),
       );
-      if (rows.length === 0) return;
+      const last = rows.at(-1);
+      if (!last) return;
       yield rows;
-      const last = rows[rows.length - 1]!;
       after = { at: last.at, id: last.id };
       if (rows.length < size) return;
     }

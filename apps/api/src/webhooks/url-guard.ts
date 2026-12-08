@@ -52,8 +52,8 @@ for (const [net, bits] of [
   blocked6.addSubnet(net, bits, 'ipv6');
 
 export function isPublicAddress(address: string): boolean {
-  const v4mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-  const addr = v4mapped ? v4mapped[1]! : address;
+  const [, v4mapped] = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address) ?? [];
+  const addr = v4mapped ?? address;
   const family = isIP(addr);
   if (!family) return false;
   return family === 4 ? !blocked.check(addr, 'ipv4') : !blocked6.check(addr, 'ipv6');
@@ -99,9 +99,9 @@ export async function resolveTarget(raw: string, allowPrivate = false): Promise<
     : await lookup(host, { all: true }).catch(() => {
         throw new UnsafeUrlError('URL_UNRESOLVED', 'The name does not resolve');
       });
-  if (!found.length) throw new UnsafeUrlError('URL_UNRESOLVED', 'The name does not resolve');
+  const [first] = found;
+  if (!first) throw new UnsafeUrlError('URL_UNRESOLVED', 'The name does not resolve');
   if (!allowPrivate && !found.every((f) => isPublicAddress(f.address)))
     throw new UnsafeUrlError('URL_PRIVATE', 'The address points to a private or reserved network');
-  const first = found[0]!;
   return { url, address: first.address, family: first.family as 4 | 6 };
 }

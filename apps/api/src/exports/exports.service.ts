@@ -28,6 +28,7 @@ import {
   type ReadableFormat,
 } from '@wansurvey/exporters';
 import { writeXlsxStreamSheets, type XlsxStreamRow, type XlsxStreamSheet } from 'hucre/xlsx';
+import { must } from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
@@ -170,10 +171,11 @@ async function* dataRows(
   for await (const batch of batches)
     for (const row of batch)
       yield row.map((v, i) => {
-        const c = table.columns[i]!;
-        if (labels && typeof v === 'number' && c.valueLabels?.has(v)) return c.valueLabels.get(v)!;
-        if (moments[i] && typeof v === 'string') {
-          const value = toDate!(v);
+        const label =
+          labels && typeof v === 'number' ? table.columns[i]?.valueLabels?.get(v) : undefined;
+        if (label !== undefined) return label;
+        if (toDate && moments[i] && typeof v === 'string') {
+          const value = toDate(v);
           if (value) return { value, style: momentStyle };
         }
         return v;
@@ -360,16 +362,18 @@ export class ExportsService implements OnModuleInit {
       }),
     );
     const { file, storageKey } = row;
-    const fileName = row.fileName!;
-    const contentType = row.contentType!;
+    // Both written with the file.
+    const fileName = must(row.fileName, 'the file name of a finished export');
+    const contentType = must(row.contentType, 'the content type of a finished export');
     return {
       fileName,
       contentType,
       /** The file's bytes as a stream, from storage (or the database, for older exports). */
-      open: async () =>
-        storageKey
-          ? this.storage.open(storageKey)
-          : { stream: Readable.from([file!]), size: file!.length },
+      open: async () => {
+        if (storageKey) return this.storage.open(storageKey);
+        const bytes = must(file, 'the bytes of an export kept in the database');
+        return { stream: Readable.from([bytes]), size: bytes.length };
+      },
     };
   }
 
@@ -418,7 +422,7 @@ export class ExportsService implements OnModuleInit {
     if (!job) return;
     // This worker's claim: renewed every minute while the file is built (a long export is not
     // taken by another worker), and named by every write below, which lands only while it holds.
-    const token = job.claimToken!;
+    const token = must(job.claimToken, 'the token of the claim just taken');
     const hb = heartbeat(`Export ${exportId}`, () =>
       this.repo.inTenant(tenantId, (t) => t.beatExport(exportId, token)),
     );
@@ -508,19 +512,19 @@ export class ExportsService implements OnModuleInit {
           stats = collectors.map((c) => c.result());
         }
         const encoderOf = (t: number): TableEncoder => {
-          const columns = tables[t]!.columns;
+          const columns = must(tables[t], `table ${t}`).columns;
           if (opts.format === 'csv')
             return csvEncoder(columns, { labels: opts.labels === 'labels', format: readable });
           const o = { label: src.name };
           return opts.format === 'sav'
-            ? savEncoder(columns, stats![t]!, o)
-            : dtaEncoder(columns, stats![t]!, o);
+            ? savEncoder(columns, must(stats?.[t], `the stats of table ${t}`), o)
+            : dtaEncoder(columns, must(stats?.[t], `the stats of table ${t}`), o);
         };
         const zip = file.entries.length ? new ZipStream() : undefined;
         for (let t = 0; t < tables.length; t++) {
           const enc = encoderOf(t);
           const put = zip ? (b: Uint8Array) => out(zip.data(b)) : out;
-          if (zip) await out(zip.open(file.entries[t]!));
+          if (zip) await out(zip.open(must(file.entries[t], `the zip entry of table ${t}`)));
           await put(enc.head());
           for await (const batch of rows(t)) await put(enc.rows(batch));
           await put(enc.tail());
@@ -530,7 +534,9 @@ export class ExportsService implements OnModuleInit {
         if (zip && withCodebook(opts)) {
           const book = codebookCsv(tables);
           for (const [k, data] of [book.variables, book.values].entries()) {
-            await out(zip.open(file.entries[tables.length + k]!));
+            await out(
+              zip.open(must(file.entries[tables.length + k], 'a zip entry of the codebook')),
+            );
             await out(zip.data(data));
             await out(zip.close());
           }
@@ -640,15 +646,13 @@ export class ExportsService implements OnModuleInit {
     const labels = opts.labels === 'labels';
     const sheets: XlsxStreamSheet[] = [];
     if (opts.format === 'xlsx')
-      for (let t = 0; t < tables.length; t++) {
-        const table = tables[t]!;
+      for (const [t, table] of tables.entries())
         sheets.push({
           name: (t === 0 ? 'data' : table.name).slice(0, 31),
           freezePane: { rows: 1 },
           rows: dataRows(table, rows(t), labels, readable),
         });
-      }
-    sheets.push(...codebookSheets(tables[0]!.columns));
+    sheets.push(...codebookSheets(must(tables[0], 'the main table').columns));
     if (opts.format === 'codebook')
       for (const r of tables.slice(1))
         sheets.push({

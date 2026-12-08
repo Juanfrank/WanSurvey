@@ -62,9 +62,9 @@ export function ipAllowed(ip: string | null | undefined, allowed: string[]): boo
   for (const entry of allowed) {
     const [net, bits] = entry.split('/');
     const f = isIP(net ?? '');
-    if (!f) continue;
-    if (bits === undefined) list.addAddress(net!, f === 4 ? 'ipv4' : 'ipv6');
-    else list.addSubnet(net!, Number(bits), f === 4 ? 'ipv4' : 'ipv6');
+    if (!net || !f) continue;
+    if (bits === undefined) list.addAddress(net, f === 4 ? 'ipv4' : 'ipv6');
+    else list.addSubnet(net, Number(bits), f === 4 ? 'ipv4' : 'ipv6');
   }
   return list.check(addr, family === 4 ? 'ipv4' : 'ipv6');
 }
@@ -190,11 +190,12 @@ export class ApiKeysService {
   async authenticate(header: string | undefined, ip: string | null): Promise<ApiKeyAuth> {
     const refuse = () =>
       new UnauthorizedException({ code: 'INVALID_API_KEY', message: 'Invalid API key' });
-    const m = KEY.exec(header?.startsWith('Bearer ') ? header.slice(7).trim() : '');
-    if (!m) throw refuse();
-    const row = await this.engine.sql.apiKeyLookup(m[1]!);
+    const [, keyId, secret] =
+      KEY.exec(header?.startsWith('Bearer ') ? header.slice(7).trim() : '') ?? [];
+    if (!keyId || !secret) throw refuse();
+    const row = await this.engine.sql.apiKeyLookup(keyId);
     // Compared even when the key is unknown, so the time does not tell.
-    const ok = safeEqual(sha256Hex(m[2]!), row?.secret_hash ?? '0'.repeat(64));
+    const ok = safeEqual(sha256Hex(secret), row?.secret_hash ?? '0'.repeat(64));
     if (!row || !ok) throw refuse();
     if (row.revoked_at || new Date(row.expires_at) <= new Date()) throw refuse();
     const allowed = row.allowed_ips ? (JSON.parse(row.allowed_ips) as string[]) : [];

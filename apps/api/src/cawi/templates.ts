@@ -1,3 +1,5 @@
+import { must } from '@wansurvey/schema';
+
 /** E-mail kinds a project can word. */
 export const TEMPLATE_KINDS = ['invitation', 'reminder'] as const;
 export type TemplateKind = (typeof TEMPLATE_KINDS)[number];
@@ -80,7 +82,9 @@ export const DEFAULT_TEMPLATES: Record<string, Record<TemplateKind, Template>> =
 };
 
 export const defaultTemplate = (kind: TemplateKind, language: string): Template =>
-  (DEFAULT_TEMPLATES[language] ?? DEFAULT_TEMPLATES.es!)[kind];
+  (DEFAULT_TEMPLATES[language] ?? must(DEFAULT_TEMPLATES.es, 'the Spanish default templates'))[
+    kind
+  ];
 
 /**
  * Fills `{{case.field}}`, `{{link}}` and `{{unsubscribe}}`. Unknown or empty fields become
@@ -107,7 +111,7 @@ export function renderTemplate(
 export function templateProblems(t: Template): string[] {
   const out: string[] = [];
   for (const m of `${t.subject}\n${t.body}`.matchAll(/\{\{([^{}]*)\}\}/g)) {
-    const name = m[1]!.trim();
+    const name = must(m[1], 'the inside of a {{…}} variable').trim();
     if (name !== 'link' && name !== 'unsubscribe' && !/^case\.[a-zA-Z_]\w*$/.test(name))
       out.push(name);
   }

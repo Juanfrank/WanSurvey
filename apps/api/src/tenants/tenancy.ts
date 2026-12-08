@@ -6,6 +6,7 @@ import {
   ServiceUnavailableException,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { CONFIG, type AppConfig } from '../config.js';
 import { isUuid } from '../db/common.js';
 import { Engine } from '../db/engine.js';
@@ -47,9 +48,12 @@ export function pickSingleTenant(
       );
     return found.id.toLowerCase();
   }
-  const oldest = [...tenants].sort(
-    (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1),
-  )[0]!;
+  const oldest = must(
+    [...tenants].sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1),
+    )[0],
+    'an organisation (there is one at least)',
+  );
   return oldest.id.toLowerCase();
 }
 

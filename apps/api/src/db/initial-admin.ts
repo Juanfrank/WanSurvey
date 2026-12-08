@@ -1,4 +1,5 @@
 import { sql } from 'kysely';
+import { must } from '@wansurvey/schema';
 import { uuidv7 } from 'uuidv7';
 import { createMssqlDb } from './mssql/connection.js';
 import { sqlName } from './mssql/migrate.js';
@@ -54,7 +55,7 @@ export async function ensureInitialAdmin(
       }>`SELECT id FROM ${T('users')} WHERE email = ${email}`.execute(tx);
       if (known.rows.length) return 'present';
       const orgs = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM ${T('tenants')}`.execute(tx);
-      if (Number(orgs.rows[0]!.n) > 0) return 'ignored';
+      if (Number(must(orgs.rows[0], 'the count of organisations').n) > 0) return 'ignored';
       const tenantId = uuidv7();
       const userId = uuidv7();
       await sql`INSERT INTO ${T('tenants')} (id, name, slug) VALUES (${tenantId}, ${org.name}, ${org.slug})`.execute(

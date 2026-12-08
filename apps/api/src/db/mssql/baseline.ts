@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { must } from '@wansurvey/schema';
 import { sql, type Kysely } from 'kysely';
 import { createMssqlDb } from './connection.js';
 import { APP_USER, BASELINE_FILE, migrationFiles, runMssqlMigrations } from './migrate.js';
@@ -228,12 +229,17 @@ async function modules(db: Db): Promise<string[]> {
   // Functions and views in dependency order (a view may read a function and another view), then the rest.
   const first = mods.filter(early);
   const need = new Map(first.map((m) => [m.id, new Set<number>()]));
-  for (const d of deps) if (need.has(d.from) && need.has(d.to)) need.get(d.from)!.add(d.to);
+  for (const d of deps) {
+    const from = need.get(d.from);
+    if (from && need.has(d.to)) from.add(d.to);
+  }
   const ordered: typeof mods = [];
   const done = new Set<number>();
   while (ordered.length < first.length) {
     const next = first.filter(
-      (m) => !done.has(m.id) && [...need.get(m.id)!].every((x) => done.has(x)),
+      (m) =>
+        !done.has(m.id) &&
+        [...must(need.get(m.id), `the dependencies of ${m.name}`)].every((x) => done.has(x)),
     );
     if (!next.length) throw new Error('A cycle among the functions and views');
     for (const m of next) {
@@ -253,7 +259,7 @@ async function modules(db: Db): Promise<string[]> {
     const at = header.exec(text);
     if (!at) throw new Error(`No CREATE header in the definition of ${m.name}`);
     // Any comment before the header is dropped.
-    return `CREATE ${at[1]!.toUpperCase()} dbo.${m.name}${text.slice(at.index + at[0].length)}`;
+    return `CREATE ${must(at[1], `the kind of ${m.name}`).toUpperCase()} dbo.${m.name}${text.slice(at.index + at[0].length)}`;
   });
 }
 
@@ -322,7 +328,7 @@ export async function baselineOf(adminUrl: string): Promise<string> {
     );
     const files = migrationFiles();
     const batches = [
-      ...(await tables(db, collation!.c)),
+      ...(await tables(db, must(collation, "the database's collation").c)),
       ...(await foreignKeys(db)),
       ...(await indexes(db)),
       ...(await modules(db)),

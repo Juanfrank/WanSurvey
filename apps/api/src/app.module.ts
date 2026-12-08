@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { must } from '@wansurvey/schema';
 import { LoggerModule } from 'nestjs-pino';
 import { ApiKeysController } from './apikeys/api-keys.controller.js';
 import { ApiKeysService } from './apikeys/api-keys.service.js';
@@ -269,9 +270,14 @@ export class AppModule {
             (config.NODE_ENV === 'test'
               ? new MemoryMailer()
               : config.MAILER === 'file'
-                ? new FileMailer(config.MAIL_OUTBOX_DIR!)
+                ? new FileMailer(
+                    must(config.MAIL_OUTBOX_DIR, 'MAIL_OUTBOX_DIR (checked when MAILER=file)'),
+                  )
                 : config.MAILER === 'smtp'
-                  ? new SmtpMailer(config.SMTP_URL!, config.MAIL_FROM)
+                  ? new SmtpMailer(
+                      must(config.SMTP_URL, 'SMTP_URL (checked when MAILER=smtp)'),
+                      config.MAIL_FROM,
+                    )
                   : new ConsoleMailer(config.NODE_ENV !== 'production')),
         },
         {
@@ -281,9 +287,17 @@ export class AppModule {
             (config.NODE_ENV === 'test'
               ? new MemorySms()
               : config.SMS_PROVIDER === 'file'
-                ? new FileSms(config.SMS_OUTBOX_DIR!)
+                ? new FileSms(
+                    must(config.SMS_OUTBOX_DIR, 'SMS_OUTBOX_DIR (checked when SMS_PROVIDER=file)'),
+                  )
                 : config.SMS_PROVIDER === 'acs'
-                  ? new AcsSms(config.SMS_CONNECTION_STRING!, config.SMS_FROM!)
+                  ? new AcsSms(
+                      must(
+                        config.SMS_CONNECTION_STRING,
+                        'SMS_CONNECTION_STRING (checked when SMS_PROVIDER=acs)',
+                      ),
+                      must(config.SMS_FROM, 'SMS_FROM (checked when SMS_PROVIDER=acs)'),
+                    )
                   : new ConsoleSms(config.NODE_ENV !== 'production')),
         },
         Engine,
@@ -363,7 +377,10 @@ export class AppModule {
             opts.geocoder !== undefined
               ? opts.geocoder
               : config.GEOCODER === 'nominatim'
-                ? new NominatimGeocoder(config.GEOCODER_URL, config.GEOCODER_EMAIL!)
+                ? new NominatimGeocoder(
+                    config.GEOCODER_URL,
+                    must(config.GEOCODER_EMAIL, 'GEOCODER_EMAIL (checked when GEOCODER=nominatim)'),
+                  )
                 : null,
         },
         // Order matters: rate limiting first, then authentication/authorisation.

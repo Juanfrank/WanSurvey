@@ -9,6 +9,7 @@ import {
   type ContainerClient,
   type RequestPolicyFactory,
 } from '@azure/storage-blob';
+import { must } from '@wansurvey/schema';
 import type { AppConfig } from '../config.js';
 import { external } from '../common/log.js';
 
@@ -87,7 +88,7 @@ export class ManagedIdentity {
 
   async getToken(scopes: string | string[]) {
     if (this.cached && this.cached.expiresOnTimestamp - Date.now() > 5 * 60_000) return this.cached;
-    const scope = Array.isArray(scopes) ? scopes[0]! : scopes;
+    const scope = Array.isArray(scopes) ? must(scopes[0], 'a scope to ask a token for') : scopes;
     const resource = scope.replace(/\/\.default$/, '/');
     const endpoint = this.env.IDENTITY_ENDPOINT;
     const url = new URL(endpoint ?? 'http://169.254.169.254/metadata/identity/oauth2/token');

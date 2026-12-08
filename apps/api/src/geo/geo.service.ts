@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { CASES_REPO, type CasesRepo } from '../cases/cases-repo.js';
 import { GEOCODER, GeocoderBusyError, type Geocoder } from './geocoder.js';
 
@@ -50,6 +51,8 @@ export class GeoService {
 
   /** Starts a job over the given contacts; returns at once. */
   start(tenantId: string, projectId: string, todo: { id: string; value: string }[]): GeocodeJob {
+    // The caller answers GEOCODER_OFF first.
+    const geocoder = must(this.geocoder, 'a geocoder set up');
     const job: GeocodeJob = {
       running: true,
       total: todo.length,
@@ -62,12 +65,16 @@ export class GeoService {
       error: null,
     };
     this.jobs.set(this.key(tenantId, projectId), job);
-    void this.run(tenantId, job, todo);
+    void this.run(tenantId, job, todo, geocoder);
     return job;
   }
 
-  private async run(tenantId: string, job: GeocodeJob, todo: { id: string; value: string }[]) {
-    const geocoder = this.geocoder!;
+  private async run(
+    tenantId: string,
+    job: GeocodeJob,
+    todo: { id: string; value: string }[],
+    geocoder: Geocoder,
+  ) {
     for (const c of todo) {
       try {
         let point;

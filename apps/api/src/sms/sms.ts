@@ -20,8 +20,8 @@ export interface SmsMessage {
 /** A UUID made from a key (SHA-256, laid out as version 8): the same key, the same id. */
 export function uuidFromKey(key: string): string {
   const h = createHash('sha256').update(key).digest();
-  h[6] = (h[6]! & 0x0f) | 0x80;
-  h[8] = (h[8]! & 0x3f) | 0x80;
+  h.writeUInt8((h.readUInt8(6) & 0x0f) | 0x80, 6);
+  h.writeUInt8((h.readUInt8(8) & 0x3f) | 0x80, 8);
   const x = h.subarray(0, 16).toString('hex');
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 }
@@ -209,7 +209,8 @@ export function segments(text: string): {
   }
   if (gsm)
     return { count: units <= 160 ? 1 : Math.ceil(units / 153), encoding: 'gsm7', length: units };
-  const length = [...text].reduce((n, ch) => n + (ch.codePointAt(0)! > 0xffff ? 2 : 1), 0);
+  // A code point above U+FFFF is two UTF-16 units (a surrogate pair), as UCS-2 counts it.
+  const length = [...text].reduce((n, ch) => n + ch.length, 0);
   return { count: length <= 70 ? 1 : Math.ceil(length / 67), encoding: 'ucs2', length };
 }
 

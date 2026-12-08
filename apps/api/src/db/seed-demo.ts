@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { type CompiledQuestionnaire } from '@wansurvey/logic';
+import { must } from '@wansurvey/schema';
 import { sql, type Selectable, type Transaction } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import { hashPassword } from '../auth/auth.service.js';
@@ -38,17 +39,20 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
         db,
       );
     if (done.rows.length) return;
-    const v = (
-      await sql<
-        Pick<
-          Selectable<MssqlSchema['questionnaire_versions']>,
-          'id' | 'questionnaire_id' | 'compiled'
-        >
-      >`
+    const v = must(
+      (
+        await sql<
+          Pick<
+            Selectable<MssqlSchema['questionnaire_versions']>,
+            'id' | 'questionnaire_id' | 'compiled'
+          >
+        >`
         SELECT TOP 1 v.id, v.questionnaire_id, v.compiled FROM questionnaire_versions v
         JOIN questionnaires q ON q.id = v.questionnaire_id
         WHERE q.project_id = ${p.id} ORDER BY v.version DESC`.execute(db)
-    ).rows[0]!;
+      ).rows[0],
+      "the demo project's latest questionnaire version",
+    );
     const compiled = JSON.parse(v.compiled) as CompiledQuestionnaire;
     const hash = await hashPassword(password);
     // The daily figures, as the stats job computes them: per local day, mode and interviewer.
@@ -66,16 +70,19 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
     >();
     await db.transaction().execute(async (tx: Tx) => {
       const run = async (q: ReturnType<typeof sql>) => void (await q.execute(tx));
-      const main = (
-        await sql<
-          Pick<Selectable<MssqlSchema['users']>, 'id'>
-        >`SELECT id FROM users WHERE email = 'interviewer@demo.wansurvey.test'`.execute(tx)
-      ).rows[0]!;
+      const main = must(
+        (
+          await sql<
+            Pick<Selectable<MssqlSchema['users']>, 'id'>
+          >`SELECT id FROM users WHERE email = 'interviewer@demo.wansurvey.test'`.execute(tx)
+        ).rows[0],
+        'the demo interviewer',
+      );
       const team = [main.id];
       for (const [i, name] of TEAM.entries()) {
         const id = uuidv7();
         await run(sql`INSERT INTO users (id, email, name, first_name, status, password_hash)
-                      VALUES (${id}, ${`interviewer${i + 2}@demo.wansurvey.test`}, ${name}, ${name.split(' ')[0]!}, 'active', ${hash})`);
+                      VALUES (${id}, ${`interviewer${i + 2}@demo.wansurvey.test`}, ${name}, ${must(name.split(' ')[0], 'a first name')}, 'active', ${hash})`);
         await run(
           sql`INSERT INTO tenant_members (id, tenant_id, user_id, status) VALUES (${uuidv7()}, ${p.tenant_id}, ${id}, 'active')`,
         );
@@ -104,12 +111,12 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
         const caseId = uuidv7();
         const external = `D${String(n + 1).padStart(3, '0')}`;
         const mode = MODES[n % 7 < 3 ? 0 : n % 7 < 5 ? 1 : n % 7 < 6 ? 2 : 3];
-        const lost = n >= count ? LOST[n % LOST.length]! : null;
+        const lost = n >= count ? must(LOST[n % LOST.length], 'a lost disposition') : null;
         const interviewer = lost
-          ? team[1 + (n % (team.length - 1))]!
+          ? must(team[1 + (n % (team.length - 1))], 'an interviewer of the team')
           : mode === 'CAWI'
             ? null
-            : team[n % team.length]!;
+            : must(team[n % team.length], 'an interviewer of the team');
         const when = new Date(start + (n / (count + 12)) * 14 * day + (n % 5) * 3_600_000);
         const finalLost = lost && !['NO_ANSWER'].includes(lost);
         const sealed = seal({
@@ -125,7 +132,7 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
                               ${lost ? (finalLost ? 'finalised' : 'assigned') : 'finalised'}, ${lost ?? 'COMPLETE'},
                               ${interviewer}, ${interviewer ? at(when) : null}, ${mode === 'CATI' || lost ? 1 + (n % 3) : 0}, ${at(when)})`);
         if (mode === 'CATI' || lost) {
-          const caller = interviewer ?? team[1]!;
+          const caller = interviewer ?? must(team[1], 'a second interviewer');
           for (let a = 0; a < 1 + (n % 3); a++) {
             const last = a === n % 3;
             const from = new Date(when.getTime() - (3 - a) * 3_600_000);

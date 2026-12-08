@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
+import { must } from '@wansurvey/schema';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
 import {
@@ -261,12 +262,11 @@ export class CawiService implements OnModuleInit {
 
   /** The invitation id a derived identifier stands for; null when it is not one, or forged. */
   private fromDerivedId(value: string, purpose: LinkPurpose): string | null {
-    const m = DERIVED_ID.exec(value);
-    if (!m) return null;
-    const expected = Buffer.from(this.linkMac(m[1]!, purpose));
-    const given = Buffer.from(m[2]!);
+    const [, h, mac] = DERIVED_ID.exec(value) ?? [];
+    if (!h || !mac) return null;
+    const expected = Buffer.from(this.linkMac(h, purpose));
+    const given = Buffer.from(mac);
     if (!timingSafeEqual(expected, given)) return null;
-    const h = m[1]!;
     return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
   }
 
@@ -877,6 +877,7 @@ export class CawiService implements OnModuleInit {
       return { ...message, claim };
     });
     if (!prepared) return false;
+    const to = must(inv.email, 'the address of an invitation in the send queue');
     const token = decryptField(inv.tokenEnc, keysOf(this.config), SEALED.invitationToken(tenantId));
     // Which message this is: the invitation (0) or the reminder's number.
     const n = kind === 'invitation' ? 0 : prepared.claim.remindersSent + 1;
@@ -885,7 +886,7 @@ export class CawiService implements OnModuleInit {
         const firstName =
           typeof prepared.case.first_name === 'string' ? prepared.case.first_name : undefined;
         await this.sms.send({
-          to: inv.email!,
+          to,
           text: smsText(kind, inv.language, { link: this.clickUrl(token), firstName }),
           // Per message, attempt and first try: a resend after a crash repeats the request (the
           // provider drops it); one after a recorded failure, or long after, is a new request (I3).
@@ -899,7 +900,7 @@ export class CawiService implements OnModuleInit {
           unsubscribe: this.unsubscribeUrl(inv.id),
         });
         await this.mailer.send({
-          to: inv.email!,
+          to,
           subject: t.subject,
           text: t.body,
           html: htmlBody(t.body, prepared.settings.cawi.trackOpens ? this.pixelUrl(inv.id) : null),
@@ -944,7 +945,7 @@ export class CawiService implements OnModuleInit {
       }
     | null
   > {
-    if (await t.isSuppressed(inv.email!)) {
+    if (await t.isSuppressed(must(inv.email, 'the address of an invitation in the send queue'))) {
       await t.releaseLeases([inv.id], owner, true);
       return null;
     }
@@ -957,9 +958,9 @@ export class CawiService implements OnModuleInit {
       await t.releaseLeases([inv.id], owner, true);
       return null;
     }
+    const waveId = inv.waveId;
     const channel =
-      inv.waveId &&
-      (await once(`channel:${inv.waveId}`, () => t.waveChannel(inv.projectId, inv.waveId!)));
+      waveId && (await once(`channel:${waveId}`, () => t.waveChannel(inv.projectId, waveId)));
     const c = inv.caseId ? await t.caseSample(inv.caseId) : null;
     if (channel === 'sms') {
       // Only inside the calling hours of the respondent's time zone; otherwise it waits.
@@ -1090,7 +1091,11 @@ export class CawiService implements OnModuleInit {
       if (fieldedIn(compiled, 'CAWI'))
         return {
           questionnaireId,
-          version: { id: row.versionId, version: row.version!, compiled },
+          version: {
+            id: row.versionId,
+            version: must(row.version, 'the number of the published version'),
+            compiled,
+          },
         };
     }
     const target = await this.respondentTarget(t, questionnaireId, projectId);
@@ -1467,9 +1472,10 @@ export class CawiService implements OnModuleInit {
     const q = await tx.questionnaireState(questionnaireId);
     const code = closedCode(q?.state);
     if (!code) return questionnaireId;
-    if (code === 'QUESTIONNAIRE_COMPLETED' && q!.successorId) {
-      const next = await tx.questionnaireState(q!.successorId);
-      if (next?.state === 'active') return q!.successorId;
+    const successorId = q?.successorId;
+    if (code === 'QUESTIONNAIRE_COMPLETED' && successorId) {
+      const next = await tx.questionnaireState(successorId);
+      if (next?.state === 'active') return successorId;
     }
     let next: string | null = null;
     const link = await this.openLink(tx, projectId);
@@ -1517,7 +1523,7 @@ export class CawiService implements OnModuleInit {
     return this.repo.ofOpenLink(slug, async (tx, found) => {
       if (!found) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
       // The link, its questionnaire's state and latest version, in one query.
-      const l = (await tx.openLinkTarget(found.id))!;
+      const l = must(await tx.openLinkTarget(found.id), 'the open link found by its slug');
       if (l.projectClosed)
         throw new GoneException({ code: 'PROJECT_CLOSED', message: 'This survey is closed' });
       if (l.projectDraft) throw surveyNotOpen();
@@ -1563,8 +1569,8 @@ export function htmlBody(text: string, pixel: string | null) {
 function maskEmail(e: string | null) {
   if (!e) return null;
   if (!e.includes('@')) return maskPhone(e);
-  const [user, domain] = e.split('@');
-  return `${user!.slice(0, 2)}•••@${domain}`;
+  const [user = '', domain] = e.split('@');
+  return `${user.slice(0, 2)}•••@${domain}`;
 }
 
 /** Case fields a questionnaire reads (`case.<field>`, and the name fields `respondent.*` uses). */
@@ -1573,7 +1579,11 @@ export function caseFieldsFor(
   sample: Record<string, unknown>,
 ): Record<string, unknown> {
   const text = JSON.stringify(compiled.questionnaire);
-  const used = new Set([...text.matchAll(/\bcase\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!));
+  const used = new Set(
+    [...text.matchAll(/\bcase\.([A-Za-z_][A-Za-z0-9_]*)/g)]
+      .map((m) => m[1])
+      .filter((f) => f !== undefined),
+  );
   if (/\brespondent\./.test(text))
     for (const f of ['first_name', 'last_name', 'nombre', 'apellido']) used.add(f);
   return Object.fromEntries(Object.entries(sample).filter(([k]) => used.has(k)));

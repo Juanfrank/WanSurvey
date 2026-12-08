@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { AnalysisTx } from '../analysis/analysis-repo.js';
@@ -350,7 +351,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
       .orderBy('a.at', 'desc')
       .execute();
     for (const r of rows) {
-      const id = low(r.target_id!);
+      const id = low(must(r.target_id, 'the export of a download entry'));
       const d = out.get(id);
       if (d) d.count++;
       else out.set(id, { count: 1, last: { at: r.at, by: r.name || r.email || null } });

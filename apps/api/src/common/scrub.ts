@@ -41,6 +41,7 @@ export function scrub(text: string, max = 2000): string {
     .replace(/(duplicate key value is )\([^)]*\)/gi, '$1([value])')
     // 7 or more digits, with the separators of a phone number or an identity card
     .replace(/\+?\d[\d\s().-]{5,}\d/g, (m) => (m.replace(/\D/g, '').length >= 7 ? '[number]' : m));
-  out = out.replace(/\uE000(\d+)\uE001/g, (_m, i: string) => keep[Number(i)]!);
+  // The text itself may hold the same marks: a number nothing was held under stays as it is.
+  out = out.replace(/\uE000(\d+)\uE001/g, (m, i: string) => keep[Number(i)] ?? m);
   return long || out.length > max ? `${out.slice(0, max)}…` : out;
 }

@@ -3,6 +3,7 @@ import {
   CONFIRMED_STEPS,
   MANAGE_PROJECT,
   MODES,
+  must,
   SETUP_STEPS,
   SetupProgress,
   roleMatrix,
@@ -128,7 +129,10 @@ export function computeSetup(
   );
   // Opening: still a draft, with steps missing (`steps`) or only waiting to be opened
   // (`confirmation`).
-  const open = steps.find((x) => x.step === 'open')!;
+  const open = must(
+    steps.find((x) => x.step === 'open'),
+    'the opening step',
+  );
   if (project.status === 'draft') {
     open.state = 'todo';
     open.missing = [ready ? 'confirmation' : 'steps'];

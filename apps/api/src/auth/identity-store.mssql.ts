@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { must } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -162,6 +163,6 @@ export class IdentityStore {
         .insertInto('tenant_sso')
         .values({ tenant_id: tenantId, ...values })
         .execute();
-    return (await this.sso(tx, tenantId))!;
+    return must(await this.sso(tx, tenantId), 'the SSO settings just written');
   }
 }

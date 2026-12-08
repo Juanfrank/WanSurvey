@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { must } from '@wansurvey/schema';
 import { sql, type Selectable } from 'kysely';
 import type { AuthContext } from '../common/auth-context.js';
 import { CONFIG, type AppConfig } from '../config.js';
@@ -39,7 +40,7 @@ export function messageFor(
 ): { title: string; body: string; url: string; tag: string } {
   const n = data.count ?? 1;
   const es = !lang.startsWith('en');
-  const text: Record<string, [string, string]> = {
+  const text: Record<PushCategory | 'test', [string, string]> = {
     callbacks: es
       ? [
           'Llamadas pendientes',
@@ -62,7 +63,7 @@ export function messageFor(
       ? ['Notificaciones activadas', 'Así se verán los avisos de WanSurvey.']
       : ['Notifications on', 'This is how WanSurvey notices will look.'],
   };
-  const [title, body] = text[category]!;
+  const [title, body] = text[category];
   return { title, body, url: data.url, tag: category };
 }
 
@@ -277,9 +278,10 @@ export class PushService implements OnModuleInit {
           ttl: String(TTL_SECONDS),
           urgency: 'normal',
           authorization: await vapidAuthorization(s.endpoint, {
-            publicKey: this.config.VAPID_PUBLIC_KEY!,
-            privateKey: this.config.VAPID_PRIVATE_KEY!,
-            subject: this.config.VAPID_SUBJECT!,
+            // All three or none (the configuration checks it), and none sends nothing.
+            publicKey: must(this.config.VAPID_PUBLIC_KEY, 'VAPID_PUBLIC_KEY'),
+            privateKey: must(this.config.VAPID_PRIVATE_KEY, 'VAPID_PRIVATE_KEY'),
+            subject: must(this.config.VAPID_SUBJECT, 'VAPID_SUBJECT'),
           }),
         });
         if (status >= 200 && status < 300) ok++;

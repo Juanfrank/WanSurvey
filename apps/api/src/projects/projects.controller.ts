@@ -149,9 +149,9 @@ export class ProjectsController {
         return (await t.projects())
           .filter((p) => can(ctx.memberships, 'projects.read', p.id))
           .map(withSettings);
-      const ids = ctx.memberships
-        .filter((m) => m.projectId !== null && can([m], 'projects.read', m.projectId))
-        .map((m) => m.projectId!);
+      const ids = ctx.memberships.flatMap((m) =>
+        m.projectId !== null && can([m], 'projects.read', m.projectId) ? [m.projectId] : [],
+      );
       return (await t.projects(ids)).map(withSettings);
     });
   }
@@ -253,7 +253,8 @@ export class ProjectsController {
       }
       // Fieldwork fields left out keep their value: a client that sends only the target does
       // not clear the planned dates.
-      if (body.settings?.fieldwork && sent?.fieldwork) {
+      const sentFieldwork = sent?.fieldwork;
+      if (body.settings?.fieldwork && sentFieldwork) {
         const current = await t.project(id);
         if (!current)
           throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
@@ -261,19 +262,19 @@ export class ProjectsController {
         body.settings.fieldwork = {
           ...projectSettings(current.settings).fieldwork,
           ...Object.fromEntries(
-            Object.entries(given).filter(([k]) => Object.hasOwn(sent.fieldwork!, k)),
+            Object.entries(given).filter(([k]) => Object.hasOwn(sentFieldwork, k)),
           ),
         };
         // A client that only knows the older hours or days sets the deadline with them: the
         // newer rule, which would win over them, goes.
         const legacy = ['caseExpiryHours', 'caseExpiryDays'].some((k) =>
-          Object.hasOwn(sent.fieldwork!, k),
+          Object.hasOwn(sentFieldwork, k),
         );
-        if (legacy && !Object.hasOwn(sent.fieldwork, 'caseExpiry'))
+        if (legacy && !Object.hasOwn(sentFieldwork, 'caseExpiry'))
           body.settings.fieldwork.caseExpiry = null;
         // And the other way: a client that sets the rule (or none) leaves no older hours or days
         // behind, which would count again once the rule is null.
-        if (!legacy && Object.hasOwn(sent.fieldwork, 'caseExpiry')) {
+        if (!legacy && Object.hasOwn(sentFieldwork, 'caseExpiry')) {
           body.settings.fieldwork.caseExpiryHours = null;
           body.settings.fieldwork.caseExpiryDays = null;
         }
