@@ -1,4 +1,4 @@
-import { own, type InterviewSession } from '@wansurvey/logic';
+import { own, parseKey, type InterviewSession } from '@wansurvey/logic';
 import type { Question } from '@wansurvey/schema';
 import type { TFunction } from 'i18next';
 import { useId, type ReactNode } from 'react';
@@ -7,8 +7,11 @@ import { must } from '@wansurvey/schema';
 
 const MASK = '•••';
 
-/** The variable name of an answer key (`HH[2].M_AGE` → `M_AGE`). */
-const nameOf = (key: string) => key.replace(/\[.*$/s, '').replace(/^.*\./s, '');
+/**
+ * The variable name of an answer key (`HH[2].M_AGE` → `M_AGE`); a key that is not an answer key
+ * stays as it is.
+ */
+export const nameOf = (key: string) => parseKey(key)?.name ?? key;
 
 function questionOf(session: InterviewSession, name: string): Question | null {
   const info = own(session.compiled.vars, name);

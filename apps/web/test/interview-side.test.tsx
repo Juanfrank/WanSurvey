@@ -3,7 +3,13 @@ import { household } from '@wansurvey/fixtures';
 import { compile, createInterview, respondentFromCase } from '@wansurvey/logic';
 import { describe, expect, it } from 'vitest';
 import { sectionsOf } from '../src/interview/InterviewPage.js';
-import { AnswersSoFar, FieldworkData, fieldLabel, SampleData } from '../src/interview/side.js';
+import {
+  AnswersSoFar,
+  FieldworkData,
+  fieldLabel,
+  nameOf,
+  SampleData,
+} from '../src/interview/side.js';
 import i18n from 'i18next';
 
 const sample = { region: 2, city: 'Arequipa', first_name: 'Juan', zone_code: 'Z1' };
@@ -17,6 +23,12 @@ const start = () =>
   });
 
 describe('interviewer side panel', () => {
+  it('reads the question of an answer inside a roster, at any depth', () => {
+    expect(nameOf('Q5')).toBe('Q5');
+    expect(nameOf('HH[2].M_AGE')).toBe('M_AGE');
+    expect(nameOf('HH[2].VISITS[1].DATE')).toBe('DATE');
+  });
+
   it('marks the section current on its opening text', () => {
     const s = start();
     expect(s.currentKey()).toBe('A0_CONSENT_TEXT');
