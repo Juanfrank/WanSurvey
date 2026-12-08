@@ -14,6 +14,15 @@ const SCHEMA_FILE = fileURLToPath(new URL('../../src/db/mssql/schema.ts', import
  */
 const KNOWN: Record<string, string> = {};
 
+/**
+ * Tables of the database schema.ts leaves out on purpose, and why. Every other table must be in
+ * the file.
+ */
+const UNDESCRIBED: Record<string, string> = {
+  'bi_*':
+    'The Power BI model: filled by procedures (stats/bi-store.mssql.ts) and read by outside tools, never through Kysely.',
+};
+
 describe.skipIf(!configured)('SQL Server: schema.ts describes the migrated database', () => {
   let db: Kysely<Record<string, never>>;
   beforeAll(async () => {
@@ -24,7 +33,7 @@ describe.skipIf(!configured)('SQL Server: schema.ts describes the migrated datab
     await db.destroy();
   });
 
-  it('every table and column of MssqlSchema exists, with its nullability and kind', async () => {
+  it('every table and column of MssqlSchema exists, with its nullability, kind and insert defaults', async () => {
     const file = readSchemaFile(SCHEMA_FILE);
     const { rows } = await sql<{
       table: string;
@@ -32,19 +41,22 @@ describe.skipIf(!configured)('SQL Server: schema.ts describes the migrated datab
       type: string;
       nullable: boolean;
       json: boolean;
+      filled: boolean;
     }>`
       SELECT o.name AS [table], c.name AS [column], t.name AS [type], c.is_nullable AS nullable,
              CAST(CASE WHEN EXISTS (
                SELECT 1 FROM sys.check_constraints k
                WHERE k.parent_object_id = c.object_id
                  AND CHARINDEX(N'isjson([' + c.name + N'])', k.definition) > 0
-             ) THEN 1 ELSE 0 END AS bit) AS json
+             ) THEN 1 ELSE 0 END AS bit) AS json,
+             CAST(CASE WHEN c.default_object_id <> 0 OR c.is_identity = 1 OR c.is_computed = 1
+               THEN 1 ELSE 0 END AS bit) AS filled
       FROM sys.columns c
       JOIN sys.objects o ON o.object_id = c.object_id AND o.type = 'U'
       JOIN sys.types t ON t.user_type_id = c.system_type_id
       WHERE SCHEMA_NAME(o.schema_id) = 'dbo' AND o.name <> '__migrations'`.execute(db);
     const columns: DbColumn[] = rows;
-    const { mismatches, unmentioned } = compareSchema(file, columns, KNOWN);
+    const { mismatches, unmentioned } = compareSchema(file, columns, KNOWN, UNDESCRIBED);
     // Not an error: the code need not read every table or column through Kysely.
     if (unmentioned.length)
       console.info(

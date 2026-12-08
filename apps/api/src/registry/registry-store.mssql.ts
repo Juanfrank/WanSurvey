@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import { contactSeal } from '../common/keys.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 
 export type ContactKind = 'phone' | 'email';
 
@@ -49,18 +50,19 @@ export interface ParticipationRow {
   source: string;
 }
 
-interface RawNoContact {
-  id: string;
-  kind: ContactKind;
-  value: string;
-  channels: string | null;
-  reason: string;
-  source: string;
-  note: string | null;
-  expires_at: Date | null;
-  created_at: Date;
-  lifted_at: Date | null;
-}
+/** A no-contact row as read; `kind` is only ever written from the validated input. */
+type RawNoContact = Pick<
+  Selectable<MssqlSchema['no_contact']>,
+  | 'id'
+  | 'value'
+  | 'channels'
+  | 'reason'
+  | 'source'
+  | 'note'
+  | 'expires_at'
+  | 'created_at'
+  | 'lifted_at'
+> & { kind: ContactKind };
 
 const toRow = (tenantId: string, r: RawNoContact): NoContactRow => ({
   id: r.id,
@@ -279,15 +281,12 @@ export class RegistryStore {
     tenantId: string,
     value: string,
   ): Promise<ParticipationRow[]> {
-    const res = await sql<{
-      kind: ContactKind;
-      value: string;
-      channel: string;
-      occurred_at: Date;
-      result: string | null;
-      project_name: string | null;
-      source: string;
-    }>`SELECT TOP (200) kind, value, channel, occurred_at, result, project_name, source
+    const res = await sql<
+      Pick<
+        Selectable<MssqlSchema['participations']>,
+        'value' | 'channel' | 'occurred_at' | 'result' | 'project_name' | 'source'
+      > & { kind: ContactKind }
+    >`SELECT TOP (200) kind, value, channel, occurred_at, result, project_name, source
        FROM participations
        WHERE tenant_id = ${tenantId}
          AND (value_hash = ${contactSeal.hash(value)} OR (value_hash IS NULL AND value = ${value}))

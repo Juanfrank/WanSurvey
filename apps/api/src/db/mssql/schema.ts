@@ -15,6 +15,8 @@ type InstantOrNull = ColumnType<
 type Given = ColumnType<Date, Date | string, Date | string>;
 /** JSON kept as text (ISJSON-checked), as the driver returns it. */
 type JsonText = ColumnType<string, string | undefined, string>;
+/** JSON text with no default: the writer gives it. */
+type JsonGiven = ColumnType<string, string, string>;
 
 /**
  * The tables of the schema the code reads and writes through Kysely (migrations in `mssql/`).
@@ -172,7 +174,7 @@ export interface MssqlSchema {
     tenant_id: string;
     project_id: string;
     name: string;
-    draft: JsonText;
+    draft: JsonGiven;
     draft_revision: Generated<number>;
     state: Generated<string>;
     state_changed_at: InstantOrNull;
@@ -187,8 +189,8 @@ export interface MssqlSchema {
     questionnaire_id: string;
     version: number;
     status: Generated<string>;
-    definition: JsonText;
-    compiled: JsonText;
+    definition: JsonGiven;
+    compiled: JsonGiven;
     hash: string;
     mapping: string | null;
     published_by: string | null;
@@ -200,7 +202,7 @@ export interface MssqlSchema {
     tenant_id: string;
     questionnaire_id: string;
     name: string;
-    scenario: JsonText;
+    scenario: JsonGiven;
     created_by: string | null;
     updated_at: Instant;
   };
@@ -471,7 +473,7 @@ export interface MssqlSchema {
     fingerprint: string;
     response: string | null;
     created_at: Instant;
-    expires_at: Instant;
+    expires_at: Given;
   };
   interview_answer_events: {
     id: string;
@@ -714,7 +716,7 @@ export interface MssqlSchema {
     scopes: string;
     project_id: string | null;
     allowed_ips: string | null;
-    expires_at: Instant;
+    expires_at: Given;
     created_by: string;
     created_at: Instant;
     last_used_at: InstantOrNull;
@@ -871,5 +873,61 @@ export interface MssqlSchema {
     expires_at: InstantOrNull;
     revoked_at: InstantOrNull;
     approved_only: Generated<boolean>;
+  };
+  /** Settings for the whole installation, read and written only through
+   * the procedures `app_setting_get` and `app_setting_set` (mssql/0025). */
+  app_settings: {
+    key: string;
+    value: string | null;
+    updated_at: Instant;
+    updated_by: string | null;
+  };
+  /** The organisation's no-contact list, by channel (mssql/0034; values sealed since 0041). */
+  no_contact: {
+    id: string;
+    tenant_id: string;
+    kind: string;
+    /** Sealed: opened with `contactSeal` (contacts/seal.ts). */
+    value: string;
+    /** JSON array of channels (ISJSON-checked); null means every channel. */
+    channels: string | null;
+    reason: string;
+    source: string;
+    note: string | null;
+    expires_at: InstantOrNull;
+    created_by: string | null;
+    created_at: Instant;
+    lifted_at: InstantOrNull;
+    lifted_by: string | null;
+    value_hash: string | null;
+  };
+  /** Past participations of a contact value, from the history loads and the outcomes. */
+  participations: {
+    id: string;
+    tenant_id: string;
+    kind: string;
+    value: string;
+    channel: string;
+    occurred_at: Given;
+    result: string | null;
+    project_name: string | null;
+    source: string;
+    case_id: string | null;
+    created_at: Instant;
+    value_hash: string | null;
+  };
+  /** A request to publish a questionnaire's draft, and its decision. */
+  publish_requests: {
+    id: string;
+    tenant_id: string;
+    questionnaire_id: string;
+    draft_revision: number;
+    status: Generated<string>;
+    note: string | null;
+    requested_by: string;
+    requested_at: Instant;
+    decided_by: string | null;
+    decided_at: InstantOrNull;
+    decision_note: string | null;
   };
 }

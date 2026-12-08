@@ -5,7 +5,7 @@ import ts from 'typescript';
  * comparison with the columns of the migrated database (schema-file.test.ts).
  */
 
-/** How a column comes back from the driver, coarsely. `json` is text the file calls JSON. */
+/** How a column comes back from the driver, coarsely. `json` is text the file calls JSON (`JsonText`, `JsonGiven`). */
 export type Kind = 'string' | 'number' | 'boolean' | 'Date' | 'Buffer' | 'json';
 
 export interface FileColumn {
@@ -14,6 +14,8 @@ export interface FileColumn {
   nullable: boolean;
   /** The distinct kinds of the non-null part of the read type; anything else by its name. */
   kinds: string[];
+  /** An insert through Kysely may leave the column out (Generated, Instant, or nullable). */
+  insertOptional: boolean;
 }
 
 export interface DbColumn {
@@ -24,6 +26,8 @@ export interface DbColumn {
   nullable: boolean;
   /** A CHECK constraint on the table calls ISJSON on the column. */
   json: boolean;
+  /** The database fills the column when an insert leaves it out: a default, identity or computed. */
+  filled: boolean;
 }
 
 /** The tables of `MssqlSchema` in the file, and their columns. */
@@ -52,7 +56,13 @@ export function readSchemaFile(path: string): Map<string, Map<string, FileColumn
   const jsonAlias = file.statements.find(
     (s): s is ts.TypeAliasDeclaration => ts.isTypeAliasDeclaration(s) && s.name.text === 'JsonText',
   );
-  const jsonType = jsonAlias && checker.getTypeAtLocation(jsonAlias.name);
+  const jsonGivenAlias = file.statements.find(
+    (s): s is ts.TypeAliasDeclaration =>
+      ts.isTypeAliasDeclaration(s) && s.name.text === 'JsonGiven',
+  );
+  const jsonTypes = [jsonAlias, jsonGivenAlias].flatMap((alias) =>
+    alias ? [checker.getTypeAtLocation(alias.name)] : [],
+  );
 
   /** Kysely's read type of a column: the select side of a ColumnType, union by union. */
   const selectParts = (t: ts.Type): ts.Type[] =>
@@ -61,6 +71,14 @@ export function readSchemaFile(path: string): Map<string, Map<string, FileColumn
       if (!select) return [part];
       const s = checker.getTypeOfSymbol(select);
       return s.isUnion() ? s.types : [s];
+    });
+  /** Kysely's insert type: the insert side of a ColumnType, or the plain type. */
+  const insertParts = (t: ts.Type): ts.Type[] =>
+    (t.isUnion() ? t.types : [t]).flatMap((part) => {
+      const insert = part.getProperty('__insert__');
+      if (!insert) return [part];
+      const i = checker.getTypeOfSymbol(insert);
+      return i.isUnion() ? i.types : [i];
     });
   const kindOf = (t: ts.Type): string => {
     if (t.flags & ts.TypeFlags.StringLike) return 'string';
@@ -78,12 +96,14 @@ export function readSchemaFile(path: string): Map<string, Map<string, FileColumn
       const t = checker.getTypeOfSymbol(column);
       const parts = selectParts(t);
       const nonNull = parts.filter((p) => !(p.flags & ts.TypeFlags.Null));
-      const kinds =
-        jsonType && t === jsonType ? ['json'] : [...new Set(nonNull.map(kindOf))].sort();
+      const kinds = jsonTypes.includes(t) ? ['json'] : [...new Set(nonNull.map(kindOf))].sort();
       columns.set(column.getName(), {
         text: parts.map((p) => checker.typeToString(p)).join(' | '),
         nullable: nonNull.length < parts.length,
         kinds,
+        insertOptional: insertParts(t).some(
+          (p) => (p.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0,
+        ),
       });
     }
     tables.set(table.getName(), columns);
@@ -127,7 +147,7 @@ export function kindOfSqlType(type: string): Exclude<Kind, 'json'> | null {
 export interface Comparison {
   /** Every disagreement, one line each, `table.column: …`. */
   mismatches: string[];
-  /** Tables and columns of the database the file does not mention (information only). */
+  /** Columns of described tables the file does not mention (information only). */
   unmentioned: string[];
 }
 
@@ -139,6 +159,11 @@ export function compareSchema(
   file: Map<string, Map<string, FileColumn>>,
   db: DbColumn[],
   known: Record<string, string> = {},
+  /**
+   * Database tables the file need not describe, and why: a name, or a prefix ending in `*`.
+   * Any other table of the database missing from the file is a mismatch.
+   */
+  undescribed: Record<string, string> = {},
 ): Comparison {
   const dbTables = new Map<string, Map<string, DbColumn>>();
   for (const c of db) {
@@ -164,6 +189,11 @@ export function compareSchema(
         continue;
       }
       const sqlType = `${real.type} ${real.nullable ? 'NULL' : 'NOT NULL'}${real.json ? ' (ISJSON)' : ''}`;
+      if (col.insertOptional && !real.nullable && !real.filled)
+        add(
+          key,
+          `an insert may leave it out (${col.text}), but the database column is ${sqlType} with no default`,
+        );
       if (col.nullable !== real.nullable)
         add(key, `the file reads ${col.text}, the database column is ${sqlType}`);
       const expected = kindOfSqlType(real.type);
@@ -187,12 +217,25 @@ export function compareSchema(
     if (!(key in known)) mismatches.push(...problems.map((p) => `${key}: ${p}`));
   for (const key of Object.keys(known))
     if (!found.has(key)) mismatches.push(`${key}: listed as a known exception, but it now agrees`);
+  for (const name of Object.keys(undescribed)) {
+    const matches = [...dbTables.keys()].filter((table) =>
+      name.endsWith('*') ? table.startsWith(name.slice(0, -1)) : table === name,
+    );
+    if (!matches.length) mismatches.push(`${name}: listed as undescribed, but no such table`);
+    else if (matches.some((table) => file.has(table)))
+      mismatches.push(`${name}: listed as undescribed, but the file describes it`);
+  }
 
+  const excused = (table: string) =>
+    Object.keys(undescribed).some((name) =>
+      name.endsWith('*') ? table.startsWith(name.slice(0, -1)) : table === name,
+    );
   const unmentioned: string[] = [];
   for (const [table, columns] of dbTables) {
     const described = file.get(table);
-    if (!described) unmentioned.push(table);
-    else
+    if (!described) {
+      if (!excused(table)) mismatches.push(`${table}: a table of the database not in the file`);
+    } else
       for (const name of columns.keys())
         if (!described.has(name)) unmentioned.push(`${table}.${name}`);
   }

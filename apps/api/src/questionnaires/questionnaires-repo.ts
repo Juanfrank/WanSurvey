@@ -89,24 +89,13 @@ export interface ApprovalView {
 }
 
 /**
- * A row of `publish_requests` (a table outside `MssqlSchema`, read only by raw queries here) with
- * the names of the people (`approvalColumns`; null when the person is gone or not decided yet).
+ * A row of `publish_requests` with the names of the people (`approvalColumns`; null when the
+ * person is gone or not decided yet).
  */
-interface ApprovalRow {
-  id: string;
-  tenant_id: string;
-  questionnaire_id: string;
-  draft_revision: number;
-  status: string;
-  note: string | null;
-  requested_by: string;
-  requested_at: Date;
-  decided_by: string | null;
-  decided_at: Date | null;
-  decision_note: string | null;
+type ApprovalRow = Selectable<MssqlSchema['publish_requests']> & {
   requested_by_name: string | null;
   decided_by_name: string | null;
-}
+};
 
 export interface QuestionnairesTx {
   // ─── Questionnaires ─────────────────────────────────────────────────────────────────

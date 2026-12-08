@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import { Engine } from '../db/engine.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 
 export interface StoredSetting {
   value: string;
@@ -17,11 +18,9 @@ export class AppSettingsService {
   constructor(@Inject(Engine) private readonly engine: Engine) {}
 
   async get(key: string): Promise<StoredSetting | null> {
-    const res = await sql<{
-      value: string | null;
-      updated_at: Date;
-      updated_by: string | null;
-    }>`EXEC app_setting_get ${key}`.execute(this.engine.sql.db);
+    const res = await sql<
+      Pick<Selectable<MssqlSchema['app_settings']>, 'value' | 'updated_at' | 'updated_by'>
+    >`EXEC app_setting_get ${key}`.execute(this.engine.sql.db);
     const row = res.rows[0];
     if (!row || row.value === null) return null;
     return { value: row.value, updatedAt: new Date(row.updated_at), updatedBy: row.updated_by };
