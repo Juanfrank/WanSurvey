@@ -108,8 +108,11 @@ export class ImportsController {
     @Auth() ctx: AuthContext,
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @UploadedFile() file: UploadedSample | undefined,
+    // Form fields as multer read them, unchecked: text, a list when repeated, or no body at all.
     @Body()
-    body: { sheet?: string; target?: string; sourceLabel?: string; questionnaireId?: string },
+    body:
+      | { sheet?: unknown; target?: unknown; sourceLabel?: unknown; questionnaireId?: unknown }
+      | undefined,
   ) {
     if (!file)
       throw new BadRequestException({

@@ -181,7 +181,10 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
   }
 
   async funnel(projectId: string) {
-    const res = await ksql<Awaited<ReturnType<LiveTx['funnel']>>>`
+    // SUM over no rows is NULL: a project without invitations.
+    const res = await ksql<
+      Omit<Awaited<ReturnType<LiveTx['funnel']>>, 'bounced'> & { bounced: number | null }
+    >`
       SELECT COUNT(*) AS total, COUNT(sent_at) AS sent, COUNT(opened_at) AS opened,
              COUNT(started_at) AS started, COUNT(completed_at) AS completed,
              SUM(CASE WHEN bounce_type = 'hard' THEN 1 ELSE 0 END) AS bounced
@@ -250,7 +253,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
         userId: low(r.user_id),
         name: '',
         pending: r.pending,
-        flagged: r.flagged ?? 0,
+        flagged: r.flagged,
         kinds: {},
       });
     for (const r of res.rows) {

@@ -3,11 +3,12 @@ import { sql, type Selectable } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { idOrder } from '../db/mssql/order.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * The questionnaire vertical's data access on SQL Server (Kysely), for the controller. Every method takes the transaction of `MssqlDatabase.withTenant`, so the
  * security policy filters by organisation. JSON columns are JSON text: written with
- * JSON.stringify and read with `json`.
+ * JSON.stringify and read with `readJson`.
  */
 export type QuestionnaireRow = Omit<Selectable<MssqlSchema['questionnaires']>, 'draft'> & {
   draft: Record<string, unknown>;
@@ -16,9 +17,6 @@ export type VersionRow = Omit<
   Selectable<MssqlSchema['questionnaire_versions']>,
   'definition' | 'compiled' | 'mapping'
 > & { definition: Record<string, unknown>; compiled: Record<string, unknown>; mapping: unknown };
-
-export const json = <T = unknown>(text: string | null): T =>
-  text === null ? (null as T) : JSON.parse(text);
 
 /** The draft was changed by someone else since `baseRevision` was read. */
 export class DraftConflict extends Error {
@@ -29,14 +27,14 @@ export class DraftConflict extends Error {
 
 const toQuestionnaire = (r: Selectable<MssqlSchema['questionnaires']>): QuestionnaireRow => ({
   ...r,
-  draft: json(r.draft),
+  draft: readJson(r.draft),
 });
 
 const toVersion = (r: Selectable<MssqlSchema['questionnaire_versions']>): VersionRow => ({
   ...r,
-  definition: json(r.definition),
-  compiled: json(r.compiled),
-  mapping: json(r.mapping),
+  definition: readJson(r.definition),
+  compiled: readJson(r.compiled),
+  mapping: readJson(r.mapping),
 });
 
 export class QuestionnaireStore {
@@ -286,7 +284,7 @@ export class QuestionnaireStore {
       .where('questionnaire_id', '=', questionnaireId)
       .orderBy('name')
       .execute();
-    return rows.map((r) => ({ ...r, scenario: json(r.scenario) }));
+    return rows.map((r) => ({ ...r, scenario: readJson(r.scenario) }));
   }
 
   async deleteScenario(tx: MssqlTx, questionnaireId: string, id: string): Promise<void> {
@@ -427,8 +425,8 @@ export class QuestionnaireStore {
     const rows = await q.orderBy('name').execute();
     return rows.map((r) => ({
       ...r,
-      tags: json<string[]>(r.tags),
-      languages: json<string[]>(r.languages),
+      tags: readJson<string[]>(r.tags),
+      languages: readJson<string[]>(r.languages),
     }));
   }
 

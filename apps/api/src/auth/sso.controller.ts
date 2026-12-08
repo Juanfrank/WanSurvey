@@ -25,7 +25,7 @@ import {
   type AuthContext,
 } from '../common/auth-context.js';
 import { Tenancy } from '../tenants/tenancy.js';
-import { SESSION_COOKIE, setSessionCookies } from '../common/cookies.js';
+import { requestCookie, SESSION_COOKIE, setSessionCookies } from '../common/cookies.js';
 import { encryptField } from '../common/crypto.js';
 import { keysOf, SEALED } from '../common/keys.js';
 import { ZodPipe } from '../common/zod.js';
@@ -103,12 +103,12 @@ abstract class SsoCallbackBase {
   protected async finish(q: z.infer<typeof CallbackQuery>, req: Request, res: Response) {
     let tenantId: string | null = null;
     try {
-      const st = this.sso.readState(req.cookies?.[SSO_STATE_COOKIE], q.state);
+      const st = this.sso.readState(requestCookie(req, SSO_STATE_COOKIE), q.state);
       tenantId = st.tenantId;
       if (q.error || !q.code)
         throw new SsoError(q.error ? 'microsoft_error' : 'missing_code', st.tenantId);
       const result = await this.sso.callback(st, q.code, client(req), () =>
-        this.sso.signedInUser(req.cookies?.[SESSION_COOKIE]),
+        this.sso.signedInUser(requestCookie(req, SESSION_COOKIE)),
       );
       res.clearCookie(SSO_STATE_COOKIE, { path: SSO_COOKIE_PATH });
       setSessionCookies(res, this.config, result.cookie, result.csrfToken);

@@ -180,7 +180,8 @@ class LoggingPool<T> extends Tarn.Pool<T> {
       // known and every connection is checked as before.
       create: (...args: Parameters<typeof create>) => {
         made = undefined;
-        const pending = create(...args);
+        // Tarn types `create` as returning `any`; Kysely's returns the connection, in a promise.
+        const pending = create(...args) as T | Promise<T>;
         const driver = made as Tedious.Connection | undefined;
         made = undefined;
         return Promise.resolve(pending).then((r) => {
@@ -196,7 +197,7 @@ class LoggingPool<T> extends Tarn.Pool<T> {
         return validate(r);
       },
     });
-    this.close = opts.destroy ?? (() => undefined);
+    this.close = opts.destroy;
     let last = 0;
     let quiet = 0;
     this.on('createFail', (_id, err) => {

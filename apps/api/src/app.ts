@@ -52,7 +52,8 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
     await shutdown.close();
   };
   // Nest's `dispose`, after `beforeApplicationShutdown` has ended the live streams.
-  const closeServer = adapter.close.bind(adapter);
+  // Typed `any` by Nest; Express's adapter returns a promise, or nothing when no server listens.
+  const closeServer = adapter.close.bind(adapter) as () => Promise<unknown> | undefined;
   adapter.close = async () => {
     await shutdown.streamsEnded();
     return closeServer();

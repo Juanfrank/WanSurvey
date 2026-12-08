@@ -31,7 +31,8 @@ interface DriverError {
 
 /** What went wrong with the database, from the error the driver gave. */
 export function classify(e: unknown): 'unreachable' | 'login_failed' | 'not_visible' | 'other' {
-  const err = e as DriverError;
+  // Anything can be thrown, `null` and `undefined` included.
+  const err = e as DriverError | null | undefined;
   const inner = err?.originalError ?? err?.cause ?? err;
   const code = String(err?.code ?? inner?.code ?? '');
   const number = Number(err?.number ?? inner?.number ?? 0);

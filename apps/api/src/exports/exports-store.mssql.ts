@@ -7,6 +7,7 @@ import { COUNTED } from '../review/review-store.mssql.js';
 import { dayStart, nextDay } from '../stats/zoned-day.js';
 import { enqueuePush } from '../push/outbox.js';
 import { enqueueEvent } from '../webhooks/outbox.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * Exports on SQL Server (Kysely): the jobs the worker builds, the pages of interviews an export
@@ -19,8 +20,6 @@ export type ExportRow = Omit<Selectable<MssqlSchema['exports']>, 'options' | 'fi
 
 export const EXPORT_MAX_ATTEMPTS = 3;
 export const EXPORT_STUCK_MS = 15 * 60_000;
-
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 /** What a page of interviews is read with. */
 export interface DataFilter {
@@ -106,7 +105,7 @@ export class ExportsStore {
       ])
       .where('id', '=', id)
       .executeTakeFirst();
-    return r && { ...r, options: parse(r.options) };
+    return r && { ...r, options: readJson(r.options) };
   }
 
   /** Takes the export to build, once (a queued one, or one whose worker was lost). */
@@ -278,8 +277,8 @@ export class ExportsStore {
         ({ page_at: _at, role, stratum, prob, weight, back, notes, pauses, warnings, ...r }) => ({
           ...r,
           id: r.id.toLowerCase(),
-          answers: parse<Record<string, unknown>>(r.answers),
-          flags: parse<Record<string, unknown>>(r.flags),
+          answers: readJson<Record<string, unknown>>(r.answers),
+          flags: readJson<Record<string, unknown>>(r.flags),
           sampling: { role, stratum, prob, weight },
           paradata: f.paradata
             ? {

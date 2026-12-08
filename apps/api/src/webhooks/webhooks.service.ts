@@ -555,7 +555,7 @@ function postTo(
             a: string | { address: string; family: number }[],
             f?: number,
           ) => void,
-        ) => (opts?.all ? cb(null, [{ address, family }]) : cb(null, address, family)),
+        ) => (opts.all ? cb(null, [{ address, family }]) : cb(null, address, family)),
         servername: url.hostname,
         timeout: TIMEOUT_MS,
       },

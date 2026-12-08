@@ -1,10 +1,17 @@
-import type { CookieOptions, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import type { AppConfig } from '../config.js';
 import { rememberCredential } from './known-credentials.js';
 
 export const SESSION_COOKIE = 'ws_sid';
 export const CSRF_COOKIE = 'ws_csrf';
 export const CSRF_HEADER = 'x-csrf-token';
+
+/**
+ * A cookie the request sent, as cookie-parser read it: text, or an object for a `j:` cookie.
+ * Nothing when the parser did not run on this request (it is set up in `createApp`).
+ */
+export const requestCookie = (req: Request, name: string): unknown =>
+  (req.cookies as Record<string, unknown> | undefined)?.[name];
 
 /**
  * Sets the cookies of a new session. The session counts as accepted from now on (its requests

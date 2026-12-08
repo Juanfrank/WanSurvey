@@ -53,7 +53,7 @@ export function heartbeat(
       )
       .finally(() => (busy = false));
   }, everyMs);
-  timer.unref?.();
+  timer.unref();
   return {
     get lost() {
       return lost;

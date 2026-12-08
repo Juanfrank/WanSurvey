@@ -10,6 +10,7 @@ import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import { dayStart, nextDay } from '../stats/zoned-day.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * The reads behind toplines, crosstabs, exports and share links, whichever engine runs (the
@@ -142,7 +143,6 @@ function shape(
 }
 
 const low = (s: string) => s.toLowerCase();
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
   constructor(
@@ -177,7 +177,7 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
       ? {
           id: low(r.id),
           name: r.name,
-          compiled: parse<CompiledQuestionnaire>(r.compiled),
+          compiled: readJson<CompiledQuestionnaire>(r.compiled),
           tz: r.tz,
         }
       : null;
@@ -250,8 +250,8 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
       activeMs: r.active_ms as number,
       version: r.version as number,
       language: r.language as string,
-      answers: parse<Record<string, unknown>>(r.answers as string),
-      flags: parse<Record<string, unknown>>(r.flags as string),
+      answers: readJson<Record<string, unknown>>(r.answers as string),
+      flags: readJson<Record<string, unknown>>(r.flags as string),
       back: (r.back as number | null) ?? null,
       notes: (r.notes as number | null) ?? null,
       pauses: (r.pauses as number | null) ?? null,
@@ -282,7 +282,7 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
       .select(['name', 'code', 'settings'])
       .where('id', '=', projectId)
       .executeTakeFirst();
-    return p ? { name: p.name, code: p.code, settings: parse(p.settings) } : null;
+    return p ? { name: p.name, code: p.code, settings: readJson(p.settings) } : null;
   }
 
   async shareLinks(projectId: string) {

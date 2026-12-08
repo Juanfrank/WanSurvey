@@ -16,6 +16,7 @@ import {
   type InterviewsTx,
 } from '../interviews/interviews-repo.js';
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * The database side of paper interviewing (double entry) and scanned forms, whichever engine
@@ -293,7 +294,6 @@ export interface PapiRepo {
 
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 const json = (v: unknown) => (v === undefined || v === null ? null : JSON.stringify(v));
 
 function toMismatch(r: Record<string, unknown>): MismatchRow {
@@ -306,10 +306,10 @@ function toMismatch(r: Record<string, unknown>): MismatchRow {
     firstInterviewId: low(r.first_interview_id as string),
     secondInterviewId: low(r.second_interview_id as string),
     variable: g('variable'),
-    firstValue: parse(r.first_value as string | null),
-    secondValue: parse(r.second_value as string | null),
+    firstValue: readJson(r.first_value as string | null),
+    secondValue: readJson(r.second_value as string | null),
     status: g('status'),
-    resolvedValue: parse(r.resolved_value as string | null),
+    resolvedValue: readJson(r.resolved_value as string | null),
     resolvedBy: lowOrNull((r.resolved_by as string | null) ?? null),
     resolvedAt: g('resolved_at'),
     createdAt: g('created_at'),
@@ -349,8 +349,8 @@ function toForm(r: Record<string, unknown>): FormView {
     interviewId: lowOrNull((r.interview_id as string | null) ?? null),
     status: g('status'),
     pagesExpected: g('pages_expected'),
-    pagesFound: parse(r.pages_found as string),
-    issues: parse(r.issues as string),
+    pagesFound: readJson(r.pages_found as string),
+    issues: readJson(r.issues as string),
     createdAt: g('created_at'),
     updatedAt: g('updated_at'),
   } as unknown as FormView;
@@ -389,7 +389,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     return res.rows.map((r) => ({
       id: low(r.id as string),
       externalId: r.external_id as string,
-      sample: parse(r.sample as string),
+      sample: readJson(r.sample as string),
       samplePii: (r.sample_pii as string | null) ?? null,
       status: r.status as string,
       priority: r.priority as number,
@@ -490,10 +490,10 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       caseId: low(r.case_id as string),
       externalId: r.external_id as string,
       variable: r.variable as string,
-      firstValue: parse(r.first_value as string | null),
-      secondValue: parse(r.second_value as string | null),
+      firstValue: readJson(r.first_value as string | null),
+      secondValue: readJson(r.second_value as string | null),
       status: r.status as string,
-      resolvedValue: parse(r.resolved_value as string | null),
+      resolvedValue: readJson(r.resolved_value as string | null),
       resolvedBy: (r.resolver as string | null) ?? null,
       resolvedAt: (r.resolved_at as Date | null) ?? null,
       firstInterviewId: low(r.first_interview_id as string),
@@ -833,8 +833,8 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       interviewId: lowOrNull((r.interview_id as string | null) ?? null),
       status: r.status as string,
       pagesExpected: r.pages_expected as number,
-      pagesFound: parse<number[]>(r.pages_found as string),
-      issues: parse(r.issues as string),
+      pagesFound: readJson<number[]>(r.pages_found as string),
+      issues: readJson(r.issues as string),
       interviewStatus: (r.interview_status as string | null) ?? null,
     }));
   }
@@ -881,7 +881,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     return rows.map((r) => ({
       id: low(r.id),
       formPage: r.form_page,
-      transform: parse<unknown>(r.transform),
+      transform: readJson<unknown>(r.transform),
       width: r.width,
       height: r.height,
     }));

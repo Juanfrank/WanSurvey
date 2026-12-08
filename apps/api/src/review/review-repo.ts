@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql as ksql } from 'kysely';
 import { CasesStore } from '../cases/cases-store.mssql.js';
+import { readJson } from '../db/mssql/json.js';
 
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -201,7 +202,6 @@ export interface ReviewRepo {
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
 const low = (s: string) => s.toLowerCase();
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   constructor(
@@ -282,7 +282,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
       .execute();
     return rows.map((r) => ({
       type: r.type,
-      payload: parse<unknown>(r.payload),
+      payload: readJson<unknown>(r.payload),
       at: r.at as Date,
     }));
   }

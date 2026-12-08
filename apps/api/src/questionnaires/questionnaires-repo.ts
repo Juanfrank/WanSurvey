@@ -6,7 +6,8 @@ import { AuditStore } from '../audit/audit-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
-import { json, QuestionnaireStore } from './questionnaire-store.mssql.js';
+import { QuestionnaireStore } from './questionnaire-store.mssql.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * What the questionnaire, collaboration and library controllers need from the database,
@@ -339,8 +340,8 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
     return p
       ? {
           id: low(p.id),
-          languages: json<string[]>(p.languages),
-          modesEnabled: json<string[]>(p.modes_enabled),
+          languages: readJson<string[]>(p.languages),
+          modesEnabled: readJson<string[]>(p.modes_enabled),
         }
       : null;
   }
@@ -374,7 +375,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
       state: r.state,
       stateChangedAt: r.state_changed_at,
       successorId: lowOrNull(r.successor_id),
-      modes: r.modes ? json<string[]>(r.modes) : null,
+      modes: r.modes ? readJson<string[]>(r.modes) : null,
     }));
   }
 
@@ -403,7 +404,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
       .where('v.version', '=', version)
       .where('q.project_id', '=', projectId)
       .executeTakeFirst();
-    return v ? json<Record<string, unknown>>(v.definition) : null;
+    return v ? readJson<Record<string, unknown>>(v.definition) : null;
   }
 
   create(v: { projectId: string; name: string; draft: Record<string, unknown>; userId: string }) {
@@ -529,10 +530,10 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
           questionnaireId: low(r.questionnaire_id),
           version: r.version,
           status: r.status,
-          definition: json(r.definition),
-          compiled: json(r.compiled),
+          definition: readJson(r.definition),
+          compiled: readJson(r.compiled),
           hash: r.hash,
-          mapping: json(r.mapping),
+          mapping: readJson(r.mapping),
           publishedBy: lowOrNull(r.published_by),
           publishedAt: r.published_at,
           retiredAt: r.retired_at,
@@ -854,9 +855,9 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
       id: low(r.id),
       name: r.name,
       description: r.description,
-      tags: json<string[]>(r.tags),
-      languages: json<string[]>(r.languages),
-      content: json(r.content),
+      tags: readJson<string[]>(r.tags),
+      languages: readJson<string[]>(r.languages),
+      content: readJson(r.content),
       createdBy: r.created_by,
       updatedAt: r.updated_at,
     }));
@@ -874,9 +875,9 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
           tenantId: low(r.tenant_id),
           name: r.name,
           description: r.description,
-          tags: json<string[]>(r.tags),
-          languages: json<string[]>(r.languages),
-          content: json(r.content),
+          tags: readJson<string[]>(r.tags),
+          languages: readJson<string[]>(r.languages),
+          content: readJson(r.content),
           createdBy: lowOrNull(r.created_by),
           createdAt: r.created_at,
           updatedAt: r.updated_at,
@@ -934,9 +935,9 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
         id: low(r.id),
         name: r.name,
         projectId: low(r.project_id),
-        draft: json(r.draft),
+        draft: readJson(r.draft),
       })),
-      library: lib.map((r) => ({ id: low(r.id), name: r.name, content: json(r.content) })),
+      library: lib.map((r) => ({ id: low(r.id), name: r.name, content: readJson(r.content) })),
     };
   }
 
@@ -946,7 +947,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
       .select('settings')
       .where('id', '=', projectId)
       .executeTakeFirst();
-    const settings = r ? json<{ publishApproval?: { required?: boolean } }>(r.settings) : null;
+    const settings = r ? readJson<{ publishApproval?: { required?: boolean } }>(r.settings) : null;
     return settings?.publishApproval?.required === true;
   }
 
@@ -957,7 +958,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
       .where('id', '=', projectId)
       .executeTakeFirst();
     const settings = r
-      ? json<{ notice?: { required?: boolean; minAge?: number | null } }>(r.settings)
+      ? readJson<{ notice?: { required?: boolean; minAge?: number | null } }>(r.settings)
       : null;
     return {
       notice: settings?.notice?.required === true,

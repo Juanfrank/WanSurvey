@@ -8,6 +8,7 @@ import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import { refreshDue } from '../cases/due.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * The database side of sample imports and the sampling selector, whichever engine runs (the
@@ -280,7 +281,6 @@ export interface SampleRepo {
 
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 const NONE = '00000000-0000-0000-0000-000000000000';
 
 export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
@@ -313,17 +313,17 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       id: low(r.id),
       projectId: low(r.project_id),
       questionnaireId: lowOrNull(r.questionnaire_id),
-      source: parse(r.source),
-      design: parse(r.design),
-      size: parse(r.size),
+      source: readJson(r.source),
+      design: readJson(r.design),
+      size: readJson(r.size),
       eligibility: r.eligibility,
       exclusions: r.exclusions,
-      quotas: parse(r.quotas),
-      substitution: parse(r.substitution),
-      crossChecks: parse(r.cross_checks),
+      quotas: readJson(r.quotas),
+      substitution: readJson(r.substitution),
+      crossChecks: readJson(r.cross_checks),
       seed: r.seed,
       status: r.status,
-      result: parse(r.result),
+      result: readJson(r.result),
       selectedAt: r.selected_at,
     };
   }
@@ -418,11 +418,11 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       questionnaireId: lowOrNull(r.questionnaire_id),
       externalId: r.external_id,
       sourceLabel: r.source_label,
-      sample: parse(r.sample),
+      sample: readJson(r.sample),
       samplePii: r.sample_pii,
       contacts: contactSeal.openJson('frame_units.contacts', this.tenant, r.contacts),
       importId: lowOrNull(r.import_id),
-      eligible: r.eligible === null ? null : !!r.eligible,
+      eligible: !!r.eligible,
       exclusion: r.exclusion,
       role: r.role,
       releaseOrder: r.release_order,
@@ -782,7 +782,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
         ...(await b.execute()).map((r) => ({
           id: low(r.id),
           externalId: r.external_id,
-          sample: parse<Record<string, unknown>>(r.sample),
+          sample: readJson<Record<string, unknown>>(r.sample),
           samplePii: r.sample_pii,
         })),
       );
@@ -827,8 +827,8 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
                 AND c.updated_at >= ${instant(since)}))`.execute(this.mtx);
     return res.rows.map((r) => ({
       id: low(r.id),
-      sample: parse(r.sample),
-      samplePiiIndex: parse<string[] | null>(r.sample_pii_index),
+      sample: readJson(r.sample),
+      samplePiiIndex: readJson<string[] | null>(r.sample_pii_index),
     }));
   }
 
@@ -875,10 +875,10 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       fileName: r.file_name,
       size: r.size,
       sha256: r.sha256,
-      headers: parse(r.headers),
-      mapping: parse(r.mapping),
+      headers: readJson(r.headers),
+      mapping: readJson(r.mapping),
       status: r.status,
-      report: parse(r.report),
+      report: readJson(r.report),
       rows: r.rows,
       target: r.target,
       sourceLabel: r.source_label,
@@ -971,7 +971,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       fileName: r.file_name,
       rows: r.rows,
       status: r.status,
-      report: parse(r.report),
+      report: readJson(r.report),
       createdAt: r.created_at,
       committedAt: r.committed_at,
     }));

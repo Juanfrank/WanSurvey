@@ -53,10 +53,11 @@ const jitter = (ms: number) => Math.round(ms * (0.75 + Math.random() * 0.5));
 function errorKind(e: unknown): string {
   const n = mssqlNumber(e);
   if (n !== undefined) return `error ${n}`;
-  for (let x = e as { code?: unknown; cause?: unknown } | undefined, i = 0; x && i < 4; i++) {
-    if (Array.isArray(x)) x = x[0] as typeof x;
+  type Coded = { code?: unknown; cause?: unknown } | undefined;
+  for (let x = e as Coded, i = 0; x && i < 4; i++) {
+    if (Array.isArray(x)) x = x[0] as Coded;
     if (typeof x?.code === 'string') return x.code;
-    x = x?.cause as typeof x;
+    x = x?.cause as Coded;
   }
   return 'unknown error';
 }
@@ -288,7 +289,8 @@ export class MssqlDatabase {
       // real error. Keep the first error and report it.
       let original: unknown;
       // Set when the body is done: Kysely sends COMMIT next.
-      let committing = false;
+      // Set inside the transaction's callback: typed this way so the check below is not narrowed.
+      let committing = false as boolean;
       try {
         // The body runs in the pool's transaction scope: asking the pool for another connection
         // meanwhile is reported (`checkNotNested`).

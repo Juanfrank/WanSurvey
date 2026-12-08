@@ -371,7 +371,7 @@ export function layoutForm(
               out.ops.push({ page: p, op: 'bubble', x: bx, y: by });
               const b: Bubble = { page: p, x: bx, y: by, row: r.code };
               if ('code' in c) b.code = c.code;
-              if ('special' in c && c.special) b.special = c.special;
+              if ('special' in c) b.special = c.special;
               out.bubbles.push(b);
             });
             return out;

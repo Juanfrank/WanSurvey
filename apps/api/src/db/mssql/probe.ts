@@ -60,7 +60,8 @@ export class MssqlProbe {
 
   private async check(): Promise<boolean> {
     let timer: NodeJS.Timeout | undefined;
-    let late = false;
+    // Set by the timer: typed this way so the check below is not narrowed to its first value.
+    let late = false as boolean;
     const deadline = new Promise<false>((ok) => {
       timer = setTimeout(() => {
         late = true;

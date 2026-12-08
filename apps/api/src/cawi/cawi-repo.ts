@@ -14,6 +14,7 @@ import {
 } from '../interviews/interviews-repo.js';
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
 import { CawiStore } from './cawi-store.mssql.js';
+import { readJson } from '../db/mssql/json.js';
 
 /** Keyset page of a wave's personal links: at most `limit`, after the link given. */
 export interface LinkPage {
@@ -354,7 +355,6 @@ export interface CawiRepo {
 
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 function toInvitation(r: Record<string, unknown>): InvitationView {
   const g = (k: string) => r[k] as never;
@@ -414,7 +414,7 @@ function toWave(r: Record<string, unknown>): WaveView {
     status: g('status'),
     channel: g('channel'),
     filter: g('filter'),
-    reminderDays: parse<number[]>(r.reminder_days as string),
+    reminderDays: readJson<number[]>(r.reminder_days as string),
     sendAt: g('send_at'),
     bouncesToCati: !!r.bounces_to_cati,
     createdBy: lowOrNull((r.created_by as string | null) ?? null),
@@ -469,7 +469,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       .select('languages')
       .where('id', '=', projectId)
       .executeTakeFirst();
-    return p ? (parse<string[]>(p.languages) ?? []) : null;
+    return p ? readJson<string[]>(p.languages) : null;
   }
 
   async ownTemplates(projectId: string) {
@@ -611,7 +611,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       ORDER BY external_id`.execute(this.mctx);
     return res.rows.map((r) => ({
       id: low(r.id as string),
-      sample: parse(r.sample as string),
+      sample: readJson(r.sample as string),
       samplePii: (r.sample_pii as string | null) ?? null,
       status: r.status as string,
       priority: r.priority as number,
@@ -636,7 +636,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
           id: low(r.id),
           caseId: low(r.case_id),
           value: contactSeal.open('contacts.value', this.mten, r.value),
-          consent: parse(r.consent),
+          consent: readJson(r.consent),
         });
     }
     return out;
@@ -658,7 +658,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
           id: low(r.id),
           caseId: low(r.case_id),
           value: contactSeal.open('contacts.value', this.mten, r.value),
-          consent: parse(r.consent),
+          consent: readJson(r.consent),
         });
     }
     return out;
@@ -900,7 +900,9 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
 
   async patchInvitation(id: string, patch: InvitationPatch) {
     const set: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(patch)) {
+    // A key can be present with `undefined` (not set), which Object.entries does not type.
+    const entries: [string, unknown][] = Object.entries(patch);
+    for (const [k, v] of entries) {
       if (v === undefined) continue;
       set[INVITATION_COLUMNS[k as keyof InvitationPatch]] = v instanceof Date ? instant(v) : v;
     }
@@ -1024,7 +1026,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       .select(['sample', 'sample_pii'])
       .where('id', '=', caseId)
       .executeTakeFirst();
-    return c ? { sample: parse(c.sample), samplePii: c.sample_pii } : null;
+    return c ? { sample: readJson(c.sample), samplePii: c.sample_pii } : null;
   }
 
   async startCase(caseId: string) {

@@ -3,6 +3,7 @@ import { sql as ksql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * The database side of quick feedback, whichever engine runs (the pattern of
@@ -105,7 +106,6 @@ export interface FeedbackRepo {
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
 const low = (s: string) => s.toLowerCase();
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 function toPoint(r: Record<string, unknown>): PointView {
   const g = (k: string) => r[k] as never;
@@ -114,13 +114,13 @@ function toPoint(r: Record<string, unknown>): PointView {
     tenantId: low(r.tenant_id as string),
     projectId: low(r.project_id as string),
     name: g('name'),
-    question: parse(r.question as string),
+    question: readJson(r.question as string),
     faces: g('faces'),
     askComment: !!r.ask_comment,
     slug: g('slug'),
     active: !!r.active,
     version: g('version'),
-    items: parse(r.items as string),
+    items: readJson(r.items as string),
     createdAt: g('created_at'),
     updatedAt: g('updated_at'),
   };
@@ -137,7 +137,7 @@ function toResponse(r: Record<string, unknown>): ResponseView {
     ref: g('ref'),
     comment: g('comment'),
     editHash: g('edit_hash'),
-    answers: r.answers === null ? null : parse(r.answers as string),
+    answers: r.answers === null ? null : readJson(r.answers as string),
     createdAt: g('created_at'),
   };
 }
@@ -281,7 +281,7 @@ export class MssqlFeedbackTx implements FeedbackTx {
       .execute();
     return rows.map((r) => ({
       score: r.score,
-      answers: parse(r.answers),
+      answers: readJson(r.answers),
       ref: r.ref,
       at: r.created_at,
     }));

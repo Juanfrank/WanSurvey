@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { idOrder } from '../db/mssql/order.js';
 import { FLAG_KINDS } from './flags.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * Review on SQL Server (Kysely): the review queue, comments, the interview's review status and
@@ -14,8 +15,6 @@ import { FLAG_KINDS } from './flags.js';
 export const REVIEW_DEVICE = 'review';
 /** Interviews that count as data: submitted and not (yet) rejected or sent back. */
 export const COUNTED = ['submitted', 'in_review', 'approved'];
-
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 export interface QueueFilter {
   projectId: string;
@@ -142,7 +141,7 @@ export class ReviewStore {
       rows: rows.rows.map((r) => ({
         ...r,
         id: r.id.toLowerCase(),
-        flags: parse<Record<string, unknown>>(r.flags),
+        flags: readJson<Record<string, unknown>>(r.flags),
       })),
     };
   }
@@ -159,7 +158,8 @@ export class ReviewStore {
           AND i.status IN (${sql.join(COUNTED)})
         ORDER BY i.submitted_at DESC)`.execute(tx);
     return res.rows.flatMap((r) => {
-      const p = parse<{ key?: string; ms?: number }>(r.payload);
+      // Paradata come from the devices: the payload may be any JSON, `null` included.
+      const p = readJson<{ key?: unknown; ms?: unknown } | null>(r.payload);
       return typeof p?.key === 'string' && typeof p.ms === 'number'
         ? [{ key: p.key, ms: p.ms }]
         : [];
@@ -174,7 +174,8 @@ export class ReviewStore {
     excludeId: string,
     since: Date,
   ) {
-    const res = await sql<{ lat: number; lng: number }>`
+    // NULL where the device sent no number.
+    const res = await sql<{ lat: number | null; lng: number | null }>`
       SELECT TRY_CAST(JSON_VALUE(p.payload, '$.lat') AS float) AS lat,
              TRY_CAST(JSON_VALUE(p.payload, '$.lng') AS float) AS lng
       FROM interview_paradata p
@@ -183,7 +184,9 @@ export class ReviewStore {
         AND i.project_id = ${projectId} AND i.interviewer_id = ${interviewerId}
         AND i.id <> ${excludeId} AND i.status IN (${sql.join(COUNTED)})
         AND i.started_at >= ${since.toISOString()}`.execute(tx);
-    return res.rows.filter((r) => r.lat !== null && r.lng !== null);
+    return res.rows.filter(
+      (r): r is { lat: number; lng: number } => r.lat !== null && r.lng !== null,
+    );
   }
 
   /** The first geocoded contact of a case, as the address to compare an interview's position to. */
@@ -211,7 +214,7 @@ export class ReviewStore {
       interviewerId: r.interviewer_id ? r.interviewer_id.toLowerCase() : null,
       caseId: r.case_id ? r.case_id.toLowerCase() : null,
       versionId: r.questionnaire_version_id.toLowerCase(),
-      flags: parse<Record<string, unknown>>(r.flags) ?? {},
+      flags: readJson<Record<string, unknown>>(r.flags),
     }));
   }
 
@@ -290,7 +293,7 @@ export class ReviewStore {
         disposition: r.disposition,
         activeMs: r.active_ms,
         submissions: r.submissions,
-        flags: parse<Record<string, unknown>>(r.flags) ?? {},
+        flags: readJson<Record<string, unknown>>(r.flags) ?? {},
       })),
       teamMedianMs: team.rows[0]?.median ?? null,
     };
@@ -608,7 +611,7 @@ export class ReviewStore {
         SELECT answers FROM interviews WITH (UPDLOCK, ROWLOCK) WHERE id = ${h.interview_id}`.execute(
         tx,
       );
-      const answers = parse<Record<string, unknown>>(locked.rows[0]!.answers);
+      const answers = readJson<Record<string, unknown>>(locked.rows[0]!.answers);
       const old = answers[codeKey] ?? null;
       if (old === v.code) continue;
       if (v.code === null) delete answers[codeKey];

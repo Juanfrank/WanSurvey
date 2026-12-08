@@ -15,7 +15,7 @@ export function keysOf(config: KeyConfig): FieldKeys {
   if (!k) {
     k = new FieldKeys(
       config.ENCRYPTION_KEY,
-      config.ENCRYPTION_KEY_PREVIOUS ?? [],
+      config.ENCRYPTION_KEY_PREVIOUS,
       config.ENCRYPTION_INDEX_KEY,
     );
     byConfig.set(config, k);

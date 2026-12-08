@@ -132,14 +132,15 @@ const AUDIT: Record<To, AuditAction> = {
  * the engine does not hold) kept while their text is unchanged. The sync does the same in SQL.
  */
 export function keepCodes(
-  before: Record<string, unknown>,
+  /** As stored: JSON, which can be `null`. */
+  before: Record<string, unknown> | null,
   after: Record<string, unknown>,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(before ?? {})) {
     if (!k.endsWith('_CODE')) continue;
     const other = `${k.slice(0, -5)}_OTHER`;
-    if (other in after && JSON.stringify(after[other]) === JSON.stringify(before[other]))
+    if (other in after && JSON.stringify(after[other]) === JSON.stringify(before?.[other]))
       out[k] = v;
   }
   return { ...out, ...after };
@@ -206,7 +207,8 @@ export class ReviewService implements OnModuleInit {
     delete out.risk;
     try {
       const own = (await t.paradataOf(row.id, ['leave_question']))
-        .map((p) => p.payload as { key?: string; ms?: number })
+        // Paradata come from the devices: the payload may be any JSON, `null` included.
+        .map((p) => p.payload as { key?: unknown; ms?: unknown } | null)
         .flatMap((p) =>
           typeof p?.key === 'string' && typeof p.ms === 'number' ? [{ key: p.key, ms: p.ms }] : [],
         );

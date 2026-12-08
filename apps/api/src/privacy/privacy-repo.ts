@@ -9,6 +9,7 @@ import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { CaseFull } from '../interviews/interviews-repo.js';
 import type { RecordingFile } from '../audio/audio.service.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * The database side of personal-data handling (sealing, retention, erasure and access requests),
@@ -107,7 +108,6 @@ export interface PrivacyRepo {
 
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   constructor(
@@ -128,7 +128,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       id: low(r.id as string),
       projectId: low(r.project_id as string),
       externalId: g('external_id'),
-      sample: parse(r.sample),
+      sample: readJson(r.sample),
       samplePii: g('sample_pii'),
       status: g('status'),
       disposition: g('disposition'),
@@ -149,7 +149,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       ORDER BY c.id`.execute(this.xtx);
     return res.rows.map((r) => ({
       id: low(r.id),
-      sample: parse<Record<string, unknown>>(r.sample),
+      sample: readJson<Record<string, unknown>>(r.sample),
       samplePii: r.sample_pii,
     }));
   }
@@ -193,7 +193,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       ORDER BY f.created_at, f.id`.execute(this.xtx);
     return res.rows.map((r) => ({
       id: low(r.id),
-      sample: parse<Record<string, unknown>>(r.sample),
+      sample: readJson<Record<string, unknown>>(r.sample),
       importId: lowOrNull(r.import_id),
     }));
   }
@@ -256,7 +256,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       .execute();
     return rows.map((r) => ({
       id: low(r.id),
-      sample: parse<Record<string, unknown>>(r.sample),
+      sample: readJson<Record<string, unknown>>(r.sample),
       importId: lowOrNull(r.import_id),
     }));
   }
@@ -278,9 +278,9 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       .execute();
     return rows.map((r) => ({
       id: low(r.id),
-      headers: parse(r.headers),
-      mapping: parse(r.mapping),
-      report: parse(r.report),
+      headers: readJson(r.headers),
+      mapping: readJson(r.mapping),
+      report: readJson(r.report),
     }));
   }
 
@@ -309,9 +309,9 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       .execute();
     return rows.map((r) => ({
       id: low(r.id),
-      answers: parse(r.answers),
-      state: parse(r.state),
-      compiled: parse<CompiledQuestionnaire>(r.compiled),
+      answers: readJson(r.answers),
+      state: readJson(r.state),
+      compiled: readJson<CompiledQuestionnaire>(r.compiled),
     }));
   }
 
@@ -353,9 +353,9 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
     return rows.map((r) => ({
       id: low(r.id),
       variable: r.variable,
-      firstValue: parse(r.first_value),
-      secondValue: parse(r.second_value),
-      resolvedValue: parse(r.resolved_value),
+      firstValue: readJson(r.first_value),
+      secondValue: readJson(r.second_value),
+      resolvedValue: readJson(r.resolved_value),
     }));
   }
 
@@ -384,7 +384,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
     return rows.map((r) => ({
       ...r,
       value: contactSeal.open('contacts.value', this.tn, r.value),
-      consent: parse<unknown>(r.consent),
+      consent: readJson<unknown>(r.consent),
     }));
   }
 
@@ -401,7 +401,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       language: r.language,
       startedAt: r.started_at,
       submittedAt: r.submitted_at,
-      answers: parse(r.answers),
+      answers: readJson(r.answers),
     }));
   }
 

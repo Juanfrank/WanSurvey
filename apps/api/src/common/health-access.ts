@@ -42,7 +42,12 @@ export function healthAccess(allowed: string[]) {
     const family = isIP(ip);
     if (family && list.check(ip, family === 6 ? 'ipv6' : 'ipv4')) return next();
     // In the log, so the address App Service really uses can be found and allowed.
-    req.log?.warn({ ip: req.ip }, 'health: address not in HEALTH_ALLOWED_IPS');
+    // The request logger is attached by Nest's middleware, which runs after this one when the
+    // app has been set up as in `createApp`: there may be none yet.
+    (req as Omit<Request, 'log'> & { log?: Request['log'] }).log?.warn(
+      { ip: req.ip },
+      'health: address not in HEALTH_ALLOWED_IPS',
+    );
     res.status(404).json({ message: 'Cannot GET /health', error: 'Not Found', statusCode: 404 });
   };
 }

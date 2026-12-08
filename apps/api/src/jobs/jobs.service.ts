@@ -372,10 +372,14 @@ export class JobsService implements OnApplicationBootstrap {
         const connection = new Redis(this.config.REDIS_URL!, { maxRetriesPerRequest: null });
         connection.on('error', (e: Error) => this.logger.warn(`Redis: ${e.message}`));
         this.connections.push(connection);
-        const worker = new Worker(queue, (job: Job) => this.run(job.name, job.data), {
-          connection,
-          concurrency,
-        });
+        const worker = new Worker(
+          queue,
+          (job: Job<Record<string, unknown>>) => this.run(job.name, job.data),
+          {
+            connection,
+            concurrency,
+          },
+        );
         worker.on('error', (e: Error) => this.logger.warn(`Worker ${queue}: ${e.message}`));
         worker.on('failed', (job, err) =>
           this.logger.warn(`Job ${job?.name} attempt ${job?.attemptsMade} failed: ${err.message}`),

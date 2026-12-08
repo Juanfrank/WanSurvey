@@ -18,8 +18,11 @@ export const RESPONDENT_MAX_PAYLOAD_BYTES = 4 * 1024;
 export const MAX_KEY_LENGTH = 200;
 
 /** The size of a value as JSON, in UTF-8 bytes. */
-export const jsonBytes = (v: unknown) =>
-  v === undefined ? 0 : Buffer.byteLength(JSON.stringify(v) ?? '', 'utf8');
+export const jsonBytes = (v: unknown) => {
+  // JSON.stringify gives undefined, not text, for a function or a symbol.
+  const text: string | undefined = v === undefined ? undefined : JSON.stringify(v);
+  return text === undefined ? 0 : Buffer.byteLength(text, 'utf8');
+};
 
 /** The longest text anywhere in an answer (a roster's rows, a grid's row names included). */
 export function longestText(v: unknown): number {

@@ -39,7 +39,8 @@ function decode(buf: Buffer): { text: string; encoding: ParsedFile['encoding'] }
   }
 }
 
-function cellText(v: CellValue): string {
+/** A cell as hucre reads it; a row can have holes where a cell is missing from the file. */
+function cellText(v: CellValue | undefined): string {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   return String(v);
@@ -107,7 +108,7 @@ function parseDelimited(text: string, delimiter: string, maxRows: number): strin
         if ((records - HEADER_ROWS - 1) * width > MAX_CELLS) throw tooLarge();
         return record;
       },
-    }) as string[][];
+    });
   } catch (e) {
     if (e instanceof SampleFileError) throw e;
     if ((e as { code?: string }).code === 'CSV_MAX_RECORD_SIZE')

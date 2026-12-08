@@ -16,7 +16,6 @@ import {
   ROLE_PERMISSIONS,
   type ApiKeyBody,
   type ApiKeyScope,
-  type Role,
 } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { uuidv7 } from 'uuidv7';
@@ -232,10 +231,12 @@ export class ApiKeysService {
       );
       return { who: who.rows[0], roles: roles.rows.map((r) => r.role) };
     });
+    // Roles are text in the database: one this version does not know grants nothing.
+    const permissionsOf: Partial<Record<string, readonly string[]>> = ROLE_PERMISSIONS;
     if (
       creator.who?.us !== 'active' ||
       creator.who.ms !== 'active' ||
-      !creator.roles.some((r) => (ROLE_PERMISSIONS[r as Role] ?? []).includes('apikeys.manage'))
+      !creator.roles.some((r) => (permissionsOf[r] ?? []).includes('apikeys.manage'))
     )
       throw refuse();
     // last_used_at moves at most once a minute; a failure to record it never stops the request.

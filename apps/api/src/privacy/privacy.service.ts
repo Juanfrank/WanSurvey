@@ -343,7 +343,7 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
   ): Promise<number> {
     const pii = await this.cases.piiFields(t, projectId);
     const withoutPii = (sample: Record<string, unknown>) =>
-      Object.fromEntries(Object.entries(sample ?? {}).filter(([k]) => !pii.has(k)));
+      Object.fromEntries(Object.entries(sample).filter(([k]) => !pii.has(k)));
     const units = await t.framesDueForRetention(projectId, before, [...pii], limit);
     if (!units.length) return 0;
     for (const u of units) await t.scrubUnit(u.id, withoutPii(u.sample));
@@ -481,7 +481,9 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     if (!importIds.length) return;
     const rows = await t.importsToScrub(projectId, importIds);
     for (const r of rows) {
-      const report = r.report as ImportReport | null;
+      // As stored, possibly by an older version: it may have no issues.
+      const report = r.report as
+        (Omit<ImportReport, 'issues'> & Partial<Pick<ImportReport, 'issues'>>) | null;
       if (!report?.issues?.length) continue;
       const mapping = ImportMapping.safeParse(r.mapping);
       const headers = (r.headers ?? []) as string[];
