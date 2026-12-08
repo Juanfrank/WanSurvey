@@ -17,6 +17,7 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Security:** the project logo and the respondent page's logo are sent with the same protective headers as the organisation logo (`Content-Security-Policy: default-src 'none'; sandbox` and an inline `Content-Disposition`).
 - **Help for choosing the lawful basis:** where a project declares its lawful basis for calling, visiting and e-mailing (Settings → Privacy, the web survey's sending settings, and the setup wizard's first step), the chosen basis now says what it means, and a folded "Which one to choose?" explains the four (consent, legitimate interest, contract, public task), what is usual for official statistics and for market research, and that the basis does not replace the information notice. The choice stays with the institution's legal area.
 - **A grid question on a phone** puts each option on its own line (its labels were broken letter by letter); wider, the options share the row. It follows the grid's own width, so the preview's phone frame shows it too. **The project settings inside the setup wizard** take one column when the room is narrow, and the fieldwork target's label sits above its box.
 - **A setup wizard's state, and a draft project does no fieldwork until it is opened** (ADR 0003, `docs/adr/0003-project-setup-wizard.md`):

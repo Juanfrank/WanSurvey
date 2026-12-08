@@ -22,6 +22,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { sendLogo } from '../tenants/org-logo.js';
 import {
   ASSIGNMENT_MODES,
   AudioSettingsInput,
@@ -527,10 +528,7 @@ export class ProjectsController {
   ) {
     const logo = await this.repo.inTenant(ctx.tenantId, (t) => t.logo(id));
     if (!logo) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No logo' });
-    res.setHeader('Content-Type', logo.contentType);
-    res.setHeader('Cache-Control', 'private, max-age=86400');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.end(logo.image);
+    sendLogo(res, logo, 'private');
   }
 
   @Delete(':id/logo')

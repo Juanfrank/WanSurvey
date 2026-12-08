@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { Public } from '../common/auth-context.js';
 import { safeEqual } from '../common/crypto.js';
 import { ZodPipe } from '../common/zod.js';
+import { sendLogo } from '../tenants/org-logo.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Inject } from '@nestjs/common';
 import { DeviceId, SubmitBody } from '../interviews/schemas.js';
@@ -87,10 +88,7 @@ export class PublicSurveyController {
   @Get('public/s/:token/logo')
   async logo(@Param('token') token: string, @Res() res: Response) {
     const logo = await this.cawi.respondentLogo(token);
-    res.setHeader('Content-Type', logo.contentType);
-    res.setHeader('Cache-Control', 'private, max-age=86400');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.end(logo.image);
+    sendLogo(res, logo, 'private');
   }
 
   /** Starts an anonymous interview from an open link. */

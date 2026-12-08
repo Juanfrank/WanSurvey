@@ -78,6 +78,9 @@ describe.skipIf(!configured)('SQL Server: project logo and the web survey style'
     expect(up.body.logoUpdatedAt).toEqual(expect.any(String));
     const img = await interviewer.agent.get(`${base()}/logo`).expect(200);
     expect(img.headers['content-type']).toBe('image/png');
+    expect(img.headers['x-content-type-options']).toBe('nosniff');
+    expect(img.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
+    expect(img.headers['content-disposition']).toBe('inline; filename="logo"');
     expect(Buffer.compare(img.body as Buffer, PNG)).toBe(0);
     const list = await pm.agent.get('/api/v1/projects').expect(200);
     expect(list.body.find((p: { id: string }) => p.id === project).logoUpdatedAt).toBeTruthy();
@@ -132,6 +135,9 @@ describe.skipIf(!configured)('SQL Server: project logo and the web survey style'
     expect(s.body.branding.logo).toMatch(new RegExp(`^/api/v1/public/s/${token}/logo\\?v=\\d+$`));
     const img = await http.get(s.body.branding.logo).expect(200);
     expect(img.headers['content-type']).toBe('image/png');
+    expect(img.headers['x-content-type-options']).toBe('nosniff');
+    expect(img.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
+    expect(img.headers['content-disposition']).toBe('inline; filename="logo"');
     await http.get('/api/v1/public/s/not-a-valid-token-000000/logo').expect(404);
 
     // Removed, or hidden by the style: no logo for respondents.
