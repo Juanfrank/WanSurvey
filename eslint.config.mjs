@@ -10,6 +10,8 @@ export default tseslint.config(
       '**/coverage/**',
       '**/test-results/**',
       '**/playwright-report/**',
+      // Local agent worktrees: whole copies of the repository.
+      '.claude/**',
     ],
   },
   js.configs.recommended,
