@@ -595,7 +595,9 @@ function Runner(p: InterviewRunnerProps) {
                 onClick={() => addRow(r)}
               >
                 {t('question.addRow')}
-                {def.title ? `: ${p.session.renderText(def.title) ?? pick(def.title, p.lang)}` : ''}
+                {def.title
+                  ? `: ${p.session.renderText(def.title) ?? pick(def.title, p.lang, p.session.compiled.questionnaire.defaultLanguage)}`
+                  : ''}
               </button>
             );
           })}

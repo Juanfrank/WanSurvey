@@ -12,7 +12,7 @@ import type {
   SpecialKind,
   StaticText,
 } from '@wansurvey/schema';
-import { must } from '@wansurvey/schema';
+import { must, pickText } from '@wansurvey/schema';
 import { MAX_TEXT_ANSWER, SKIP_END, SKIP_END_ROW } from '@wansurvey/schema/constants';
 import type { Namespace } from './ast.js';
 import type { CompiledQuestionnaire } from './compile.js';
@@ -1771,7 +1771,7 @@ function normaliseEmpty(v: AnswerValue): AnswerValue {
 }
 
 function pickLanguage(text: LocalizedText, lang: string, fallback: string): string | null {
-  return text[lang] ?? text[fallback] ?? Object.values(text)[0] ?? null;
+  return pickText(text, lang, fallback) ?? null;
 }
 
 function jsonEqual(a: unknown, b: unknown): boolean {

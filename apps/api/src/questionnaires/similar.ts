@@ -4,6 +4,8 @@
  * on the words and on their pairs. Good enough to see "¿Cuál es su edad?" in "Edad de la persona"
  * without a language model, and quick enough to run over every question of an organisation.
  */
+import { pickText } from '@wansurvey/schema';
+
 const STOP = new Set(
   (
     'a al con de del el en es la las lo los me mi o para por que qué se su sus tu tus usted ustedes un una uno y ' +
@@ -61,13 +63,16 @@ export function questionsOf(
   lang?: string,
 ): { variable: string; text: string }[] {
   const out: { variable: string; text: string }[] = [];
+  const declared = (definition as { defaultLanguage?: unknown } | null | undefined)
+    ?.defaultLanguage;
+  const defaultLang = typeof declared === 'string' ? declared : undefined;
   const walk = (n: unknown) => {
     if (Array.isArray(n)) return n.forEach(walk);
     if (!n || typeof n !== 'object') return;
     const o = n as Record<string, unknown>;
     if (o.kind === 'question' && typeof o.name === 'string') {
       const t = o.text as Record<string, string> | undefined;
-      const text = t ? (lang && t[lang]) || Object.values(t)[0] : undefined;
+      const text = t ? pickText(t, lang ?? defaultLang ?? '', defaultLang) : undefined;
       if (text) out.push({ variable: o.name, text });
     }
     for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v);

@@ -3,6 +3,7 @@ import { api, ApiError } from '../api.js';
 import { Shell } from '../respondent/RespondentPage.js';
 import type { FeedbackSearch } from '../respondent/public-routes.js';
 import { respondentLang } from '../respondent/text.js';
+import { pickText } from '@wansurvey/schema';
 import type { FeedbackItem } from '@wansurvey/schema/feedback';
 import { Face } from './Faces.js';
 
@@ -148,7 +149,7 @@ export function FeedbackPage({ slug, search }: { slug: string; search: FeedbackS
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loads the point once per link
   }, [slug]);
 
-  const question = point ? (point.question[lang] ?? Object.values(point.question)[0] ?? '') : '';
+  const question = point ? (pickText(point.question, lang) ?? '') : '';
   const labels = point ? (point.faces === 5 ? t.faces5 : t.faces3) : [];
   // The questions after the face: not those the link answered, and only those for this face.
   const followUps = (point?.items ?? []).filter(
@@ -296,7 +297,7 @@ function FollowUp({
   problem: string;
   onChange(v: Answer): void;
 }) {
-  const label = item.text[lang] ?? Object.values(item.text)[0] ?? item.id;
+  const label = pickText(item.text, lang) ?? item.id;
   const id = `fb-${item.id}`;
   const err = problem ? (
     <p id={`${id}-err`} className="text-sm text-red-ink-800">
@@ -309,8 +310,7 @@ function FollowUp({
       {label} {item.required ? null : <span className="text-slate-500">{t.optional}</span>}
     </>
   );
-  const optLabel = (o: { label: Record<string, string> }) =>
-    o.label[lang] ?? Object.values(o.label)[0] ?? '';
+  const optLabel = (o: { label: Record<string, string> }) => pickText(o.label, lang) ?? '';
   if (item.type === 'text' || item.type === 'number')
     return (
       <div className="flex flex-col gap-1" data-followup={item.id}>

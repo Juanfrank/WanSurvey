@@ -280,3 +280,44 @@ describe('personal answers', () => {
     expect(names(false)).toContain('AGE');
   });
 });
+
+describe('label language', () => {
+  const two = compile(
+    Questionnaire.parse({
+      id: 'L',
+      title: { es: 'L', en: 'L', pt: 'L' },
+      defaultLanguage: 'es',
+      languages: ['es', 'en', 'pt'],
+      sections: [
+        {
+          id: 'S',
+          title: { es: 'S', en: 'S', pt: 'S' },
+          items: [
+            {
+              kind: 'question',
+              id: 'A',
+              name: 'A',
+              type: 'single',
+              text: { es: 'Texto', en: 'Text', pt: 'Texto pt' },
+              options: [{ code: 1, label: { pt: 'Sim', es: 'Sí' } }],
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  const column = (language: string) =>
+    buildTables(two, [], { rosters: 'wide', paradata: false, language }).main.columns.find(
+      (c) => c.name === 'A',
+    );
+
+  it('uses the language asked for', () => {
+    expect(column('en')?.label).toBe('Text');
+  });
+
+  it('falls back to the default language as the interview does, not to the first translation', () => {
+    // No English option label: the interview shows Spanish (the default), though Portuguese is listed first.
+    expect(column('en')?.valueLabels?.get(1)).toBe('Sí');
+    expect(column('pt')?.label).toBe('Texto pt');
+  });
+});

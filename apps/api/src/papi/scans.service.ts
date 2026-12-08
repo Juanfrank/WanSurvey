@@ -7,7 +7,7 @@ import {
   type CompiledQuestionnaire,
   type InterviewSession,
 } from '@wansurvey/logic';
-import { must, type AnswerValue, type SpecialKind } from '@wansurvey/schema';
+import { must, pickText, type AnswerValue, type SpecialKind } from '@wansurvey/schema';
 import { uuidv7 } from 'uuidv7';
 import { AuditService } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
@@ -43,7 +43,7 @@ function wordsFor(lang: string, compiled: CompiledQuestionnaire) {
   const es = !lang.startsWith('en');
   const label = (k: SpecialKind, fallback: string) => {
     const l = compiled.questionnaire.settings.specialCodes[k].label;
-    return l[lang] ?? Object.values(l)[0] ?? fallback;
+    return pickText(l, lang, compiled.questionnaire.defaultLanguage) ?? fallback;
   };
   const words: LayoutWords = {
     markAll: es ? 'Marque todas las que correspondan' : 'Mark all that apply',

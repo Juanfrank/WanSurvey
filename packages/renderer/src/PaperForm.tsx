@@ -57,7 +57,7 @@ export function paperText(src: string, ctx: PaperContext = {}): string {
 export function PaperForm({ compiled, lang, formatLocale, context = {}, formId }: PaperFormProps) {
   // Every text on the form, in its language and with its pipes made printable.
   const tx = (text: Parameters<typeof pick>[0], l: string) => {
-    const v = pick(text, l);
+    const v = pick(text, l, compiled.questionnaire.defaultLanguage);
     return v === undefined ? v : paperText(v, context);
   };
   const { t } = useTranslation(RENDERER_NS);

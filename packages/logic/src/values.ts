@@ -8,6 +8,7 @@ export interface SpecialValue {
 export type Value =
   null | number | string | boolean | SpecialValue | Value[] | { [key: string]: Value };
 
+/** A special code (don't know, refused, not applicable): an object with only `$special`. Arrays never are. */
 export function isSpecial(v: unknown): v is SpecialValue {
   return (
     typeof v === 'object' &&
@@ -22,8 +23,11 @@ export function special(kind: SpecialKind): SpecialValue {
   return { $special: kind };
 }
 
-/** Answered = holds a value, including DK/Refused. Empty strings and empty selections are unanswered. */
-export function isAnswered(v: Value | undefined): boolean {
+/**
+ * Answered = holds a value, including DK/Refused. Empty strings, empty selections and NaN are
+ * unanswered. The one rule for the engine, the renderer, exports and review flags.
+ */
+export function isAnswered(v: unknown): boolean {
   if (v === null || v === undefined) return false;
   if (typeof v === 'string') return v.length > 0;
   if (Array.isArray(v)) return v.length > 0;

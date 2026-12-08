@@ -1,5 +1,11 @@
 import { questionOptions, type CompiledQuestionnaire } from '@wansurvey/logic';
-import { must, type LocalizedText, type Question, type SpecialKind } from '@wansurvey/schema';
+import {
+  must,
+  pickText,
+  type LocalizedText,
+  type Question,
+  type SpecialKind,
+} from '@wansurvey/schema';
 
 /**
  * The layout of a machine-readable paper form: every mark, box and text at an exact place on
@@ -73,9 +79,6 @@ export interface LayoutWords {
   special: Record<SpecialKind, string>;
 }
 
-const tx = (t: LocalizedText | undefined, lang: string) =>
-  t ? (t[lang] ?? Object.values(t)[0] ?? '') : '';
-
 /** Only what the standard PDF fonts can print; pipes become a blank to fill. */
 export function printable(s: string) {
   return s
@@ -124,6 +127,8 @@ export function layoutForm(
   const ops: DrawOp[] = [];
   const questions: LaidQuestion[] = [];
   const settings = compiled.questionnaire.settings;
+  const tx = (t: LocalizedText | undefined, l: string) =>
+    pickText(t, l, compiled.questionnaire.defaultLanguage) ?? '';
   let page = 1;
   let y = TOP;
   let number = 0;
