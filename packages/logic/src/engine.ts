@@ -12,14 +12,11 @@ import type {
   SpecialKind,
   StaticText,
 } from '@wansurvey/schema';
-import { must, pickText } from '@wansurvey/schema';
+import { must } from '@wansurvey/schema';
 import { MAX_TEXT_ANSWER, SKIP_END, SKIP_END_ROW } from '@wansurvey/schema/constants';
-import type { Namespace } from './ast.js';
 import type { CompiledQuestionnaire } from './compile.js';
-import { evaluate, type Scope } from './evaluator.js';
+import { evaluate } from './evaluator.js';
 import { seededRandom } from './hash.js';
-import { matchesPattern } from './safeRegex.js';
-import { matchesTextFormat } from './textFormats.js';
 import { formatKey, framesKey, parseKey, type Frame } from './keys.js';
 import { questionOptions, type CompiledExpr, type CompiledNode } from './model.js';
 import { orderItems } from './order.js';
@@ -30,94 +27,56 @@ import {
   isSpecial,
   isoDate,
   looseEquals,
-  parseIsoDate,
   special,
   toNumber,
   truthy,
   type Value,
 } from './values.js';
+import {
+  capText,
+  fail,
+  fromParam,
+  jsonEqual,
+  normaliseEmpty,
+  pickLanguage,
+  structuredCloneJson,
+  tidyBlanks,
+} from './engine/answers.js';
+import { MAX_ROWS, ROW_END } from './engine/constants.js';
+import { InterviewScope, OverrideScope } from './engine/scopes.js';
+import {
+  EngineError,
+  type ChangeEvent,
+  type ChangeResult,
+  type EntryStatus,
+  type EndState,
+  type InterviewContext,
+  type InterviewOptions,
+  type InterviewState,
+  type NavigationResult,
+  type QuotaProvider,
+  type RenderedOption,
+  type Route,
+  type ScriptQuery,
+  type TraceEntry,
+  type ValidationResult,
+  type Why,
+  type AnswerSourceKind,
+} from './engine/types.js';
+import {
+  DEFAULT_MESSAGES,
+  builtInChecks,
+  fitsOptions,
+  shapeError,
+  type CheckHost,
+} from './engine/validate.js';
+
+export * from './engine/types.js';
+export { tidyBlanks, respondentFromCase } from './engine/answers.js';
 
 // ---------------------------------------------------------------------------
-// Public types
+// The session
 // ---------------------------------------------------------------------------
-
-export interface InterviewContext {
-  case?: Record<string, unknown>;
-  interviewer?: Record<string, unknown>;
-  project?: Record<string, unknown>;
-  respondent?: Record<string, unknown>;
-  /** The link's parameters (`?sede=2`); questions with that `urlParam` take them. */
-  params?: Record<string, string>;
-}
-
-/** Answers quota questions; the server counts completes per cell. */
-export interface QuotaProvider {
-  isFull(quotaId: string): boolean;
-}
-
-export interface InterviewState {
-  answers: Answers;
-  /** Values cleared by a path change, restored automatically if the path returns. */
-  stash: Record<string, AnswerValue>;
-  /** Soft-check confirmations per answer key. */
-  confirmations: Record<string, string[]>;
-  visited: string[];
-  /** Keys whose prefill has been applied (so clearing a prefilled answer sticks). */
-  prefilled: string[];
-  position: string | null;
-  completed: boolean;
-  language: string;
-}
-
-export interface InterviewOptions {
-  mode: Mode;
-  language?: string;
-  context?: InterviewContext;
-  /** Clock; only the date part is used by today(). Fixed per session for determinism. */
-  now?: () => Date;
-  /** Seed for option randomisation, normally the interview id. */
-  seed?: string;
-  quotas?: QuotaProvider;
-  state?: Partial<InterviewState>;
-}
-
-export type EntryStatus = 'active' | 'hidden' | 'skipped' | 'notInMode' | 'ended';
-
-export interface TraceEntry {
-  key: string;
-  id: string;
-  kind: CompiledNode['kind'];
-  status: EntryStatus;
-  /** Human-readable reason for the status (English), for the designer's path tracer. */
-  reason: string;
-  /** The same reason as a code and values, for a translated tracer (e.g. `hidden`, `{ expr }`). */
-  why: Why;
-  depth: number;
-  frames: Frame[];
-  /**
-   * Answered by the system (a link parameter or fixed case data): it counts for the logic and
-   * keeps its value, but is not shown or navigable.
-   */
-  auto?: 'urlParam' | 'prefill';
-}
-
-/** Why a node is on or off the path. `text` is the English wording. */
-export interface Why {
-  code:
-    | 'onPath'
-    | 'shown'
-    | 'computed'
-    | 'rosterFixed'
-    | 'rosterFrom'
-    | 'rosterAdded'
-    | 'ended'
-    | 'skippedToEnd'
-    | 'skippedBy'
-    | 'hidden'
-    | 'notInMode';
-  params: Record<string, string | number>;
-  text: string;
-}
 
 const shownWhy = (node: CompiledNode): Why =>
   node.showIf
@@ -127,188 +86,6 @@ const shownWhy = (node: CompiledNode): Why =>
         text: `Shown: ${node.showIf.src} is true`,
       }
     : { code: 'onPath', params: {}, text: 'On path' };
-
-export type AnswerSourceKind = 'interviewer' | 'respondent' | 'reviewer' | 'system';
-
-export interface ChangeEvent {
-  key: string;
-  oldValue: AnswerValue;
-  newValue: AnswerValue;
-  source: AnswerSourceKind;
-  reason?:
-    | 'path_change'
-    | 'path_restored'
-    | 'prefill'
-    | 'prefill_restored'
-    | 'url_param'
-    | 'computed'
-    | 'row_removed'
-    | 'roster_resized';
-}
-
-export interface EndState {
-  disposition: string;
-  byKey: string;
-  reason: 'endIf' | 'quota';
-  quotaId?: string;
-}
-
-export interface ChangeResult {
-  ok: boolean;
-  error?: string;
-  /** Answers removed because they fell off the path. */
-  cleared: { key: string; value: AnswerValue }[];
-  /** Answers brought back because the path returned to them. */
-  restored: { key: string; value: AnswerValue }[];
-  ended: EndState | null;
-}
-
-export interface ValidationMessage {
-  ruleId: string;
-  severity: 'error' | 'warning';
-  /** English text for built-in checks; localised, piped text for the questionnaire's own rules. */
-  message: string;
-  /** Built-in check: clients translate it by `ruleId` with `params`. */
-  builtIn: boolean;
-  params?: Record<string, string | number>;
-  confirmed?: boolean;
-}
-
-export interface ValidationResult {
-  errors: ValidationMessage[];
-  warnings: ValidationMessage[];
-  /** True when there are no errors and every warning is confirmed. */
-  canProceed: boolean;
-}
-
-/** Where an answer would take the interview (for interviewers: "skips to …", "ends …"). */
-export type Route =
-  | { kind: 'next' }
-  | { kind: 'skip'; to: string; name: string }
-  | { kind: 'finish' }
-  | { kind: 'endRow' }
-  | { kind: 'end'; disposition: string };
-
-export interface RenderedOption {
-  code: string | number;
-  label: string;
-  exclusive?: boolean;
-  otherSpecify?: boolean;
-}
-
-export interface NavigationResult {
-  ok: boolean;
-  key: string | null;
-  done?: boolean;
-  validation?: ValidationResult;
-}
-
-export class EngineError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'EngineError';
-  }
-}
-
-const MAX_ROWS = 100;
-const ROW_END = -2;
-const DEFAULT_MESSAGES = {
-  required: 'An answer is required',
-  invalidCode: 'Select one of the listed options',
-  notNumber: 'Enter a number',
-  integer: 'Enter a whole number',
-  decimals: (n: number) => `Use at most ${n} decimal place(s)`,
-  min: (n: unknown) => `The minimum is ${n}`,
-  max: (n: unknown) => `The maximum is ${n}`,
-  minSel: (n: number) => `Select at least ${n}`,
-  maxSel: (n: number) => `Select at most ${n}`,
-  exclusive: 'This option cannot be combined with others',
-  maxLength: (n: number) => `Use at most ${n} characters`,
-  pattern: 'The answer does not have the expected format',
-  email: 'Enter an e-mail address, such as name@example.com',
-  phone: 'Enter a telephone number (digits, spaces, +, - or brackets)',
-  date: 'Enter a valid date',
-  special: 'This answer is not available here',
-  gridRow: 'Answer every row',
-  ranking: 'Rank each option once',
-};
-
-// ---------------------------------------------------------------------------
-// Scope backed by the interview
-// ---------------------------------------------------------------------------
-
-class InterviewScope implements Scope {
-  constructor(
-    private readonly s: InterviewSession,
-    readonly frames: Frame[],
-    private readonly code?: Value,
-  ) {}
-  get mode() {
-    return this.s.mode;
-  }
-  get today() {
-    return this.s.today;
-  }
-  get(name: string): Value | undefined {
-    if (this.code !== undefined && name === 'code') return this.code;
-    const info = own(this.s.compiled.vars, name);
-    if (!info) return undefined;
-    const chain = info.rosterChain;
-    for (let i = 0; i < chain.length; i++) if (this.frames[i]?.name !== chain[i]) return null;
-    const container = this.s.container(this.frames.slice(0, chain.length), false);
-    return own(container, name) ?? null;
-  }
-  namespace(ns: Namespace) {
-    return this.s.context[ns];
-  }
-  rowIndex() {
-    return this.frames.at(-1)?.row ?? null;
-  }
-  rowScope(rosterName: string, row: number): Scope | null {
-    const info = own(this.s.compiled.vars, rosterName);
-    if (!info || info.kind !== 'roster') return null;
-    const depth = info.rosterChain.length;
-    for (let i = 0; i < depth; i++) if (this.frames[i]?.name !== info.rosterChain[i]) return null;
-    return new InterviewScope(this.s, [...this.frames.slice(0, depth), { name: rosterName, row }]);
-  }
-  label(name: string, code: Value) {
-    return this.s.labelOf(name, code);
-  }
-}
-
-/** A scope where one variable reads as a given value, to ask "what if this were the answer". */
-class OverrideScope implements Scope {
-  constructor(
-    private readonly base: Scope,
-    private readonly name: string,
-    private readonly value: Value,
-  ) {}
-  get mode() {
-    return this.base.mode;
-  }
-  get today() {
-    return this.base.today;
-  }
-  get(name: string) {
-    return name === this.name ? this.value : this.base.get(name);
-  }
-  namespace(ns: Namespace) {
-    return this.base.namespace(ns);
-  }
-  rowIndex() {
-    return this.base.rowIndex();
-  }
-  rowScope(rosterName: string, row: number) {
-    return this.base.rowScope(rosterName, row);
-  }
-  label(name: string, code: Value) {
-    return this.base.label(name, code);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// The session
-// ---------------------------------------------------------------------------
 
 interface WalkState {
   entries: TraceEntry[];
@@ -322,13 +99,6 @@ interface WalkState {
  * One interview: answers, routing, validation and navigation. Pure and synchronous; persistence
  * (IndexedDB, sync, server) wraps it. The same class runs in browsers, offline PWAs and on the server.
  */
-/** Where scripts are wanted; `item` takes the answer key on screen. */
-export type ScriptQuery =
-  | { at: 'start' }
-  | { at: 'end' }
-  | { at: 'section'; sectionId: string }
-  | { at: 'item'; key: string }
-  | { at: 'callOutcome'; outcome: string };
 
 export class InterviewSession {
   readonly mode: Mode;
@@ -473,7 +243,7 @@ export class InterviewSession {
     if (typeof value === 'string' && value.length > MAX_TEXT_ANSWER)
       return fail(DEFAULT_MESSAGES.maxLength(MAX_TEXT_ANSWER));
     if (info.kind === 'question') {
-      const err = this.shapeError(node, value);
+      const err = shapeError(node, value);
       if (err) return fail(err);
     } else if (value !== null && typeof value !== 'string') {
       return fail('Other-specify answers are text');
@@ -517,7 +287,7 @@ export class InterviewSession {
     const node = this.nodeAt(info.node);
     if (!node.prefill?.ast) return null;
     const v = evaluate(node.prefill.ast, new InterviewScope(this, parsed.frames));
-    return isAnswered(v) && !this.shapeError(node, v as AnswerValue) ? (v as AnswerValue) : null;
+    return isAnswered(v) && !shapeError(node, v as AnswerValue) ? (v as AnswerValue) : null;
   }
 
   /** True when the question has a prefill and its answer differs from it (L11). */
@@ -646,7 +416,7 @@ export class InterviewSession {
     if (!isAnswered(value)) {
       if (q.required !== false) error('required', DEFAULT_MESSAGES.required, true);
     } else {
-      for (const m of this.builtInChecks(node, entry.frames, value))
+      for (const m of builtInChecks(node, entry.frames, value, this.checkHost()))
         error(m.ruleId, m.message, true, m.params);
       if (q.options?.some((o) => o.otherSpecify)) {
         const selected = Array.isArray(value) ? value : [value];
@@ -1267,9 +1037,9 @@ export class InterviewSession {
     // otherwise it is dropped and the question is asked.
     if (
       fromLink !== undefined &&
-      !this.shapeError(node, fromLink) &&
+      !shapeError(node, fromLink) &&
       fitsOptions(q, questionOptions(q, this.compiled.questionnaire), fromLink) &&
-      this.builtInChecks(node, frames, fromLink).length === 0
+      builtInChecks(node, frames, fromLink, this.checkHost()).length === 0
     ) {
       setAuto(fromLink, 'url_param');
       auto = 'urlParam';
@@ -1278,7 +1048,7 @@ export class InterviewSession {
       const v = node.prefill.ast
         ? evaluate(node.prefill.ast, new InterviewScope(this, frames))
         : null;
-      const ok = isAnswered(v) && !this.shapeError(node, v as AnswerValue);
+      const ok = isAnswered(v) && !shapeError(node, v as AnswerValue);
       if (ok) {
         setAuto(v as AnswerValue, 'prefill');
         auto = 'prefill';
@@ -1291,7 +1061,7 @@ export class InterviewSession {
       const v = capText(
         evaluate(node.prefill.ast, new InterviewScope(this, frames)) as AnswerValue,
       );
-      if (isAnswered(v) && !this.shapeError(node, v)) {
+      if (isAnswered(v) && !shapeError(node, v)) {
         this.write(frames, q.name, v);
         this.prefilled.add(key);
         this.events.push({
@@ -1477,6 +1247,15 @@ export class InterviewSession {
 
   // --- internals: answer checks ---------------------------------------------------
 
+  /** The parts of this interview the built-in checks read. */
+  private checkHost(): CheckHost {
+    return {
+      offeredSpecials: (q) => this.offeredSpecials(q),
+      visibleOptions: (node, frames, key) => this.visibleOptions(node, frames, key),
+      cached: (node, slot, expr, frames) => this.cached(node, slot, expr, frames),
+    };
+  }
+
   private offeredSpecials(q: Question): SpecialKind[] {
     const settings = this.compiled.questionnaire.settings;
     const out: SpecialKind[] = [];
@@ -1510,180 +1289,6 @@ export class InterviewSession {
       options = options.map((o) => (o.fixedPosition ? o : must(movable[m++], 'a movable option')));
     }
     return options;
-  }
-
-  /** Structural check of a value against the question type; rejects malformed input. */
-  private shapeError(node: CompiledNode, value: AnswerValue): string | null {
-    if (value === null) return null;
-    const q = node.def as Question;
-    if (isSpecial(value)) {
-      if (value.$special === 'NA') return DEFAULT_MESSAGES.special;
-      return null; // whether DK/RF is offered is a validation error, not a shape error
-    }
-    const isCode = (v: unknown) => typeof v === 'number' || typeof v === 'string';
-    switch (q.type) {
-      case 'single':
-      case 'yesno':
-        return isCode(value) ? null : 'Expected a single code';
-      case 'multi':
-      case 'ranking':
-        return Array.isArray(value) && value.every(isCode) ? null : 'Expected a list of codes';
-      case 'numeric':
-      case 'scale':
-        return typeof value === 'number' && Number.isFinite(value)
-          ? null
-          : DEFAULT_MESSAGES.notNumber;
-      case 'text':
-      case 'time':
-        return typeof value === 'string' ? null : 'Expected text';
-      case 'date':
-      case 'datetime':
-        return typeof value === 'string' ? null : DEFAULT_MESSAGES.date;
-      case 'grid':
-        return typeof value === 'object' &&
-          !Array.isArray(value) &&
-          Object.values(value).every((v) => isCode(v) || isSpecial(v))
-          ? null
-          : 'Expected one code per row';
-    }
-  }
-
-  private builtInChecks(
-    node: CompiledNode,
-    frames: Frame[],
-    value: Value,
-  ): { ruleId: string; message: string; params?: Record<string, string | number> }[] {
-    const q = node.def as Question;
-    const out: { ruleId: string; message: string; params?: Record<string, string | number> }[] = [];
-    const add = (ruleId: string, message: string, params?: Record<string, string | number>) =>
-      out.push({ ruleId, message, ...(params ? { params } : {}) });
-    if (isSpecial(value)) {
-      if (!this.offeredSpecials(q).includes(value.$special))
-        add('special', DEFAULT_MESSAGES.special);
-      return out;
-    }
-    const key = formatKey(frames, q.name);
-    const options = this.visibleOptions(node, frames, key);
-    const inOptions = (c: Value) => options.some((o) => looseEquals(o.code, c));
-    switch (q.type) {
-      case 'single':
-      case 'yesno':
-        if (!inOptions(value)) add('invalid_code', DEFAULT_MESSAGES.invalidCode);
-        break;
-      case 'multi': {
-        const arr = value as Value[];
-        if (!arr.every(inOptions)) add('invalid_code', DEFAULT_MESSAGES.invalidCode);
-        if (new Set(arr.map(String)).size !== arr.length)
-          add('invalid_code', 'Each option can be selected once');
-        if (q.minSelections !== undefined && arr.length < q.minSelections)
-          add('min_selections', DEFAULT_MESSAGES.minSel(q.minSelections), {
-            n: String(q.minSelections),
-          });
-        if (q.maxSelections !== undefined && arr.length > q.maxSelections)
-          add('max_selections', DEFAULT_MESSAGES.maxSel(q.maxSelections), {
-            n: String(q.maxSelections),
-          });
-        const exclusive = options.filter((o) => o.exclusive).map((o) => o.code);
-        if (arr.length > 1 && arr.some((c) => exclusive.some((e) => looseEquals(e, c))))
-          add('exclusive', DEFAULT_MESSAGES.exclusive);
-        break;
-      }
-      case 'ranking': {
-        const arr = value as Value[];
-        if (!arr.every(inOptions) || new Set(arr.map(String)).size !== arr.length)
-          add('ranking', DEFAULT_MESSAGES.ranking);
-        break;
-      }
-      case 'numeric': {
-        const n = value as number;
-        const decimals = q.decimals ?? 0;
-        if (decimals === 0 && !Number.isInteger(n)) add('integer', DEFAULT_MESSAGES.integer);
-        else if (
-          decimals > 0 &&
-          Math.abs(Math.round(n * 10 ** decimals) - n * 10 ** decimals) > 1e-6
-        ) {
-          add('decimals', DEFAULT_MESSAGES.decimals(decimals), { n: String(decimals) });
-        }
-        if (q.min !== undefined && n < q.min)
-          add('min', DEFAULT_MESSAGES.min(q.min), { n: String(q.min) });
-        if (q.max !== undefined && n > q.max)
-          add('max', DEFAULT_MESSAGES.max(q.max), { n: String(q.max) });
-        break;
-      }
-      case 'scale': {
-        const n = value as number;
-        const min = q.scale?.min ?? q.min ?? (q.scale?.style === 'nps' ? 0 : undefined);
-        const max = q.scale?.max ?? q.max ?? (q.scale?.style === 'nps' ? 10 : undefined);
-        if (min !== undefined && n < min) add('min', DEFAULT_MESSAGES.min(min), { n: String(min) });
-        if (max !== undefined && n > max) add('max', DEFAULT_MESSAGES.max(max), { n: String(max) });
-        const step = q.scale?.step ?? 1;
-        if (min !== undefined && Math.abs((n - min) / step - Math.round((n - min) / step)) > 1e-9)
-          add('step', `Use steps of ${step}`, { n: String(step) });
-        break;
-      }
-      case 'text': {
-        const s = value as string;
-        // The question's own limit, and never more than the longest text the server keeps.
-        const max = Math.min(q.maxLength ?? MAX_TEXT_ANSWER, MAX_TEXT_ANSWER);
-        const tooLong = s.length > max;
-        if (tooLong) add('max_length', DEFAULT_MESSAGES.maxLength(max), { n: String(max) });
-        // The linear-time matcher, not RegExp: a pattern such as (a+)+$ would hang the server on a
-        // long answer (the pattern is the author's, the answer anyone's). A text that is too
-        // long is not matched at all: that error is the one to show, and the match would cost
-        // time in proportion to whatever length was sent.
-        if (q.pattern !== undefined && !tooLong && matchesPattern(q.pattern, s) === false)
-          add('pattern', DEFAULT_MESSAGES.pattern);
-        if (q.format === 'email' && !matchesTextFormat('email', s))
-          add('email', DEFAULT_MESSAGES.email);
-        if (q.format === 'phone' && !matchesTextFormat('phone', s))
-          add('phone', DEFAULT_MESSAGES.phone);
-        break;
-      }
-      case 'time':
-        if (!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(value as string))
-          add('time', 'Enter a valid time (HH:MM)');
-        break;
-      case 'date':
-      case 'datetime': {
-        // Approximate dates keep 00 for an unknown day or month; limits compare them as the 1st.
-        const approx =
-          q.type === 'date' &&
-          q.approximateDate === true &&
-          /^\d{4}-(0\d|1[0-2])-([0-2]\d|3[01])$/.test(value as string);
-        const ms = parseIsoDate(approx ? (value as string).replace(/-00(?=-|$)/g, '-01') : value);
-        if (ms === null || (q.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value as string))) {
-          add('date', DEFAULT_MESSAGES.date);
-          break;
-        }
-        const bound = (
-          lit: string | undefined,
-          expr: CompiledExpr | undefined,
-          slot: string,
-        ): Value => (expr ? this.cached(node, slot, expr, frames) : (lit ?? null));
-        const min = bound(q.minDate, node.minDate, 'minDate');
-        const max = bound(q.maxDate, node.maxDate, 'maxDate');
-        const minMs = parseIsoDate(min);
-        const maxMs = parseIsoDate(max);
-        if (minMs !== null && ms < minMs)
-          add('min_date', DEFAULT_MESSAGES.min(min), { n: String(min) });
-        if (maxMs !== null && ms > maxMs)
-          add('max_date', DEFAULT_MESSAGES.max(max), { n: String(max) });
-        break;
-      }
-      case 'grid': {
-        const obj = value as Record<string, Value>;
-        const rows = q.rows ?? [];
-        for (const [row, code] of Object.entries(obj)) {
-          if (!rows.some((r) => String(r.code) === row)) add('grid_row', `Unknown row ${row}`);
-          else if (!isSpecial(code) && !inOptions(code))
-            add('invalid_code', DEFAULT_MESSAGES.invalidCode);
-        }
-        if (q.required !== false && rows.some((r) => !isAnswered(obj[String(r.code)] ?? null)))
-          add('grid_rows', DEFAULT_MESSAGES.gridRow);
-        break;
-      }
-    }
-    return out;
   }
 
   private syncOtherSpecify(
@@ -1761,98 +1366,3 @@ export function verifySubmission(
 }
 
 // ---------------------------------------------------------------------------
-
-function fail(error: string): ChangeResult {
-  return { ok: false, error, cleared: [], restored: [], ended: null };
-}
-
-function normaliseEmpty(v: AnswerValue): AnswerValue {
-  if (v === '' || (Array.isArray(v) && v.length === 0)) return null;
-  return v;
-}
-
-function pickLanguage(text: LocalizedText, lang: string, fallback: string): string | null {
-  return pickText(text, lang, fallback) ?? null;
-}
-
-function jsonEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/** A link's value is one of the question's answers (an option code, a point of the scale). */
-function fitsOptions(q: Question, options: AnswerOption[], v: AnswerValue): boolean {
-  const codes = options.map((o) => String(o.code));
-  switch (q.type) {
-    case 'single':
-      return codes.includes(String(v));
-    case 'multi':
-      return Array.isArray(v) && v.every((c) => codes.includes(String(c)));
-    case 'yesno':
-      return v === 1 || v === 2;
-    case 'scale':
-      return typeof v === 'number' && (!q.scale || (v >= q.scale.min && v <= q.scale.max));
-    default:
-      return true;
-  }
-}
-
-/**
- * A value the engine writes itself (a formula, a prefill), with a text cut to the longest kept: a
- * longer one would be refused by the server with the whole change it travels in.
- */
-function capText(v: AnswerValue): AnswerValue {
-  return typeof v === 'string' && v.length > MAX_TEXT_ANSWER ? v.slice(0, MAX_TEXT_ANSWER) : v;
-}
-
-/** A link parameter as the answer its question takes, or undefined when it cannot be one. */
-function fromParam(q: Question, raw: string): AnswerValue | undefined {
-  const s = raw.trim();
-  if (!s) return undefined;
-  const n = Number(s);
-  switch (q.type) {
-    case 'text':
-      return s.slice(0, q.maxLength ?? 500);
-    case 'numeric':
-      return Number.isFinite(n) ? n : undefined;
-    case 'single':
-    case 'yesno':
-    case 'scale':
-      return Number.isFinite(n) ? n : s;
-    case 'multi':
-      return s.split(/[,;]/).map((x) => (Number.isFinite(Number(x)) ? Number(x) : x.trim()));
-    case 'date':
-    case 'time':
-    case 'datetime':
-      return s;
-    default:
-      return undefined;
-  }
-}
-
-/** Spaces and punctuation left by a value left out ("Hola , gracias" → "Hola, gracias"). */
-export function tidyBlanks(s: string): string {
-  return s
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/[ \t]([,.;:?!)])/g, '$1')
-    .replace(/([¿¡(])[ \t]+/g, '$1')
-    .replace(/,(\s*[,.?!])/g, '$1')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
-}
-
-function structuredCloneJson<T>(v: T): T {
-  return v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T);
-}
-
-/**
- * `respondent.*` for piping, from the case's name fields (English or Spanish names). Masked
- * values are left out.
- */
-export function respondentFromCase(sample: Record<string, unknown>): Record<string, unknown> {
-  const str = (v: unknown) => (typeof v === 'string' && v && v !== '•••' ? v : undefined);
-  return {
-    firstName: str(sample.first_name) ?? str(sample.nombre) ?? '',
-    lastName: str(sample.last_name) ?? str(sample.apellido) ?? '',
-  };
-}
