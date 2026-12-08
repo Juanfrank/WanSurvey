@@ -8,7 +8,13 @@ import {
   type BeforeApplicationShutdown,
   type MessageEvent,
 } from '@nestjs/common';
-import { evaluate, truthy, type Scope, type Value } from '@wansurvey/logic';
+import {
+  evaluate,
+  truthy,
+  type CompiledQuestionnaire,
+  type Scope,
+  type Value,
+} from '@wansurvey/logic';
 import { caseExpiryOf, projectSettings } from '@wansurvey/schema';
 import { Observable, type Subscriber } from 'rxjs';
 import { LIVE_REPO, type LiveRepo, type LiveTx } from './live-repo.js';
@@ -24,6 +30,13 @@ const HEARTBEAT_MS = 15_000;
  * L22): browsers default to about 3 s, and every open dashboard comes back at once after a
  * restart or a deploy.
  */
+/**
+ * A version's quotas. Versions compiled by an older release are stored without the field, so
+ * it is read as optional (the type of a fresh compile says it is always there).
+ */
+const storedQuotas = (compiled: { quotas?: CompiledQuestionnaire['quotas'] }) =>
+  compiled.quotas ?? [];
+
 export const RECONNECT_MS = 10_000;
 /**
  * A stream ends after this long and the browser's EventSource opens it again: a dashboard left
@@ -170,7 +183,7 @@ export class LiveService implements BeforeApplicationShutdown {
     // interviews of its own questionnaire.
     const versions = await t.latestVersions(projectId);
     const quotaDefs = versions.flatMap((v) =>
-      v.compiled.quotas.map((quota) => ({ ...quota, qid: v.qid })),
+      storedQuotas(v.compiled).map((quota) => ({ ...quota, qid: v.qid })),
     );
     const quotas = quotaDefs.map((q) => ({
       id: q.id,

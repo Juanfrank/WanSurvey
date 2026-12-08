@@ -45,6 +45,30 @@ export default tseslint.config(
     },
   },
   {
+    // The types tell the truth: no `any` flowing anywhere (a value from outside, such as
+    // JSON.parse, is `unknown` until something states or checks its type), no cast to the type
+    // a value already has, no check the type says can never matter (either the check is dead or
+    // the type is wrong: widen it), and every member of a union handled in a switch.
+    files: ['apps/api/src/**/*.ts', 'apps/web/src/**/*.{ts,tsx}', 'packages/*/src/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-unsafe-assignment': 'error',
+      '@typescript-eslint/no-unsafe-member-access': 'error',
+      '@typescript-eslint/no-unsafe-argument': 'error',
+      '@typescript-eslint/no-unsafe-return': 'error',
+      '@typescript-eslint/no-unsafe-call': 'error',
+      '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+      '@typescript-eslint/no-unnecessary-condition': [
+        'error',
+        { allowConstantLoopConditions: true },
+      ],
+      '@typescript-eslint/switch-exhaustiveness-check': [
+        'error',
+        { considerDefaultExhaustiveForUnions: true },
+      ],
+      '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
+    },
+  },
+  {
     // The scripts that run on Node by themselves (the development launcher).
     files: ['scripts/**/*.mjs'],
     languageOptions: {
