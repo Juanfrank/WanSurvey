@@ -55,18 +55,21 @@ function summarise(queries: number): void {
   const shapes = JSON.parse(readFileSync(SHAPES_FILE, 'utf8')) as {
     file: string;
     start: number;
-    fields: Record<string, unknown>;
+    fields: Record<string, { static?: boolean }>;
   }[];
   let fields = 0;
   let valued = 0;
   const unseen: string[] = [];
+  // Fields with no proof: not compared without a database, and never seen with a value.
+  const unproven: string[] = [];
   for (const s of shapes) {
     const key = `${s.file}:${s.start}`;
     const m = merged.get(key);
     if (!m) unseen.push(key.replace(/^.*\/apps\/api\//, ''));
-    for (const f of Object.keys(s.fields)) {
+    for (const [f, shape] of Object.entries(s.fields)) {
       fields++;
       if (m?.valued.has(f)) valued++;
+      else if (!shape.static) unproven.push(`${key.replace(/^.*\/apps\/api\//, '')} ${f}`);
     }
   }
   const summary = {
@@ -76,11 +79,13 @@ function summarise(queries: number): void {
     fieldsSeenWithValue: valued,
     problems: [...merged.values()].flatMap((m) => m.problems),
     notRun: unseen.sort(),
+    unproven: unproven.sort(),
   };
   writeFileSync(join(ROW_CHECK_DIR, 'summary.json'), JSON.stringify(summary, null, 2));
   console.info(
     `Raw rows checked against the driver: ${summary.queriesRun} of ${queries} queries run, ` +
-      `${valued} of ${fields} fields seen with a value, ${summary.problems.length} disagreements ` +
+      `${valued} of ${fields} fields seen with a value, ${unproven.length} fields checked neither ` +
+      `statically nor at run time, ${summary.problems.length} disagreements ` +
       `(${join(ROW_CHECK_DIR, 'summary.json')}).`,
   );
 }

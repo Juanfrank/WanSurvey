@@ -551,6 +551,16 @@ describe.skipIf(!configured)('SQL Server: questionnaires over HTTP', () => {
     expect(
       (await post(viewer, `${url}/approval/${fourth.body.id}/decide`, { approve: true })).status,
     ).toBe(403);
+    // The list names who asked and who decided (a pending request has no decider yet).
+    const listed = await pm.agent.get(`${url}/approval`);
+    expect(listed.status).toBe(200);
+    const byId = new Map((listed.body.requests as { id: string }[]).map((r) => [r.id, r] as const));
+    expect(byId.get(third.body.id)).toMatchObject({
+      status: 'consumed',
+      requestedByName: expect.any(String),
+      decidedByName: expect.any(String),
+    });
+    expect(byId.get(fourth.body.id)).toMatchObject({ status: 'pending', decidedByName: null });
   });
 
   it('finds questions like a wording in the other questionnaires of the organisation', async () => {

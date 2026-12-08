@@ -72,6 +72,16 @@ describe.skipIf(!configured)('SQL Server: home summary', () => {
           interviewer_id, status, disposition, language, device_id, submitted_at, submissions, flags)
         VALUES (${randomUUID()}, ${tenant.id}, ${project}, ${v.id}, 'CAPI', ${ana.id}, ${status},
           'COMPLETE', 'es', 'dev-home', SYSDATETIMEOFFSET(), 1, ${flags})`.execute(t.owner);
+    // Completes of two days, as the statistics job keeps them.
+    for (const [day, n] of [
+      ['2026-11-01', 3],
+      ['2026-11-02', 4],
+    ] as const)
+      await sql`INSERT INTO stats_daily (tenant_id, project_id, day, mode, interviewer_id, submitted,
+          completes, active_ms)
+        VALUES (${tenant.id}, ${project}, ${day}, 'CAPI', ${ana.id}, ${n}, ${n}, 0)`.execute(
+        t.owner,
+      );
   });
   afterAll(async () => {
     await t?.close();
@@ -97,7 +107,13 @@ describe.skipIf(!configured)('SQL Server: home summary', () => {
     const res = await get(supervisor, '/home').expect(200);
     const p = res.body.projects.find((x: { id: string }) => x.id === project);
     expect(p).toMatchObject({
-      field: { cases: 3, unassigned: 1, callbacksDue: 1, lastActivityAt: expect.any(String) },
+      field: {
+        cases: 3,
+        unassigned: 1,
+        callbacksDue: 1,
+        completes: 7,
+        lastActivityAt: expect.any(String),
+      },
       review: { toReview: 1, tooFast: 1 },
       mine: null,
     });

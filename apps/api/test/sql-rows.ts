@@ -22,6 +22,8 @@ export interface FieldShape {
   /** string, number, boolean, Date or Buffer; anything else is not checked at run time. */
   kinds: string[];
   nullable: boolean;
+  /** Compared without a database (a column of schema.ts, or a type the SQL states). */
+  static?: boolean;
 }
 
 /** A raw query: where it is (lines of the whole expression, up to `.execute(…)`) and its row. */
@@ -291,6 +293,8 @@ export function checkSqlRows(tsconfig: string, schemaFile: string): SqlRowsRepor
             const stated = statedKind(text, field);
             if (stated) {
               report.inferred++;
+              const shape = fields[field];
+              if (shape) shape.static = true;
               const mine = describe(checker, checker.getTypeOfSymbol(prop));
               if (mine.kinds.size !== 1 || !mine.kinds.has(stated))
                 report.problems.push({
@@ -308,6 +312,8 @@ export function checkSqlRows(tsconfig: string, schemaFile: string): SqlRowsRepor
             continue;
           }
           report.checked++;
+          const shape = fields[field];
+          if (shape) shape.static = true;
           const mine = describe(checker, checker.getTypeOfSymbol(prop));
           // The query drops the nulls, or the row says why the value cannot be null.
           const notNull =

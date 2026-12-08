@@ -142,6 +142,16 @@ describe.skipIf(!configured)('SQL Server: closing a project', () => {
     expect(res.body.fieldPeople).toBe(3);
     expect(res.body.grants).toBeUndefined();
     await q`UPDATE cases SET checked_out_device = NULL, checked_out_by = NULL WHERE id = ${c}`;
+    expect(res.body.lastExportAt).toBeNull();
+    // A finished export is the last one taken.
+    const exportId = randomUUID();
+    await q`INSERT INTO exports (id, tenant_id, project_id, questionnaire_id, requested_by, options,
+        status, finished_at)
+      VALUES (${exportId}, ${tenant.id}, ${project}, ${qid}, ${ivUser.id}, '{}', 'done',
+        '2026-11-03T10:00:00Z')`;
+    const after = await get(pm, `/projects/${project}/closeout`).expect(200);
+    expect(after.body).toMatchObject({ exportsDone: 1, lastExportAt: '2026-11-03T10:00:00.000Z' });
+    await q`DELETE FROM exports WHERE id = ${exportId}`;
   });
 
   it('field roles stop seeing a closed project; the others keep it; reopening gives it back', async () => {
