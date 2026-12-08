@@ -162,7 +162,7 @@ export class QuestionnairesController {
         const sample = SAMPLES.find((s) => s.id === src.id);
         if (!sample)
           throw new NotFoundException({ code: 'NOT_FOUND', message: 'Sample not found' });
-        definition = structuredClone(sample.questionnaire) as Record<string, unknown>;
+        definition = structuredClone(sample.questionnaire);
       } else if (src.kind === 'version') {
         // A copy of a version of any questionnaire in the same project.
         const found = await t.versionDefinition(projectId, src.questionnaireId, src.version);

@@ -214,7 +214,7 @@ function RespondentSurvey({ token }: { token: string }) {
         // The link may have been answered on another device since this one last had it: the
         // server's copy wins unless this device has its own changes on the same state to send.
         const kept = await alignCopy(store, serverCopy(p));
-        const state = hasState(kept?.state) ? kept!.state : p.interview.state;
+        const state = hasState(kept?.state) ? kept.state : p.interview.state;
         const s = createInterview(p.compiled, {
           mode: 'CAWI',
           language: p.interview.language,
@@ -225,7 +225,7 @@ function RespondentSurvey({ token }: { token: string }) {
             respondent: respondentFromCase(p.context.case),
             params: p.context.params ?? {},
           },
-          ...(hasState(state) ? { state: state as Partial<InterviewState> } : {}),
+          ...(hasState(state) ? { state: state } : {}),
         });
         s.drainEvents();
         ref.current = {

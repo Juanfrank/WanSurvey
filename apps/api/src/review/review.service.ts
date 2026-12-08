@@ -266,7 +266,7 @@ export class ReviewService implements OnModuleInit {
                   versionId: c.versionId,
                 },
                 risk,
-                c.flags as Flags,
+                c.flags,
               );
               if (JSON.stringify(next) !== JSON.stringify(c.flags)) {
                 await t.setFlags(c.id, next as Record<string, unknown>);

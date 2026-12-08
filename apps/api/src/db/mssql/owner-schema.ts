@@ -14,7 +14,7 @@ class QualifyRawSql implements KyselyPlugin {
     return {
       ...node,
       sqlFragments: node.sqlFragments.map((f) => qualifyTables(f, this.tables, this.schema)),
-    } as unknown as RootOperationNode;
+    };
   }
   async transformResult<T>(args: { result: T }): Promise<T> {
     return args.result;

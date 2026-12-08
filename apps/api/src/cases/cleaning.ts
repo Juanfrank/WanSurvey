@@ -48,9 +48,7 @@ export function ruleProblem(expression: string): string | null {
 const keyOf = (r: PreparedRow, fields: string[]): string | null => {
   const parts = fields.map((f) => {
     const v =
-      f === 'phone' || f === 'email'
-        ? r.contacts.find((c) => c.type === f)?.value
-        : (r.sample[f] as unknown);
+      f === 'phone' || f === 'email' ? r.contacts.find((c) => c.type === f)?.value : r.sample[f];
     return v === undefined || v === null ? '' : fold(String(v)).replace(/\s+/g, ' ').trim();
   });
   return parts.every((p) => p === '') ? null : parts.join('\u0001');

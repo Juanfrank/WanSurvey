@@ -136,7 +136,7 @@ export function ReviewPage() {
       seed: d.interview.id,
       now: () => new Date(d.interview.startedAt),
       context: { case: d.context.case ?? {}, respondent: respondentFromCase(d.context.case ?? {}) },
-      state: d.interview.state as never,
+      state: d.interview.state,
     });
     s.drainEvents();
     return s;

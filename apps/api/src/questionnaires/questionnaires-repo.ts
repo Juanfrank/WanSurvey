@@ -934,7 +934,7 @@ class MssqlQuestionnairesTx implements QuestionnairesTx {
         id: low(r.id),
         name: r.name,
         projectId: low(r.project_id),
-        draft: json(r.draft as unknown as string),
+        draft: json(r.draft),
       })),
       library: lib.map((r) => ({ id: low(r.id), name: r.name, content: json(r.content) })),
     };

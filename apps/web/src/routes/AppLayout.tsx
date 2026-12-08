@@ -475,7 +475,7 @@ function SidePanel({
         drawer
           ? undefined
           : (e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+              if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
             }
       }
     >

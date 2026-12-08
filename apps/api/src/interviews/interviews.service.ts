@@ -222,9 +222,7 @@ export class InterviewsService {
         questionnaireVersionId: version.id,
         mode: body.mode,
         interviewerId: ctx.userId,
-        language:
-          body.language ??
-          (version.compiled as CompiledQuestionnaire).questionnaire.defaultLanguage,
+        language: body.language ?? version.compiled.questionnaire.defaultLanguage,
         context,
         deviceId: body.deviceId,
         entryPass: pass,
@@ -483,7 +481,7 @@ export class InterviewsService {
         code: 'NO_PUBLISHED_VERSION',
         message: 'This questionnaire has no version in use',
       });
-    if (mode && !fieldedIn(v.compiled as CompiledQuestionnaire, mode))
+    if (mode && !fieldedIn(v.compiled, mode))
       throw new ConflictException({
         code: 'MODE_NOT_IN_QUESTIONNAIRE',
         message: `This questionnaire is not fielded in ${mode}`,

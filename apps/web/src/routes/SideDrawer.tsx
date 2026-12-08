@@ -311,7 +311,7 @@ export function SideDrawer({
               }`
         }`}
         onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) drawer.setOpen(false);
+          if (!e.currentTarget.contains(e.relatedTarget)) drawer.setOpen(false);
         }}
         onKeyDown={onEscape}
       >
@@ -379,7 +379,7 @@ export function SideDrawer({
           leave.current = setTimeout(() => drawer.peek(false), PEEK_GRACE_MS);
       }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) drawer.setOpen(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) drawer.setOpen(false);
       }}
       onKeyDown={onEscape}
     >

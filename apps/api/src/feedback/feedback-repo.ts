@@ -123,7 +123,7 @@ function toPoint(r: Record<string, unknown>): PointView {
     items: parse(r.items as string),
     createdAt: g('created_at'),
     updatedAt: g('updated_at'),
-  } as unknown as PointView;
+  };
 }
 
 function toResponse(r: Record<string, unknown>): ResponseView {
@@ -139,7 +139,7 @@ function toResponse(r: Record<string, unknown>): ResponseView {
     editHash: g('edit_hash'),
     answers: r.answers === null ? null : parse(r.answers as string),
     createdAt: g('created_at'),
-  } as unknown as ResponseView;
+  };
 }
 
 export class MssqlFeedbackTx implements FeedbackTx {
@@ -226,7 +226,7 @@ export class MssqlFeedbackTx implements FeedbackTx {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirst();
-    return r ? toPoint(r as never) : null;
+    return r ? toPoint(r) : null;
   }
 
   async hasResponses(pointId: string) {
@@ -266,7 +266,7 @@ export class MssqlFeedbackTx implements FeedbackTx {
       score: r.score,
       comment: r.comment,
       ref: r.ref,
-      at: r.created_at as Date,
+      at: r.created_at,
     }));
   }
 
@@ -283,7 +283,7 @@ export class MssqlFeedbackTx implements FeedbackTx {
       score: r.score,
       answers: parse(r.answers),
       ref: r.ref,
-      at: r.created_at as Date,
+      at: r.created_at,
     }));
   }
 

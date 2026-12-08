@@ -400,7 +400,7 @@ function toInvitation(r: Record<string, unknown>): InvitationView {
           projectDraft: r.project_status === 'draft',
         }
       : {}),
-  } as unknown as InvitationView;
+  };
 }
 
 function toWave(r: Record<string, unknown>): WaveView {
@@ -421,7 +421,7 @@ function toWave(r: Record<string, unknown>): WaveView {
     createdAt: g('created_at'),
     sentAt: g('sent_at'),
     linksExpireAt: (r.links_expire_at as Date | null) ?? null,
-  } as unknown as WaveView;
+  };
 }
 
 const toOpenLink = (r: Record<string, unknown>): OpenLinkView =>
@@ -591,7 +591,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirst();
-    return w ? toWave(w as never) : null;
+    return w ? toWave(w) : null;
   }
 
   async setWaveStatus(id: string, status: 'sending' | 'sent') {
@@ -750,16 +750,13 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       .orderBy('created_at', 'desc')
       .top(1000)
       .execute();
-    return rows.map(
-      (r) =>
-        ({
-          id: low(r.id),
-          tenantId: low(r.tenant_id),
-          email: contactSeal.open('suppressions.email', this.mten, r.email),
-          reason: r.reason,
-          createdAt: r.created_at,
-        }) as unknown as SuppressionView,
-    );
+    return rows.map((r) => ({
+      id: low(r.id),
+      tenantId: low(r.tenant_id),
+      email: contactSeal.open('suppressions.email', this.mten, r.email),
+      reason: r.reason,
+      createdAt: r.created_at,
+    }));
   }
 
   async openLinkOf(projectId: string) {
@@ -768,7 +765,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       .selectAll()
       .where('project_id', '=', projectId)
       .executeTakeFirst();
-    return l ? toOpenLink(l as never) : null;
+    return l ? toOpenLink(l) : null;
   }
 
   async updateOpenLink(id: string, patch: { active: boolean; questionnaireId?: string }) {

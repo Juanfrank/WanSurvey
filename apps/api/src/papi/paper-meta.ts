@@ -9,7 +9,7 @@ export const latestToday = (now = new Date()) =>
 function realDay(s: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const [y, m, d] = s.split('-').map(Number);
-  const day = new Date(Date.UTC(y!, m! - 1, d!));
+  const day = new Date(Date.UTC(y!, m! - 1, d));
   return day.getUTCFullYear() === y && day.getUTCMonth() === m! - 1 && day.getUTCDate() === d;
 }
 

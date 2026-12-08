@@ -139,7 +139,7 @@ class Checker {
         return ANY;
       }
       if (info.type === 'roster') return { t: 'roster', roster: info.name };
-      return { t: info.type } as StaticType;
+      return { t: info.type };
     }
     if (node.name === 'mode') return { t: 'string' };
     if (node.name === 'index') {
@@ -181,7 +181,7 @@ class Checker {
       }
       if (obj.t === 'roster') return child.type === 'roster' ? ANY : { t: 'array' };
       if (child.type === 'roster') return { t: 'roster', roster: child.name };
-      return { t: child.type } as StaticType;
+      return { t: child.type };
     }
     this.err('type_mismatch', `Cannot read '.${node.property}' here`, node.span, {
       id: 'member_here',
@@ -265,7 +265,7 @@ class Checker {
         });
       }
     });
-    return fn.returns === 'roster' ? ANY : ({ t: fn.returns } as StaticType);
+    return fn.returns === 'roster' ? ANY : { t: fn.returns };
   }
 
   private checkBinary(node: Extract<Node, { type: 'binary' }>, chain: string[]): StaticType {

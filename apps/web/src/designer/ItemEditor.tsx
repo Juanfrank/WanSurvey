@@ -11,7 +11,6 @@ import {
   type QuestionType,
   type Roster,
   type Section,
-  type SensitiveCategory,
   type StaticText,
 } from '@wansurvey/schema';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -80,7 +79,7 @@ export function ItemEditor(props: EditorProps) {
   const node = at.node;
   const patch = <T extends TreeNode>(p: Partial<T>, coalesce?: string) =>
     props.change(
-      updateNode(props.draft, props.id, (n) => clean({ ...n, ...p }) as TreeNode),
+      updateNode(props.draft, props.id, (n) => clean({ ...n, ...p })),
       coalesce ? `${props.id}:${coalesce}` : undefined,
     );
 
@@ -708,9 +707,7 @@ function QuestionEditor(props: EditorProps & { node: Question; patch: Patch }) {
             label: t(`designer.sensitive.categories.${c}`),
           })),
         ]}
-        onChange={(v) =>
-          p({ sensitive: v === '' ? undefined : (v as SensitiveCategory), personal: undefined })
-        }
+        onChange={(v) => p({ sensitive: v === '' ? undefined : v, personal: undefined })}
       />
 
       {CHOICE.includes(q.type) ? (

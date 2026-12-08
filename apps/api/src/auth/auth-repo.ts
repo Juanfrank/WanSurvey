@@ -614,7 +614,7 @@ export const AUTH_REPO = Symbol('AUTH_REPO');
 
 /** Every grant of a loaded session as the person holds it, closed projects included. */
 export function heldGrantsOf(s: LoadedSession): AuthContext['memberships'] {
-  const matrix = roleMatrix(s.rolePermissions as never);
+  const matrix = roleMatrix(s.rolePermissions);
   return (
     s.grants
       // A role this version no longer knows grants nothing.

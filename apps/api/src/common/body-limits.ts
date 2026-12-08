@@ -164,7 +164,7 @@ export function bodyParsers(): RequestHandler {
     // Refused before a byte is read; Node discards the rest of the body unparsed.
     if (length > limit) return refuse(res, { type: 'entity.too.large' });
     (isJson ? jsonFor(limit) : form)(req, res, (err?: unknown) => {
-      if (err) return refuse(res, err as { type?: string });
+      if (err) return refuse(res, err);
       next();
     });
   };

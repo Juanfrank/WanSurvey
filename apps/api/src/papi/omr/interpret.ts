@@ -37,7 +37,7 @@ function one(reads: Read[]): { value?: string | number | AnswerValue; issue?: Is
   if (marked.length === 1) {
     if (faint.length) return { issue: 'doubtful' };
     const b = marked[0]!.b;
-    return { value: b.special ? special(b.special) : (b.code as string | number) };
+    return { value: b.special ? special(b.special) : b.code };
   }
   return faint.length ? { issue: 'doubtful' } : { issue: 'blank' };
 }
@@ -52,7 +52,7 @@ export function interpret(q: LaidQuestion, fills: Map<Bubble, number>): Reading 
   if (q.reading === 'manual') {
     // Written by hand; only a marked "don't know" or "refused" can be read.
     const s = one(specials);
-    if (s.value !== undefined) return { value: s.value as AnswerValue };
+    if (s.value !== undefined) return { value: s.value };
     return { issue: { kind: s.issue === 'blank' || !specials.length ? 'manual' : s.issue! } };
   }
   if (q.type === 'grid') {
@@ -66,7 +66,7 @@ export function interpret(q: LaidQuestion, fills: Map<Bubble, number>): Reading 
     let worst: IssueKind | null = null;
     for (const [row, rr] of rows) {
       const o = one(rr);
-      if (o.value !== undefined) value[row] = o.value as AnswerValue;
+      if (o.value !== undefined) value[row] = o.value;
       else if (o.issue && o.issue !== 'blank') {
         problems.push(`${row}: ${o.issue}`);
         worst = worst === 'multiple' ? worst : o.issue;
@@ -85,9 +85,9 @@ export function interpret(q: LaidQuestion, fills: Map<Bubble, number>): Reading 
       return { issue: { kind: 'multiple' } };
     if (s.marked.length) return { value: special(s.marked[0]!.b.special!) };
     if (!marked.length) return { issue: { kind: 'blank' } };
-    return { value: marked.map((r) => r.b.code!) as AnswerValue };
+    return { value: marked.map((r) => r.b.code!) };
   }
   const o = one(reads);
-  if (o.value !== undefined) return { value: o.value as AnswerValue };
+  if (o.value !== undefined) return { value: o.value };
   return { issue: { kind: o.issue ?? 'blank' } };
 }

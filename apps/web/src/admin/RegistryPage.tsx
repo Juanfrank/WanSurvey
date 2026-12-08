@@ -330,7 +330,7 @@ export function RegistryPage() {
             <DataTable
               label={t('admin.registry.listTitle')}
               className=""
-              rows={list.data.rows as Entry[]}
+              rows={list.data.rows}
               rowKey={(n) => n.id}
               rowLabel={(n) => n.value}
               busy={list.isFetching}

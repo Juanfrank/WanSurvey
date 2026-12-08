@@ -57,7 +57,7 @@ function index(d: Draft): Indexed {
     list.forEach((node, i) => {
       const { items, ...own } = node as TreeNode & { items?: TreeNode[] };
       byId.set(node.id, {
-        own: own as Own,
+        own: own,
         container: Array.isArray(items),
         parent,
         prev: i ? list[i - 1]!.id : null,
@@ -65,7 +65,7 @@ function index(d: Draft): Indexed {
       if (Array.isArray(items)) walk(items, node.id);
     });
   };
-  walk(d.sections as TreeNode[], null);
+  walk(d.sections, null);
   return { byId, children };
 }
 

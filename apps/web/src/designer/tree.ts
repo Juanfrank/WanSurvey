@@ -94,7 +94,7 @@ export function indent(draft: Draft, id: string): Draft {
     const prev = at.siblings[at.index - 1]!;
     if (isSection(prev) || !hasItems(prev)) return;
     at.siblings.splice(at.index, 1);
-    prev.items.push(at.node as ContainerItem);
+    prev.items.push(at.node);
   });
 }
 
@@ -478,7 +478,7 @@ export function renameVariable(draft: Draft, id: string, newName: string): Draft
     ...n,
     name: newName,
     ...(sameId ? { id: newName } : {}),
-  })) as Draft;
+  }));
 }
 
 /** Keys whose string values are logic expressions. */

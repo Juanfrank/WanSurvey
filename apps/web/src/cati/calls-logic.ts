@@ -17,7 +17,7 @@ export type OutcomeGroup = (typeof OUTCOME_GROUPS)[number]['id'];
 /** The groups with only the outcomes offered now, in their order. */
 export function groupOutcomes(choices: readonly CallOutcome[]) {
   return OUTCOME_GROUPS.map((g) => ({
-    id: g.id as OutcomeGroup,
+    id: g.id,
     outcomes: (g.outcomes as readonly CallOutcome[]).filter((o) => choices.includes(o)),
   })).filter((g) => g.outcomes.length);
 }

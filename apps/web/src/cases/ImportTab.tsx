@@ -331,7 +331,7 @@ export function ImportTab({
                                   }
                                 : v === 'phone' || v === 'email' || v === 'address'
                                   ? { kind: 'contact', type: v, label: h }
-                                  : ({ kind: v } as Column),
+                                  : { kind: v },
                             );
                           }}
                         >

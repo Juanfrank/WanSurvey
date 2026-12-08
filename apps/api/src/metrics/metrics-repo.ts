@@ -145,7 +145,7 @@ function goalRow(r: {
     target: r.target,
     createdBy: lowOrNull(r.created_by),
     createdAt: r.created_at,
-  } as unknown as GoalRow;
+  };
 }
 
 const GOAL_COLS = ksql.raw(

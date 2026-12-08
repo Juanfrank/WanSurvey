@@ -162,7 +162,7 @@ export function usePreview(initial?: Source, mode: Mode = 'CATI') {
     for (const e of session.drainEvents()) {
       if (e.source === 'system') continue;
       if (e.reason === 'roster_resized') recorded.push({ addRow: e.key.replace(/\[\d+\]$/, '') });
-      else if (!e.reason) recorded.push({ answer: e.key, value: e.newValue as AnswerValue });
+      else if (!e.reason) recorded.push({ answer: e.key, value: e.newValue });
     }
     if (recorded.length) setSteps((s) => [...s, ...recorded]);
     setRev((r) => r + 1);
@@ -180,7 +180,7 @@ export function usePreview(initial?: Source, mode: Mode = 'CATI') {
         name,
         mode: options.mode,
         language: options.language,
-        context: options.context as Scenario['context'],
+        context: options.context,
         today: options.today,
         quotasFull: options.quotasFull,
         steps,

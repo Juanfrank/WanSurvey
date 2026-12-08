@@ -13,7 +13,6 @@ import {
   libraryContentOf,
   type Draft,
   type LibraryContent,
-  type TreeNode,
 } from './tree.js';
 import { nodeLabel, nodeName } from './vars.js';
 
@@ -302,8 +301,8 @@ export function InsertFromLibraryDialog({
                 <ul className="flex flex-col gap-0.5 rounded bg-slate-50 p-2">
                   {rows.map(({ node, depth }) => (
                     <li key={node.id} style={{ paddingLeft: `${(depth - 1) * 1}rem` }}>
-                      <span className="font-mono">{nodeName(node as TreeNode)}</span>{' '}
-                      <span className="text-slate-600">{nodeLabel(node as TreeNode, lang)}</span>
+                      <span className="font-mono">{nodeName(node)}</span>{' '}
+                      <span className="text-slate-600">{nodeLabel(node, lang)}</span>
                     </li>
                   ))}
                 </ul>

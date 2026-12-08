@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import type { Server } from 'node:http';
 import type { INestApplication } from '@nestjs/common';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -44,10 +43,7 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   app.set('trust proxy', config.TRUST_PROXY_HOPS);
   // Graceful shutdown: before anything else, new requests are refused once closing, and those
   // under way are counted. Nest awaits `beforeClose` first of all, before any shutdown hook.
-  const shutdown = new HttpShutdown(
-    app.getHttpServer() as Server,
-    httpDrainMs(config.SHUTDOWN_TIMEOUT_MS),
-  );
+  const shutdown = new HttpShutdown(app.getHttpServer(), httpDrainMs(config.SHUTDOWN_TIMEOUT_MS));
   app.use(shutdown.middleware);
   const adapter = app.getHttpAdapter();
   const beforeClose = adapter.beforeClose?.bind(adapter);
@@ -85,7 +81,7 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   // A whole request within HTTP_REQUEST_TIMEOUT_MS (below App Service's 230 s). Node counts both
   // from a request's first byte, not from the idle time before it, and ignores requestTimeout
   // when headersTimeout is longer: hence headers within the request's time.
-  const server = app.getHttpServer() as Server;
+  const server = app.getHttpServer();
   server.keepAliveTimeout = config.HTTP_KEEPALIVE_MS;
   server.requestTimeout = config.HTTP_REQUEST_TIMEOUT_MS;
   server.headersTimeout = Math.min(

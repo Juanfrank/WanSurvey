@@ -323,7 +323,7 @@ export function buildModel(questionnaire: Questionnaire): Model {
     const childChain = kind === 'roster' ? [...chain, (def as Roster).name] : chain;
     if (kind === 'section' || kind === 'block' || kind === 'roster') {
       for (const child of (def as Section | Block | Roster).items) {
-        node.children.push(visit(child, child.kind as NodeKind, index, childChain));
+        node.children.push(visit(child, child.kind, index, childChain));
       }
     }
     node.end = nodes.length - 1;

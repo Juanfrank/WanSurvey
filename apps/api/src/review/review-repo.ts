@@ -310,8 +310,8 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
       body: r.body,
       author: r.author,
       authorId: low(r.author_id),
-      createdAt: r.created_at as Date,
-      resolvedAt: r.resolved_at as Date | null,
+      createdAt: r.created_at,
+      resolvedAt: r.resolved_at,
     }));
   }
 
@@ -340,7 +340,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
       ? {
           id: low(c.id),
           interviewId: low(c.interview_id),
-          resolvedAt: c.resolved_at as Date | null,
+          resolvedAt: c.resolved_at,
         }
       : null;
   }
@@ -464,7 +464,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
       id: r.id,
       externalId: r.external_id,
       mode: r.mode,
-      reviewedAt: r.reviewed_at as Date | null,
+      reviewedAt: r.reviewed_at,
       reviewer: r.reviewer,
       comment: r.comment,
       questions: r.questions,

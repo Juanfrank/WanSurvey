@@ -72,7 +72,7 @@ export function zonedToUtc(local: string, tz: string): Date {
   const [d, t = '00:00'] = local.split('T');
   const [y, mo, da] = d!.split('-').map(Number);
   const [h, mi] = t.split(':').map(Number);
-  const wanted = Date.UTC(y!, mo! - 1, da!, h!, mi!);
+  const wanted = Date.UTC(y!, mo! - 1, da, h, mi);
   // Two passes settle the offset, also around daylight-saving changes.
   let guess = wanted;
   for (let i = 0; i < 2; i++) {

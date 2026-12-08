@@ -52,7 +52,7 @@ export function OptionsEditor({
   );
 
   const set = (i: number, patch: Partial<Row>) =>
-    onChange(rows.map((r, j) => (j === i ? ({ ...r, ...patch } as Row) : r)));
+    onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const moveRow = (i: number, delta: number) => {
     const to = i + delta;
     if (to < 0 || to >= rows.length) return;

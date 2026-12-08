@@ -177,7 +177,7 @@ async function* dataRows(
           if (value) return { value, style: momentStyle };
         }
         return v;
-      }) as XlsxStreamRow;
+      });
 }
 
 /** A column of text, for the codebook written as CSV. */

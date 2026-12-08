@@ -143,7 +143,7 @@ export class SamplingService {
           ? 'excluded'
           : checker?.check({
                 sample: c.sample,
-                contacts: u.contacts as { type: string; value: string }[],
+                contacts: u.contacts,
               }) != null
             ? 'cross_check'
             : null;
@@ -622,7 +622,7 @@ export class SamplingService {
     };
     await t.updatePlan(plan.id, {
       result: {
-        ...((plan.result as Record<string, unknown> | null) ?? {}),
+        ...(plan.result ?? {}),
         batches: [...previous, entry],
       },
     });

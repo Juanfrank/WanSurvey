@@ -25,7 +25,7 @@ export function paperMetaProblems(
   const out: { date?: 'invalid' | 'future'; minutes?: 'range' } = {};
   if (date) {
     const [y, m, d] = date.split('-').map(Number);
-    const day = new Date(Date.UTC(y!, m! - 1, d!));
+    const day = new Date(Date.UTC(y!, m! - 1, d));
     // Round-trip: 2026-02-30 is not a day, though some parsers roll it over to March.
     const real =
       /^\d{4}-\d{2}-\d{2}$/.test(date) &&

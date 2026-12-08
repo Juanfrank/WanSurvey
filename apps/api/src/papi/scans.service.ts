@@ -143,12 +143,12 @@ export class ScansService implements OnModuleInit {
     const v = { id: (await tx.versionIdOf(f.questionnaire.id, f.version))! };
     const lang = f.compiled.questionnaire.defaultLanguage;
     const w = wordsFor(lang, f.compiled);
-    const layout = await this.layout(v!.id, f.compiled, lang);
+    const layout = await this.layout(v.id, f.compiled, lang);
     const pdf = await scanFormsPdf(
       layout,
       {
         title: f.questionnaire.name,
-        versionId: v!.id,
+        versionId: v.id,
         lang,
         instructions: w.instructions,
         pageOf: w.pageOf,

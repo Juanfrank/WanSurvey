@@ -74,5 +74,5 @@ export function themeStyle(theme: CawiThemeView | undefined, dark: boolean): CSS
   if (r) Object.assign(vars, { '--radius-md': r[0], '--radius-lg': r[1], '--radius-xl': r[2] });
   const font = FONTS[theme.font];
   if (font) Object.assign(vars, { fontFamily: font, '--font-sans': font });
-  return vars as CSSProperties;
+  return vars;
 }

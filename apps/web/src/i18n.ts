@@ -26,7 +26,7 @@ export async function initI18n(lng = 'es', { catalogue = true } = {}) {
     resources: {
       en: { app: {}, ...rendererResources.en },
       es: { app: {}, ...rendererResources.es },
-    } as unknown as Record<string, Record<string, object>>,
+    },
     interpolation: { escapeValue: false },
   });
   if (catalogue) await loadCatalogue();

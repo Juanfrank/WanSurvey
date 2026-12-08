@@ -245,7 +245,7 @@ export function Outline({
   const del = (node: TreeNode) => {
     const next = remove(draft, node.id);
     if (next !== draft && JSON.stringify(next) !== JSON.stringify(draft)) {
-      structural(next, ids[ids.indexOf(node.id) - 1]!);
+      structural(next, ids[ids.indexOf(node.id) - 1]);
       announce({ key: 'designer.outline.deleted', vars: { name: nodeName(node) } });
     }
   };

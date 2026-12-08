@@ -755,7 +755,7 @@ function Coding({ projectId }: { projectId: string }) {
                     cell: (x) =>
                       x.code === null
                         ? '—'
-                        : `${x.code} ${detail.data!.codes.find((c) => c.code === x.code)?.label ?? ''}`,
+                        : `${x.code} ${detail.data.codes.find((c) => c.code === x.code)?.label ?? ''}`,
                   },
                 ]}
               />

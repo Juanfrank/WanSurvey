@@ -92,7 +92,7 @@ export function DevicesCard({ projectId, at }: { projectId: string; at: string }
             id: 'devices',
             header: t('device.team.device'),
             cell: (r: DeviceRow) =>
-              list.data!.some((d) => d.userId === r.userId) ? (
+              list.data.some((d) => d.userId === r.userId) ? (
                 <Button
                   type="button"
                   variant="secondary"

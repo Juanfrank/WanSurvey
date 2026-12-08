@@ -441,7 +441,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       .where('case_id', '=', caseId)
       .orderBy('at')
       .execute();
-    return rows.map((r) => ({ type: r.type, at: r.at as Date }));
+    return rows.map((r) => ({ type: r.type, at: r.at }));
   }
 
   async piiViews(caseId: string) {
@@ -451,7 +451,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       .where('target_id', '=', caseId)
       .where('action', '=', 'case.pii_viewed')
       .execute();
-    return rows.map((r) => r.at as Date);
+    return rows.map((r) => r.at);
   }
 }
 

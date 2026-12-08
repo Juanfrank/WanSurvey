@@ -137,7 +137,7 @@ function shape(
             warnings: r.warnings ?? 0,
           }
         : undefined,
-    })) as ExportInterview[],
+    })),
   };
 }
 
@@ -294,9 +294,9 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
       .execute();
     return rows.map((r) => ({
       id: low(r.id),
-      createdAt: r.created_at as Date,
-      expiresAt: r.expires_at as Date | null,
-      revokedAt: r.revoked_at as Date | null,
+      createdAt: r.created_at,
+      expiresAt: r.expires_at,
+      revokedAt: r.revoked_at,
       tokenEnc: r.token_enc,
       approvedOnly: !!r.approved_only,
     }));

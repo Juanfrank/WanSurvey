@@ -61,7 +61,7 @@ const COLUMNS: Column[] = [
   'ip',
   'user_agent',
   'details',
-].map((name) => ({ name, label: name, type: 'string' }) as Column);
+].map((name) => ({ name, label: name, type: 'string' }));
 
 @ApiTags('audit')
 @Controller('audit-log')

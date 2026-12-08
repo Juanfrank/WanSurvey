@@ -118,7 +118,7 @@ export class WebhooksService implements OnModuleInit {
           enabled: !!e.enabled,
           disabledReason: e.disabled_reason,
           failureStreak: e.failure_streak,
-          createdAt: new Date(e.created_at as never),
+          createdAt: new Date(e.created_at),
           lastWeek: Object.fromEntries(mine.map((c) => [c.status, c.n])),
         };
       });
@@ -410,7 +410,7 @@ export class WebhooksService implements OnModuleInit {
       if (
         target.previous_secret_enc &&
         target.previous_secret_until &&
-        new Date(target.previous_secret_until as never) > new Date()
+        new Date(target.previous_secret_until) > new Date()
       )
         secrets.push(
           decryptField(target.previous_secret_enc, this.key(), SEALED.webhookSecret(tenantId)),

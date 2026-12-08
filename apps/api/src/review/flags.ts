@@ -36,7 +36,7 @@ export const FLAG_KINDS = [
 ] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 
-const isSpecial = (v: unknown) => !!v && typeof v === 'object' && '$special' in (v as object);
+const isSpecial = (v: unknown) => !!v && typeof v === 'object' && '$special' in v;
 const answered = (v: unknown) =>
   v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length);
 

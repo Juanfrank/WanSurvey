@@ -142,7 +142,7 @@ function toExport(r: Record<string, unknown>): ExportRowView {
     startedAt: g('started_at'),
     attempts: g('attempts'),
     claimToken: r.claim_token ? low(r.claim_token as string) : null,
-  } as unknown as ExportRowView;
+  };
 }
 
 export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
@@ -190,7 +190,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
       .select(['id', 'status', 'created_at'])
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
-    return { id: low(r.id), status: r.status, createdAt: r.created_at as Date };
+    return { id: low(r.id), status: r.status, createdAt: r.created_at };
   }
 
   async listExports(projectId: string) {
@@ -220,8 +220,8 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
       size: r.size,
       rows: r.rows,
       error: r.error,
-      createdAt: r.created_at as Date,
-      finishedAt: r.finished_at as Date | null,
+      createdAt: r.created_at,
+      finishedAt: r.finished_at,
       requestedBy: low(r.requested_by),
     }));
   }
@@ -251,7 +251,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirst();
-    return r ? toExport(r as never) : null;
+    return r ? toExport(r) : null;
   }
 
   async claimExport(id: string) {
@@ -351,7 +351,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
       const id = low(r.target_id!);
       const d = out.get(id);
       if (d) d.count++;
-      else out.set(id, { count: 1, last: { at: r.at as Date, by: r.name || r.email || null } });
+      else out.set(id, { count: 1, last: { at: r.at, by: r.name || r.email || null } });
     }
     return out;
   }

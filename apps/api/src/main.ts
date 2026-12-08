@@ -1,5 +1,9 @@
 import { log, maskEmail } from './common/log.js';
 import { setupRequired } from './setup/setup.js';
+import type * as AppModule from './app.js';
+import type * as ConfigModule from './config.js';
+import type * as InitialAdminModule from './db/initial-admin.js';
+import type * as MigrateModule from './db/mssql/migrate.js';
 
 /** The configuration is wrong (not the database's state): that stops the process with its message. */
 class ConfigError extends Error {}
@@ -66,11 +70,11 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Loaded only now: some modules read the configuration when they are imported. */
 let loaded: Promise<{
-  createApp: typeof import('./app.js').createApp;
-  loadConfig: typeof import('./config.js').loadConfig;
-  forgetOwnerConnection: typeof import('./config.js').forgetOwnerConnection;
-  ensureInitialAdmin: typeof import('./db/initial-admin.js').ensureInitialAdmin;
-  runMssqlMigrations: typeof import('./db/mssql/migrate.js').runMssqlMigrations;
+  createApp: typeof AppModule.createApp;
+  loadConfig: typeof ConfigModule.loadConfig;
+  forgetOwnerConnection: typeof ConfigModule.forgetOwnerConnection;
+  ensureInitialAdmin: typeof InitialAdminModule.ensureInitialAdmin;
+  runMssqlMigrations: typeof MigrateModule.runMssqlMigrations;
   VERSION: string;
 }> | null = null;
 function modules() {

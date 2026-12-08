@@ -382,7 +382,7 @@ export function toInterview(r: Record<string, unknown>): InterviewRow {
     reviewedBy: id('reviewed_by'),
     reviewedAt: g('reviewed_at'),
     updatedAt: g('updated_at'),
-  } as unknown as InterviewRow;
+  };
 }
 
 export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
@@ -632,7 +632,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirst();
-    return r ? toInterview(r as never) : null;
+    return r ? toInterview(r) : null;
   }
 
   async interview(id: string, lock = false) {

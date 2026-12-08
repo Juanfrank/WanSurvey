@@ -97,7 +97,7 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
       for (let n = 0; n < count + LOST.length * 2; n++) {
         const caseId = uuidv7();
         const external = `D${String(n + 1).padStart(3, '0')}`;
-        const mode = MODES[n % 7 < 3 ? 0 : n % 7 < 5 ? 1 : n % 7 < 6 ? 2 : 3]!;
+        const mode = MODES[n % 7 < 3 ? 0 : n % 7 < 5 ? 1 : n % 7 < 6 ? 2 : 3];
         const lost = n >= count ? LOST[n % LOST.length]! : null;
         const interviewer = lost
           ? team[1 + (n % (team.length - 1))]!

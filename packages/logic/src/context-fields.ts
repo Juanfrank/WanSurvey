@@ -48,7 +48,7 @@ export function caseFieldsUsed(definition: unknown): CaseFieldsUsed {
   let all = false;
   const field = (ns: string, name: string) => {
     if (ns === 'case') fields.add(name);
-    else if (RESPONDENT_FIELDS[name]) RESPONDENT_FIELDS[name]!.forEach((f) => fields.add(f));
+    else if (RESPONDENT_FIELDS[name]) RESPONDENT_FIELDS[name].forEach((f) => fields.add(f));
   };
   const isNs = (n: Node | undefined): n is Extract<Node, { type: 'var' }> =>
     !!n && n.type === 'var' && (n.name === 'case' || n.name === 'respondent');

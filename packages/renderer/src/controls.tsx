@@ -225,7 +225,7 @@ function SearchableSelect(p: ControlProps & { selected: string | number | null }
             } else if (e.key === 'Enter' && !e.shiftKey && open && list[active]) {
               e.preventDefault();
               e.stopPropagation();
-              pickOption(list[active]!);
+              pickOption(list[active]);
             } else if (e.key === 'Escape' && open) {
               e.stopPropagation();
               setOpen(false);

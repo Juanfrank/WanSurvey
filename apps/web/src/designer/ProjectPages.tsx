@@ -568,7 +568,7 @@ export function QuestionnairesSection({
     queryFn: () => api<Project>(`/projects/${projectId}`),
   });
   const offered: readonly Mode[] = project.data?.modesEnabled.length
-    ? MODES.filter((m) => project.data!.modesEnabled.includes(m))
+    ? MODES.filter((m) => project.data.modesEnabled.includes(m))
     : MODES;
   const [modes, setModes] = useState<Mode[] | null>(null);
   const chosen = modes ?? (offered.length === 1 ? [...offered] : []);

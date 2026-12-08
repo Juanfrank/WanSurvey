@@ -177,7 +177,7 @@ function toAttempt(r: Record<string, unknown>): AttemptRow {
     callbackAt: g('callback_at'),
     note: g('note'),
     interviewId: id('interview_id'),
-  } as unknown as AttemptRow;
+  };
 }
 
 export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
@@ -206,7 +206,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       .orderBy('started_at', 'desc')
       .top(1)
       .executeTakeFirst();
-    return r ? toAttempt(r as never) : null;
+    return r ? toAttempt(r) : null;
   }
 
   async attemptForUpdate(id: string) {
@@ -281,7 +281,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
-    return toAttempt(r as never);
+    return toAttempt(r);
   }
 
   async patchCase(id: string, p: CasePatch) {

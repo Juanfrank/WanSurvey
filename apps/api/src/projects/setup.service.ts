@@ -47,7 +47,7 @@ interface Stored {
   cawi?: { lawfulBasis?: unknown };
 }
 const stored = (settings: unknown): Stored =>
-  settings && typeof settings === 'object' ? (settings as Stored) : {};
+  settings && typeof settings === 'object' ? settings : {};
 
 /** The wizard's stored progress (`settings.setup`); a malformed one counts as empty. */
 export function setupProgress(settings: unknown): SetupProgress {

@@ -163,7 +163,7 @@ export function structureMenu(t: TFunction, onPick: (k: NewKind) => void): MenuE
       label: t(`designer.kind.${kind}`),
       hint: t(`designer.kindHints.${kind}`),
       icon: <KindIcon k={kind} />,
-      onSelect: () => onPick({ kind } as NewKind),
+      onSelect: () => onPick({ kind }),
     })),
   }));
 }

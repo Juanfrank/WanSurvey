@@ -108,7 +108,7 @@ export function requiredSize(input: SizeInput): SizeResult {
   let n = base * Math.max(1, input.deff);
   const N = input.population ?? null;
   const fpcApplied = !!N && N > 0 && o.kind !== 'difference';
-  if (fpcApplied) n = n / (1 + (n - 1) / N!);
+  if (fpcApplied) n = n / (1 + (n - 1) / N);
   return { base, required: Math.ceil(n - 1e-9), fpcApplied };
 }
 

@@ -1,8 +1,8 @@
-import type { AnswerValue, Scenario } from '@wansurvey/schema';
+import type { Scenario } from '@wansurvey/schema';
 import type { CompiledQuestionnaire } from './compile.js';
 import { createInterview, type InterviewSession } from './engine.js';
 import type { MessageRef } from './typecheck.js';
-import { isAnswered, type Value } from './values.js';
+import { isAnswered } from './values.js';
 
 export interface ScenarioCheck {
   /** English label; `msg` identifies the translatable one (`scenario.<id>`). */
@@ -63,7 +63,7 @@ export function runScenario(compiled: CompiledQuestionnaire, scenario: Scenario)
       }
       return;
     }
-    const r = session.setAnswer(step.answer, step.value as AnswerValue);
+    const r = session.setAnswer(step.answer, step.value);
     if (!r.ok) {
       checks.push({
         label: `step ${i + 1}: answer ${step.answer}`,
@@ -114,9 +114,7 @@ export function runScenario(compiled: CompiledQuestionnaire, scenario: Scenario)
   for (const [k, expected] of Object.entries(e.answers ?? {})) {
     const actual = session.getAnswer(k);
     const passed =
-      expected === null
-        ? !isAnswered(actual as Value)
-        : JSON.stringify(actual) === JSON.stringify(expected);
+      expected === null ? !isAnswered(actual) : JSON.stringify(actual) === JSON.stringify(expected);
     checks.push({
       label: `${k} = ${show(expected)}`,
       passed,

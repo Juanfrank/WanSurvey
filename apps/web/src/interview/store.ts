@@ -365,7 +365,7 @@ export class InterviewStore {
   private async openOp(r: SealedOp | (Op & { interviewId?: string })): Promise<Op> {
     if (!('sealed' in r) || !isSealed(r.sealed)) {
       const { interviewId: _i, ...op } = r as Op & { interviewId?: string };
-      return op as Op;
+      return op;
     }
     return { ...(await unseal<Omit<Op, 'seq'>>(this.key, r.sealed)), seq: r.seq } as Op;
   }
@@ -417,7 +417,7 @@ export class InterviewStore {
           const sealedOps = await Promise.all(
             outbox!.map(([, v]) => {
               const { interviewId, ...op } = v as Op & { interviewId: string };
-              return this.sealOp(interviewId, op as Op);
+              return this.sealOp(interviewId, op);
             }),
           );
           const sealedCases = await Promise.all(
@@ -690,7 +690,7 @@ export class InterviewStore {
     return this.locked(async () => {
       const cur = (await this.readCopy(id)) ?? emptyCopy(id);
       let seq = cur.seq;
-      const rows = await Promise.all(ops.map((op) => this.sealOp(id, { ...op, seq: ++seq } as Op)));
+      const rows = await Promise.all(ops.map((op) => this.sealOp(id, { ...op, seq: ++seq })));
       const copy = await this.sealCopy({
         ...cur,
         ...snapshot,
@@ -806,7 +806,7 @@ export class MemoryStore implements LocalStore {
     };
     let seq = cur.seq;
     const box = this.outbox.get(id) ?? [];
-    for (const op of ops) box.push({ ...op, seq: ++seq } as Op);
+    for (const op of ops) box.push({ ...op, seq: ++seq });
     this.outbox.set(id, box);
     this.rows.set(id, { ...cur, ...snapshot, seq, updatedAt: new Date().toISOString() });
     return seq;

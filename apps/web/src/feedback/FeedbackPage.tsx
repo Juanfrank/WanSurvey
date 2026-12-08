@@ -83,7 +83,7 @@ const seen = (slug: string, r: number, ref: string) => `wansurvey.fb.${slug}.${r
  * answer is about (a ticket, a branch…).
  */
 export function FeedbackPage({ slug, search }: { slug: string; search: FeedbackSearch }) {
-  const browser = respondentLang(navigator.language) as 'es' | 'en';
+  const browser = respondentLang(navigator.language);
   const [point, setPoint] = useState<Point | null>(null);
   const [problem, setProblem] = useState<'notFound' | 'failed' | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);

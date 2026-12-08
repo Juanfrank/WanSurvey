@@ -6,7 +6,7 @@ import {
   NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
-import { createInterview, stableStringify, type CompiledQuestionnaire } from '@wansurvey/logic';
+import { createInterview, stableStringify } from '@wansurvey/logic';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { compileRule, maskSample, ruleError } from '../cases/case-logic.js';
@@ -117,15 +117,11 @@ export class PapiService implements OnModuleInit {
     return {
       questionnaire: chosen,
       version: version.version,
-      compiled: version.compiled as CompiledQuestionnaire,
+      compiled: version.compiled,
       cases: rows.map((r) => ({
         id: r.id,
         externalId: r.externalId,
-        sample: maskSample(
-          r.sample as Record<string, unknown>,
-          pii,
-          auto && r.assignedTo === ctx.userId,
-        ),
+        sample: maskSample(r.sample, pii, auto && r.assignedTo === ctx.userId),
       })),
     };
   }

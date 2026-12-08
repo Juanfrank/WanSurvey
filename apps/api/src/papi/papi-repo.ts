@@ -313,7 +313,7 @@ function toMismatch(r: Record<string, unknown>): MismatchRow {
     resolvedBy: lowOrNull((r.resolved_by as string | null) ?? null),
     resolvedAt: g('resolved_at'),
     createdAt: g('created_at'),
-  } as unknown as MismatchRow;
+  };
 }
 
 function toBatch(r: Record<string, unknown>): BatchView {
@@ -333,7 +333,7 @@ function toBatch(r: Record<string, unknown>): BatchView {
     startedAt: g('started_at'),
     attempts: g('attempts'),
     claimToken: r.claim_token ? low(r.claim_token as string) : null,
-  } as unknown as BatchView;
+  };
 }
 
 function toForm(r: Record<string, unknown>): FormView {
@@ -646,7 +646,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirst();
-    return r ? toBatch(r as never) : null;
+    return r ? toBatch(r) : null;
   }
 
   holdsBatch(id: string, token: string) {
@@ -858,7 +858,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       .selectAll()
       .where('interview_id', '=', interviewId)
       .executeTakeFirst();
-    return r ? toForm(r as never) : null;
+    return r ? toForm(r) : null;
   }
 
   async formOf(projectId: string, id: string) {
@@ -868,7 +868,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       .where('id', '=', id)
       .where('project_id', '=', projectId)
       .executeTakeFirst();
-    return r ? toForm(r as never) : null;
+    return r ? toForm(r) : null;
   }
 
   async formPages(formId: string) {

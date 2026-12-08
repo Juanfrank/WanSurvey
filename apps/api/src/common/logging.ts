@@ -53,12 +53,12 @@ export function requestLogOptions(): Options {
         : [403, 429].includes(res.statusCode) ||
             // A 401 is a refused access, except the session check of whoever has not signed in
             // yet (every sign-in page asks it).
-            (res.statusCode === 401 && routeOf(req as Req) !== '/api/v1/auth/me')
+            (res.statusCode === 401 && routeOf(req) !== '/api/v1/auth/me')
           ? 'warn'
           : 'debug',
     customSuccessMessage: (req, res, ms) =>
-      `${req.method} ${routeOf(req as Req)} ${res.statusCode} ${Math.round(ms)} ms`,
-    customErrorMessage: (req, res) => `${req.method} ${routeOf(req as Req)} ${res.statusCode}`,
+      `${req.method} ${routeOf(req)} ${res.statusCode} ${Math.round(ms)} ms`,
+    customErrorMessage: (req, res) => `${req.method} ${routeOf(req)} ${res.statusCode}`,
     customAttributeKeys: { reqId: 'requestId', responseTime: 'ms' },
     // The line's own fields, set when the response is done (the route is known only then).
     customSuccessObject: (req, res, val: Record<string, unknown>) => fields(req, res, val),

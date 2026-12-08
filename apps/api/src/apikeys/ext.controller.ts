@@ -267,7 +267,7 @@ export class ExtController {
         next:
           rows.length > q.limit && last
             ? encode({
-                at: new Date(last.started_at as never).toISOString(),
+                at: new Date(last.started_at).toISOString(),
                 id: last.id.toLowerCase(),
               })
             : null,

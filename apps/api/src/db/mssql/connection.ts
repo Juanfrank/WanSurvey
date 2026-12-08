@@ -345,7 +345,7 @@ export function loggingErrors(c: Tedious.Connection): Tedious.Connection {
   made = c;
   c.once('end', () => broken.add(c));
   const emit = c.emit.bind(c) as (event: string | symbol, ...args: unknown[]) => boolean;
-  c.emit = ((event: string | symbol, ...args: unknown[]) => {
+  c.emit = (event: string | symbol, ...args: unknown[]) => {
     if (event !== 'error') return emit(event, ...args);
     broken.add(c);
     const err = args[0];
@@ -360,7 +360,7 @@ export function loggingErrors(c: Tedious.Connection): Tedious.Connection {
     } finally {
       console.error = print;
     }
-  }) as typeof c.emit;
+  };
   return c;
 }
 

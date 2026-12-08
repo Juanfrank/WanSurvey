@@ -437,7 +437,7 @@ export class CawiService implements OnModuleInit {
     if (w.status !== 'draft')
       throw new ConflictException({ code: 'WAVE_SENT', message: 'This wave has been sent' });
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
-    const compiled = v.compiled as CompiledQuestionnaire;
+    const compiled = v.compiled;
     const candidates = await this.candidatesOf(t, projectId, w);
     const emails = await t.emailContacts(candidates.map((c) => c.id));
     const suppressed = await t.suppressedHashes();
@@ -461,7 +461,7 @@ export class CawiService implements OnModuleInit {
         email: lower(e.value),
         tokenHash,
         tokenEnc,
-        language: this.languageOf(c.sample as Record<string, unknown>, compiled),
+        language: this.languageOf(c.sample, compiled),
       });
     }
     await t.insertInvitations(rows);
@@ -515,7 +515,7 @@ export class CawiService implements OnModuleInit {
     if ((await t.waveChannel(projectId, waveId)) !== 'sms')
       throw new BadRequestException({ code: 'NOT_SMS', message: 'This wave is not an SMS wave' });
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
-    const plan = await this.smsPlan(t, projectId, w, v.compiled as CompiledQuestionnaire);
+    const plan = await this.smsPlan(t, projectId, w, v.compiled);
     // The longest text a recipient could get: the link is as long as a real one.
     const sample = smsText('invitation', 'es', {
       link: this.clickUrl('x'.repeat(32)),
@@ -561,7 +561,7 @@ export class CawiService implements OnModuleInit {
     if (w.status !== 'draft')
       throw new ConflictException({ code: 'WAVE_SENT', message: 'This wave has been sent' });
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
-    const compiled = v.compiled as CompiledQuestionnaire;
+    const compiled = v.compiled;
     const plan = await this.smsPlan(t, projectId, w, compiled);
     // A large wave costs real money: it is sent only on a second, explicit confirmation.
     if (plan.rows.length > this.config.SMS_CONFIRM_ABOVE && !confirm)
@@ -583,7 +583,7 @@ export class CawiService implements OnModuleInit {
         email: phone.value,
         tokenHash,
         tokenEnc,
-        language: this.languageOf(c.sample as Record<string, unknown>, compiled),
+        language: this.languageOf(c.sample, compiled),
       };
     });
     await t.insertInvitations(rows);
@@ -628,7 +628,7 @@ export class CawiService implements OnModuleInit {
     if (w.status !== 'draft')
       throw new ConflictException({ code: 'WAVE_SENT', message: 'This wave has been sent' });
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
-    const compiled = v.compiled as CompiledQuestionnaire;
+    const compiled = v.compiled;
     const candidates = await this.candidatesOf(t, projectId, w);
     const rows: NewInvitationRow[] = candidates.map((c) => {
       const token = this.newToken(t);
@@ -640,7 +640,7 @@ export class CawiService implements OnModuleInit {
         status: 'link',
         tokenHash: token.tokenHash,
         tokenEnc: token.tokenEnc,
-        language: this.languageOf(c.sample as Record<string, unknown>, compiled),
+        language: this.languageOf(c.sample, compiled),
       };
     });
     await t.insertInvitations(rows);
@@ -968,7 +968,7 @@ export class CawiService implements OnModuleInit {
       const project = await once(`project:${inv.projectId}`, () =>
         this.cases.project(t, inv.projectId),
       );
-      const sample = (c ? this.cases.pii.read(c) : {}) as Record<string, unknown>;
+      const sample = c ? this.cases.pii.read(c) : {};
       const tz = caseTimezone(sample.timezone, project.timezone);
       if (!withinHours(now, tz, settings.cati.callingHours)) {
         await t.releaseLeases([inv.id], owner);
@@ -983,7 +983,7 @@ export class CawiService implements OnModuleInit {
       this.templateFor(t, inv.projectId, kind, inv.language),
     );
     return {
-      case: (c ? this.cases.pii.read(c) : {}) as Record<string, unknown>,
+      case: c ? this.cases.pii.read(c) : {},
       settings,
       template,
     };
@@ -1096,7 +1096,7 @@ export class CawiService implements OnModuleInit {
     const v = await this.runtime.latestVersion(t, projectId, target, 'CAWI');
     return {
       questionnaireId: target,
-      version: { id: v.id, version: v.version, compiled: v.compiled as CompiledQuestionnaire },
+      version: { id: v.id, version: v.version, compiled: v.compiled },
     };
   }
 
@@ -1373,9 +1373,7 @@ export class CawiService implements OnModuleInit {
       const c = await tx.casePiping(inv.caseId);
       // The respondent's own record, for piping (W1): only the fields the questionnaire uses,
       // so a forwarded link shows nothing else of the case.
-      sample = c
-        ? caseFieldsFor(version.compiled as CompiledQuestionnaire, this.cases.pii.read(c))
-        : {};
+      sample = c ? caseFieldsFor(version.compiled, this.cases.pii.read(c)) : {};
     }
     const row = await tx.insertInterview({
       id: uuidv7(),

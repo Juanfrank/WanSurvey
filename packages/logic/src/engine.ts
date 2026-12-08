@@ -253,7 +253,7 @@ class InterviewScope implements Scope {
     const chain = info.rosterChain;
     for (let i = 0; i < chain.length; i++) if (this.frames[i]?.name !== chain[i]) return null;
     const container = this.s.container(this.frames.slice(0, chain.length), false);
-    return (own(container, name) as Value | undefined) ?? null;
+    return own(container, name) ?? null;
   }
   namespace(ns: Namespace) {
     return this.s.context[ns];
@@ -386,7 +386,7 @@ export class InterviewSession {
   getAnswer(key: string): AnswerValue {
     const k = parseKey(key);
     if (!k) return null;
-    return (this.container(k.frames, false)?.[k.name] as AnswerValue | undefined) ?? null;
+    return this.container(k.frames, false)?.[k.name] ?? null;
   }
 
   state(): InterviewState {
@@ -478,8 +478,7 @@ export class InterviewSession {
       return fail('Other-specify answers are text');
     }
     const normalised = normaliseEmpty(value);
-    const old =
-      (this.container(parsed.frames, false)?.[parsed.name] as AnswerValue | undefined) ?? null;
+    const old = this.container(parsed.frames, false)?.[parsed.name] ?? null;
     if (jsonEqual(old, normalised))
       return { ok: true, cleared: [], restored: [], ended: this.ended };
 
@@ -565,12 +564,12 @@ export class InterviewSession {
     const container = this.container(frames, true)!;
     const rows = Array.isArray(container[r.name]) ? (container[r.name] as AnswerValue[]) : [];
     if (rows.length >= (r.count.max ?? MAX_ROWS)) throw new EngineError(`Roster ${r.name} is full`);
-    rows.push({} as AnswerValue);
+    rows.push({});
     container[r.name] = rows as AnswerValue;
     this.events.push({
       key: `${rosterKey}[${rows.length}]`,
       oldValue: null,
-      newValue: {} as AnswerValue,
+      newValue: {},
       source,
       reason: 'roster_resized',
     });
@@ -654,8 +653,7 @@ export class InterviewSession {
           (o) => o.otherSpecify && selected.some((v) => looseEquals(v, o.code)),
         );
         const otherText = this.getAnswer(formatKey(entry.frames, `${q.name}_OTHER`));
-        if (other && !isAnswered(otherText as Value))
-          error('other_specify', 'Please specify "other"', true);
+        if (other && !isAnswered(otherText)) error('other_specify', 'Please specify "other"', true);
       }
       for (const rule of node.validations) {
         if (!rule.expr.ast || !truthy(evaluate(rule.expr.ast, scope))) continue;
@@ -819,7 +817,7 @@ export class InterviewSession {
     const scope = new OverrideScope(
       new InterviewScope(this, entry.frames),
       q.name,
-      normaliseEmpty(value) as Value,
+      normaliseEmpty(value),
     );
     const holds = (ast: CompiledExpr['ast']) => {
       try {
@@ -885,8 +883,7 @@ export class InterviewSession {
       let row = (rows as AnswerValue[])[f.row - 1];
       if (row === undefined || row === null || typeof row !== 'object' || Array.isArray(row)) {
         if (!create) return null;
-        while ((rows as AnswerValue[]).length < f.row)
-          (rows as AnswerValue[]).push({} as AnswerValue);
+        while ((rows as AnswerValue[]).length < f.row) (rows as AnswerValue[]).push({});
         row = (rows as AnswerValue[])[f.row - 1]!;
       }
       obj = row as Record<string, AnswerValue>;
@@ -1080,8 +1077,7 @@ export class InterviewSession {
         );
         const v = this.cached(node, 'formula', node.formula!, frames);
         const value = capText((isAnswered(v) ? v : null) as AnswerValue);
-        const old =
-          (this.container(frames, false)?.[node.name!] as AnswerValue | undefined) ?? null;
+        const old = this.container(frames, false)?.[node.name!] ?? null;
         if (!jsonEqual(old, value)) {
           this.write(frames, node.name!, value);
           this.events.push({
@@ -1092,7 +1088,7 @@ export class InterviewSession {
             reason: 'computed',
           });
         }
-        if (frames.length === 0 && isAnswered(value as Value))
+        if (frames.length === 0 && isAnswered(value))
           this.checkQuotas(formatKey(frames, node.name!), (refs) => refs.includes(node.name!));
         return;
       }
@@ -1117,8 +1113,7 @@ export class InterviewSession {
     );
     if (order.variable) {
       const shown = ids.join(',');
-      const old =
-        (this.container(frames, false)?.[order.variable] as AnswerValue | undefined) ?? null;
+      const old = this.container(frames, false)?.[order.variable] ?? null;
       if (old !== shown) {
         this.write(frames, order.variable, shown);
         this.events.push({
@@ -1139,7 +1134,7 @@ export class InterviewSession {
     this.restoreIfMissing(frames, r.name, key);
     const container = this.container(frames, false);
     const existing = Array.isArray(own(container, r.name))
-      ? (own(container!, r.name) as AnswerValue[])
+      ? (own(container, r.name) as AnswerValue[])
       : [];
     let n: number;
     let reason: Why;
@@ -1210,7 +1205,7 @@ export class InterviewSession {
             source: 'system',
             reason: 'path_restored',
           });
-        } else rows.push({} as AnswerValue);
+        } else rows.push({});
       }
     }
     if (container) {
@@ -1239,7 +1234,7 @@ export class InterviewSession {
     let auto: TraceEntry['auto'];
     const setAuto = (given: AnswerValue, reason: 'url_param' | 'prefill') => {
       const v = capText(given);
-      if (!jsonEqual(v, value as AnswerValue)) {
+      if (!jsonEqual(v, value)) {
         this.write(frames, q.name, v);
         this.events.push({
           key,
@@ -1249,7 +1244,7 @@ export class InterviewSession {
           reason,
         });
       }
-      value = v as Value;
+      value = v;
     };
     const raw = q.urlParam && frames.length === 0 ? this.context.params?.[q.urlParam] : undefined;
     const fromLink = raw === undefined ? undefined : fromParam(q, raw);
@@ -1259,7 +1254,7 @@ export class InterviewSession {
       fromLink !== undefined &&
       !this.shapeError(node, fromLink) &&
       fitsOptions(q, questionOptions(q, this.compiled.questionnaire), fromLink) &&
-      this.builtInChecks(node, frames, fromLink as Value).length === 0
+      this.builtInChecks(node, frames, fromLink).length === 0
     ) {
       setAuto(fromLink, 'url_param');
       auto = 'urlParam';
@@ -1278,13 +1273,13 @@ export class InterviewSession {
       const v = capText(
         evaluate(node.prefill.ast!, new InterviewScope(this, frames)) as AnswerValue,
       );
-      if (isAnswered(v as Value) && !this.shapeError(node, v)) {
+      if (isAnswered(v) && !this.shapeError(node, v)) {
         this.write(frames, q.name, v);
         this.prefilled.add(key);
         this.events.push({
           key,
           oldValue: null,
-          newValue: v as AnswerValue,
+          newValue: v,
           source: 'system',
           reason: 'prefill',
         });
@@ -1661,7 +1656,7 @@ export class InterviewSession {
     const others = (q.options ?? []).filter((o) => o.otherSpecify);
     if (others.length === 0) return;
     const selected = Array.isArray(value) ? value : [value];
-    const stillOther = others.some((o) => selected.some((v) => looseEquals(v as Value, o.code)));
+    const stillOther = others.some((o) => selected.some((v) => looseEquals(v, o.code)));
     const otherName = `${q.name}_OTHER`;
     const current = this.container(frames, false)?.[otherName];
     if (!stillOther && current !== undefined && current !== null) {

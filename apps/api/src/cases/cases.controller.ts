@@ -261,7 +261,7 @@ export class CasesController {
         canReveal: canSee,
         rows: rows.map((r) => ({
           ...r,
-          sample: maskSample(r.sample as Record<string, unknown>, pii, clear(r)),
+          sample: maskSample(r.sample, pii, clear(r)),
         })),
       };
     });
@@ -330,7 +330,7 @@ export class CasesController {
           c.status === 'finalised' &&
           !!c.selectionRole &&
           !substitute,
-        sample: maskSample(c.sample as Record<string, unknown>, pii, show),
+        sample: maskSample(c.sample, pii, show),
         contacts: cs.map((x) => maskContact(x, show)),
         history,
         pii: { masked: hasPii && !show, canReveal: canSee && hasPii && !show, auto },
@@ -441,7 +441,7 @@ export class CasesController {
           : body.status;
       const sealed = body.sample
         ? this.svc.pii.seal(
-            { ...(before.sample as Record<string, unknown>), ...body.sample },
+            { ...before.sample, ...body.sample },
             await this.svc.piiFields(t, projectId),
           )
         : null;

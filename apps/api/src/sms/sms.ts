@@ -111,7 +111,7 @@ export class AcsSms implements SmsProvider {
   constructor(
     connectionString: string,
     private readonly from: string,
-    private readonly fetcher: Fetch = (url, init) => fetch(url, init) as ReturnType<Fetch>,
+    private readonly fetcher: Fetch = (url, init) => fetch(url, init),
     private readonly now: () => Date = () => new Date(),
   ) {
     const parts = Object.fromEntries(

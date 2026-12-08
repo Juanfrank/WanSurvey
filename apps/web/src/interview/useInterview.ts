@@ -160,13 +160,13 @@ async function localPayload(
       status: 'in_progress',
       disposition: null,
       startedAt: m.startedAt,
-      state: (local.state ?? {}) as Partial<InterviewState>,
+      state: local.state ?? {},
       activeMs: local.activeMs,
       totalMs: local.totalMs,
       deviceId: await store.deviceId(),
       interviewer: null,
     },
-    context: m.context as InterviewPayload['context'],
+    context: m.context,
     compiled: v.compiled as CompiledQuestionnaire,
     ...(c
       ? {
@@ -387,7 +387,7 @@ export function useInterview(id: string) {
         // The server's copy wins unless this device has changes of its own still to send on
         // the same state (another device or a reviewer may have gone on meanwhile).
         if (!p.offline) local = await alignCopy(store, serverCopy(p));
-        const state = hasState(local?.state) ? local!.state : p.interview.state;
+        const state = hasState(local?.state) ? local.state : p.interview.state;
         const s = createInterview(p.compiled, {
           mode: p.interview.mode,
           language: p.interview.language,
@@ -397,7 +397,7 @@ export function useInterview(id: string) {
             case: p.context.case ?? {},
             respondent: respondentFromCase(p.context.case ?? {}),
           },
-          ...(hasState(state) ? { state: state as Partial<InterviewState> } : {}),
+          ...(hasState(state) ? { state: state } : {}),
         });
         s.drainEvents();
         const clock = new InterviewClock(p.serverTime, undefined, {

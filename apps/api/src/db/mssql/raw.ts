@@ -12,7 +12,7 @@ export function openRaw(url: string) {
       const parts = text.split('?');
       if (parts.length - 1 !== params.length) throw new Error('placeholders and values differ');
       let q = sql.raw(parts[0]!);
-      for (const [i, p] of params.entries()) q = sql`${q}${p as string}${sql.raw(parts[i + 1]!)}`;
+      for (const [i, p] of params.entries()) q = sql`${q}${p}${sql.raw(parts[i + 1]!)}`;
       const res = (await q.execute(db)) as { rows?: Record<string, unknown>[] };
       return res.rows ?? [];
     },

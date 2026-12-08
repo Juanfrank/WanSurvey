@@ -1,6 +1,6 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { SAMPLES } from '@wansurvey/fixtures';
-import { InterviewRunner, PaperForm, pick, type PaperContext } from '@wansurvey/renderer';
+import { InterviewRunner, PaperForm, pick } from '@wansurvey/renderer';
 import { MODES, type Mode } from '@wansurvey/schema';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -206,7 +206,7 @@ export function PreviewWorkbench({
   const modes = q?.modes?.length ? q.modes : MODES;
   const off = !!q && !modes.includes(p.options.mode);
   useEffect(() => {
-    if (off) p.update({ mode: modes[0]! });
+    if (off) p.update({ mode: modes[0] });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- switches mode only when it turns invalid
   }, [off]);
   if (!q || !p.loaded.compiled || !p.session) return null;
@@ -418,7 +418,7 @@ export function PreviewWorkbench({
                     compiled={p.loaded.compiled}
                     lang={p.options.language}
                     formatLocale={chosenFormatLocale()}
-                    context={p.options.context as PaperContext}
+                    context={p.options.context}
                   />
                 </div>
               </div>
@@ -430,7 +430,7 @@ export function PreviewWorkbench({
                     mode={p.options.mode}
                     lang={p.options.language}
                     onChange={p.onChange}
-                    context={p.options.context as { case?: Record<string, unknown> }}
+                    context={p.options.context}
                   />
                 ) : (
                   <Card>

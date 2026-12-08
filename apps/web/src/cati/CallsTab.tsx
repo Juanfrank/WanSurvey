@@ -358,7 +358,7 @@ export function CallsTab({
         note: note.trim() || undefined,
         connectedMs: Math.round(stop - servedAt),
         wrapUpMs: Math.round(Date.now() - stop),
-        ...(served.phones[phone] ? { contactId: served.phones[phone]!.id } : {}),
+        ...(served.phones[phone] ? { contactId: served.phones[phone].id } : {}),
         ...(interrupted && exitReason ? { exitReason } : {}),
         ...(callbackDate && needsCallbackTime(outcome)
           ? { callbackAt: callbackDate.toISOString(), callbackFor }
@@ -818,7 +818,7 @@ export function CallsTab({
             </fieldset>
 
             {outcome && served.scripts?.outcomes[outcome]?.length ? (
-              <ScriptBox scripts={served.scripts.outcomes[outcome]!} />
+              <ScriptBox scripts={served.scripts.outcomes[outcome]} />
             ) : null}
 
             {outcome === 'do_not_contact' ? (

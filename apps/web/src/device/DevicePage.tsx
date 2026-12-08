@@ -399,7 +399,7 @@ export function DevicePage() {
         </div>
         {stale ? (
           <p className="basis-full font-medium" data-testid="stale-sync">
-            {t('device.stale', { age: ago(i18n.language, state!.lastSync!, now) })}
+            {t('device.stale', { age: ago(i18n.language, state.lastSync!, now) })}
           </p>
         ) : null}
       </section>

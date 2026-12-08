@@ -157,7 +157,7 @@ export function VariantsEditor({
               { value: '', label: t('designer.variants.default') },
               ...DISPLAY_AS.map((d) => ({ value: d, label: t(`designer.display.${d}`) })),
             ]}
-            onChange={(d) => set({ displayAs: (d || undefined) as ModeVariant['displayAs'] })}
+            onChange={(d) => set({ displayAs: d || undefined })}
           />
           {mode === 'CAPI' ? (
             <TextField

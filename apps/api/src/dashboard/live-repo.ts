@@ -94,7 +94,7 @@ const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 const pick = (obj: unknown, keys: string[]) => {
   if (!obj || typeof obj !== 'object') return null;
   const out: Record<string, unknown> = {};
-  for (const k of keys) if (k in (obj as object)) out[k] = (obj as Record<string, unknown>)[k];
+  for (const k of keys) if (k in obj) out[k] = (obj as Record<string, unknown>)[k];
   return Object.keys(out).length ? out : null;
 };
 

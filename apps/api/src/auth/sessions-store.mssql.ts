@@ -228,9 +228,7 @@ export class SessionsStore {
       .where('token_hash', '=', tokenHash)
       .executeTakeFirst();
     if (!r) return null;
-    return r.used_at === null && new Date(r.expires_at as never).getTime() > Date.now()
-      ? 'live'
-      : 'spent';
+    return r.used_at === null && new Date(r.expires_at).getTime() > Date.now() ? 'live' : 'spent';
   }
 
   /** Who a live token of the purpose belongs to, without using it. */

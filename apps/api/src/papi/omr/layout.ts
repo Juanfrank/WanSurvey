@@ -327,7 +327,7 @@ export function layoutForm(
       // A table: one row per item, one column per option (code above), then the specials.
       const firstW = WIDTH * 0.42;
       const cols = [
-        ...options.map((o) => ({ label: String(o.code), code: o.code as string | number })),
+        ...options.map((o) => ({ label: String(o.code), code: o.code })),
         ...specials.map((k) => ({ label: words.special[k], special: k })),
       ];
       const cellW = (WIDTH - firstW) / cols.length;

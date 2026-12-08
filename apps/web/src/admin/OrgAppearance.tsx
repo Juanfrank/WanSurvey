@@ -97,7 +97,7 @@ export function previewVars(theme: Partial<OrgTheme>, mode: 'light' | 'dark'): C
   // The accent follows the main colour unless chosen; on <html> the stylesheet does that itself.
   t.accent ??= t['indigo-600']!;
   t['on-accent'] ??= '#ffffff';
-  return Object.fromEntries(Object.entries(t).map(([k, v]) => [tokenVar(k), v])) as CSSProperties;
+  return Object.fromEntries(Object.entries(t).map(([k, v]) => [tokenVar(k), v]));
 }
 
 /** The theme the page is in now (the person's, the organisation's or the device's), kept up to date. */
