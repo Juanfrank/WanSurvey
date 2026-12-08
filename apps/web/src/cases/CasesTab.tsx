@@ -98,9 +98,11 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   const [starting, setStarting] = useState<StartTarget | null>(null);
   const [cols, setCols] = useState<string[] | null>(null);
   // The open case is in the address (?case=), so a link to it can be shared. Replaced like the
-  // project's tabs, which are not read back from the address on Back.
+  // project's tabs, which are not read back from the address on Back. Also shown outside the
+  // project's route (the tests), so read from whichever route is open.
   const navigate = useNavigate();
-  const open = (useSearch({ strict: false }) as { case?: string }).case ?? null;
+  const asked = useSearch({ strict: false }).case;
+  const open = typeof asked === 'string' ? asked : null;
   const setOpen = useCallback(
     (id: string | null) =>
       void navigate({
@@ -901,7 +903,6 @@ export function myGoal(
   const live = goals.filter(
     (g) =>
       g.userId === userId &&
-      userId !== undefined &&
       g.endsOn >= today &&
       (g.state === 'on_track' || g.state === 'behind' || g.state === 'met'),
   );

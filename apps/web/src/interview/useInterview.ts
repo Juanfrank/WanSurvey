@@ -9,6 +9,7 @@ import {
 import type { Mode } from '@wansurvey/schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { geolocation } from '../browser.js';
 import { InterviewClock } from './paradata.js';
 import { isOffline } from './device.js';
 import {
@@ -193,9 +194,9 @@ async function localPayload(
 /** The device's position, or why it could not be read (`gps` paradata, D4). */
 function position(): Promise<Record<string, unknown>> {
   return new Promise((resolve) => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation)
-      return resolve({ error: 'unavailable' });
-    navigator.geolocation.getCurrentPosition(
+    const geo = typeof navigator === 'undefined' ? undefined : geolocation();
+    if (!geo) return resolve({ error: 'unavailable' });
+    geo.getCurrentPosition(
       (p) =>
         resolve({
           lat: Math.round(p.coords.latitude * 1e6) / 1e6,
@@ -366,6 +367,8 @@ export function useInterview(id: string) {
   // Load: the server copy, or this device's when it has changes the server lacks.
   useEffect(() => {
     let cancelled = false;
+    // Set by the cleanup while loading: read through a call, as each await may change it.
+    const stopped = () => cancelled;
     let store: InterviewStore | null = null;
     void (async () => {
       try {
@@ -404,7 +407,7 @@ export function useInterview(id: string) {
           activeMs: local?.activeMs ?? p.interview.activeMs,
           totalMs: local?.totalMs ?? p.interview.totalMs,
         });
-        if (cancelled) return;
+        if (stopped()) return;
         ref.current = {
           store,
           syncer: new Syncer(store, deviceId),
@@ -430,7 +433,7 @@ export function useInterview(id: string) {
               .filter((x): x is string => typeof x === 'string' && !!x)
               .pop()
           : undefined;
-        if (cancelled) return;
+        if (stopped()) return;
         setResumed(
           taken
             ? {
@@ -447,7 +450,7 @@ export function useInterview(id: string) {
         void keepStorage();
         setLowSpace(await lowOnSpace());
       } catch (e) {
-        if (!cancelled) setError(e);
+        if (!stopped()) setError(e);
       }
     })();
     return () => {

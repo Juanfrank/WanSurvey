@@ -200,7 +200,7 @@ export function BrandingSettings({ project }: { project: Project }) {
           <input
             className={inputCls}
             maxLength={150}
-            value={theme.logoAlt ?? ''}
+            value={theme.logoAlt}
             aria-describedby="look-logo-alt-help"
             onChange={(e) => set({ logoAlt: e.target.value })}
           />

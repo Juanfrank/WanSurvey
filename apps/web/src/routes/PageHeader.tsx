@@ -153,7 +153,7 @@ export function PageHeader({
     if (!nav) return;
     const steps = [...nav.querySelectorAll<HTMLElement>('[data-crumb]')];
     const main = nav.querySelector('[data-crumb-main]');
-    const text = (li: HTMLElement) => li.firstElementChild?.textContent?.trim() ?? '';
+    const text = (li: HTMLElement) => li.firstElementChild?.textContent.trim() ?? '';
     const now = `${room}|${nav.parentElement?.clientWidth ?? 0}|${steps.map(text).join('/')}|${main?.textContent ?? ''}`;
     if (now !== basis.current) {
       basis.current = now;

@@ -327,9 +327,9 @@ export function SetupPage() {
                 </h2>
                 <p className="-mt-3 text-sm text-slate-700" data-testid="setup-summary">
                   {t('setup.summary', {
-                    server: make.variables?.server,
-                    database: make.variables?.database,
-                    schema: make.variables?.schema,
+                    server: make.variables.server,
+                    database: make.variables.database,
+                    schema: make.variables.schema,
                   })}
                 </p>
                 <Card>

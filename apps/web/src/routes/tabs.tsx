@@ -1,6 +1,7 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { documentFonts } from '../browser.js';
 import { MoreMenu, type MenuEntry } from './MoreMenu.js';
 import { useMedia } from './SideDrawer.js';
 
@@ -315,7 +316,7 @@ export function useOverflowFit<T extends FitItem>(
     read();
     // Again when the web font arrives or the text changes size (the copy's width follows).
     let live = true;
-    void document.fonts?.ready.then(() => live && read());
+    void documentFonts()?.ready.then(() => live && read());
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
     ro?.observe(el);
     return () => {

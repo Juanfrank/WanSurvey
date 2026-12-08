@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { clipboard } from '../browser.js';
 import { toCsv } from '../csv.js';
 import { controlCls, smallBtn } from '../designer/fields.js';
 import { useCan } from '../designer/hooks.js';
@@ -706,7 +707,7 @@ function ShareLinks({ projectId }: { projectId: string }) {
                     type="button"
                     className={smallBtn}
                     onClick={async () => {
-                      await navigator.clipboard?.writeText(l.url!);
+                      await clipboard()?.writeText(l.url!);
                       setCopied(l.id);
                     }}
                   >

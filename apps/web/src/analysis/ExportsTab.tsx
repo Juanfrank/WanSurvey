@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
+import { clipboard } from '../browser.js';
 import { controlCls } from '../designer/fields.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, Drawer, ErrorText, type MenuEntry } from '../routes/ui.js';
@@ -167,8 +168,9 @@ export function ExportsTab({ projectId }: { projectId: string }) {
             onSelect: () => {
               const url = new URL(fileUrl(e), window.location.href).toString();
               // Copying refused or impossible (plain http): the address is shown to copy by hand.
-              if (!navigator.clipboard) return setMessage({ text: url });
-              navigator.clipboard.writeText(url).then(
+              const board = clipboard();
+              if (!board) return setMessage({ text: url });
+              board.writeText(url).then(
                 () => setMessage({ key: 'analysis.exports.copied' }),
                 () => setMessage({ text: url }),
               );

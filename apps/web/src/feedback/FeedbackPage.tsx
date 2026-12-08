@@ -95,9 +95,11 @@ export function FeedbackPage({ slug, search }: { slug: string; search: FeedbackS
   const [commented, setCommented] = useState(false);
   const started = useRef(false);
   // The question's language: the browser's when the question has it, else its first.
-  const lang = (!point || point.question[browser] ? browser : Object.keys(point.question)[0]) as
-    'es' | 'en';
-  const t = FEEDBACK_TEXT[lang] ?? FEEDBACK_TEXT.es;
+  const lang: string =
+    !point || point.question[browser] ? browser : (Object.keys(point.question)[0] ?? browser);
+  // Any language the question was written in; the page's own words are in Spanish and English.
+  const texts: Partial<Record<string, Texts>> = FEEDBACK_TEXT;
+  const t = texts[lang] ?? FEEDBACK_TEXT.es;
   const ref = (search.ref ?? '').slice(0, 120);
 
   useEffect(() => {

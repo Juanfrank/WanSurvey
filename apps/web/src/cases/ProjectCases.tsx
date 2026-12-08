@@ -37,7 +37,7 @@ export function ProjectCases({
   const canList = canAll || canOwn;
   const canImport = useCan('cases.import', projectId);
   const canQuestionnaires = useCan('questionnaires.read', projectId);
-  const search = useSearch({ strict: false }) as { q?: string };
+  const search = useSearch({ from: '/app/projects/$projectId' });
   const navigate = useNavigate();
   const list = useQuery({
     queryKey: ['questionnaires', projectId],

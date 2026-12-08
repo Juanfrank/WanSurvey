@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { mediaQuery } from '../browser.js';
 import { CloseIcon, PinIcon } from './icons.js';
 
 /** The saved choice, or `null` when nothing is saved. */
@@ -29,10 +30,10 @@ function writeFlag(key: string, value: boolean) {
 
 /** Whether a media query matches, following changes. */
 export function useMedia(query: string) {
-  const get = () => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true;
+  const get = () => typeof window !== 'undefined' && mediaQuery(query)?.matches === true;
   const [matches, setMatches] = useState(get);
   useEffect(() => {
-    const m = window.matchMedia?.(query);
+    const m = mediaQuery(query);
     if (!m) return;
     const on = () => setMatches(m.matches);
     on();
@@ -176,12 +177,13 @@ export function SideDrawer({
     };
     // Not an Escape meant for a dialog, menu or list that has the focus.
     const esc = (e: KeyboardEvent) => {
-      const target = e.target as Element | null;
+      // The document itself when nothing has the focus.
+      const target = e.target instanceof Element ? e.target : null;
       if (
         e.key === 'Escape' &&
         !e.defaultPrevented &&
         !box.current?.contains(target) &&
-        !target?.closest?.('dialog, [role="dialog"], [role="menu"], [role="listbox"]')
+        !target?.closest('dialog, [role="dialog"], [role="menu"], [role="listbox"]')
       )
         drawer.setOpen(false);
     };

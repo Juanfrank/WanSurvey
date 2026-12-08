@@ -3,6 +3,7 @@ import { API_KEY_MAX_DAYS, API_KEY_SCOPES } from '@wansurvey/schema';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { clipboard } from '../browser.js';
 import { Dialog } from '../designer/Dialog.js';
 import { inputCls, smallBtn } from '../designer/fields.js';
 import { useMe } from '../routes/AppLayout.js';
@@ -251,10 +252,7 @@ export function ApiKeysPage() {
           onClose={() => setCreated(null)}
           footer={
             <>
-              <Button
-                variant="secondary"
-                onClick={() => void navigator.clipboard?.writeText(created)}
-              >
+              <Button variant="secondary" onClick={() => void clipboard()?.writeText(created)}>
                 {t('admin.apiKeysPage.copy')}
               </Button>
               <Button onClick={() => setCreated(null)}>{t('admin.apiKeysPage.done')}</Button>

@@ -5,7 +5,7 @@ const APP = 'WanSurvey';
 
 /** "Tab · Heading · WanSurvey" from what the page shows: its h1 and the open tab, if any. */
 export function titleFromPage(root: ParentNode): string {
-  const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const text = (el: Element | null) => el?.textContent.replace(/\s+/g, ' ').trim() ?? '';
   const heading = text(root.querySelector('main h1, h1'));
   const tab = text(root.querySelector('main [role="tab"][aria-selected="true"]'));
   return [tab, heading, APP].filter((x, i, all) => x && all.indexOf(x) === i).join(' · ');

@@ -396,7 +396,7 @@ export function SettingsTab({
                     {t('cases.settings.fieldworkHelp')}
                   </FoldedHelp>
                   {personalFields.map((f) => {
-                    const chosen = form.capi.fieldworkFields ?? [];
+                    const chosen = form.capi.fieldworkFields;
                     return (
                       <label key={f.name} className="flex items-start gap-2">
                         <input

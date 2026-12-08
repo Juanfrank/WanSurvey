@@ -88,7 +88,7 @@ export function CaseMap({
   const data = useMemo(() => points.data ?? [], [points.data]);
   useEffect(() => {
     if (!box.current || !data.length) return;
-    let cancelled = false;
+    let cancelled = false as boolean; // set by the cleanup while the import runs
     void (async () => {
       try {
         const L = (await import('leaflet')).default;

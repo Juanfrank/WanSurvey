@@ -78,8 +78,8 @@ const place = (c: { sample?: Record<string, unknown>; context?: Record<string, u
  * own copy when there is no connection.
  */
 export function DevicePage() {
-  const { projectId } = useParams({ strict: false }) as { projectId: string };
-  const search = useSearch({ strict: false }) as { notice?: string };
+  const { projectId } = useParams({ from: '/app/projects/$projectId/device' });
+  const search = useSearch({ from: '/app/projects/$projectId/device' });
   const { t, i18n } = useTranslation();
   // Why a case could not be sent: the device's own words, else the server's error's.
   const problemText = (code: string) =>

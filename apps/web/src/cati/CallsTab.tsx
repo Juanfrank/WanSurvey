@@ -127,9 +127,8 @@ function clock(ms: number) {
 }
 
 const isTyping = (el: EventTarget | null) =>
-  !!(el as HTMLElement | null)?.closest?.(
-    'textarea, select, input:not([type=radio]):not([type=checkbox])',
-  );
+  el instanceof Element &&
+  !!el.closest('textarea, select, input:not([type=radio]):not([type=checkbox])');
 
 /** `YYYY-MM-DDTHH:mm` in the respondent's zone, `days` from now at `hhmm` (or now + minutes). */
 function localAt(tz: string, opts: { minutes?: number; days?: number; hhmm?: string }) {
@@ -332,7 +331,7 @@ export function CallsTab({
             ? 'hours'
             : null
       : null;
-  const exitMissing = interrupted && !!served?.earlyExit.required && !exitReason;
+  const exitMissing = interrupted && !!served.earlyExit.required && !exitReason;
   const canSave =
     !!served &&
     !!outcome &&

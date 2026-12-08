@@ -4,6 +4,7 @@ import { LAWFUL_BASES, type CawiSettings, type LawfulBasis } from '@wansurvey/sc
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { clipboard } from '../browser.js';
 import type { Project } from '../designer/ProjectPages.js';
 import { Dialog } from '../designer/Dialog.js';
 import { controlCls, FoldedHelp, inputCls, smallBtn } from '../designer/fields.js';
@@ -824,8 +825,9 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
     setProblem(null);
     try {
       // Missing on pages not served over HTTPS: say so rather than pretend.
-      if (!navigator.clipboard) throw new Error('no clipboard');
-      await navigator.clipboard.writeText(withParams(l.url));
+      const board = clipboard();
+      if (!board) throw new Error('no clipboard');
+      await board.writeText(withParams(l.url));
       setNote({ key: 'cawi.links.copiedOne', values: { id: l.externalId } });
     } catch {
       setNote(null);
