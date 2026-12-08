@@ -11,6 +11,7 @@ import type { ProjectView } from '../projects/org-repo.js';
 import { CasesStore } from './cases-store.mssql.js';
 import { idOrder } from '../db/mssql/order.js';
 import { OPEN_STATUSES, refreshDue, refreshDueOf } from './due.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * The database side of cases (the pattern of `auth/auth-repo.ts`): the implementation uses
@@ -108,8 +109,9 @@ export interface ContactView {
   type: string;
   value: string;
   label: string | null;
-  valid: boolean | null;
-  consent: string | null;
+  valid: boolean;
+  /** The consent record as stored (JSON, `{}` when none), not checked here. */
+  consent: unknown;
   lat: number | null;
   lng: number | null;
   geocodeQuality: string | null;
@@ -378,7 +380,6 @@ export const CHUNK = 1000;
 
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 /** An interview of the case is back with the interviewer now holding it, for corrections. */
 const RETURNED = ksql<boolean>`EXISTS (SELECT 1 FROM interviews ri
@@ -428,10 +429,10 @@ export class MssqlCasesTx implements CasesTx {
           name: r.name,
           code: r.code,
           status: r.status,
-          modesEnabled: parse<string[]>(r.modes_enabled),
+          modesEnabled: readJson<string[]>(r.modes_enabled),
           timezone: r.timezone,
-          languages: parse<string[]>(r.languages),
-          settings: parse(r.settings),
+          languages: readJson<string[]>(r.languages),
+          settings: readJson(r.settings),
           logoUpdatedAt: r.logo_updated_at,
           createdAt: r.created_at,
         }
@@ -506,7 +507,7 @@ export class MssqlCasesTx implements CasesTx {
 
   async rolePermissions() {
     const t = await this.tx.selectFrom('tenants').select('role_permissions').executeTakeFirst();
-    return t ? parse(t.role_permissions) : undefined;
+    return t ? readJson(t.role_permissions) : undefined;
   }
 
   async teamsOf(userIds: string[]) {
@@ -658,7 +659,7 @@ export class MssqlCasesTx implements CasesTx {
     return rows.map((r) => ({
       id: low(r.id),
       externalId: r.external_id,
-      sample: parse<Record<string, unknown>>(r.sample),
+      sample: readJson<Record<string, unknown>>(r.sample),
       samplePii: r.sample_pii,
       questionnaireId: lowOrNull(r.questionnaire_id),
       status: r.status,
@@ -783,7 +784,9 @@ export class MssqlCasesTx implements CasesTx {
       SELECT sample, sample_pii FROM cases WITH (UPDLOCK, ROWLOCK)
       WHERE id = ${id} AND project_id = ${projectId}`.execute(this.tx);
     const r = res.rows[0];
-    return r ? { sample: parse<Record<string, unknown>>(r.sample), samplePii: r.sample_pii } : null;
+    return r
+      ? { sample: readJson<Record<string, unknown>>(r.sample), samplePii: r.sample_pii }
+      : null;
   }
 
   async contacts(caseId: string) {
@@ -799,9 +802,8 @@ export class MssqlCasesTx implements CasesTx {
       type: r.type,
       value: contactSeal.open('contacts.value', this.tenantId, r.value),
       label: r.label,
-      valid: r.valid === null ? null : !!r.valid,
-      // A JSON column is text on SQL Server: parse it.
-      consent: (typeof r.consent === 'string' ? JSON.parse(r.consent) : r.consent) as string | null,
+      valid: !!r.valid,
+      consent: readJson(r.consent),
       lat: r.lat,
       lng: r.lng,
       geocodeQuality: r.geocode_quality,
@@ -817,7 +819,12 @@ export class MssqlCasesTx implements CasesTx {
       .orderBy('e.at', 'desc')
       .top(200)
       .execute();
-    return rows.map((r) => ({ type: r.type, details: parse(r.details), at: r.at, actor: r.actor }));
+    return rows.map((r) => ({
+      type: r.type,
+      details: readJson(r.details),
+      at: r.at,
+      actor: r.actor,
+    }));
   }
 
   async caseRef(id: string) {

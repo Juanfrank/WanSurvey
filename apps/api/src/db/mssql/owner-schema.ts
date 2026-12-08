@@ -10,7 +10,7 @@ class QualifyRawSql implements KyselyPlugin {
   ) {}
   transformQuery(args: { node: RootOperationNode }): RootOperationNode {
     const node = args.node as RootOperationNode & { kind: string; sqlFragments?: string[] };
-    if (node.kind !== 'RawNode' || !node.sqlFragments) return args.node;
+    if (node.kind !== 'RawNode') return args.node;
     return {
       ...node,
       sqlFragments: node.sqlFragments.map((f) => qualifyTables(f, this.tables, this.schema)),

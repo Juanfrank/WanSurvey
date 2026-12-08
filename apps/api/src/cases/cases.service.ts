@@ -284,10 +284,8 @@ export class CasesService {
     found: Map<string, { projectId: string; name: string; cases: number }[]>;
     hidden: Set<string>;
   }> {
-    const out = new Map<
-      string,
-      Map<string, { projectId: string; name: string; cases: Set<string> }>
-    >();
+    type Match = { projectId: string; name: string; cases: Set<string> };
+    const out = new Map<string, Map<string, Match>>();
     const hidden = new Set<string>();
     const byValue = new Map<string, string[]>();
     for (const i of items) {
@@ -303,11 +301,11 @@ export class CasesService {
             hidden.add(key);
             continue;
           }
-          const per = out.get(key) ?? new Map();
+          const per = out.get(key) ?? new Map<string, Match>();
           const p = per.get(r.projectId) ?? {
             projectId: r.projectId,
             name: r.name,
-            cases: new Set(),
+            cases: new Set<string>(),
           };
           p.cases.add(r.caseId);
           per.set(r.projectId, p);

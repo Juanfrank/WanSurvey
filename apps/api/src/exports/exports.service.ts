@@ -136,7 +136,7 @@ function codebookSheets(columns: TableLayout['columns']): XlsxStreamSheet[] {
       columns: [16, 60, 16, 16].map((width) => ({ width })),
       rows: withHeader(
         ['name', 'label', 'type', 'measure'],
-        entries.map((e) => [e.name, e.label, e.type, e.measure ?? null]),
+        entries.map((e) => [e.name, e.label, e.type, e.measure]),
       ),
     },
     {

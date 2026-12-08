@@ -893,7 +893,7 @@ export class CasesController {
       // Overdue by the project's case deadline, today by its time zone.
       const now = new Date();
       const expiry = caseExpiryOf(settings.fieldwork);
-      const day = dayBounds(localDay(now, project.timezone ?? 'UTC'), project.timezone ?? 'UTC');
+      const day = dayBounds(localDay(now, project.timezone), project.timezone);
       const field = await t.fieldLoad(projectId, {
         overdueAt: expiry ? now : null,
         todayFrom: day.from,

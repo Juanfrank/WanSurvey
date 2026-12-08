@@ -55,7 +55,7 @@ export async function projectDueRule(
     .where('id', '=', projectId)
     .executeTakeFirst();
   if (!p) return null;
-  const stored = typeof p.settings === 'string' ? JSON.parse(p.settings) : p.settings;
+  const stored: unknown = typeof p.settings === 'string' ? JSON.parse(p.settings) : p.settings;
   const rule = caseExpiryOf(projectSettings(stored).fieldwork);
   const tz = p.timezone || 'UTC';
   return { rule, tz, fingerprint: dueFingerprint(rule, tz) };

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * Interviews on SQL Server (Kysely): start or resume on a case, numbered changes from a device,
@@ -20,20 +21,19 @@ export type InterviewRow = Omit<
   flags: Record<string, unknown>;
 };
 
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 const toRow = (r: Selectable<MssqlSchema['interviews']>): InterviewRow => ({
   ...r,
-  context: parse(r.context),
-  state: parse(r.state),
-  answers: parse(r.answers),
-  flags: parse(r.flags),
+  context: readJson(r.context),
+  state: readJson(r.state),
+  answers: readJson(r.answers),
+  flags: readJson(r.flags),
 });
 const chunks = <T>(xs: T[], n: number): T[][] =>
   Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
 
 /** A stable text of a JSON value, to compare two values whatever their key order. */
 const canon = (v: unknown): string =>
-  JSON.stringify(v, (_k, x) =>
+  JSON.stringify(v, (_k, x: unknown) =>
     x && typeof x === 'object' && !Array.isArray(x)
       ? Object.fromEntries(
           Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)),
@@ -341,8 +341,8 @@ export class InterviewsStore {
       .execute();
     return rows.map((r) => ({
       ...r,
-      old_value: parse<unknown>(r.old_value),
-      new_value: parse<unknown>(r.new_value),
+      old_value: readJson<unknown>(r.old_value),
+      new_value: readJson<unknown>(r.new_value),
     }));
   }
 
@@ -355,6 +355,6 @@ export class InterviewsStore {
       .orderBy('device_id')
       .orderBy('seq')
       .execute();
-    return rows.map((r) => ({ ...r, payload: parse<unknown>(r.payload) }));
+    return rows.map((r) => ({ ...r, payload: readJson<unknown>(r.payload) }));
   }
 }

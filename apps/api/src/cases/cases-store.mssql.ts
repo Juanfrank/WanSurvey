@@ -6,6 +6,7 @@ import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { idOrder } from '../db/mssql/order.js';
 import { refreshDue } from './due.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * Cases, contacts, history and assignment on SQL Server (Kysely), for `cases.service.ts` and the
@@ -18,8 +19,10 @@ export type CaseRow = Omit<Selectable<MssqlSchema['cases']>, 'sample'> & {
   sample: Record<string, unknown>;
 };
 
-const json = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
-const toCase = (r: Selectable<MssqlSchema['cases']>): CaseRow => ({ ...r, sample: json(r.sample) });
+const toCase = (r: Selectable<MssqlSchema['cases']>): CaseRow => ({
+  ...r,
+  sample: readJson(r.sample),
+});
 
 /** Ids per statement when they travel as parameters (the limit is 2100). */
 const ID_CHUNK = 1000;
@@ -260,7 +263,7 @@ export class CasesStore {
       .orderBy('at')
       .orderBy(idOrder)
       .execute();
-    return rows.map((r) => ({ ...r, details: json<Record<string, unknown>>(r.details) }));
+    return rows.map((r) => ({ ...r, details: readJson<Record<string, unknown>>(r.details) }));
   }
 
   // Assignment

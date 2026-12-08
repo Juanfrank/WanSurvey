@@ -7,6 +7,7 @@ import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import { InterviewsStore } from './interviews-store.mssql.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * The database side of the interview runtime (the pattern of `auth/auth-repo.ts`). A transaction
@@ -307,7 +308,6 @@ export interface InterviewsRepo {
 
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 export function toCase(r: Record<string, unknown> & { sample: string }): CaseFull {
   const g = (k: string) => r[k] as never;
@@ -318,9 +318,9 @@ export function toCase(r: Record<string, unknown> & { sample: string }): CaseFul
     projectId: low(r.project_id as string),
     questionnaireId: id('questionnaire_id'),
     externalId: g('external_id'),
-    sample: parse(r.sample),
+    sample: readJson(r.sample),
     samplePii: g('sample_pii'),
-    samplePiiIndex: r.sample_pii_index ? parse(r.sample_pii_index as string) : null,
+    samplePiiIndex: r.sample_pii_index ? readJson(r.sample_pii_index as string) : null,
     anonymisedAt: g('anonymised_at'),
     status: g('status'),
     disposition: g('disposition'),
@@ -363,9 +363,9 @@ export function toInterview(r: Record<string, unknown>): InterviewRow {
     status: g('status'),
     disposition: g('disposition'),
     language: g('language'),
-    context: parse(r.context as string),
-    state: parse(r.state as string),
-    answers: parse(r.answers as string),
+    context: readJson(r.context as string),
+    state: readJson(r.state as string),
+    answers: readJson(r.answers as string),
     stateVersion: g('state_version'),
     stateDevice: g('state_device'),
     position: g('position'),
@@ -375,7 +375,7 @@ export function toInterview(r: Record<string, unknown>): InterviewRow {
     entryPass: g('entry_pass'),
     activeMs: g('active_ms'),
     totalMs: g('total_ms'),
-    flags: parse(r.flags as string),
+    flags: readJson(r.flags as string),
     sampled: !!r.sampled,
     submittedAt: g('submitted_at'),
     submissions: g('submissions'),
@@ -780,7 +780,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       .select('compiled')
       .where('id', '=', versionId)
       .executeTakeFirst();
-    return r ? parse<CompiledQuestionnaire>(r.compiled) : null;
+    return r ? readJson<CompiledQuestionnaire>(r.compiled) : null;
   }
 
   async versionBrief(versionId: string) {
@@ -798,7 +798,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       .select(['id', 'version', 'compiled'])
       .where('id', '=', versionId)
       .executeTakeFirst();
-    return r ? { id: low(r.id), version: r.version, compiled: parse(r.compiled) } : null;
+    return r ? { id: low(r.id), version: r.version, compiled: readJson(r.compiled) } : null;
   }
 
   async publishedVersion(projectId: string, versionId: string) {
@@ -814,7 +814,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       ? {
           id: low(r.id),
           version: r.version,
-          compiled: parse(r.compiled),
+          compiled: readJson(r.compiled),
           questionnaireId: low(r.qid),
           state: r.state,
         }
@@ -834,7 +834,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     return res.rows.map((r) => ({
       id: low(r.id),
       name: r.name,
-      modes: parse<string[] | null>(r.modes),
+      modes: readJson<string[] | null>(r.modes),
     }));
   }
 
@@ -858,7 +858,8 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       .top(1)
       .executeTakeFirst();
     if (!row) return null;
-    const d = parse<Record<string, unknown>>(row.payload) ?? {};
+    // Paradata come from the devices: the payload may be any JSON, `null` included.
+    const d = readJson<Record<string, unknown> | null>(row.payload) ?? {};
     const text = typeof d.text === 'string' ? d.text : '';
     return text ? { key: String(d.key ?? ''), text, at: row.at as Date } : null;
   }
@@ -904,7 +905,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       activeMs: r.active_ms,
       interviewer: r.interviewer,
       version: r.version,
-      compiled: parse(r.compiled),
+      compiled: readJson(r.compiled),
     }));
   }
 
@@ -931,8 +932,8 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     return rows.map((r) => ({
       interviewId: low(r.interview_id),
       variable: r.variable,
-      oldValue: parse<unknown>(r.old_value),
-      newValue: parse<unknown>(r.new_value),
+      oldValue: readJson<unknown>(r.old_value),
+      newValue: readJson<unknown>(r.new_value),
       at: r.at as unknown as Date,
       source: r.source,
       reason: r.reason,

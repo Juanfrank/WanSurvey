@@ -12,7 +12,6 @@ import { refreshDue } from '../cases/due.js';
  * `CasesStore`.
  */
 const NO_QUESTIONNAIRE = '00000000-0000-0000-0000-000000000000';
-const json = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 const chunks = <T>(xs: T[], n: number): T[][] =>
   Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
 
@@ -426,5 +425,3 @@ export class SamplingStore {
     await tx.deleteFrom('interviewer_goals').where('id', '=', id).execute();
   }
 }
-
-export { json as parseJson };

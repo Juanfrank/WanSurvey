@@ -9,6 +9,7 @@ import { busy, type MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import { holdsClaim, staleSince } from '../jobs/claim.mssql.js';
 import { MAX_JOB_ATTEMPTS, STUCK_AFTER_MS } from '../jobs/claims.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * The database side of data exports, whichever engine runs (the pattern of
@@ -118,7 +119,6 @@ export interface ExportsRepo {
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
 const low = (s: string) => s.toLowerCase();
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 function toExport(r: Record<string, unknown>): ExportRowView {
   const g = (k: string) => r[k] as never;
@@ -128,7 +128,7 @@ function toExport(r: Record<string, unknown>): ExportRowView {
     projectId: low(r.project_id as string),
     questionnaireId: low(r.questionnaire_id as string),
     requestedBy: low(r.requested_by as string),
-    options: parse(r.options as string),
+    options: readJson(r.options as string),
     status: g('status'),
     fileName: g('file_name'),
     contentType: g('content_type'),
@@ -214,7 +214,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
       .execute();
     return rows.map((r) => ({
       id: low(r.id),
-      options: parse(r.options),
+      options: readJson(r.options),
       status: r.status,
       fileName: r.file_name,
       size: r.size,
@@ -240,7 +240,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
           file: r.file,
           storageKey: r.storage_key,
           status: r.status,
-          options: parse(r.options),
+          options: readJson(r.options),
         }
       : null;
   }

@@ -168,7 +168,8 @@ export class TenantsController {
   uploadLogo(
     @Auth() ctx: AuthContext,
     @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
-    @Body() form: { alt?: unknown },
+    // Form fields as multer read them; no body at all when the request had none.
+    @Body() form: { alt?: unknown } | undefined,
   ) {
     if (!file)
       throw new BadRequestException({ code: 'NO_FILE', message: 'Attach the image as "file"' });

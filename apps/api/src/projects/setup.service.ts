@@ -42,9 +42,9 @@ const fieldRoleWith = (perms: readonly Permission[], p: Permission) =>
 interface Stored {
   assignmentMode?: unknown;
   setup?: unknown;
-  fieldwork?: { startsOn?: unknown; endsOn?: unknown };
-  contactBasis?: { phone?: unknown; visit?: unknown };
-  cawi?: { lawfulBasis?: unknown };
+  fieldwork?: { startsOn?: unknown; endsOn?: unknown } | null;
+  contactBasis?: { phone?: unknown; visit?: unknown } | null;
+  cawi?: { lawfulBasis?: unknown } | null;
 }
 const stored = (settings: unknown): Stored =>
   settings && typeof settings === 'object' ? settings : {};
@@ -75,7 +75,7 @@ export function computeSetup(
   const lacks: Partial<Record<SetupStep, string[]>> = {};
 
   const settings: string[] = [];
-  if (!s.fieldwork?.startsOn || !s.fieldwork?.endsOn) settings.push('dates');
+  if (!s.fieldwork?.startsOn || !s.fieldwork.endsOn) settings.push('dates');
   if (uses('CATI') && !s.contactBasis?.phone) settings.push('basis_phone');
   if (uses('CAPI') && !s.contactBasis?.visit) settings.push('basis_visit');
   if (uses('CAWI') && !s.cawi?.lawfulBasis) settings.push('basis_web');

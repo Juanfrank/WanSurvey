@@ -58,6 +58,25 @@ export async function startSetup(
   let busy: Promise<Diagnosis> | null = null;
   let leaving = false;
   if (url && hooks) {
+    // Once, whichever check sees the database ready first (another may be waiting meanwhile).
+    const leave = () => {
+      if (leaving) return;
+      leaving = true;
+      clearInterval(timer);
+      // After the answer has gone out: the server closes and the application takes its port.
+      setTimeout(() => {
+        void app
+          .close()
+          .then(hooks.onReady)
+          .catch((e: unknown) => {
+            log().error(
+              { context: 'Start' },
+              `The application could not start: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
+            );
+            process.exit(1);
+          });
+      }, 1_500);
+    };
     const check = async () => {
       if (leaving) return setupState.diagnosis;
       busy ??= hooks
@@ -70,23 +89,7 @@ export async function startSetup(
           busy = null;
         });
       const d = await busy;
-      if (d.ready && !leaving) {
-        leaving = true;
-        clearInterval(timer);
-        // After the answer has gone out: the server closes and the application takes its port.
-        setTimeout(() => {
-          void app
-            .close()
-            .then(hooks.onReady)
-            .catch((e: unknown) => {
-              log().error(
-                { context: 'Start' },
-                `The application could not start: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
-              );
-              process.exit(1);
-            });
-        }, 1_500);
-      }
+      if (d.ready) leave();
       return d;
     };
     // POST /setup/check answers anyone (there are no accounts yet), and each look signs in as the

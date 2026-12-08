@@ -170,7 +170,7 @@ export class LiveService implements BeforeApplicationShutdown {
     // interviews of its own questionnaire.
     const versions = await t.latestVersions(projectId);
     const quotaDefs = versions.flatMap((v) =>
-      (v.compiled.quotas ?? []).map((quota) => ({ ...quota, qid: v.qid })),
+      v.compiled.quotas.map((quota) => ({ ...quota, qid: v.qid })),
     );
     const quotas = quotaDefs.map((q) => ({
       id: q.id,
@@ -221,7 +221,7 @@ export class LiveService implements BeforeApplicationShutdown {
         byDisposition,
         callbacksDue: due,
       },
-      funnel: f && f.total ? f : null,
+      funnel: f.total ? f : null,
       active: active.map((a) => ({ ...a, lastAt: new Date(a.lastAt).toISOString() })),
     };
   }
@@ -235,7 +235,7 @@ export class LiveService implements BeforeApplicationShutdown {
     return this.repo.inTenant(tenantId, async (t) => {
       const p = await t.project(projectId);
       if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
-      const rule = caseExpiryOf(projectSettings(p?.settings).fieldwork);
+      const rule = caseExpiryOf(projectSettings(p.settings).fieldwork);
       if (rule) await t.refreshDue(projectId, 'rule');
       const interviewers = (await t.flaggedByInterviewer(projectId)).filter(
         (r) => r.flagged >= REPEATED_FLAGS,

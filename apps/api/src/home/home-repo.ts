@@ -62,7 +62,7 @@ export class MssqlHomeTx implements HomeTx {
   async completes() {
     const res = await sql<{ project_id: string; n: number }>`
       SELECT project_id, SUM(completes) AS n FROM stats_daily GROUP BY project_id`.execute(this.tx);
-    return res.rows.map((r) => ({ projectId: low(r.project_id), n: r.n ?? 0 }));
+    return res.rows.map((r) => ({ projectId: low(r.project_id), n: r.n }));
   }
 
   async fieldCounts() {
@@ -80,8 +80,8 @@ export class MssqlHomeTx implements HomeTx {
     return res.rows.map((r) => ({
       projectId: low(r.project_id),
       cases: r.cases,
-      unassigned: r.unassigned ?? 0,
-      callbacksDue: r.due ?? 0,
+      unassigned: r.unassigned,
+      callbacksDue: r.due,
     }));
   }
 
@@ -111,7 +111,7 @@ export class MssqlHomeTx implements HomeTx {
     return res.rows.map((r) => ({
       projectId: low(r.project_id),
       toReview: r.n,
-      tooFast: r.fast ?? 0,
+      tooFast: r.fast,
     }));
   }
 

@@ -72,7 +72,7 @@ export function questionsOf(
     }
     for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v);
   };
-  walk((definition as { sections?: unknown })?.sections ?? definition);
+  walk((definition as { sections?: unknown } | null | undefined)?.sections ?? definition);
   return out;
 }
 

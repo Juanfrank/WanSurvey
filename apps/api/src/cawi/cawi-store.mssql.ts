@@ -5,6 +5,7 @@ import { contactSeal } from '../common/keys.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * Web surveys and e-mail on SQL Server (Kysely): templates, waves, invitations with the leases the
@@ -25,12 +26,11 @@ export type WaveRow = Omit<Selectable<MssqlSchema['waves']>, 'reminder_days'> & 
  */
 export const SEND_IDENTITY_MS = 60 * 60_000;
 
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 const chunks = <T>(xs: T[], n: number): T[][] =>
   Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
 const toWave = (w: Selectable<MssqlSchema['waves']>): WaveRow => ({
   ...w,
-  reminder_days: parse(w.reminder_days),
+  reminder_days: readJson(w.reminder_days),
 });
 
 /** An invitation as stored, with its address opened (it is sealed, M11). */
@@ -681,8 +681,8 @@ export class CawiStore {
     return (
       p && {
         ...p,
-        question: parse<Record<string, string>>(p.question),
-        items: parse<unknown[]>(p.items),
+        question: readJson<Record<string, string>>(p.question),
+        items: readJson<unknown[]>(p.items),
       }
     );
   }

@@ -29,7 +29,8 @@ export function ruleProblem(expression: string): string | null {
   if (bad) return bad;
   const parsed = tryParse(expression);
   if (!parsed.ok) return parsed.error.message;
-  let problem: string | null = null;
+  // Set by `walk`: typed this way so the check below is not narrowed to its first value.
+  let problem = null as string | null;
   const walk = (n: Node): void => {
     if (n.type === 'call' && n.name === 'matches') {
       const pattern = n.args[1];

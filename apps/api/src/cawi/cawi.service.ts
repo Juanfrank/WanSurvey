@@ -131,7 +131,8 @@ export const RESPONDENT_MAX_STORED = 2_000_000;
 
 /** The characters a value takes stored as JSON (what SQL Server keeps, two bytes each). */
 const storedChars = (v: unknown) =>
-  v === undefined || v === null ? 0 : (JSON.stringify(v) ?? '').length;
+  // JSON.stringify gives undefined, not text, for a function or a symbol.
+  v === undefined || v === null ? 0 : ((JSON.stringify(v) as string | undefined) ?? '').length;
 
 const MAX_SEND_ATTEMPTS = 5;
 /**

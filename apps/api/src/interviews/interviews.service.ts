@@ -302,7 +302,8 @@ export class InterviewsService {
       const answers = run.filter((o) => o.kind === 'answer');
       // The date and duration of a paper form are checked here too (126): a wrong value is
       // recorded as missing and reported.
-      let paperInvalid = false;
+      // Set inside `map` below: typed this way so the check at the end is not narrowed.
+      let paperInvalid = false as boolean;
       const para = run
         .filter((o) => o.kind === 'paradata')
         .map((o) => {
@@ -583,7 +584,7 @@ export class InterviewsService {
           })
       : [];
     const personal = minimal.personal.length + minimal.fieldwork.length + addresses.length > 0;
-    if (show && ctx && personal)
+    if (show && personal)
       await this.cases.recordAutoViews(
         t,
         ctx,
@@ -631,7 +632,7 @@ export class InterviewsService {
       case: minimal.case,
       personal: minimal.personal,
       fieldwork: minimal.fieldwork,
-      ...(capi?.fieldworkAddress && addresses?.length ? { addresses } : {}),
+      ...(capi?.fieldworkAddress && addresses.length ? { addresses } : {}),
     };
   }
 

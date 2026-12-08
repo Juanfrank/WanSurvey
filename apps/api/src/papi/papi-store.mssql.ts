@@ -4,6 +4,7 @@ import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { claimJob } from '../jobs/claim.mssql.js';
 import { idOrder } from '../db/mssql/order.js';
+import { readJson } from '../db/mssql/json.js';
 
 /**
  * Paper on SQL Server (Kysely): the differences between the two keyings of a form, and the scanned
@@ -12,8 +13,6 @@ import { idOrder } from '../db/mssql/order.js';
  * foreign keys do not cascade (see mssql/0008).
  */
 export type BatchRow = Selectable<MssqlSchema['papi_scan_batches']>;
-
-const parse = <T>(text: string | null): T => (text === null ? (null as T) : JSON.parse(text));
 
 /** A batch is retried when its worker was lost; the same limits as the other background jobs. */
 export const SCAN_MAX_ATTEMPTS = 3;
@@ -80,9 +79,9 @@ export class PapiStore {
     return res.rows.map((r) => ({
       ...r,
       id: r.id.toLowerCase(),
-      first_value: parse<unknown>(r.first_value),
-      second_value: parse<unknown>(r.second_value),
-      resolved_value: parse<unknown>(r.resolved_value),
+      first_value: readJson<unknown>(r.first_value),
+      second_value: readJson<unknown>(r.second_value),
+      resolved_value: readJson<unknown>(r.resolved_value),
     }));
   }
 
@@ -281,8 +280,8 @@ export class PapiStore {
       .execute();
     return rows.map((r) => ({
       ...r,
-      pages_found: parse<number[]>(r.pages_found),
-      issues: parse<unknown[]>(r.issues),
+      pages_found: readJson<number[]>(r.pages_found),
+      issues: readJson<unknown[]>(r.issues),
     }));
   }
 
@@ -332,7 +331,7 @@ export class PapiStore {
       .where('batch_id', '=', batchId)
       .orderBy('page_no')
       .execute();
-    return rows.map((r) => ({ ...r, transform: parse<unknown>(r.transform) }));
+    return rows.map((r) => ({ ...r, transform: readJson<unknown>(r.transform) }));
   }
 
   async pageImage(tx: MssqlTx, id: string): Promise<Buffer | undefined> {

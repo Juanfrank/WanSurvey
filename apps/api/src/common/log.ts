@@ -73,7 +73,8 @@ export function cleanError(err: Error): Error {
  * changed: a copy is written.
  */
 export function cleanLogObject(obj: Record<string, unknown>): Record<string, unknown> {
-  let out: Record<string, unknown> | null = null;
+  // Set by `set`: typed this way so the check at the end is not narrowed to its first value.
+  let out = null as Record<string, unknown> | null;
   const set = (k: string, v: unknown) => {
     out ??= { ...obj };
     out[k] = v;
