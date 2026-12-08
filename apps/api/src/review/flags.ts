@@ -1,4 +1,4 @@
-import type { CompiledQuestionnaire } from '@wansurvey/logic';
+import { isAnswered, isSpecial, type CompiledQuestionnaire } from '@wansurvey/logic';
 import { must, type Question, type ReviewSettings } from '@wansurvey/schema';
 import { createHash } from 'node:crypto';
 
@@ -36,10 +36,6 @@ export const FLAG_KINDS = [
 ] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 
-const isSpecial = (v: unknown) => !!v && typeof v === 'object' && '$special' in v;
-const answered = (v: unknown) =>
-  v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length);
-
 /** Answer keys whose base variable is a question of `type`, in path order. */
 function questionVars(compiled: CompiledQuestionnaire) {
   const out = new Map<string, Question>();
@@ -64,7 +60,7 @@ export function computeFlags(input: {
   const { compiled, answers, path, settings } = input;
   const flags: Flags = {};
   const qs = questionVars(compiled);
-  const onPath = path.filter((k) => qs.has(baseName(k)) && answered(answers[k]));
+  const onPath = path.filter((k) => qs.has(baseName(k)) && isAnswered(answers[k]));
 
   // Speeding: active time spread over answered questions.
   if (onPath.length >= 3 && input.activeMs > 0) {

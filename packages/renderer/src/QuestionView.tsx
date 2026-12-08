@@ -1,5 +1,6 @@
 import {
   formatKey,
+  isAnswered,
   isSpecial,
   type InterviewSession,
   type TraceEntry,
@@ -86,7 +87,7 @@ export function QuestionView(p: QuestionViewProps) {
   const value = session.getAnswer(entry.key);
   const { options, special } = session.optionsFor(entry.key);
   const validation = session.validate(entry.key);
-  const answered = value !== null && !(Array.isArray(value) && value.length === 0) && value !== '';
+  const answered = isAnswered(value);
   const errors = validation.errors.filter(
     (e) => p.showAllErrors || (answered && e.ruleId !== 'required'),
   );
@@ -164,6 +165,7 @@ export function QuestionView(p: QuestionViewProps) {
     ownDevice: p.mode === 'CAWI',
     ...(variant?.displayAs ? { displayAs: variant.displayAs } : {}),
     lang: p.lang,
+    defaultLang: p.session.compiled.questionnaire.defaultLanguage,
     ...(routes ? { routes } : {}),
   };
 

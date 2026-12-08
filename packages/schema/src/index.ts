@@ -1,6 +1,7 @@
 // First: how schemas validate in browsers (before any schema below parses defaults).
 import './runtime.js';
 export * from './common.js';
+export * from './text.js';
 export * from './disposition.js';
 export * from './constants.js';
 export * from './questionnaire.js';

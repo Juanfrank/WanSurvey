@@ -1,5 +1,5 @@
-import { questionOptions, type CompiledQuestionnaire } from '@wansurvey/logic';
-import { must, type LocalizedText, type Question } from '@wansurvey/schema';
+import { isSpecial, questionOptions, type CompiledQuestionnaire } from '@wansurvey/logic';
+import { must, pickText, type LocalizedText, type Question } from '@wansurvey/schema';
 import type { Cell, Column, ColumnSource, Table } from './table.js';
 
 /** Orders texts by code unit, as `.sort()` does, but explicit. */
@@ -45,16 +45,17 @@ export interface BuildOptions {
   personal?: boolean;
 }
 
-type Special = { $special: string };
-const isSpecial = (v: unknown): v is Special =>
-  !!v && typeof v === 'object' && !Array.isArray(v) && '$special' in v;
-
 /**
  * Plain text of a label: tags stripped, a piped value (it differs per respondent) shown as …,
  * never as written; whitespace collapsed.
  */
-function plain(text: LocalizedText | undefined, lang: string, fallback: string): string {
-  const t = text?.[lang] ?? (text ? Object.values(text)[0] : undefined) ?? fallback;
+function plain(
+  text: LocalizedText | undefined,
+  lang: string,
+  defaultLang: string,
+  fallback: string,
+): string {
+  const t = pickText(text, lang, defaultLang) ?? fallback;
   return t
     .replace(/<[^<>]+>/g, ' ')
     .replace(/\{\{#if [^}]*\}\}|\{\{else\}\}|\{\{\/if\}\}/g, '')
@@ -83,12 +84,14 @@ const answer = (
 
 function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boolean): Field[] {
   const q = compiled.questionnaire;
+  const dflt = q.defaultLanguage;
   const special = q.settings.specialCodes;
   const specialCode = (kind: string) =>
     (special as Record<string, { code: number } | undefined>)[kind]?.code ?? null;
   const specialLabels = new Map<number, string>();
   for (const s of Object.values(special))
-    if (typeof s.code === 'number') specialLabels.set(s.code, plain(s.label, lang, String(s.code)));
+    if (typeof s.code === 'number')
+      specialLabels.set(s.code, plain(s.label, lang, dflt, String(s.code)));
   const missing = [...specialLabels.keys()];
   const fields: Field[] = [];
   for (const node of compiled.nodes) {
@@ -136,11 +139,12 @@ function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boole
     }
     const def = node.def as Question;
     if (def.personal && !personal) continue;
-    const label = plain(def.text, lang, name);
+    const label = plain(def.text, lang, dflt, name);
     const opts = questionOptions(def, q);
     const optLabels = new Map<number, string>(specialLabels);
     for (const o of opts)
-      if (typeof o.code === 'number') optLabels.set(o.code, plain(o.label, lang, String(o.code)));
+      if (typeof o.code === 'number')
+        optLabels.set(o.code, plain(o.label, lang, dflt, String(o.code)));
     const code = (v: unknown): Cell => {
       if (v === null || v === undefined) return null;
       if (isSpecial(v)) return specialCode(v.$special);
@@ -185,7 +189,7 @@ function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boole
           chain,
           columns: opts.map((o) => ({
             name: `${name}_${String(o.code).replace(/[^A-Za-z0-9]/g, '_')}`,
-            label: `${label}: ${plain(o.label, lang, String(o.code))}`,
+            label: `${label}: ${plain(o.label, lang, dflt, String(o.code))}`,
             type: 'numeric' as const,
             valueLabels: dummies,
             missing,
@@ -229,7 +233,7 @@ function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boole
           chain,
           columns: rows.map((r) => ({
             name: `${name}_${String(r.code).replace(/[^A-Za-z0-9]/g, '_')}`,
-            label: `${label}: ${plain(r.label, lang, String(r.code))}`,
+            label: `${label}: ${plain(r.label, lang, dflt, String(r.code))}`,
             type: 'numeric' as const,
             valueLabels: optLabels,
             missing,
@@ -263,7 +267,7 @@ function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boole
           const labels = new Map<number, string>();
           for (const p of points) {
             const end = p === sc.min ? sc.minLabel : p === sc.max ? sc.maxLabel : undefined;
-            labels.set(p, end ? `${p} – ${plain(end, lang, '')}` : String(p));
+            labels.set(p, end ? `${p} – ${plain(end, lang, dflt, '')}` : String(p));
           }
           for (const [c, l] of specialLabels) labels.set(c, l);
           fields.push({

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pickText } from './text.js';
 
 /**
  * Why an interview stopped before its end: a list chosen by each project (the area gives its own
@@ -35,4 +36,4 @@ export type EarlyExitSettings = z.infer<typeof EarlyExitSettings>;
 
 /** The wording of a reason in a language, else Spanish, else the first there is, else the code. */
 export const exitReasonLabel = (r: ExitReason, lang: string) =>
-  r.label[lang] ?? r.label.es ?? Object.values(r.label)[0] ?? r.code;
+  pickText(r.label, lang, 'es') ?? r.code;

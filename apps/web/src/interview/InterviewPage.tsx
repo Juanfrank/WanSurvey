@@ -3,7 +3,7 @@ import { ScanPanel } from '../papi/ScanPanel.js';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { own, type InterviewSession } from '@wansurvey/logic';
 import { InterviewRunner, ScriptBox } from '@wansurvey/renderer';
-import { DEFAULT_SHORTCUTS, type LocalizedText, must } from '@wansurvey/schema';
+import { DEFAULT_SHORTCUTS, type LocalizedText, must, pickText } from '@wansurvey/schema';
 import {
   useEffect,
   useRef,
@@ -77,7 +77,12 @@ export function sectionsOf(session: InterviewSession, lang: string): SectionInfo
       const def = must(session.compiled.nodes[at], `node ${at} of section ${e.id}`).def as {
         title?: LocalizedText;
       };
-      sec = { id: e.id, title: def.title?.[lang] || e.id, first: null, status: 'locked' };
+      sec = {
+        id: e.id,
+        title: pickText(def.title, lang, session.compiled.questionnaire.defaultLanguage) || e.id,
+        first: null,
+        status: 'locked',
+      };
       questions = [];
       items = [];
     } else if (sec && e.status === 'active' && (e.kind === 'question' || e.kind === 'static')) {

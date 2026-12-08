@@ -1,4 +1,4 @@
-import type { RenderedOption } from '@wansurvey/logic';
+import { isSpecial, type RenderedOption } from '@wansurvey/logic';
 import type { AnswerValue, Question } from '@wansurvey/schema';
 import { MAX_TEXT_ANSWER } from '@wansurvey/schema/constants';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -33,6 +33,8 @@ export interface ControlProps {
   ownDevice?: boolean;
   displayAs?: string;
   lang: string;
+  /** The questionnaire's default language, the fallback of a text missing in `lang`. */
+  defaultLang?: string;
   /**
    * Interviewer modes, on questions with skips or end rules: where each answer leads
    * ("skips to A5", "ends the interview"), by option code.
@@ -65,9 +67,6 @@ function RouteTag({ hint }: { hint: RouteHint | undefined }) {
     </span>
   );
 }
-
-const isSpecialValue = (v: AnswerValue) =>
-  typeof v === 'object' && v !== null && !Array.isArray(v) && '$special' in v;
 
 const optionBox = (touch: boolean) =>
   [
@@ -285,7 +284,7 @@ function SearchableSelect(p: ControlProps & { selected: string | number | null }
 export function SingleChoice(p: ControlProps) {
   const name = useId();
   const [query, setQuery] = useState('');
-  const selected = isSpecialValue(p.value) ? null : (p.value as string | number | null);
+  const selected = isSpecial(p.value) ? null : (p.value as string | number | null);
   if (p.displayAs === 'dropdown') return <SearchableSelect {...p} selected={selected} />;
   const buttons = p.displayAs === 'buttons';
   const shown = filterOptions(p.options, query);
@@ -402,7 +401,7 @@ export function NumericInput(p: ControlProps & { onInvalid(note: RendererNote): 
             }
           }}
         />
-        {unit ? <span className="text-slate-600">{pick(unit, p.lang)}</span> : null}
+        {unit ? <span className="text-slate-600">{pick(unit, p.lang, p.defaultLang)}</span> : null}
       </div>
     </div>
   );
@@ -536,8 +535,8 @@ export function Scale(p: ControlProps & { scale: NonNullable<Question['scale']> 
   const { t } = useTranslation(RENDERER_NS);
   const id = useId();
   const { scale } = p;
-  const minLabel = pick(scale.minLabel, p.lang);
-  const maxLabel = pick(scale.maxLabel, p.lang);
+  const minLabel = pick(scale.minLabel, p.lang, p.defaultLang);
+  const maxLabel = pick(scale.maxLabel, p.lang, p.defaultLang);
   const value = typeof p.value === 'number' ? p.value : null;
   const [typed, setTyped] = useState(value === null ? '' : String(value));
   useEffect(() => setTyped(value === null ? '' : String(value)), [value]);
@@ -701,7 +700,7 @@ export function Grid(p: ControlProps) {
     typeof p.value === 'object' &&
     p.value !== null &&
     !Array.isArray(p.value) &&
-    !isSpecialValue(p.value)
+    !isSpecial(p.value)
       ? (p.value as Record<string, string | number>)
       : {};
   const set = (row: string | number, code: string | number) =>
@@ -719,9 +718,9 @@ export function Grid(p: ControlProps) {
             className="grid gap-2 p-3 @2xl:grid-cols-[minmax(8rem,1fr)_3fr] @2xl:items-center"
             data-row={String(r.code)}
           >
-            <legend className="sr-only">{pick(r.label, p.lang)}</legend>
+            <legend className="sr-only">{pick(r.label, p.lang, p.defaultLang)}</legend>
             <span aria-hidden="true" className="font-medium">
-              {pick(r.label, p.lang)}
+              {pick(r.label, p.lang, p.defaultLang)}
             </span>
             {/* Narrow (a phone, or the preview's phone frame: the grid's own width, not the
                 screen's), each option takes its own line, as in a single choice, so a label is
