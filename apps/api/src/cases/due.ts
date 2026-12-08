@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { sql, type RawBuilder } from 'kysely';
+import { sql, type RawBuilder, type Selectable } from 'kysely';
 import { caseDueAt, caseExpiryOf, projectSettings, type CaseExpiry } from '@wansurvey/schema';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 
 /**
  * Each open case keeps its deadline in `cases.due_at` (migration 0037), computed here with the
@@ -123,13 +124,12 @@ async function compute(
   for (const part of scopes) {
     let last = '';
     for (;;) {
-      const res = await sql<{
-        id: string;
-        assigned_at: Date | null;
-        created_at: Date;
-        due_restart_at: Date | null;
-        anchor: Date | null;
-      }>`
+      const res = await sql<
+        Pick<
+          Selectable<MssqlSchema['cases']>,
+          'id' | 'assigned_at' | 'created_at' | 'due_restart_at'
+        > & { anchor: Date | null }
+      >`
         SELECT TOP (${BATCH}) c.id, c.assigned_at, c.created_at, c.due_restart_at,
                ${anchor} AS anchor
         FROM cases c

@@ -312,7 +312,7 @@ export class CasesStore {
   ): Promise<{ id: string; from: string | null }[]> {
     let changed: { id: string; from: string | null }[] = [];
     for (const part of chunks(v.caseIds, ID_CHUNK)) {
-      let q = sql<{ id: string; from: string | null }>`
+      let q = sql<Pick<Selectable<MssqlSchema['cases']>, 'id'> & { from: string | null }>`
         SELECT id, assigned_to AS [from] FROM cases WITH (UPDLOCK, ROWLOCK)
         WHERE project_id = ${v.projectId} AND id IN (${sql.join(part)})`;
       if (v.only?.statuses?.length) q = sql`${q} AND status IN (${sql.join(v.only.statuses)})`;
@@ -393,7 +393,7 @@ export class CasesStore {
     tx: MssqlTx,
     v: { projectId: string; userId: string; questionnaireId?: string },
   ): Promise<string | null> {
-    const res = await sql<{ id: string }>`
+    const res = await sql<Pick<Selectable<MssqlSchema['cases']>, 'id'>>`
       WITH next AS (
         SELECT TOP (1) * FROM cases WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(cases_pool_idx))
         WHERE project_id = ${v.projectId} AND assigned_to IS NULL AND status = 'fresh'
@@ -417,7 +417,10 @@ export class CasesStore {
     tx: MssqlTx,
     v: { projectId: string; days: number },
   ): Promise<{ id: string; assignedTo: string | null; assignedAt: Date }[]> {
-    const res = await sql<{ id: string; assigned_to: string | null; assigned_at: Date }>`
+    // `assigned_at` is not null: the rows are filtered on it.
+    const res = await sql<
+      Pick<Selectable<MssqlSchema['cases']>, 'id' | 'assigned_to'> & { assigned_at: Date }
+    >`
       UPDATE c SET status = 'finalised', disposition = 'EXPIRED', next_contact_at = NULL,
         updated_at = SYSDATETIMEOFFSET()
       OUTPUT inserted.id, inserted.assigned_to, deleted.assigned_at

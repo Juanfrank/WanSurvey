@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { idOrder } from '../db/mssql/order.js';
 import { FLAG_KINDS } from './flags.js';
 import { readJson } from '../db/mssql/json.js';
+
+/** A row of `interviews` as read, for the raw queries below. */
+type InterviewRow = Selectable<MssqlSchema['interviews']>;
 
 /**
  * Review on SQL Server (Kysely): the review queue, comments, the interview's review status and
@@ -76,23 +80,28 @@ export class ReviewStore {
     const total = await sql<{
       n: number;
     }>`SELECT COUNT(*) AS n FROM interviews i WHERE ${where}`.execute(tx);
-    const rows = await sql<{
-      id: string;
-      external_id: string | null;
-      interviewer: string | null;
-      interviewer_id: string | null;
-      mode: string;
-      status: string;
-      disposition: string | null;
-      submitted_at: Date | null;
-      active_ms: number;
-      flags: string;
-      sampled: boolean;
-      submissions: number;
-      comments: number;
-      second_clerk: string | null;
-      open_differences: number;
-    }>`
+    const rows = await sql<
+      Pick<
+        InterviewRow,
+        | 'id'
+        | 'interviewer_id'
+        | 'mode'
+        | 'status'
+        | 'disposition'
+        | 'submitted_at'
+        | 'active_ms'
+        | 'flags'
+        | 'sampled'
+        | 'submissions'
+      > & {
+        // LEFT JOINs and subqueries that may find no row.
+        external_id: string | null;
+        interviewer: string | null;
+        comments: number;
+        second_clerk: string | null;
+        open_differences: number;
+      }
+    >`
       SELECT i.id, c.external_id, u.name AS interviewer, i.interviewer_id, i.mode, i.status,
         i.disposition, i.submitted_at, i.active_ms, i.flags, i.sampled, i.submissions,
         (SELECT COUNT(*) FROM review_comments rc WHERE rc.interview_id = i.id) AS comments,
@@ -114,12 +123,14 @@ export class ReviewStore {
       OFFSET ${(f.page - 1) * f.limit} ROWS FETCH NEXT ${f.limit} ROWS ONLY`.execute(tx);
     // Per interviewer, under the same filters (but any interviewer): how many interviews and
     // how many carry a quality flag, so the queue can be worked person by person.
-    const people = await sql<{
-      interviewer_id: string | null;
-      name: string | null;
-      n: number;
-      flagged: number;
-    }>`
+    const people = await sql<
+      Pick<InterviewRow, 'interviewer_id'> & {
+        // LEFT JOIN; `flagged` sums 0 or 1 over at least one row.
+        name: string | null;
+        n: number;
+        flagged: number;
+      }
+    >`
       SELECT i.interviewer_id, u.name, COUNT(*) AS n, SUM(fl.flagged) AS flagged
       FROM interviews i
       LEFT JOIN users u ON u.id = i.interviewer_id
@@ -150,7 +161,7 @@ export class ReviewStore {
 
   /** Time on each question of the latest counted interviews of a questionnaire version. */
   async dwellSample(tx: MssqlTx, versionId: string, excludeId: string, interviews: number) {
-    const res = await sql<{ payload: string }>`
+    const res = await sql<Pick<Selectable<MssqlSchema['interview_paradata']>, 'payload'>>`
       SELECT p.payload FROM interview_paradata p
       WHERE p.type = 'leave_question' AND p.interview_id IN (
         SELECT TOP (${interviews}) i.id FROM interviews i
@@ -199,13 +210,9 @@ export class ReviewStore {
 
   /** Counted interviews of a project submitted since `since`, for the nightly recompute. */
   async riskCandidates(tx: MssqlTx, projectId: string, since: Date) {
-    const res = await sql<{
-      id: string;
-      interviewer_id: string | null;
-      case_id: string | null;
-      questionnaire_version_id: string;
-      flags: string;
-    }>`
+    const res = await sql<
+      Pick<InterviewRow, 'id' | 'interviewer_id' | 'case_id' | 'questionnaire_version_id' | 'flags'>
+    >`
       SELECT id, interviewer_id, case_id, questionnaire_version_id, flags FROM interviews
       WHERE project_id = ${projectId} AND status IN (${sql.join(COUNTED)})
         AND submitted_at >= ${since.toISOString()}`.execute(tx);
@@ -224,14 +231,14 @@ export class ReviewStore {
 
   /** The person's interviews sent back for fixing, with the latest comment of each. */
   async returnedTo(tx: MssqlTx, projectId: string, userId: string) {
-    const res = await sql<{
-      id: string;
-      external_id: string | null;
-      mode: string;
-      reviewed_at: Date | null;
-      reviewer: string | null;
-      comment: string | null;
-    }>`
+    const res = await sql<
+      Pick<InterviewRow, 'id' | 'mode' | 'reviewed_at'> & {
+        // LEFT JOINs and a subquery that may find no row.
+        external_id: string | null;
+        reviewer: string | null;
+        comment: string | null;
+      }
+    >`
       SELECT i.id, c.external_id, i.mode, i.reviewed_at, u.name AS reviewer,
         (SELECT TOP (1) rc.body FROM review_comments rc WHERE rc.interview_id = i.id
          ORDER BY rc.created_at DESC) AS comment
@@ -243,7 +250,12 @@ export class ReviewStore {
     const ids = res.rows.map((r) => r.id);
     // The comments on single questions still to deal with, so the interviewer knows where to go.
     const open = ids.length
-      ? await sql<{ interview_id: string; variable: string; body: string }>`
+      ? await sql<
+          Pick<Selectable<MssqlSchema['review_comments']>, 'interview_id' | 'body'> & {
+            // Filtered on IS NOT NULL.
+            variable: string;
+          }
+        >`
           SELECT rc.interview_id, rc.variable, rc.body FROM review_comments rc
           WHERE rc.interview_id IN (${sql.join(ids)}) AND rc.variable IS NOT NULL
             AND rc.resolved_at IS NULL
@@ -272,13 +284,9 @@ export class ReviewStore {
    * of their complete interviews beside the team's.
    */
   async ownQuality(tx: MssqlTx, projectId: string, userId: string) {
-    const mine = await sql<{
-      status: string;
-      disposition: string | null;
-      active_ms: number;
-      submissions: number;
-      flags: string | null;
-    }>`
+    const mine = await sql<
+      Pick<InterviewRow, 'status' | 'disposition' | 'active_ms' | 'submissions' | 'flags'>
+    >`
       SELECT status, disposition, active_ms, submissions, flags FROM interviews
       WHERE project_id = ${projectId} AND interviewer_id = ${userId} AND entry_pass = 1
         AND submitted_at IS NOT NULL`.execute(tx);
@@ -293,7 +301,7 @@ export class ReviewStore {
         disposition: r.disposition,
         activeMs: r.active_ms,
         submissions: r.submissions,
-        flags: readJson<Record<string, unknown>>(r.flags) ?? {},
+        flags: readJson<Record<string, unknown> | null>(r.flags) ?? {},
       })),
       teamMedianMs: team.rows[0]?.median ?? null,
     };
@@ -607,7 +615,7 @@ export class ReviewStore {
     let changed = 0;
     for (const h of hits) {
       const codeKey = h.key.replace(/_OTHER$/, '_CODE');
-      const locked = await sql<{ answers: string }>`
+      const locked = await sql<Pick<InterviewRow, 'answers'>>`
         SELECT answers FROM interviews WITH (UPDLOCK, ROWLOCK) WHERE id = ${h.interview_id}`.execute(
         tx,
       );

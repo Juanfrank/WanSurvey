@@ -55,20 +55,25 @@ export class PapiStore {
   }
 
   async mismatches(tx: MssqlTx, projectId: string, status: 'open' | 'resolved' | 'all' = 'open') {
-    const res = await sql<{
-      id: string;
-      case_id: string;
-      external_id: string;
-      variable: string;
-      first_value: string | null;
-      second_value: string | null;
-      status: string;
-      resolved_value: string | null;
-      resolved_by: string | null;
-      resolver: string | null;
-      resolved_at: Date | null;
-      first_interview_id: string;
-    }>`
+    const res = await sql<
+      Pick<
+        Selectable<MssqlSchema['entry_mismatches']>,
+        | 'id'
+        | 'case_id'
+        | 'variable'
+        | 'first_value'
+        | 'second_value'
+        | 'status'
+        | 'resolved_value'
+        | 'resolved_by'
+        | 'resolved_at'
+        | 'first_interview_id'
+      > &
+        Pick<Selectable<MssqlSchema['cases']>, 'external_id'> & {
+          // LEFT JOIN.
+          resolver: string | null;
+        }
+    >`
       SELECT m.id, m.case_id, c.external_id, m.variable, m.first_value, m.second_value, m.status,
         m.resolved_value, m.resolved_by, u.name AS resolver, m.resolved_at, m.first_interview_id
       FROM entry_mismatches m
@@ -169,7 +174,7 @@ export class PapiStore {
       .set({
         status: 'done',
         pages: v.pages,
-        pdf: sql<Buffer>`CAST(NULL AS varbinary(max))`,
+        pdf: sql<null>`CAST(NULL AS varbinary(max))`,
         finished_at: sql<Date>`SYSDATETIMEOFFSET()`,
       })
       .where('id', '=', id)
@@ -183,7 +188,7 @@ export class PapiStore {
       .set({
         status: 'failed',
         error,
-        pdf: sql<Buffer>`CAST(NULL AS varbinary(max))`,
+        pdf: sql<null>`CAST(NULL AS varbinary(max))`,
         finished_at: sql<Date>`SYSDATETIMEOFFSET()`,
       })
       .where('id', '=', id)

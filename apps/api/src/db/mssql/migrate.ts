@@ -321,12 +321,12 @@ export async function ensureReadCommittedSnapshot(
 ): Promise<SnapshotState> {
   const context = { context: 'Migrations' };
   try {
-    const r = await sql<{ on: boolean | number; can: number | null }>`
+    const r = await sql<{ on: boolean; can: number | null }>`
       SELECT d.is_read_committed_snapshot_on AS [on],
         HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'ALTER') AS can
       FROM sys.databases d WHERE d.database_id = DB_ID()`.execute(db);
     const row = r.rows[0];
-    if (row && Number(row.on) === 1) return 'already';
+    if (row?.on) return 'already';
     if (!row || row.can !== 1) {
       log().warn(
         context,
