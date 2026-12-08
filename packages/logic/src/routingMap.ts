@@ -1,4 +1,4 @@
-import type { Questionnaire, Roster } from '@wansurvey/schema';
+import { must, type Questionnaire, type Roster } from '@wansurvey/schema';
 import { type SKIP_END, type SKIP_END_ROW } from '@wansurvey/schema/constants';
 import type { Node } from './ast.js';
 import { buildModel, nodeExpressions, type CompiledExpr, type NodeKind } from './model.js';
@@ -47,9 +47,10 @@ const cond = (e: CompiledExpr): RoutingCondition => ({ src: e.src, ast: e.ast })
  */
 export function routingMap(questionnaire: Questionnaire): RoutingNode[] {
   const model = buildModel(questionnaire);
+  const nodeAt = (i: number) => must(model.nodes[i], 'a node of the model');
   const depthOf = (i: number): number => {
     let d = 0;
-    for (let p = model.nodes[i]!.parent; p !== null; p = model.nodes[p]!.parent) d++;
+    for (let p = nodeAt(i).parent; p !== null; p = nodeAt(p).parent) d++;
     return d;
   };
   return model.nodes.map((n) => {
@@ -57,9 +58,7 @@ export function routingMap(questionnaire: Questionnaire): RoutingNode[] {
     for (const e of nodeExpressions(n)) for (const r of e.expr.refs) reads.add(r);
     const readBy =
       n.name !== undefined
-        ? (model.dependents[n.name] ?? [])
-            .filter((i) => i !== n.index)
-            .map((i) => model.nodes[i]!.id)
+        ? (model.dependents[n.name] ?? []).filter((i) => i !== n.index).map((i) => nodeAt(i).id)
         : [];
     const node: RoutingNode = {
       index: n.index,
@@ -67,7 +66,7 @@ export function routingMap(questionnaire: Questionnaire): RoutingNode[] {
       kind: n.kind,
       ...(n.name !== undefined ? { name: n.name } : {}),
       depth: depthOf(n.index),
-      parentId: n.parent === null ? null : model.nodes[n.parent]!.id,
+      parentId: n.parent === null ? null : nodeAt(n.parent).id,
       end: n.end,
       ...(n.showIf ? { showIf: cond(n.showIf) } : {}),
       skips: n.skips.map((s) => ({ ...cond(s.expr), to: s.to, target: s.target })),

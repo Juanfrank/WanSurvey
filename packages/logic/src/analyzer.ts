@@ -1,5 +1,6 @@
 import {
   MODES,
+  must,
   type Block,
   type LocalizedText,
   type Question,
@@ -49,6 +50,13 @@ export interface AnalysisResult {
   model: Model;
   diagnostics: Diagnostic[];
   canPublish: boolean;
+}
+
+/** Node `i` of the model, which the model's own indices always name. */
+function nodeAt(model: Model, i: number): CompiledNode {
+  const node = model.nodes[i];
+  if (!node) throw new Error(`Expected node ${i} of the model`);
+  return node;
 }
 
 /** Publish-time static analysis. Publishing is blocked when any diagnostic is an error. */
@@ -142,7 +150,7 @@ const SELF_FIELDS = /^(validations\.|skips\[|endIf\[)/;
 
 function exprChain(node: CompiledNode, field: string): string[] {
   return node.kind === 'roster' && field === 'rowLabel'
-    ? [...node.rosterChain, node.name!]
+    ? [...node.rosterChain, must(node.name, 'the name of a roster node')]
     : node.rosterChain;
 }
 
@@ -154,14 +162,15 @@ function checkExpressions(
 ) {
   for (const { field, expr } of nodeExpressions(node)) {
     if (!expr.ast) {
+      const error = must(expr.error, 'the parse error of an expression with no tree');
       add({
         severity: 'error',
         code: 'syntax',
-        message: expr.error!.message,
-        msg: { id: 'syntax', params: { at: expr.error!.span.start + 1 } },
+        message: error.message,
+        msg: { id: 'syntax', params: { at: error.span.start + 1 } },
         itemId: node.id,
         field,
-        span: expr.error!.span,
+        span: error.span,
       });
       continue;
     }
@@ -187,11 +196,12 @@ function checkExpressions(
     if (field === 'formula' && node.kind === 'computed') {
       const declared = (node.def as { valueType: string }).valueType;
       if (!compatible(declared, type)) {
+        const name = must(node.name, 'the name of a computed node');
         add({
           severity: 'warning',
           code: 'type_mismatch',
-          message: `Formula returns ${type.t} but ${node.name} is declared as ${declared}`,
-          msg: { id: 'formula_type', params: { got: type.t, name: node.name!, declared } },
+          message: `Formula returns ${type.t} but ${name} is declared as ${declared}`,
+          msg: { id: 'formula_type', params: { got: type.t, name, declared } },
           itemId: node.id,
           field,
         });
@@ -238,7 +248,7 @@ function checkSkips(model: Model, node: CompiledNode, add: (d: Diagnostic) => vo
       }
       return;
     }
-    const target = model.nodes[skip.target]!;
+    const target = nodeAt(model, skip.target);
     if (target.index <= node.index || isAncestor(model.nodes, target.index, node.index)) {
       add({
         severity: 'error',
@@ -500,16 +510,17 @@ function checkMethod(model: Model, node: CompiledNode, add: (d: Diagnostic) => v
     );
 
   // Long grids tire respondents and do not fit a phone.
+  const gridRows = q.rows?.length ?? 0;
   if (
     q.type === 'grid' &&
-    (q.rows?.length ?? 0) > MAX_GRID_ROWS &&
+    gridRows > MAX_GRID_ROWS &&
     modes.some((m) => m === 'CAWI' || m === 'CAPI')
   )
     warn(
       'grid_too_long',
-      `Grid ${q.name} has ${q.rows!.length} rows; more than ${MAX_GRID_ROWS} is hard to answer on a phone`,
+      `Grid ${q.name} has ${gridRows} rows; more than ${MAX_GRID_ROWS} is hard to answer on a phone`,
       'rows',
-      { rows: q.rows!.length, max: MAX_GRID_ROWS },
+      { rows: gridRows, max: MAX_GRID_ROWS },
     );
 
   // An "Other" option should ask what the other thing is.
@@ -597,7 +608,11 @@ function nodeTexts(
     >;
   };
   if (node.kind === 'question' || node.kind === 'static')
-    out.push({ field: 'text', text: def.text!, allowSelf: false });
+    out.push({
+      field: 'text',
+      text: must(def.text, 'the text of a question or static text'),
+      allowSelf: false,
+    });
   if ((node.kind === 'section' || node.kind === 'block' || node.kind === 'roster') && def.title) {
     out.push({ field: 'title', text: def.title, allowSelf: false });
   }
@@ -708,8 +723,7 @@ function checkTemplate(
 
 function collectExprRefs(node: Node, out: Set<string>) {
   const stack: Node[] = [node];
-  while (stack.length) {
-    const n = stack.pop()!;
+  for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
     switch (n.type) {
       case 'var':
         out.add(n.name);
@@ -753,7 +767,10 @@ function checkTexts(
 ) {
   const languages = model.questionnaire.languages;
   for (const { field, text, allowSelf } of nodeTexts(model, node)) {
-    const chain = node.kind === 'roster' ? [...node.rosterChain, node.name!] : node.rosterChain;
+    const chain =
+      node.kind === 'roster'
+        ? [...node.rosterChain, must(node.name, 'the name of a roster node')]
+        : node.rosterChain;
     checkTemplate(model, node, field, text, allowSelf, chain, specialCodes, add);
     if (field === 'text' || field === 'title') {
       const missing = languages.filter((l) => !text[l]);
@@ -856,7 +873,7 @@ function checkItemOrders(model: Model, add: (d: Diagnostic) => void) {
     if (c.kind !== 'section' && c.kind !== 'block') continue;
     const order = (c.def as Section | Block).itemOrder;
     if (!order) continue;
-    const childIds = c.children.map((i) => model.nodes[i]!.id);
+    const childIds = c.children.map((i) => nodeAt(model, i).id);
     const fixed = new Set(order.fixed ?? []);
     for (const id of fixed)
       if (!childIds.includes(id))
@@ -879,8 +896,8 @@ function checkItemOrders(model: Model, add: (d: Diagnostic) => void) {
       });
     /** The child of the container that holds node `i`, if any. */
     const childOf = (i: number) =>
-      c.children.find((k) => i >= k && i <= model.nodes[k]!.end) ?? null;
-    const isFixed = (k: number) => fixed.has(model.nodes[k]!.id);
+      c.children.find((k) => i >= k && i <= nodeAt(model, k).end) ?? null;
+    const isFixed = (k: number) => fixed.has(nodeAt(model, k).id);
     /** Fixed children with only fixed children before them: shown first, in every order. */
     const leading = new Set<number>();
     for (const k of c.children) {
@@ -891,8 +908,8 @@ function checkItemOrders(model: Model, add: (d: Diagnostic) => void) {
     const keptBefore = (a: number, b: number) =>
       a < b && isFixed(a) && (isFixed(b) || leading.has(a));
     for (let i = c.index + 1; i <= c.end; i++) {
-      const node = model.nodes[i]!;
-      const from = childOf(i)!;
+      const node = nodeAt(model, i);
+      const from = must(childOf(i), `the child of ${c.id} holding ${node.id}`);
       for (const ref of nodeReads(model, node)) {
         const v = own(model.vars, ref);
         if (!v || v.node <= c.index || v.node > c.end) continue;
@@ -975,11 +992,8 @@ function checkUnreachable(model: Model, add: (d: Diagnostic) => void) {
   const unreachable = new Set<number>();
   const markRange = (from: number, toExclusive: number, chain: string) => {
     for (let i = from; i < toExclusive; i++) {
-      if (
-        model.nodes[i]!.rosterChain.join('.') === chain ||
-        model.nodes[i]!.rosterChain.join('.').startsWith(chain + '.') ||
-        chain === ''
-      ) {
+      const nodeChain = nodeAt(model, i).rosterChain.join('.');
+      if (nodeChain === chain || nodeChain.startsWith(chain + '.') || chain === '') {
         unreachable.add(i);
       }
     }
@@ -993,8 +1007,8 @@ function checkUnreachable(model: Model, add: (d: Diagnostic) => void) {
       if (node.rosterChain.length === 0) return model.nodes.length;
       // end of the innermost enclosing roster
       let p = node.parent;
-      while (p !== null && model.nodes[p]!.kind !== 'roster') p = model.nodes[p]!.parent;
-      return p === null ? model.nodes.length : model.nodes[p]!.end + 1;
+      while (p !== null && nodeAt(model, p).kind !== 'roster') p = nodeAt(model, p).parent;
+      return p === null ? model.nodes.length : nodeAt(model, p).end + 1;
     })();
     for (const e of node.endIf) {
       if (constantTruth(e.expr) === true) markRange(node.end + 1, model.nodes.length, '');
@@ -1013,7 +1027,7 @@ function checkUnreachable(model: Model, add: (d: Diagnostic) => void) {
   }
   // Report only the topmost unreachable node of each subtree.
   for (const i of [...unreachable].sort((a, b) => a - b)) {
-    const n = model.nodes[i]!;
+    const n = nodeAt(model, i);
     if (n.parent !== null && unreachable.has(n.parent)) continue;
     add({
       severity: 'error',
@@ -1030,7 +1044,7 @@ function checkComputedCycles(model: Model, add: (d: Diagnostic) => void) {
   const edges = new Map<string, string[]>();
   for (const c of computed) {
     edges.set(
-      c.name!,
+      must(c.name, 'the name of a computed node'),
       (c.formula?.refs ?? []).filter((r) => own(model.vars, r)?.kind === 'computed'),
     );
   }
@@ -1050,14 +1064,17 @@ function checkComputedCycles(model: Model, add: (d: Diagnostic) => void) {
             code: 'computed_cycle',
             message: `Computed variables form a cycle: ${cycle.join(' → ')}`,
             msg: { id: 'computed_cycle', params: { cycle: cycle.join(' → ') } },
-            itemId: model.nodes[own(model.vars, dep)!.node]!.id,
+            itemId: nodeAt(model, must(own(model.vars, dep), `variable ${dep}`).node).id,
           });
         }
       } else if (!state.has(dep)) dfs(dep, [...stack, dep]);
     }
     state.set(name, 2);
   };
-  for (const c of computed) if (!state.has(c.name!)) dfs(c.name!, [c.name!]);
+  for (const c of computed) {
+    const name = must(c.name, 'the name of a computed node');
+    if (!state.has(name)) dfs(name, [name]);
+  }
 }
 
 function checkQuotas(
@@ -1068,13 +1085,14 @@ function checkQuotas(
   for (const q of model.quotas) {
     const field = `quotas.${q.id}`;
     if (!q.expr.ast) {
+      const error = must(q.expr.error, 'the parse error of an expression with no tree');
       add({
         severity: 'error',
         code: 'syntax',
-        message: q.expr.error!.message,
-        msg: { id: 'syntax', params: { at: q.expr.error!.span.start + 1 } },
+        message: error.message,
+        msg: { id: 'syntax', params: { at: error.span.start + 1 } },
         field,
-        span: q.expr.error!.span,
+        span: error.span,
       });
       continue;
     }

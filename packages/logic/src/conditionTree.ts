@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import { NAMESPACES, type Node } from './ast.js';
 import { opArity, UNARY_TESTS, type ConditionOp, type Literal } from './conditionModel.js';
 import { tryParse } from './parser.js';
@@ -111,8 +112,9 @@ function rowOf(n: Node): CondRow | null {
         const op = UNARY_TESTS[n.name];
         return op ? { type: 'row', left, op, right: [] } : null;
       }
-      if (n.name === 'contains' && n.args.length === 2) {
-        const v = operandOf(n.args[1]!);
+      const second = n.args[1];
+      if (n.name === 'contains' && n.args.length === 2 && second) {
+        const v = operandOf(second);
         return v ? { type: 'row', left, op: 'includes', right: [v] } : null;
       }
       return null;
@@ -224,30 +226,43 @@ function rowNode(r: CondRow): Node {
     case 'notIn':
       return { type: 'in', value: l, list: rs, negated: r.op === 'notIn', span };
     case 'between':
-      return { type: 'between', value: l, low: rs[0]!, high: rs[1]!, span };
+      return {
+        type: 'between',
+        value: l,
+        low: must(rs[0], 'the low operand of a complete between row'),
+        high: must(rs[1], 'the high operand of a complete between row'),
+        span,
+      };
     case 'answered':
       return call('answered', [l]);
     case 'notAnswered':
       return { type: 'unary', op: 'not', arg: call('answered', [l]), span };
     case 'includes':
-      return call('contains', [l, rs[0]!]);
+      return call('contains', [l, must(rs[0], 'the operand of a complete includes row')]);
     case 'isDK':
       return call('isDK', [l]);
     case 'isRF':
       return call('isRefused', [l]);
     default:
-      return { type: 'binary', op: r.op, left: l, right: rs[0]!, span };
+      return {
+        type: 'binary',
+        op: r.op,
+        left: l,
+        right: must(rs[0], 'the operand of a complete comparison row'),
+        span,
+      };
   }
 }
 
 function itemNode(i: CondItem): Node | null {
   if (i.type === 'row') return condRowComplete(i) ? rowNode(i) : null;
-  const nodes = i.items.map(itemNode).filter((n): n is Node => n !== null);
-  if (nodes.length === 0) return null;
+  const [first, ...rest] = i.items.map(itemNode).filter((n): n is Node => n !== null);
+  if (!first) return null;
   const op = i.join === 'any' ? 'or' : 'and';
-  const joined = nodes
-    .slice(1)
-    .reduce<Node>((acc, n) => ({ type: 'binary', op, left: acc, right: n, span }), nodes[0]!);
+  const joined = rest.reduce<Node>(
+    (acc, n) => ({ type: 'binary', op, left: acc, right: n, span }),
+    first,
+  );
   return i.negate ? { type: 'unary', op: 'not', arg: joined, span } : joined;
 }
 

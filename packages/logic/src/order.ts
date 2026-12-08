@@ -1,4 +1,4 @@
-import type { ItemOrder } from '@wansurvey/schema';
+import { must, type ItemOrder } from '@wansurvey/schema';
 import { seededRandom } from './hash.js';
 
 /**
@@ -24,9 +24,11 @@ export function orderItems<T extends string>(
     placed = movable.slice();
     for (let i = placed.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1));
-      [placed[i], placed[j]] = [placed[j]!, placed[i]!];
+      const x = must(placed[i], 'an item to shuffle');
+      placed[i] = must(placed[j], 'an item to shuffle');
+      placed[j] = x;
     }
   }
   let m = 0;
-  return ids.map((id) => (fixed.has(id) ? id : placed[m++]!));
+  return ids.map((id) => (fixed.has(id) ? id : must(placed[m++], 'a placed item')));
 }

@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import { NAMESPACES, type Node } from './ast.js';
 import { tryParse } from './parser.js';
 import { printExpr } from './print.js';
@@ -114,8 +115,9 @@ function rowOf(n: Node): ConditionRow | null {
         const op = UNARY_TESTS[n.name];
         return op ? { left, op, values: [] } : null;
       }
-      if (n.name === 'contains' && n.args.length === 2) {
-        const v = literal(n.args[1]!);
+      const second = n.args[1];
+      if (n.name === 'contains' && n.args.length === 2 && second) {
+        const v = literal(second);
         return v === null ? null : { left, op: 'includes', values: [v] };
       }
       return null;
@@ -186,19 +188,31 @@ function rowNode(r: ConditionRow): Node {
     case 'notIn':
       return { type: 'in', value: l, list: r.values.map(lit), negated: r.op === 'notIn', span };
     case 'between':
-      return { type: 'between', value: l, low: lit(r.values[0]!), high: lit(r.values[1]!), span };
+      return {
+        type: 'between',
+        value: l,
+        low: lit(must(r.values[0], 'the low value of a complete between row')),
+        high: lit(must(r.values[1], 'the high value of a complete between row')),
+        span,
+      };
     case 'answered':
       return call('answered', [l]);
     case 'notAnswered':
       return { type: 'unary', op: 'not', arg: call('answered', [l]), span };
     case 'includes':
-      return call('contains', [l, lit(r.values[0]!)]);
+      return call('contains', [l, lit(must(r.values[0], 'the value of a complete includes row'))]);
     case 'isDK':
       return call('isDK', [l]);
     case 'isRF':
       return call('isRefused', [l]);
     default:
-      return { type: 'binary', op: r.op, left: l, right: lit(r.values[0]!), span };
+      return {
+        type: 'binary',
+        op: r.op,
+        left: l,
+        right: lit(must(r.values[0], 'the value of a complete comparison row')),
+        span,
+      };
   }
 }
 
@@ -219,11 +233,12 @@ export function rowComplete(r: ConditionRow): boolean {
 
 /** Expression text for builder rows; empty string when there are no complete rows. */
 export function fromRows(c: ConditionRows): string {
-  const nodes = c.rows.filter(rowComplete).map(rowNode);
-  if (nodes.length === 0) return '';
+  const [first, ...rest] = c.rows.filter(rowComplete).map(rowNode);
+  if (!first) return '';
   const op = c.join === 'any' ? 'or' : 'and';
-  const tree = nodes
-    .slice(1)
-    .reduce<Node>((acc, n) => ({ type: 'binary', op, left: acc, right: n, span }), nodes[0]!);
+  const tree = rest.reduce<Node>(
+    (acc, n) => ({ type: 'binary', op, left: acc, right: n, span }),
+    first,
+  );
   return printExpr(tree);
 }

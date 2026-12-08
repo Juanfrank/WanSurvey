@@ -12,6 +12,8 @@
  * No back-references, no look-around.
  */
 
+import { must } from '@wansurvey/schema';
+
 export class RegexError extends Error {}
 
 export interface RegexOptions {
@@ -84,8 +86,8 @@ function parse(pattern: string, caseSensitive: boolean): Node {
         else tests.push((x) => fold(x) === fold(e));
         continue;
       }
-      if (cs[i] === '-' && cs[i + 1] !== undefined && cs[i + 1] !== ']') {
-        const hi = cs[i + 1]!;
+      const hi = cs[i + 1];
+      if (cs[i] === '-' && hi !== undefined && hi !== ']') {
         i += 2;
         if (hi < c) fail(`the range ${c}-${hi} runs backwards`);
         tests.push((x) => {
@@ -101,12 +103,12 @@ function parse(pattern: string, caseSensitive: boolean): Node {
 
   function number(): number {
     let s = '';
-    while (cs[i] !== undefined && isDigit(cs[i]!)) s += cs[i++];
+    for (let d = cs[i]; d !== undefined && isDigit(d); d = cs[++i]) s += d;
     return s === '' ? -1 : Number(s);
   }
 
   function atom(): Node {
-    const c = cs[i++]!;
+    const c = must(cs[i++], 'a character where an atom starts');
     switch (c) {
       case '(': {
         // A non-capturing group is a group (nothing here captures).
@@ -177,16 +179,18 @@ function parse(pattern: string, caseSensitive: boolean): Node {
   function seq(): Node {
     const xs: Node[] = [];
     while (i < cs.length && cs[i] !== '|' && cs[i] !== ')') xs.push(repeat());
-    return xs.length === 1 ? xs[0]! : xs.length ? { t: 'seq', xs } : { t: 'empty' };
+    if (xs.length === 1) return must(xs[0], 'the only item of a sequence');
+    return xs.length ? { t: 'seq', xs } : { t: 'empty' };
   }
 
   function alt(): Node {
-    const xs = [seq()];
+    const first = seq();
+    const xs = [first];
     while (cs[i] === '|') {
       i++;
       xs.push(seq());
     }
-    return xs.length === 1 ? xs[0]! : { t: 'alt', xs };
+    return xs.length === 1 ? first : { t: 'alt', xs };
   }
 
   const tree = alt();
@@ -227,15 +231,11 @@ function compile(pattern: string, caseSensitive: boolean): Program {
       case 'eol':
         return add({ k: 'eol', out: next });
       case 'seq': {
-        let t = next;
-        for (let j = n.xs.length - 1; j >= 0; j--) t = comp(n.xs[j]!, t);
-        return t;
+        return n.xs.reduceRight((t, x) => comp(x, t), next);
       }
       case 'alt': {
-        const starts = n.xs.map((x) => comp(x, next));
-        let t = starts[starts.length - 1]!;
-        for (let j = starts.length - 2; j >= 0; j--) t = add({ k: 'split', a: starts[j]!, b: t });
-        return t;
+        // From the last branch back: each split tries one branch, then the splits after it.
+        return n.xs.map((x) => comp(x, next)).reduceRight((t, a) => add({ k: 'split', a, b: t }));
       }
       case 'rep': {
         let t = next;
@@ -268,7 +268,10 @@ function program(pattern: string, caseSensitive = false): Program {
     } catch (e) {
       p = e instanceof RegexError ? e : new RegexError('the pattern cannot be read');
     }
-    if (cache.size >= 200) cache.delete(cache.keys().next().value!);
+    if (cache.size >= 200) {
+      const oldest = cache.keys().next();
+      if (!oldest.done) cache.delete(oldest.value);
+    }
     cache.set(key, p);
   }
   if (p instanceof RegexError) throw p;
@@ -297,10 +300,10 @@ export function regexTest(pattern: string, text: string, opts: RegexOptions = {}
   const follow = (set: Set<number>, s: number, pos: number): boolean => {
     let matched = false;
     const stack = [s];
-    while (stack.length) {
-      const id = stack.pop()!;
+    for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
       if (set.has(id)) continue;
-      const st = states[id]!;
+      const st = states[id];
+      if (!st) throw new Error(`Expected state ${id} of the pattern`);
       if (st.k === 'split') {
         set.add(id);
         stack.push(st.a, st.b);
@@ -320,11 +323,12 @@ export function regexTest(pattern: string, text: string, opts: RegexOptions = {}
 
   for (let pos = 0; pos <= n; pos++) {
     if ((pos === 0 || !anchored) && follow(current, start, pos)) return true;
-    if (pos === n) break;
-    const ch = chars[pos]!;
+    const ch = chars[pos];
+    if (ch === undefined) break; // pos === n: the end of the text
     const next = new Set<number>();
     for (const id of current) {
-      const st = states[id]!;
+      const st = states[id];
+      if (!st) throw new Error(`Expected state ${id} of the pattern`);
       if (st.k === 'test' && st.f(ch) && follow(next, st.out, pos + 1)) return true;
     }
     current = next;

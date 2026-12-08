@@ -1,4 +1,4 @@
-import type { ContainerItem, Questionnaire, Section } from '@wansurvey/schema';
+import { must, type ContainerItem, type Questionnaire, type Section } from '@wansurvey/schema';
 
 /** Fields that hold expressions; their changes are shown as logic, in plain language. */
 const LOGIC_KEYS = new Set([
@@ -114,14 +114,15 @@ function diffLeaves(before: unknown, after: unknown): FieldChange[] {
   for (const k of keys) {
     const x = a.get(k);
     const y = b.get(k);
-    if (x?.value === y?.value) continue;
+    const leaf = y ?? x;
+    if (!leaf || x?.value === y?.value) continue;
     const [field] = k.split('\u0000') as [string];
-    const kind = (y ?? x)!.kind;
+    const kind = leaf.kind;
     if (kind === 'text')
       out.push({
         kind,
         field,
-        lang: ((y ?? x) as { lang: string }).lang,
+        lang: (leaf as { lang: string }).lang,
         before: x?.value ?? '',
         after: y?.value ?? '',
       });
@@ -134,19 +135,22 @@ function diffLeaves(before: unknown, after: unknown): FieldChange[] {
 function stable(seq: number[]): Set<number> {
   const tails: number[] = [];
   const prev = new Array<number>(seq.length).fill(-1);
-  for (let i = 0; i < seq.length; i++) {
+  /** The value at the end of the increasing run of length `at + 1`. */
+  const tailValue = (at: number) =>
+    must(seq[must(tails[at], 'a run end')], 'the value at a run end');
+  for (const [i, value] of seq.entries()) {
     let lo = 0;
     let hi = tails.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (seq[tails[mid]!]! < seq[i]!) lo = mid + 1;
+      if (tailValue(mid) < value) lo = mid + 1;
       else hi = mid;
     }
-    if (lo > 0) prev[i] = tails[lo - 1]!;
+    if (lo > 0) prev[i] = must(tails[lo - 1], 'a run end');
     tails[lo] = i;
   }
   const keep = new Set<number>();
-  for (let i = tails.at(-1) ?? -1; i >= 0; i = prev[i]!) keep.add(i);
+  for (let i = tails.at(-1) ?? -1; i >= 0; i = must(prev[i], 'a link of the run')) keep.add(i);
   return keep;
 }
 
@@ -168,7 +172,7 @@ export function compareVersions(before: Questionnaire, after: Questionnaire): Ve
     const oldOrder = new Map(
       [...a.entries()].filter(([, p]) => p.parentId === parent).map(([id], i) => [id, i]),
     );
-    const keep = stable(kids.map((id) => oldOrder.get(id)!));
+    const keep = stable(kids.map((id) => must(oldOrder.get(id), `the old position of item ${id}`)));
     kids.forEach((id, i) => !keep.has(i) && moved.add(id));
   }
 

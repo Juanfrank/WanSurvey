@@ -85,7 +85,9 @@ export function describeCondition(n: Node, ctx: DescribeContext): string {
       }
       const op = OPS[n.op];
       if (!op) break;
-      return ctx.t('paper.compare', { q: ref.text, op: swap ? FLIPPED[op]! : op, value: other });
+      const shown = swap ? FLIPPED[op] : op;
+      if (!shown) break;
+      return ctx.t('paper.compare', { q: ref.text, op: shown, value: other });
     }
     case 'in': {
       const ref = refOf(n.value, ctx);

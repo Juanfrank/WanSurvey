@@ -22,8 +22,9 @@ export function parseKey(key: string): { frames: Frame[]; name: string } | null 
   const frames: Frame[] = [];
   for (const p of parts) {
     const m = SEGMENT.exec(p);
-    if (!m || Number(m[2]) < 1) return null;
-    frames.push({ name: m[1]!, row: Number(m[2]) });
+    const frameName = m?.[1];
+    if (!m || frameName === undefined || Number(m[2]) < 1) return null;
+    frames.push({ name: frameName, row: Number(m[2]) });
   }
   return { frames, name };
 }

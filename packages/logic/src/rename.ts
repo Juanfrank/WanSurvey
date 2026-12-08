@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import { NAMESPACES } from './ast.js';
 import { tokenize } from './lexer.js';
 import { splitFilters } from './piping.js';
@@ -21,8 +22,7 @@ export function renameInExpression(src: string, renames: Record<string, string>)
   let last = 0;
   // Inside `case.x.y`: the fields belong to the sample, not to the questionnaire.
   let inNamespace = false;
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i]!;
+  for (const [i, t] of tokens.entries()) {
     const prev = tokens[i - 1];
     const afterDot = prev?.type === 'punct' && prev.value === '.';
     if (t.type === 'punct' && t.value === '.') continue;
@@ -48,8 +48,10 @@ export function renameInTemplate(src: string, renames: Record<string, string>): 
   return src.replace(/\{\{([^{}]*)\}\}/g, (m, inner: string) => {
     if (inner.trim() === 'else' || inner.trim() === '/if') return m;
     const cond = /^(\s*#if\b)([\s\S]*)$/.exec(inner);
-    if (cond) return `{{${cond[1]}${renameInExpression(cond[2]!, renames)}}}`;
+    if (cond)
+      return `{{${cond[1]}${renameInExpression(must(cond[2], 'the condition of an #if'), renames)}}}`;
     const [expr, ...filters] = splitFilters(inner);
-    return `{{${[renameInExpression(expr!, renames), ...filters].join('|')}}}`;
+    const renamed = renameInExpression(must(expr, 'the expression before the filters'), renames);
+    return `{{${[renamed, ...filters].join('|')}}}`;
   });
 }

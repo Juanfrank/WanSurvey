@@ -403,6 +403,7 @@ export function nodeExpressions(node: CompiledNode): { field: string; expr: Comp
 }
 
 export function isAncestor(nodes: CompiledNode[], ancestor: number, descendant: number): boolean {
-  const a = nodes[ancestor]!;
+  const a = nodes[ancestor];
+  if (!a) throw new Error(`Expected node ${ancestor}`);
   return descendant > ancestor && descendant <= a.end;
 }

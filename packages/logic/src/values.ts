@@ -51,7 +51,13 @@ export function looseEquals(a: Value, b: Value): boolean {
   if (typeof a === 'number' && typeof b === 'string') return b.trim() !== '' && Number(b) === a;
   if (typeof a === 'string' && typeof b === 'number') return a.trim() !== '' && Number(a) === b;
   if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((x, i) => looseEquals(x, b[i]!));
+    return (
+      a.length === b.length &&
+      a.every((x, i) => {
+        const y = b[i];
+        return y !== undefined && looseEquals(x, y);
+      })
+    );
   }
   return false;
 }
