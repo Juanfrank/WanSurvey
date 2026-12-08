@@ -409,27 +409,31 @@ export class InterviewStore {
       const old = await openExisting(legacy);
       if (old) {
         try {
-          const [meta, interviews, outbox, versions, cases] = await Promise.all(
-            ['meta', 'interviews', 'outbox', 'versions', 'cases'].map((s) => dump(old, s)),
-          );
+          const [meta, interviews, outbox, versions, cases] = await Promise.all([
+            dump(old, 'meta'),
+            dump(old, 'interviews'),
+            dump(old, 'outbox'),
+            dump(old, 'versions'),
+            dump(old, 'cases'),
+          ]);
           const sealedCopies = await Promise.all(
-            interviews!.map(([, v]) => this.sealCopy(v as LocalInterview)),
+            interviews.map(([, v]) => this.sealCopy(v as LocalInterview)),
           );
           const sealedOps = await Promise.all(
-            outbox!.map(([, v]) => {
+            outbox.map(([, v]) => {
               const { interviewId, ...op } = v as Op & { interviewId: string };
               return this.sealOp(interviewId, op);
             }),
           );
           const sealedCases = await Promise.all(
-            cases!.map(([, v]) => this.sealCase(v as DeviceCase)),
+            cases.map(([, v]) => this.sealCase(v as DeviceCase)),
           );
           const stores = ['meta', 'interviews', 'outbox', 'versions', 'cases'];
           const tx = this.db.transaction(stores, 'readwrite');
-          for (const [k, v] of meta!) tx.objectStore('meta').put(v, k);
+          for (const [k, v] of meta) tx.objectStore('meta').put(v, k);
           for (const r of sealedCopies) tx.objectStore('interviews').put(r);
           for (const r of sealedOps) tx.objectStore('outbox').put(r);
-          for (const [, v] of versions!) tx.objectStore('versions').put(v);
+          for (const [, v] of versions) tx.objectStore('versions').put(v);
           for (const r of sealedCases) tx.objectStore('cases').put(r);
           tx.objectStore('meta').put(new Date().toISOString(), 'legacyChecked');
           await done(tx);
@@ -660,7 +664,13 @@ export class InterviewStore {
       req(store.getAllKeys(range)) as Promise<string[]>,
       req(store.getAll(range)) as Promise<T[]>,
     ]);
-    return Object.fromEntries(keys.map((k, i) => [k.slice(prefix.length), values[i]!]));
+    // Both lists come from the same range in one transaction: value i is key i's.
+    return Object.fromEntries(
+      values.flatMap((v, i) => {
+        const k = keys[i];
+        return k === undefined ? [] : [[k.slice(prefix.length), v]];
+      }),
+    );
   }
 
   /** The device's meta values (last sync time…). */

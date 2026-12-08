@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react';
-import { hasAgeScreen } from '@wansurvey/schema';
+import { hasAgeScreen, must } from '@wansurvey/schema';
 import { useTranslation } from 'react-i18next';
 import { smallBtn } from './fields.js';
 import { iconKeyOf, KindIcon, questionMenu, structureMenu } from './kinds.js';
@@ -131,7 +131,7 @@ export function Outline({
           sk.target === 'END'
             ? '__end'
             : typeof sk.target === 'number'
-              ? visibleFor(routing.nodes[sk.target]!.id)
+              ? visibleFor(must(routing.nodes[sk.target], `routing node ${sk.target}`).id)
               : null;
         if (from && to && from !== to)
           out.push({
@@ -146,7 +146,10 @@ export function Outline({
   const lanes = useMemo(
     () =>
       assignLanes(
-        arcs.map((a) => ({ from: order.get(a.from)!, to: order.get(a.to) ?? rows.length })),
+        arcs.map((a) => ({
+          from: must(order.get(a.from), `the row of ${a.from}`),
+          to: order.get(a.to) ?? rows.length,
+        })),
       ),
     [arcs, order, rows.length],
   );
@@ -160,7 +163,8 @@ export function Outline({
       const y: Record<string, number> = {};
       let last = 0;
       el.querySelectorAll<HTMLElement>('[data-id]').forEach((li) => {
-        y[li.dataset.id!] = li.offsetTop + li.offsetHeight / 2;
+        const id = li.dataset.id;
+        if (id !== undefined) y[id] = li.offsetTop + li.offsetHeight / 2;
         last = li.offsetTop + li.offsetHeight;
       });
       y.__end = last + 6;
@@ -520,7 +524,7 @@ export function Outline({
               const y1 = rowY[a.to];
               if (y0 === undefined || y1 === undefined) return null;
               const x = gutter;
-              const bulge = 8 + lanes[i]! * 9;
+              const bulge = 8 + must(lanes[i], `the lane of arc ${i}`) * 9;
               const on = hot !== null && (a.from === hot || a.to === hot);
               return (
                 <path
@@ -568,6 +572,7 @@ export function Outline({
             const container = 'items' in node;
             const errors = errorsById.get(node.id) ?? 0;
             const label = nodeLabel(node, lang);
+            const editing = others?.get(node.id);
             return (
               <li
                 key={node.id}
@@ -639,18 +644,15 @@ export function Outline({
                 </span>
                 <span className="truncate text-slate-600">{label}</span>
                 <LogicBadges id={node.id} routing={routing} />
-                {others?.get(node.id)?.length ? (
+                {editing?.length ? (
                   <span
                     role="img"
-                    aria-label={others.get(node.id)!.join(', ')}
-                    title={others.get(node.id)!.join(', ')}
+                    aria-label={editing.join(', ')}
+                    title={editing.join(', ')}
                     className="shrink-0 rounded-full bg-sky-800 px-1.5 text-[10px] font-semibold text-on-fill"
                     data-testid="presence-marker"
                   >
-                    {others
-                      .get(node.id)!
-                      .map((n) => initials(n))
-                      .join(' ')}
+                    {editing.map((n) => initials(n)).join(' ')}
                   </span>
                 ) : null}
                 {commentCounts?.get(node.id) ? (
@@ -708,7 +710,7 @@ export function initials(name: string): string {
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
-      .map((w) => w[0]!.toUpperCase())
+      .map((w) => w.charAt(0).toUpperCase())
       .join('') || '?'
   );
 }

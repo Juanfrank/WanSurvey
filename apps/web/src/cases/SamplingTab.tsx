@@ -1,7 +1,7 @@
 import './sampling-i18n.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { planChecks, planSizes, type PlanCheck } from '@wansurvey/logic';
-import { DISPOSITIONS } from '@wansurvey/schema';
+import { DISPOSITIONS, must } from '@wansurvey/schema';
 import {
   NONPROBABILITY_METHODS,
   PROBABILITY_METHODS,
@@ -69,7 +69,7 @@ interface Preview {
   prob: { min: number; max: number } | null;
 }
 
-const METHODS: Record<Family, readonly Method[]> = {
+const METHODS: Record<Family, readonly [Method, ...Method[]]> = {
   probability: PROBABILITY_METHODS,
   nonprobability: NONPROBABILITY_METHODS,
   special: SPECIAL_METHODS,
@@ -357,7 +357,7 @@ export function SamplingTab({ projectId }: { projectId: string }) {
             ...(f === 'census' ? { tip: 'census' } : {}),
             hint: t(`cases.sampling.familyHints.${f}`),
           }))}
-          onChange={(family) => setDesign({ family, method: METHODS[family][0]! })}
+          onChange={(family) => setDesign({ family, method: METHODS[family][0] })}
         />
         {plan.design.family !== 'census' ? (
           <Choice
@@ -1267,7 +1267,7 @@ function StepIndex({ checks }: { checks: PlanCheck[] }) {
         >
           <span className="truncate">
             {t('cases.sampling.stepOf', { n: current + 1, total: STEPS.length })} ·{' '}
-            {t(`cases.sampling.stepShort.${STEPS[current]!}`)}
+            {t(`cases.sampling.stepShort.${must(STEPS[current], `sampling step ${current}`)}`)}
           </span>
           <span aria-hidden className="text-xs">
             ▾

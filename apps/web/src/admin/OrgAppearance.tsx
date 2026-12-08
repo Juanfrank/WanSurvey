@@ -18,6 +18,7 @@ import {
   type Radius,
   type ThemeDefault,
   type Tokens,
+  must,
 } from '@wansurvey/schema';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -95,7 +96,7 @@ const BASE: Record<'light' | 'dark', Tokens> = {
 export function previewVars(theme: Partial<OrgTheme>, mode: 'light' | 'dark'): CSSProperties {
   const t = { ...BASE[mode], ...themeTokens(theme, mode) };
   // The accent follows the main colour unless chosen; on <html> the stylesheet does that itself.
-  t['accent'] ??= t['indigo-600']!;
+  t['accent'] ??= must(t['indigo-600'], 'the base indigo-600 colour');
   t['on-accent'] ??= '#ffffff';
   return Object.fromEntries(Object.entries(t).map(([k, v]) => [tokenVar(k), v]));
 }

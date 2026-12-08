@@ -11,6 +11,7 @@ import { useMedia } from '../routes/SideDrawer.js';
 import { fmtNum, fmtPct } from './charts.js';
 import { GoalsSection } from './GoalsSection.js';
 import { locale } from '../format.js';
+import { must } from '@wansurvey/schema';
 
 const KEYS = [
   'completes',
@@ -79,7 +80,8 @@ const medianOf = (xs: number[]) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
-  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+  const mid = must(s[m], 'the middle value');
+  return s.length % 2 ? mid : (must(s[m - 1], 'the value before the middle') + mid) / 2;
 };
 
 interface Row {

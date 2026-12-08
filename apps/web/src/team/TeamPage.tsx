@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { externalAccessOpened, ROLE_RANK, ROLES, type Role } from '@wansurvey/schema';
+import { externalAccessOpened, ROLE_RANK, ROLES, type Role, must } from '@wansurvey/schema';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -143,6 +143,7 @@ export function TeamPage() {
   const [editing, setEditing] = useState<Member | null>(null);
   const [leaving, setLeaving] = useState<Member | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const undo = notice?.undo;
   const [error, setError] = useState<string | null>(null);
 
   const grantable = ROLES.filter((r) => ROLE_RANK[r] <= myRank);
@@ -427,15 +428,14 @@ export function TeamPage() {
         >
           {t(notice.key, notice.vars)}
           {notice.link ? <InvitationLink link={notice.link} /> : null}
-          {notice.undo &&
-          members.data?.find((x) => x.id === notice.undo!.id)?.status === 'deactivated' ? (
+          {undo && members.data?.find((x) => x.id === undo.id)?.status === 'deactivated' ? (
             <Button
               type="button"
               variant="secondary"
               size="sm"
               className="ml-3"
               disabled={act.isPending}
-              onClick={() => act.mutate({ m: notice.undo!, action: 'reactivate' })}
+              onClick={() => act.mutate({ m: undo, action: 'reactivate' })}
             >
               {t('team.reactivate')}
             </Button>
@@ -740,7 +740,10 @@ function RolesEditor({
         : undefined,
     [view.data],
   );
-  const redundant = redundantRows(value, permissions);
+  // For each row, the row that already gives everything it gives, or null.
+  const redundant = redundantRows(value, permissions).map((by) =>
+    by === null ? null : must(value[by], `role row ${by}`),
+  );
   const scopeName = (p: string | null) =>
     p === null ? t('team.wholeOrg') : (projects.find((x) => x.id === p)?.name ?? '…');
   const set = (i: number, g: Partial<Grant>) =>
@@ -827,11 +830,11 @@ function RolesEditor({
           <p id={`${id}-hint-${i}`} className="basis-full text-xs text-slate-600">
             {t(`team.roleHints.${g.role}`)}
           </p>
-          {redundant[i] != null ? (
+          {redundant[i] ? (
             <p className="basis-full text-sm text-amber-ink-800" data-testid="redundant-row">
               {t('team.roles.redundant', {
-                role: t(`team.roleNames.${value[redundant[i]]!.role}`),
-                scope: scopeName(value[redundant[i]]!.projectId),
+                role: t(`team.roleNames.${redundant[i].role}`),
+                scope: scopeName(redundant[i].projectId),
               })}
             </p>
           ) : null}
@@ -844,15 +847,11 @@ function RolesEditor({
         <Button
           type="button"
           variant="secondary"
-          onClick={() =>
-            onChange([
-              ...value,
-              {
-                role: grantable.includes('interviewer') ? 'interviewer' : grantable[0]!,
-                projectId: null,
-              },
-            ])
-          }
+          onClick={() => {
+            const role = grantable.includes('interviewer') ? 'interviewer' : grantable[0];
+            // Nobody without a role to grant edits roles; nothing to add then.
+            if (role) onChange([...value, { role, projectId: null }]);
+          }}
         >
           {t('team.roles.add')}
         </Button>

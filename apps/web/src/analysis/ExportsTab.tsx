@@ -50,7 +50,7 @@ const kb = (n: number | null) => (n === null ? '–' : fileSize(n));
 
 /** The file's kind on its download button: "CSV", "SAV", "ZIP"… */
 const kind = (e: ExportRow) => {
-  const ext = e.fileName?.includes('.') ? e.fileName.split('.').pop()! : e.options.format;
+  const ext = e.fileName?.split('.').slice(1).pop() ?? e.options.format;
   return ext.toUpperCase().slice(0, 5);
 };
 

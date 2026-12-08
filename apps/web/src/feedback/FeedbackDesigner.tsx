@@ -13,6 +13,7 @@ import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { Face } from './Faces.js';
 import type { FeedbackPoint } from './FeedbackParts.js';
+import { must } from '@wansurvey/schema';
 
 type ItemType = (typeof FEEDBACK_ITEM_TYPES)[number];
 
@@ -101,7 +102,7 @@ export function FeedbackDesigner({
   const move = (i: number, d: -1 | 1) => {
     const next = [...items];
     const [it] = next.splice(i, 1);
-    next.splice(i + d, 0, it!);
+    next.splice(i + d, 0, must(it, `feedback item ${i}`));
     setItems(next);
   };
   const full = items.length >= MAX_FEEDBACK_ITEMS;
@@ -224,6 +225,7 @@ function ItemEditor({
   const { t } = useTranslation();
   const id = useId();
   const choice = item.type === 'single' || item.type === 'multi';
+  const options = item.options ?? [];
   const range = item.showIf ? `${item.showIf.min}-${item.showIf.max}` : '';
   const ranges = [
     ...Array.from({ length: faces - 1 }, (_, k) => `1-${k + 1}`),
@@ -305,7 +307,7 @@ function ItemEditor({
       {choice ? (
         <fieldset className="flex flex-col gap-1.5 text-sm">
           <legend className="mb-1 font-medium">{t('feedback.design.options')}</legend>
-          {(item.options ?? []).map((o, k) => (
+          {options.map((o, k) => (
             <div key={k} className="flex items-center gap-2">
               <span className="w-8 text-right font-mono text-slate-600">{o.code}</span>
               <input
@@ -314,7 +316,7 @@ function ItemEditor({
                 value={o.label[lang] ?? ''}
                 onChange={(e) =>
                   onChange({
-                    options: item.options!.map((x, j) =>
+                    options: options.map((x, j) =>
                       j === k ? { ...x, label: { ...x.label, [lang]: e.target.value } } : x,
                     ),
                   })
@@ -323,8 +325,8 @@ function ItemEditor({
               <button
                 type="button"
                 className={smallBtn}
-                disabled={(item.options?.length ?? 0) <= 2}
-                onClick={() => onChange({ options: item.options!.filter((_, j) => j !== k) })}
+                disabled={options.length <= 2}
+                onClick={() => onChange({ options: options.filter((_, j) => j !== k) })}
               >
                 {t('feedback.design.removeOption')}
               </button>
@@ -377,7 +379,12 @@ function ItemEditor({
             value={range}
             onChange={(e) => {
               const [min, max] = e.target.value.split('-').map(Number);
-              onChange({ showIf: e.target.value ? { min: min!, max: max! } : undefined });
+              onChange({
+                showIf:
+                  e.target.value && min !== undefined && max !== undefined
+                    ? { min, max }
+                    : undefined,
+              });
             }}
           >
             <option value="">{t('feedback.design.always')}</option>

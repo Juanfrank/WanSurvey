@@ -276,9 +276,10 @@ function PersonDialog({
   const { t } = useTranslation();
   const formId = useId();
   const [userId, setUserId] = useState(initial.userId ?? '');
-  const [role, setRole] = useState<Role>(
+  // None when this person may grant no role here: then nothing can be saved.
+  const [role, setRole] = useState<Role | undefined>(
     initial.role ??
-      (people.grantable.includes('interviewer') ? 'interviewer' : people.grantable[0]!),
+      (people.grantable.includes('interviewer') ? 'interviewer' : people.grantable[0]),
   );
   const [query, setQuery] = useState('');
   const [reason, setReason] = useState('');
@@ -287,7 +288,7 @@ function PersonDialog({
   // Someone of the client organisation given access to interviews, recordings or personal
   // data: the dialog says what they will see and asks why (kept in the activity log).
   const external = !!people.candidates.find((c) => c.id === userId)?.external;
-  const opens = external ? (people.sensitive?.[role] ?? []) : [];
+  const opens = external && role ? (people.sensitive?.[role] ?? []) : [];
   const needsReason = opens.length > 0;
   const choices = useMemo(() => {
     const inProject = new Set(people.members.map((m) => m.userId));
@@ -327,7 +328,7 @@ function PersonDialog({
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (userId && (!needsReason || reason.trim().length >= 3))
+          if (userId && role && (!needsReason || reason.trim().length >= 3))
             onSave(userId, role, needsReason ? reason.trim() : undefined);
         }}
       >

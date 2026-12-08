@@ -26,7 +26,9 @@ export function Face({
   /** Outline only (for paper, where the face is printed in black). */
   filled?: boolean;
 }) {
-  const c = COLOURS[faces][score - 1]!;
+  const c = COLOURS[faces][score - 1];
+  // A score outside 1 … faces has no face.
+  if (!c) return null;
   const k = curve(score, faces);
   // Mouth from (14,32) to (34,32), bent up or down by k.
   const mouthY = 32 + (k < 0 ? 2 : -1);

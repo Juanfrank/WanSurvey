@@ -86,7 +86,7 @@ export class Syncer {
           deviceId: this.deviceId,
           interviews: items.map(({ local, ops }) => {
             // The snapshot matches the last change: send it only with the whole outbox.
-            const all = ops.length && ops[ops.length - 1]!.seq === local.seq;
+            const all = ops.length && ops.at(-1)?.seq === local.seq;
             return {
               id: local.id,
               ...(local.start ? { start: local.start } : {}),

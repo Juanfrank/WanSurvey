@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toLiteral } from './ConditionBuilder.js';
 import { inputCls, smallBtn, useShownLanguages, useSourceLanguage } from './fields.js';
 import { PipeField } from './PipeAssist.js';
+import { must } from '@wansurvey/schema';
 
 type Row = { code: Code; label: LocalizedText } & Partial<
   Pick<AnswerOption, 'exclusive' | 'otherSpecify' | 'fixedPosition'>
@@ -58,7 +59,7 @@ export function OptionsEditor({
     if (to < 0 || to >= rows.length) return;
     const next = [...rows];
     const [r] = next.splice(i, 1);
-    next.splice(to, 0, r!);
+    next.splice(to, 0, must(r, `option row ${i}`));
     onChange(next);
     requestAnimationFrame(() => {
       table.current

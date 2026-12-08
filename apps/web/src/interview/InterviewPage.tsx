@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { own, type InterviewSession } from '@wansurvey/logic';
 import { InterviewRunner, ScriptBox } from '@wansurvey/renderer';
-import { DEFAULT_SHORTCUTS, type LocalizedText } from '@wansurvey/schema';
+import { DEFAULT_SHORTCUTS, type LocalizedText, must } from '@wansurvey/schema';
 import {
   useEffect,
   useRef,
@@ -73,7 +73,8 @@ export function sectionsOf(session: InterviewSession, lang: string): SectionInfo
   for (const e of trace) {
     if (e.kind === 'section' && e.depth === 0) {
       close();
-      const def = session.compiled.nodes[own(session.compiled.byId, e.id)!]!.def as {
+      const at = must(own(session.compiled.byId, e.id), `section ${e.id} in the questionnaire`);
+      const def = must(session.compiled.nodes[at], `node ${at} of section ${e.id}`).def as {
         title?: LocalizedText;
       };
       sec = { id: e.id, title: def.title?.[lang] || e.id, first: null, status: 'locked' };
@@ -611,7 +612,7 @@ function InterviewScreen() {
                       aria-current={s.status === 'current' ? 'step' : undefined}
                       className="flex w-full min-w-0 justify-between gap-2 rounded px-2 py-1 text-left hover:bg-indigo-50 disabled:text-slate-500 aria-[current=step]:bg-indigo-100 pointer-coarse:min-h-11 pointer-coarse:items-center"
                       onClick={() => {
-                        session.jumpTo(s.first!);
+                        session.jumpTo(must(s.first, `the first question of section ${s.id}`));
                         iv.onChange();
                       }}
                     >
@@ -841,7 +842,7 @@ function ReturnedComments({
               <button
                 type="button"
                 className="ml-2 text-xs text-indigo-ink-700 underline"
-                onClick={() => onGoTo(c.variable!)}
+                onClick={() => onGoTo(must(c.variable, 'the variable of the comment'))}
               >
                 {t('review.returned.goTo', { key: c.variable })}
               </button>

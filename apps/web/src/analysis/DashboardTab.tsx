@@ -181,6 +181,7 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
       timeZone: 'UTC',
     });
   const plan = snap?.plan;
+  const funnel = snap?.funnel;
   const pace =
     snap && plan
       ? fieldPace({
@@ -570,15 +571,15 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
               />
             ) : null}
           </Card>
-          {snap.funnel ? (
+          {funnel ? (
             <Card className="flex flex-col gap-2">
               <h3 className="font-medium">{t('analysis.live.funnel')}</h3>
               <BarTable
                 rows={FUNNEL.map((k) => ({
                   key: k,
                   label: t(`analysis.live.funnelSteps.${k}`),
-                  value: snap.funnel![k],
-                  display: String(snap.funnel![k]),
+                  value: funnel[k],
+                  display: String(funnel[k]),
                   muted: k === 'bounced',
                 }))}
               />

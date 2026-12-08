@@ -48,7 +48,7 @@ export function ComparePanel({
   });
   const [a, b] = picks.map((p, i) => {
     if (p === 'draft') return draft;
-    const parsed = Questionnaire.safeParse(loaded[i]!.data?.definition);
+    const parsed = Questionnaire.safeParse(loaded[i]?.data?.definition);
     return parsed.success ? parsed.data : null;
   });
   const result = useMemo(() => (a && b ? compareVersions(a, b) : null), [a, b]);

@@ -1,7 +1,7 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { SAMPLES } from '@wansurvey/fixtures';
 import { InterviewRunner, PaperForm, pick } from '@wansurvey/renderer';
-import { MODES, type Mode } from '@wansurvey/schema';
+import { MODES, type Mode, must } from '@wansurvey/schema';
 import type { InterviewContext } from '@wansurvey/logic';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -463,7 +463,7 @@ export function PreviewWorkbench({
           <PathTracer
             session={p.session}
             onJump={(key) => {
-              p.session!.jumpTo(key);
+              must(p.session, 'a running preview').jumpTo(key);
               p.onChange();
             }}
           />

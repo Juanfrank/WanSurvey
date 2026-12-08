@@ -9,7 +9,7 @@ import {
   type InterviewContext,
   type InterviewSession,
 } from '@wansurvey/logic';
-import { Questionnaire, type AnswerValue, type Mode, type Scenario } from '@wansurvey/schema';
+import { Questionnaire, type AnswerValue, type Mode, type Scenario, must } from '@wansurvey/schema';
 import { useCallback, useMemo, useState } from 'react';
 
 export type Source =
@@ -106,7 +106,7 @@ function newSession(
  */
 export function usePreview(initial?: Source, mode: Mode = 'CATI') {
   const [source, setSourceState] = useState<Source>(
-    initial ?? { kind: 'sample', id: SAMPLES[0]!.id },
+    () => initial ?? { kind: 'sample', id: must(SAMPLES[0], 'a sample questionnaire').id },
   );
   const loaded = useMemo(() => loadSource(source), [source]);
   const [options, setOptions] = useState<RunOptions>({

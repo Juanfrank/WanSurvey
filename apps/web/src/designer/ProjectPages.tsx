@@ -2,7 +2,7 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { SAMPLES } from '@wansurvey/fixtures';
-import { MODES, type Mode, type ProjectSettings } from '@wansurvey/schema';
+import { MODES, type Mode, type ProjectSettings, must } from '@wansurvey/schema';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
@@ -131,7 +131,7 @@ const codeFrom = (name: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean)
-    .map((w) => (/^\d+$/.test(w) ? w : w[0]!.toUpperCase()))
+    .map((w) => (/^\d+$/.test(w) ? w : w.charAt(0).toUpperCase()))
     .join('')
     .slice(0, 32);
 
@@ -558,7 +558,7 @@ export function QuestionnairesSection({
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<SourceKind>('blank');
-  const [sample, setSample] = useState(SAMPLES[0]!.id);
+  const [sample, setSample] = useState(() => must(SAMPLES[0], 'a sample questionnaire').id);
   const [json, setJson] = useState<{ name: string; definition: unknown } | null>(null);
   const [error, setError] = useNote();
   // The modes the questionnaire is fielded in, chosen now (Q1) among the project's. A mixed
@@ -1239,11 +1239,12 @@ export function ProjectPage() {
         ? 'cases'
         : (tabs[0] ?? null);
   const current = tab && tabs.includes(tab) ? tab : start;
-  const cases = casesSubs.includes(casesSub) ? casesSub : casesSubs.at(-1)!;
-  const review = reviewSubs.includes(reviewSub) ? reviewSub : reviewSubs[0]!;
+  // Each is undefined when the person may see none of its sections (its tab is not shown then).
+  const cases = casesSubs.includes(casesSub) ? casesSub : casesSubs.at(-1);
+  const review = reviewSubs.includes(reviewSub) ? reviewSub : reviewSubs[0];
   const distribution = distributionSubs.includes(distributionSub)
     ? distributionSub
-    : distributionSubs[0]!;
+    : distributionSubs[0];
   // The place in the page is kept in the address (?tab=…), so Back and reload return to it.
   const place =
     current === 'cases'
@@ -1315,8 +1316,8 @@ export function ProjectPage() {
           : reviewSubs[0] === 'coding'
             ? t('review.coding.tab')
             : t(`cases.tabs.${reviewSubs[0] === 'queue' ? 'review' : 'metrics'}`)
-        : x === 'distribution' && distributionSubs.length === 1
-          ? t(`cases.tabs.${distributionSubs[0]!}`)
+        : x === 'distribution' && distributionSubs.length === 1 && distributionSubs[0]
+          ? t(`cases.tabs.${distributionSubs[0]}`)
           : t(`cases.tabs.${x}`);
 
   return (
@@ -1407,7 +1408,7 @@ export function ProjectPage() {
             ) : null}
           </Tabs.Content>
           <Tabs.Content value="cases">
-            <ProjectCases projectId={projectId} sub={cases} onSub={setCasesSub} />
+            {cases ? <ProjectCases projectId={projectId} sub={cases} onSub={setCasesSub} /> : null}
           </Tabs.Content>
           <Tabs.Content value="questionnaires">
             <QuestionnairesSection
@@ -1424,14 +1425,16 @@ export function ProjectPage() {
             <CallsTab projectId={projectId} notice={search.notice} call={search.call} />
           </Tabs.Content>
           <Tabs.Content value="distribution">
-            <ProjectDistribution
-              projectId={projectId}
-              subs={distributionSubs}
-              sub={distribution}
-              onSub={setDistributionSub}
-              notice={search.notice}
-              drafts={canDesign}
-            />
+            {distribution ? (
+              <ProjectDistribution
+                projectId={projectId}
+                subs={distributionSubs}
+                sub={distribution}
+                onSub={setDistributionSub}
+                notice={search.notice}
+                drafts={canDesign}
+              />
+            ) : null}
           </Tabs.Content>
           <Tabs.Content value="review">
             <Tabs.Root
@@ -1439,7 +1442,7 @@ export function ProjectPage() {
               onValueChange={(v) => setReviewSub(v as ReviewSub)}
               className="flex flex-col gap-4"
             >
-              {reviewSubs.length > 1 ? (
+              {review && reviewSubs.length > 1 ? (
                 <div className="flex min-w-0">
                   <OverflowTabList
                     sub

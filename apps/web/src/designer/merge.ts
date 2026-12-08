@@ -7,6 +7,7 @@ import {
   type Draft,
   type TreeNode,
 } from './tree.js';
+import { must } from '@wansurvey/schema';
 
 /**
  * Three-way merge of questionnaire drafts, for two designers editing at once.
@@ -60,7 +61,7 @@ function index(d: Draft): Indexed {
         own: own,
         container: Array.isArray(items),
         parent,
-        prev: i ? list[i - 1]!.id : null,
+        prev: list[i - 1]?.id ?? null,
       });
       if (Array.isArray(items)) walk(items, node.id);
     });
@@ -125,15 +126,15 @@ export function mergeDrafts(base: Draft, mine: Draft, theirs: Draft): MergeResul
     const was = b.byId.get(id);
     const my = m.byId.get(id);
     const their = t.byId.get(id);
-    if (!my && !their) continue;
+    const either = their ?? my;
+    if (!either) continue;
     if (!was) {
-      kept.set(id, (their ?? my)!);
+      kept.set(id, either);
       continue;
     }
     if (!my || !their) {
       // Deleted on one side: fine unless the other side edited it meanwhile.
-      const other = (my ?? their)!;
-      if (!same(other.own, was.own)) conflicts.push(id);
+      if (!same(either.own, was.own)) conflicts.push(id);
       continue;
     }
     const own = pick(was.own, my.own, their.own);
@@ -149,7 +150,11 @@ export function mergeDrafts(base: Draft, mine: Draft, theirs: Draft): MergeResul
 
   // Order: theirs, then each item mine added or moved goes after its predecessor in mine.
   const order = new Map<string | null, string[]>();
-  const listOf = (p: string | null) => order.get(p) ?? order.set(p, []).get(p)!;
+  const listOf = (p: string | null) => {
+    let list = order.get(p);
+    if (!list) order.set(p, (list = []));
+    return list;
+  };
   for (const [p, kids] of t.children)
     order.set(
       p,
@@ -163,19 +168,20 @@ export function mergeDrafts(base: Draft, mine: Draft, theirs: Draft): MergeResul
   };
   for (const [p, kids] of m.children)
     for (const id of kids) {
-      if (!kept.has(id) || !placedByMine(id)) continue;
+      const k = kept.get(id);
+      if (!k || !placedByMine(id)) continue;
       // Theirs moved it too: theirs wins the position unless mine also changed its parent.
       const their = t.byId.get(id);
       const was = b.byId.get(id);
       if (their && was && (their.parent !== was.parent || their.prev !== was.prev)) {
-        if (kept.get(id)!.parent === their.parent) continue;
+        if (k.parent === their.parent) continue;
       }
       for (const list of order.values()) {
         const at = list.indexOf(id);
         if (at >= 0) list.splice(at, 1);
       }
       const list = listOf(p);
-      const prev = m.byId.get(id)!.prev;
+      const prev = must(m.byId.get(id), `item ${id} in mine`).prev;
       list.splice(prev && list.includes(prev) ? list.indexOf(prev) + 1 : 0, 0, id);
     }
   // Anything kept but not yet placed (its parent changed on their side only).
@@ -190,7 +196,7 @@ export function mergeDrafts(base: Draft, mine: Draft, theirs: Draft): MergeResul
 
   const build = (p: string | null): TreeNode[] =>
     (order.get(p) ?? []).map((id) => {
-      const e = kept.get(id)!;
+      const e = must(kept.get(id), `kept item ${id}`);
       return (e.container ? { ...e.own, items: build(id) } : e.own) as TreeNode;
     });
   return {

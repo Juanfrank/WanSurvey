@@ -134,21 +134,23 @@ export function useDraft(projectId: string, qid: string) {
 
   const undo = useCallback(() => {
     lastCoalesce.current = null;
-    setState((s) =>
-      s && s.past.length
-        ? { ...s, draft: s.past.at(-1)!, past: s.past.slice(0, -1), future: [s.draft, ...s.future] }
-        : s,
-    );
+    setState((s) => {
+      const prev = s?.past.at(-1);
+      return s && prev
+        ? { ...s, draft: prev, past: s.past.slice(0, -1), future: [s.draft, ...s.future] }
+        : s;
+    });
     setStatus((st) => (st === 'conflict' ? st : 'dirty'));
   }, []);
 
   const redo = useCallback(() => {
     lastCoalesce.current = null;
-    setState((s) =>
-      s && s.future.length
-        ? { ...s, draft: s.future[0]!, past: [...s.past, s.draft], future: s.future.slice(1) }
-        : s,
-    );
+    setState((s) => {
+      const next = s?.future[0];
+      return s && next
+        ? { ...s, draft: next, past: [...s.past, s.draft], future: s.future.slice(1) }
+        : s;
+    });
     setStatus((st) => (st === 'conflict' ? st : 'dirty'));
   }, []);
 

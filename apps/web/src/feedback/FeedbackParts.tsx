@@ -172,7 +172,7 @@ export function withQuery(url: string, params: Record<string, string | number>):
   const added = Object.entries(params).filter(([, v]) => v !== '');
   const replaced = new Set(added.map(([k]) => k));
   const keyOf = (part: string) => {
-    const raw = part.split('=')[0]!.replace(/\+/g, ' ');
+    const raw = part.replace(/=.*$/s, '').replace(/\+/g, ' ');
     try {
       return decodeURIComponent(raw);
     } catch {
@@ -369,12 +369,12 @@ export function FeedbackResults({ projectId, point }: { projectId: string; point
                         .map((code) => ({ code, label: String(code) }))
                     : (it.options ?? []).map((o) => ({
                         code: o.code,
-                        label: o.label[Object.keys(o.label)[0]!] ?? String(o.code),
+                        label: Object.values(o.label)[0] ?? String(o.code),
                       }));
               return (
                 <table key={it.id} className="w-full text-sm" data-item-results={it.id}>
                   <caption className="mb-1 text-left text-xs text-slate-600">
-                    <span className="font-mono">{it.id}</span> · {it.text[Object.keys(it.text)[0]!]}
+                    <span className="font-mono">{it.id}</span> · {Object.values(it.text)[0]}
                   </caption>
                   <tbody>
                     {rows.map((r) => (

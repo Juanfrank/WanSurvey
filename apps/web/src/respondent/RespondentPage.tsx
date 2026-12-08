@@ -181,7 +181,9 @@ function RespondentSurvey({ token }: { token: string }) {
   const send = useCallback(
     async (body: unknown): Promise<SyncResult> => {
       const b = body as { deviceId: string; interviews: Record<string, unknown>[] };
-      const { id: _id, ...item } = b.interviews[0]!;
+      const [first] = b.interviews;
+      if (!first) throw new Error('Expected the interview to sync');
+      const { id: _id, ...item } = first;
       return api<SyncResult>(`/public/s/${token}/sync`, {
         method: 'POST',
         body: { deviceId: b.deviceId, ...item },
@@ -292,7 +294,9 @@ function RespondentSurvey({ token }: { token: string }) {
    * its own that the survey is handed over to, so its answers still reach the server.
    */
   const toMemory = useCallback(async () => {
-    const r = ref.current!;
+    // Checked here rather than with `must`: @wansurvey/schema stays out of the respondent's page.
+    const r = ref.current;
+    if (!r) throw new Error('Expected the open survey');
     const mem = new MemoryStore();
     const device = await mem.deviceId();
     const p = await open(device);
@@ -351,8 +355,8 @@ function RespondentSurvey({ token }: { token: string }) {
     const events = s.drainEvents();
     const key = s.currentKey();
     // A keystroke in a text (on the same page) joins the typing under way.
-    const typed =
-      events.length === 1 && key === r.lastKey && isTyping(events[0]!) ? events[0]! : null;
+    const [only] = events;
+    const typed = events.length === 1 && only && key === r.lastKey && isTyping(only) ? only : null;
     const ops: NewOp[] = [];
     if (typing.current && typed?.key !== typing.current.op.variable) ops.push(...takeTyping());
     if (typed) {
@@ -399,14 +403,17 @@ function RespondentSurvey({ token }: { token: string }) {
   const t = respondentText(payload?.interview.language ?? document.documentElement.lang);
 
   const submit = async () => {
-    const r = ref.current!;
+    const r = ref.current;
+    if (!r) throw new Error('Expected the open survey');
     setPhase('sending');
     setProblem('');
     try {
+      if (!payload) throw new Error('Expected the loaded survey');
+      const { id } = payload.interview;
       record(takeTyping());
       await r.writes;
       await sync();
-      const local = await r.store.get(payload!.interview.id);
+      const local = await r.store.get(id);
       await api(`/public/s/${token}/submit`, {
         method: 'POST',
         body: {
@@ -415,7 +422,7 @@ function RespondentSurvey({ token }: { token: string }) {
           path: r.session.pathKeys(),
         },
       });
-      await r.store.remove(payload!.interview.id);
+      await r.store.remove(id);
       forgetOpenLinkToken(token);
       setPhase('done');
     } catch (e) {

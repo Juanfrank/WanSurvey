@@ -95,6 +95,9 @@ export function RolesPage() {
   const data = view.data;
   const changes = data && draft ? draftChanges(data.roles, draft) : [];
   const unsaved = changes.reduce((n, c) => n + c.given.length + c.taken.length, 0);
+  // On a narrow screen one role shows: the one picked, else the first that can be adjusted.
+  const shownRole =
+    data && (data.roles.find((r) => r.role === picked) ?? firstEditable(data.roles));
   const roleName = (r: string) => t(`team.roleNames.${r}`);
   const toggle = (role: string, p: string, on: boolean) => {
     setSaved(false);
@@ -184,11 +187,11 @@ export function RolesPage() {
           </div>
         </div>
         {save.isError && !confirming ? <ErrorText>{t('admin.rolesPage.error')}</ErrorText> : null}
-        {data && draft && oneRole ? (
+        {data && draft && oneRole && shownRole ? (
           <OneRole
             roles={data.roles}
             reserved={data.reserved}
-            role={data.roles.find((r) => r.role === picked) ?? firstEditable(data.roles)}
+            role={shownRole}
             onPick={setPicked}
             open={open}
             onFlip={flip}
@@ -451,7 +454,7 @@ export function RolesPage() {
 type RoleRow = RolesView['roles'][number];
 
 /** The role shown first on a narrow screen: the first that can be adjusted. */
-const firstEditable = (roles: RoleRow[]) => roles.find((r) => r.editable) ?? roles[0]!;
+const firstEditable = (roles: RoleRow[]) => roles.find((r) => r.editable) ?? roles[0];
 
 /** A tick box drawn as a switch (44 × 24 px, indigo when on). */
 const switchCls =

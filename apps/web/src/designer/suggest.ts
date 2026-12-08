@@ -74,7 +74,7 @@ export interface Token {
 function inString(text: string, at: number): boolean {
   let quote: string | null = null;
   for (let i = 0; i < at; i++) {
-    const c = text[i]!;
+    const c = text.charAt(i);
     if (quote) {
       if (c === '\\') i++;
       else if (c === quote) quote = null;
@@ -90,7 +90,7 @@ function inString(text: string, at: number): boolean {
 export function tokenAt(text: string, caret: number): Token | null {
   if (inString(text, caret)) return null;
   let start = caret;
-  while (start > 0 && /[A-Za-z0-9_.]/.test(text[start - 1]!)) start--;
+  while (start > 0 && /[A-Za-z0-9_.]/.test(text.charAt(start - 1))) start--;
   const word = text.slice(start, caret);
   if (/^[0-9.]/.test(word)) return null;
   return { start, end: caret, text: word };

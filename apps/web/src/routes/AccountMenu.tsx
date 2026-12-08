@@ -15,7 +15,7 @@ export function initialsOf(name: string | null | undefined, email: string) {
   if (words.length)
     return words
       .slice(0, 2)
-      .map((w) => w[0]!.toUpperCase())
+      .map((w) => w.charAt(0).toUpperCase())
       .join('');
   return (email[0] ?? '?').toUpperCase();
 }

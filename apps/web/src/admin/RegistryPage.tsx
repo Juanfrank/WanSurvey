@@ -147,7 +147,13 @@ export function RegistryPage() {
         table = (await upload<{ rows: Record<string, string>[] }>('/registry/read-file', form))
           .rows;
       } else table = parseTable(await file.text());
-      const total: LoadResult = { added: 0, updated: 0, loaded: 0, rejected: 0, examples: [] };
+      const total: Required<LoadResult> = {
+        added: 0,
+        updated: 0,
+        loaded: 0,
+        rejected: 0,
+        examples: [],
+      };
       const rows = table.map((r) =>
         kind === 'list'
           ? {
@@ -195,9 +201,9 @@ export function RegistryPage() {
             idempotent: kind !== 'list',
           },
         );
-        total.added! += r.added ?? 0;
-        total.updated! += r.updated ?? 0;
-        total.loaded! += r.loaded ?? 0;
+        total.added += r.added ?? 0;
+        total.updated += r.updated ?? 0;
+        total.loaded += r.loaded ?? 0;
         total.rejected += r.rejected;
         for (const e of r.examples)
           if (total.examples.length < 20) total.examples.push({ ...e, row: e.row + i });

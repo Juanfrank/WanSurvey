@@ -96,7 +96,11 @@ export function FeedbackPrintPage() {
           </select>
         </label>
         {items
-          .filter((it) => it.param && (it.type === 'single' || it.type === 'yesno'))
+          .flatMap((it) =>
+            it.param && (it.type === 'single' || it.type === 'yesno')
+              ? [{ ...it, param: it.param }]
+              : [],
+          )
           .map((it) => (
             // On a phone the label on top and the list under it, at full width.
             <label
@@ -108,8 +112,8 @@ export function FeedbackPrintPage() {
               </span>
               <select
                 className="rounded-md border border-slate-300 bg-white px-2 py-1"
-                value={fixed[it.param!] ?? ''}
-                onChange={(e) => setFixed({ ...fixed, [it.param!]: e.target.value })}
+                value={fixed[it.param] ?? ''}
+                onChange={(e) => setFixed({ ...fixed, [it.param]: e.target.value })}
               >
                 <option value="">{t('feedback.presetNone')}</option>
                 {(it.type === 'yesno'
@@ -183,9 +187,12 @@ export function FeedbackPrintPage() {
                 {Object.entries(fixed).some(([, v]) => v) ? (
                   <p className="text-[10px] text-slate-700" data-fixed>
                     {items
-                      .filter((it) => it.param && fixed[it.param])
-                      .map((it) => {
-                        const code = Number(fixed[it.param!]);
+                      .flatMap((it) => {
+                        const value = it.param ? fixed[it.param] : undefined;
+                        return value ? [{ it, value }] : [];
+                      })
+                      .map(({ it, value }) => {
+                        const code = Number(value);
                         const o =
                           it.type === 'yesno'
                             ? code === 1

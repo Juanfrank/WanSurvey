@@ -12,6 +12,7 @@ import {
   type SetupStatus,
   type SetupStep,
   type SetupStepStatus,
+  must,
 } from '@wansurvey/schema';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -118,6 +119,8 @@ export function ProjectSetupPage() {
       : ([...steps].reverse().find((s) => setupIndex(s) < setupIndex(chosen)) ?? steps[0] ?? null)
     : null;
   const index = current ? steps.indexOf(current) : -1;
+  const prevStep = steps[index - 1];
+  const nextStep = steps[index + 1];
 
   // Moving to another step: into the address, and the focus to its heading.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -332,7 +335,7 @@ export function ProjectSetupPage() {
                   type="button"
                   variant="secondary"
                   disabled={index <= 0}
-                  onClick={() => go(steps[index - 1]!)}
+                  onClick={() => prevStep && go(prevStep)}
                 >
                   <span aria-hidden="true">← </span>
                   {t('wizard.back')}
@@ -350,7 +353,7 @@ export function ProjectSetupPage() {
                     }}
                   />
                 ) : null}
-                {index < steps.length - 1 ? (
+                {nextStep ? (
                   <Button
                     type="button"
                     variant={
@@ -358,7 +361,7 @@ export function ProjectSetupPage() {
                         ? 'secondary'
                         : 'primary'
                     }
-                    onClick={() => go(steps[index + 1]!)}
+                    onClick={() => go(nextStep)}
                   >
                     {t('wizard.continue')}
                     <span aria-hidden="true"> →</span>
@@ -571,20 +574,22 @@ function StepBody({
       );
     case 'sample':
       return (
-        <QuestionnaireScope.Provider value={first!.id}>
+        <QuestionnaireScope.Provider value={must(first, 'the first questionnaire').id}>
           <div className="flex flex-col gap-3">
             {firstName}
             <SamplingTab projectId={projectId} />
           </div>
         </QuestionnaireScope.Provider>
       );
-    case 'web':
+    case 'web': {
+      const { id } = must(first, 'the first questionnaire');
       return (
         <div className="flex flex-col gap-3">
           {firstName}
-          <CawiTab key={first!.id} projectId={projectId} questionnaireId={first!.id} />
+          <CawiTab key={id} projectId={projectId} questionnaireId={id} />
         </div>
       );
+    }
     case 'calling':
       return (
         <Card>
@@ -629,21 +634,21 @@ function StepBody({
         </div>
       );
     case 'test': {
+      const q = must(first, 'the first questionnaire');
       const modes = MODES.filter(
         (m) =>
-          first!.modes.includes(m) &&
-          (!project.modesEnabled.length || project.modesEnabled.includes(m)),
+          q.modes.includes(m) && (!project.modesEnabled.length || project.modesEnabled.includes(m)),
       );
       return (
         <Card className="flex flex-col gap-3 text-sm">
           {firstName}
           <p className="max-w-prose text-slate-700">{t('wizard.testHint')}</p>
           <ul className="flex flex-wrap gap-2" data-testid="setup-test-links">
-            {(modes.length ? modes : first!.modes).map((m) => (
+            {(modes.length ? modes : q.modes).map((m) => (
               <li key={m}>
                 <Link
                   to="/projects/$projectId/questionnaires/$qid"
-                  params={{ projectId, qid: first!.id }}
+                  params={{ projectId, qid: q.id }}
                   search={{ tab: 'design', sub: 'preview', mode: m }}
                   className={`${smallBtn} inline-flex min-h-10 items-center`}
                 >
@@ -870,28 +875,27 @@ function OpenStep({
         <div className="flex flex-col gap-2" data-testid="setup-open-missing">
           <p>{t('wizard.open.notReady')}</p>
           <ul className="flex flex-col gap-2">
-            {left.map((s) => (
-              <li key={s.step} data-step={s.step} className="flex flex-col gap-0.5">
-                <button
-                  type="button"
-                  className="self-start font-medium text-indigo-ink-700 underline"
-                  onClick={() => onGo(s.step)}
-                >
-                  {t(`wizard.steps.${s.step}`)}
-                </button>
-                {statusOf(s.step)?.missing?.length ? (
-                  <span className="text-slate-600">
-                    {[
-                      ...new Set(
-                        statusOf(s.step)!.missing!.map((k) =>
-                          missingText(t, (x) => i18n.exists(x), k),
-                        ),
-                      ),
-                    ].join(' · ')}
-                  </span>
-                ) : null}
-              </li>
-            ))}
+            {left.map((s) => {
+              const missing = statusOf(s.step)?.missing;
+              return (
+                <li key={s.step} data-step={s.step} className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    className="self-start font-medium text-indigo-ink-700 underline"
+                    onClick={() => onGo(s.step)}
+                  >
+                    {t(`wizard.steps.${s.step}`)}
+                  </button>
+                  {missing?.length ? (
+                    <span className="text-slate-600">
+                      {[
+                        ...new Set(missing.map((k) => missingText(t, (x) => i18n.exists(x), k))),
+                      ].join(' · ')}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
             {left.length ? null : <li>{t('wizard.missing.steps')}</li>}
           </ul>
         </div>

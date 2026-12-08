@@ -2,7 +2,7 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { buildModel, compile, type CompiledQuestionnaire } from '@wansurvey/logic';
-import { MODES, type Mode } from '@wansurvey/schema';
+import { MODES, type Mode, must } from '@wansurvey/schema';
 import {
   useEffect,
   useMemo,
@@ -175,6 +175,7 @@ export function DesignerPage() {
     for (const e of editors) if (e.itemId) m.set(e.itemId, [...(m.get(e.itemId) ?? []), e.name]);
     return m;
   }, [editors]);
+  const sameItem = others.get(selected);
 
   const draft = d.draft;
   // Questionnaire texts are edited one language at a time; the default language first.
@@ -666,13 +667,13 @@ export function DesignerPage() {
                             aria-label={t('designer.editor')}
                             className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm focus:outline-none max-sm:p-3"
                           >
-                            {others.get(selected)?.length ? (
+                            {sameItem?.length ? (
                               <p
                                 className="mb-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-ink-950"
                                 data-testid="same-item"
                               >
                                 {t('designer.collab.sameItem', {
-                                  who: others.get(selected)!.join(', '),
+                                  who: sameItem.join(', '),
                                 })}
                               </p>
                             ) : null}
@@ -1226,13 +1227,13 @@ function LogicCheck({
               </div>
               <ul tabIndex={0} className="flex max-h-48 flex-col gap-1 overflow-auto text-sm">
                 {diagnostics
-                  .filter((x) => x.itemId)
+                  .flatMap((x) => (x.itemId ? [{ ...x, itemId: x.itemId }] : []))
                   .map((x, i) => (
                     <li key={i}>
                       <button
                         type="button"
                         className="touch-link text-left text-indigo-ink-700 underline"
-                        onClick={() => onGoTo(x.itemId!)}
+                        onClick={() => onGoTo(x.itemId)}
                       >
                         {t('designer.goTo', { id: x.itemId })}
                       </button>{' '}
@@ -1382,7 +1383,7 @@ function DraftPreview({
   mode?: Mode;
 }) {
   const { t } = useTranslation();
-  const [snapshot, setSnapshot] = useState<Draft>(d.draft!);
+  const [snapshot, setSnapshot] = useState<Draft>(() => must(d.draft, 'a loaded draft to test'));
   const p = usePreview({ kind: 'draft', questionnaire: snapshot, name: d.name }, mode);
   const scenarios = useApiScenarios(projectId, qid);
   const changed = snapshot !== d.draft;
@@ -1395,8 +1396,9 @@ function DraftPreview({
             type="button"
             className={smallBtn}
             onClick={() => {
-              setSnapshot(d.draft!);
-              p.setSource({ kind: 'draft', questionnaire: d.draft, name: d.name });
+              const current = must(d.draft, 'a loaded draft to test');
+              setSnapshot(current);
+              p.setSource({ kind: 'draft', questionnaire: current, name: d.name });
             }}
           >
             {t('designer.preview.reload')}

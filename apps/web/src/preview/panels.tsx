@@ -8,7 +8,7 @@ import {
   type ScenarioResult,
 } from '@wansurvey/logic';
 import { pick } from '@wansurvey/renderer';
-import { MODES, Scenario, type Question, type StaticText } from '@wansurvey/schema';
+import { MODES, Scenario, type Question, type StaticText, must } from '@wansurvey/schema';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RunOptions } from './usePreview.js';
@@ -170,7 +170,8 @@ export function ComparePanel({
   const key = session.currentKey() ?? session.path()[0]?.key;
   const entry = key ? session.trace().find((e) => e.key === key) : undefined;
   if (!key || !entry) return null;
-  const def = compiled.nodes[own(compiled.byId, entry.id)!]!.def as Question | StaticText;
+  const at = must(own(compiled.byId, entry.id), `item ${entry.id} in the questionnaire`);
+  const def = must(compiled.nodes[at], `node ${at} of ${entry.id}`).def as Question | StaticText;
   return (
     <section className="flex flex-col gap-3">
       <p className="text-sm text-slate-600">{t('preview.compareHelp')}</p>

@@ -21,8 +21,12 @@ export function assignLanes(arcs: { from: number; to: number }[]): number[] {
   const out = new Array<number>(arcs.length).fill(0);
   for (const a of order) {
     let lane = lanes.findIndex((l) => l.every((b) => a.hi <= b.lo || a.lo >= b.hi));
-    if (lane < 0) lane = lanes.push([]) - 1;
-    lanes[lane]!.push(a);
+    let list = lanes[lane];
+    if (!list) {
+      list = [];
+      lane = lanes.push(list) - 1;
+    }
+    list.push(a);
     out[a.i] = lane;
   }
   return out;

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { must } from '@wansurvey/schema';
 
 const CATEGORIES = ['callbacks', 'assignments', 'returned', 'exports'] as const;
 type Category = (typeof CATEGORIES)[number];
@@ -70,7 +71,7 @@ export function usePushCategories() {
         if ((await Notification.requestPermission()) !== 'granted') return setDenied(true);
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: keyBytes(config.data!.publicKey!),
+          applicationServerKey: keyBytes(must(config.data?.publicKey, "the server's push key")),
         });
       }
       await api('/push/subscription', {

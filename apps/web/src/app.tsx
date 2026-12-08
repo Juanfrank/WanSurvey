@@ -3,6 +3,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { router } from './router.js';
+import { must } from '@wansurvey/schema';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
@@ -10,7 +11,7 @@ const queryClient = new QueryClient({
 
 /** The staff application: the router and the query cache. */
 export function startApp() {
-  createRoot(document.getElementById('root')!).render(
+  createRoot(must(document.getElementById('root'), 'the page to have a #root element')).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />

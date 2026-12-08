@@ -24,13 +24,14 @@ export function paperMetaProblems(
 ): { date?: 'invalid' | 'future'; minutes?: 'range' } {
   const out: { date?: 'invalid' | 'future'; minutes?: 'range' } = {};
   if (date) {
-    const [y, m, d] = date.split('-').map(Number);
-    const day = new Date(Date.UTC(y!, m! - 1, d));
+    // A part missing from a malformed date is no number either.
+    const [y = NaN, m = NaN, d = NaN] = date.split('-').map(Number);
+    const day = new Date(Date.UTC(y, m - 1, d));
     // Round-trip: 2026-02-30 is not a day, though some parsers roll it over to March.
     const real =
       /^\d{4}-\d{2}-\d{2}$/.test(date) &&
       day.getUTCFullYear() === y &&
-      day.getUTCMonth() === m! - 1 &&
+      day.getUTCMonth() === m - 1 &&
       day.getUTCDate() === d;
     if (!real) out.date = 'invalid';
     else if (date > today) out.date = 'future';
