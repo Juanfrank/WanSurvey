@@ -154,7 +154,7 @@ export function Menu({
     else if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey) {
       const k = e.key.toLowerCase();
       const after = [...list.slice(i + 1), ...list.slice(0, i + 1)];
-      after.find((el) => el.textContent?.trim().toLowerCase().startsWith(k))?.focus();
+      after.find((el) => el.textContent.trim().toLowerCase().startsWith(k))?.focus();
     } else return;
     e.preventDefault();
     e.stopPropagation();

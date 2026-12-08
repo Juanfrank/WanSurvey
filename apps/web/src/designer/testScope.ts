@@ -54,7 +54,7 @@ export function readNames(node: Node): string[] {
 
 /** Test input text → value: '' unanswered, '$DK'/'$RF' specials, numbers stay numbers. */
 export function testValue(raw: string | string[] | undefined): Value {
-  if (Array.isArray(raw)) return raw.map((x) => testValue(x)) as Value[];
+  if (Array.isArray(raw)) return raw.map<Value>((x) => testValue(x));
   if (raw === undefined || raw === '') return null;
   if (raw === '$DK') return special('DK');
   if (raw === '$RF') return special('RF');

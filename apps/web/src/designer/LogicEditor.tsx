@@ -129,7 +129,7 @@ export function LogicEditor({
   onPatch(patch: Partial<Question>): void;
 }) {
   const { t } = useTranslation();
-  const languages = draft.languages ?? ['en'];
+  const languages = draft.languages;
   const targets = skipTargets(draft, node.id, lang);
   const skips = node.skips ?? [];
   const ends = node.endIf ?? [];

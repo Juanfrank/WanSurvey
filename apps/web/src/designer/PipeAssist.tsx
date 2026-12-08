@@ -102,7 +102,8 @@ export function PipeField({ multiline, ...props }: FieldProps & { multiline?: bo
   };
 
   const insert = (s: Suggestion) => {
-    const el = ref.current;
+    // An input or a textarea (the ref's type is both, to fit either element).
+    const el: HTMLInputElement | HTMLTextAreaElement | null = ref.current;
     if (!el || !open) return;
     const caret = el.selectionStart ?? el.value.length;
     // Swallow a `}}` already typed right after the caret.

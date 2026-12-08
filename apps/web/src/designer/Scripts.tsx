@@ -59,8 +59,11 @@ export function ScriptsEditor({
   const mine = scriptsFor(draft, place);
   const update = (i: number, patch: Partial<Script>, coalesce?: string) =>
     change(
-      { ...draft, scripts: draft.scripts.map((x, j) => (j === i ? { ...x, ...patch } : x)) },
-      coalesce ? `script-${draft.scripts[i]!.id}-${coalesce}` : undefined,
+      {
+        ...draft,
+        scripts: (draft.scripts ?? []).map((x, j) => (j === i ? { ...x, ...patch } : x)),
+      },
+      coalesce ? `script-${draft.scripts?.[i]?.id}-${coalesce}` : undefined,
     );
   const newAnchor: Anchor =
     place === 'global'
@@ -144,7 +147,7 @@ export function ScriptsEditor({
                 type="button"
                 className={smallBtn}
                 onClick={() =>
-                  change({ ...draft, scripts: draft.scripts.filter((_, j) => j !== i) })
+                  change({ ...draft, scripts: (draft.scripts ?? []).filter((_, j) => j !== i) })
                 }
               >
                 {t('designer.settings.removeScript', { n: n + 1 })}

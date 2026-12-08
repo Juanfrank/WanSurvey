@@ -39,7 +39,7 @@ export function SimilarQuestions({ text, lang }: { text: string; lang: string })
 /** The matches; the route (project and questionnaire) is read only once they are asked for. */
 function SimilarResults({ wording, lang }: { wording: string; lang: string }) {
   const { t } = useTranslation();
-  const { projectId, qid } = useParams({ strict: false }) as { projectId?: string; qid?: string };
+  const { projectId, qid } = useParams({ strict: false });
   const found = useQuery({
     queryKey: ['similar', projectId, qid, lang, wording],
     queryFn: () =>

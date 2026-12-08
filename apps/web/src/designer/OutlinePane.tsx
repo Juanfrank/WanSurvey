@@ -54,9 +54,10 @@ export function OutlinePane({
   // Opened, the sheet starts on the selected row (in view), not on its first button.
   useEffect(() => {
     if (!open) return;
-    const row = document.querySelector<HTMLElement>(
-      '#designer-outline [role=treeitem][tabindex="0"]',
-    );
+    // Not every DOM has scrollIntoView (jsdom, in the unit tests, does not).
+    const row:
+      (Omit<HTMLElement, 'scrollIntoView'> & Partial<Pick<HTMLElement, 'scrollIntoView'>>) | null =
+      document.querySelector<HTMLElement>('#designer-outline [role=treeitem][tabindex="0"]');
     row?.focus();
     row?.scrollIntoView?.({ block: 'center' });
   }, [open]);

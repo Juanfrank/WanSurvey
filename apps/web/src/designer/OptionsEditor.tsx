@@ -46,7 +46,7 @@ export function OptionsEditor({
   const table = useRef<HTMLTableElement>(null);
   const uid = useId();
   // The same rule as the analyzer's empty_option_label / empty_row_label: no text in any language.
-  const unlabelled = (r: Row) => !Object.values(r.label ?? {}).some((v) => v.trim() !== '');
+  const unlabelled = (r: Row) => !Object.values(r.label).some((v) => v.trim() !== '');
   const duplicates = new Set(
     rows.map((r) => String(r.code)).filter((c, i, all) => all.indexOf(c) !== i),
   );

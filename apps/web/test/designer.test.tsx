@@ -166,13 +166,13 @@ describe('tree edits', () => {
       answerSets: { yn: yes },
     };
     const same = insertFromLibrary({ ...d, answerSets: { yn: yes } }, 'C', withSet);
-    expect(Object.keys(same.draft.answerSets)).toEqual(['yn']);
+    expect(Object.keys(same.draft.answerSets ?? {})).toEqual(['yn']);
     const other = insertFromLibrary(
       { ...d, answerSets: { yn: [{ code: 9, label: { en: 'Other' } }] } },
       'C',
       withSet,
     );
-    expect(Object.keys(other.draft.answerSets)).toEqual(['yn', 'yn_2']);
+    expect(Object.keys(other.draft.answerSets ?? {})).toEqual(['yn', 'yn_2']);
     expect((locate(other.draft, 'Z')!.node as { answerSetId: string }).answerSetId).toBe('yn_2');
   });
 

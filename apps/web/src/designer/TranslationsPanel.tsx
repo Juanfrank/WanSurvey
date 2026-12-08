@@ -6,6 +6,7 @@ import {
   textsToXliff,
   type ApplyResult,
 } from '@wansurvey/logic';
+import type { Questionnaire } from '@wansurvey/schema';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Group, smallBtn } from './fields.js';
@@ -46,6 +47,9 @@ export function TranslationsPanel({ draft, change }: { draft: Draft; change(next
   const [done, setDone] = useNote();
   const source = draft.defaultLanguage;
   const targets = draft.languages.filter((l) => l !== source);
+  // The text functions take a parsed questionnaire but read the parts a draft may lack (answer
+  // sets, scripts, special codes) with fallbacks, so the draft is passed as is.
+  const texts = draft as Questionnaire;
 
   const read = async (file: File) => {
     setError(null);
@@ -56,7 +60,7 @@ export function TranslationsPanel({ draft, change }: { draft: Draft; change(next
       const rows = /\.(xlf|xliff)$/i.test(file.name)
         ? textsFromXliff(text).rows
         : textsFromCsv(text);
-      setResult({ ...applyTexts(draft, rows), file: file.name });
+      setResult({ ...applyTexts(texts, rows), file: file.name });
     } catch (e) {
       setError({
         key: 'designer.translations.unreadable',
@@ -81,7 +85,7 @@ export function TranslationsPanel({ draft, change }: { draft: Draft; change(next
         <button
           type="button"
           className={smallBtn}
-          onClick={() => saveText(`${draft.id}-texts.csv`, textsToCsv(draft), 'text/csv')}
+          onClick={() => saveText(`${draft.id}-texts.csv`, textsToCsv(texts), 'text/csv')}
         >
           {t('designer.translations.exportCsv')}
         </button>
@@ -93,7 +97,7 @@ export function TranslationsPanel({ draft, change }: { draft: Draft; change(next
             onClick={() =>
               saveText(
                 `${draft.id}-${source}-${l}.xlf`,
-                textsToXliff(draft, source, l),
+                textsToXliff(texts, source, l),
                 'application/xliff+xml',
               )
             }

@@ -7,6 +7,7 @@ import {
   type Block,
   type Computed,
   type ContainerItem,
+  type LocalizedText,
   type Question,
   type QuestionType,
   type Roster,
@@ -598,7 +599,7 @@ function EditorTabs({
 export function specialModes(draft: Draft, kind: 'DK' | 'RF'): Mode[] {
   const settings = draft.settings;
   const offeredIn =
-    settings?.specialCodes?.[kind]?.offeredIn ?? DEFAULT_SPECIAL_CODES[kind].offeredIn;
+    settings?.specialCodes?.[kind].offeredIn ?? DEFAULT_SPECIAL_CODES[kind].offeredIn;
   return (draft.modes ?? MODES).filter(
     (m) => offeredIn.includes(m) || (m === 'CAWI' && !!settings?.cawiShowSpecialCodes),
   );
@@ -632,6 +633,10 @@ function SpecialsWhere({ draft, question }: { draft: Draft; question: Question }
     </FoldedHelp>
   );
 }
+
+/** The wording in `lang`, else in its first language; a question in a draft may lack it. */
+const wordingIn = (text: LocalizedText | undefined, lang: string) =>
+  text?.[lang] ?? text?.[Object.keys(text)[0] ?? ''] ?? '';
 
 function QuestionEditor(props: EditorProps & { node: Question; patch: Patch }) {
   const { t } = useTranslation();
@@ -668,10 +673,7 @@ function QuestionEditor(props: EditorProps & { node: Question; patch: Patch }) {
         hint={t('designer.pipingHelp', PIPE_EXAMPLES)}
         onChange={(text) => p({ text: text ?? {} }, 'text')}
       />
-      <SimilarQuestions
-        text={q.text?.[props.lang] ?? q.text?.[Object.keys(q.text ?? {})[0] ?? ''] ?? ''}
-        lang={props.lang}
-      />
+      <SimilarQuestions text={wordingIn(q.text, props.lang)} lang={props.lang} />
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         <CheckField
           label={t('designer.required')}
