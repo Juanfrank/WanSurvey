@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { must } from './must.js';
 import { zonedParts, zonedToUtc } from './time.js';
 
 /**
@@ -96,7 +97,12 @@ export function localDate(at: Date, tz: string): string {
 /** The day `n` days after `day` (both `YYYY-MM-DD`). */
 export function addDays(day: string, n: number): string {
   const [y, m, d] = day.split('-').map(Number);
-  return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10);
+  const date = Date.UTC(
+    must(y, `the year of ${day}`),
+    must(m, `the month of ${day}`) - 1,
+    must(d, `the day of ${day}`) + n,
+  );
+  return new Date(date).toISOString().slice(0, 10);
 }
 
 /** 0 Sunday … 6 Saturday. */

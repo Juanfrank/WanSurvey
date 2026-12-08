@@ -1,3 +1,5 @@
+import { must } from '@wansurvey/schema';
+
 /** One column of an export: its name, label, storage and value labels. */
 export interface Column {
   /** Variable name: letters, digits and `_`, starting with a letter. */
@@ -87,7 +89,8 @@ export class StatsCollector {
         if (v === null || v === undefined) return;
         if (c.type === 'string') {
           const w = utf8Length(String(v));
-          if (w > this.widths[i]!) this.widths[i] = w;
+          const widest = this.widths[i];
+          if (widest !== undefined && w > widest) this.widths[i] = w;
         } else if (typeof v === 'number' && !Number.isInteger(v)) this.decimals[i] = true;
       });
     return this;
@@ -208,7 +211,8 @@ export function fitUtf8(s: string, max: number): Uint8Array {
   const all = encoder.encode(s);
   if (all.length <= max) return all;
   let end = max;
-  while (end > 0 && (all[end]! & 0xc0) === 0x80) end--;
+  // A continuation byte (10xxxxxx) is not where a character starts.
+  while (end > 0 && (must(all[end], 'a byte inside the text') & 0xc0) === 0x80) end--;
   return all.slice(0, end);
 }
 

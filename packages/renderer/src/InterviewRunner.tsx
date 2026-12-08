@@ -1,4 +1,4 @@
-import { own, type ChangeResult, type InterviewSession, type TraceEntry } from '@wansurvey/logic';
+import { type ChangeResult, type InterviewSession, type TraceEntry } from '@wansurvey/logic';
 import type { AnswerValue, Mode, Question, Roster, SpecialKind } from '@wansurvey/schema';
 import {
   useMemo,
@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { mediaQuery } from './dom.js';
+import { nodeOf } from './nodes.js';
 import { RENDERER_NS } from './i18n.js';
 import { useRendererNote, type RendererNote } from './note.js';
 import { isTypingTarget, matchTypedCode, TYPED_CODE_TIMEOUT_MS } from './keyboard.js';
@@ -88,7 +89,7 @@ function openRostersBefore(session: InterviewSession, key: string | null): Trace
   const out: TraceEntry[] = [];
   trace.forEach((e, i) => {
     if (e.kind !== 'roster') return;
-    const node = session.compiled.nodes[own(session.compiled.byId, e.id)!]!;
+    const node = nodeOf(session.compiled, e.id);
     const r = node.def as Roster;
     if (r.count.type !== 'open') return;
     const rows = session.getAnswer(e.key);
@@ -256,7 +257,7 @@ function Runner(p: InterviewRunnerProps) {
     setShowErrors(false);
     if (layout === 'page' && currentKey !== null) {
       const idx = pages.findIndex((pg) => pg.includes(currentKey));
-      const target = idx > 0 ? pages[idx - 1]![0] : undefined;
+      const target = idx > 0 ? pages[idx - 1]?.[0] : undefined;
       if (target) session.jumpTo(target);
       else session.prev();
     } else {
@@ -289,7 +290,7 @@ function Runner(p: InterviewRunnerProps) {
   const addRow = useCallback(
     (roster: TraceEntry) => {
       const row = session.addRosterRow(roster.key);
-      const node = session.compiled.nodes[own(session.compiled.byId, roster.id)!]!;
+      const node = nodeOf(session.compiled, roster.id);
       const name = (node.def as Roster).name;
       const first = session
         .path()
@@ -305,9 +306,10 @@ function Runner(p: InterviewRunnerProps) {
   // before the questions under it rather than skipping to the first answer.
   // Only on arriving at the page: a refused Next on it goes to the question it stopped at.
   const introKey = useRef<string | null>(null);
+  const firstEntry = entries[0];
   introKey.current =
-    layout === 'page' && entries.length > 1 && entries[0]!.kind === 'static'
-      ? entries[0]!.key
+    layout === 'page' && entries.length > 1 && firstEntry?.kind === 'static'
+      ? firstEntry.key
       : null;
   const introShown = useRef<string | null>(null);
   useEffect(() => {
@@ -367,13 +369,14 @@ function Runner(p: InterviewRunnerProps) {
       if (!key) return;
       const entry = session.trace().find((x) => x.key === key && x.status === 'active');
       if (!entry || entry.kind !== 'question') return;
-      const q = session.compiled.nodes[own(session.compiled.byId, entry.id)!]!.def as Question;
+      const q = nodeOf(session.compiled, entry.id).def as Question;
       const codes =
         q.type === 'scale'
           ? (() => {
               const out: number[] = [];
-              const s = q.scale!;
-              if (s.style === 'slider') return out;
+              // A scale without its points (the schema allows it) takes no typed code.
+              const s = q.scale;
+              if (!s || s.style === 'slider') return out;
               for (let n = s.min; n <= s.max; n += s.step ?? 1) out.push(n);
               return out;
             })()
@@ -405,20 +408,23 @@ function Runner(p: InterviewRunnerProps) {
         const row =
           focusedRow && rows.includes(focusedRow)
             ? focusedRow
-            : (rows.find((r) => value[r] === undefined) ?? rows.at(-1)!);
-        answer(key, { ...value, [row]: m.code });
-        const next = rows[rows.indexOf(row) + 1];
-        gridNext.current = next ? { key, from: row, to: next } : null;
-        requestAnimationFrame(() => {
-          gridNext.current = null;
-          const scope = containerRef.current?.querySelector(`[data-qkey="${CSS.escape(key)}"]`);
-          const el = next
-            ? scope?.querySelector<HTMLInputElement>(`[data-row="${CSS.escape(next)}"] input`)
-            : scope?.querySelector<HTMLInputElement>(
-                `[data-row="${CSS.escape(row)}"] input[data-code="${CSS.escape(String(m.code))}"]`,
-              );
-          el?.focus();
-        });
+            : (rows.find((r) => value[r] === undefined) ?? rows.at(-1));
+        // A grid without rows has nowhere to put the code.
+        if (row !== undefined) {
+          answer(key, { ...value, [row]: m.code });
+          const next = rows[rows.indexOf(row) + 1];
+          gridNext.current = next ? { key, from: row, to: next } : null;
+          requestAnimationFrame(() => {
+            gridNext.current = null;
+            const scope = containerRef.current?.querySelector(`[data-qkey="${CSS.escape(key)}"]`);
+            const el = next
+              ? scope?.querySelector<HTMLInputElement>(`[data-row="${CSS.escape(next)}"] input`)
+              : scope?.querySelector<HTMLInputElement>(
+                  `[data-row="${CSS.escape(row)}"] input[data-code="${CSS.escape(String(m.code))}"]`,
+                );
+            el?.focus();
+          });
+        }
       } else if (m.code !== null && q.type === 'ranking') {
         // The typed order becomes the ranking; typing a code again takes it out.
         const typedNow = rankTyped.current.key === key ? rankTyped.current.codes : [];
@@ -466,7 +472,7 @@ function Runner(p: InterviewRunnerProps) {
 
   const textOnScreen = entries.some((e) => {
     if (e.kind !== 'question') return false;
-    const q = session.compiled.nodes[own(session.compiled.byId, e.id)!]!.def as Question;
+    const q = nodeOf(session.compiled, e.id).def as Question;
     return q.type === 'text';
   });
   const pendingRosters = openRostersBefore(session, currentKey);
@@ -580,7 +586,7 @@ function Runner(p: InterviewRunnerProps) {
       {pendingRosters.length ? (
         <div className="flex flex-wrap gap-2">
           {pendingRosters.map((r) => {
-            const def = session.compiled.nodes[own(session.compiled.byId, r.id)!]!.def as Roster;
+            const def = nodeOf(session.compiled, r.id).def as Roster;
             return (
               <button
                 key={r.key}

@@ -4,19 +4,25 @@
  * read. Plain arithmetic, no schema library: the respondent page imports it on its own.
  */
 
+type Triple = [number, number, number];
+
+/** The red, green and blue channels of a #rrggbb colour, 0–1. */
+function channels(hex: string): Triple {
+  const at = (i: number) => Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+  return [at(1), at(3), at(5)];
+}
+
 /** Relative luminance of a #rrggbb colour (WCAG). */
 function luminance(hex: string) {
-  const c = [1, 3, 5].map((i) => {
-    const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  const lin = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = channels(hex);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
 /** Contrast ratio of two #rrggbb colours (1–21). */
 export function contrast(a: string, b: string) {
-  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
-  return (x! + 0.05) / (y! + 0.05);
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
 // The same mixes worked out here (CSS Color 4: sRGB → OKLab, mixed, and back), so the derived
@@ -24,11 +30,12 @@ export function contrast(a: string, b: string) {
 const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const toGamma = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 
-function toOklab(hex: string): [number, number, number] {
-  const [r, g, b] = [1, 3, 5].map((i) => toLinear(Number.parseInt(hex.slice(i, i + 2), 16) / 255));
-  const l = Math.cbrt(0.4122214708 * r! + 0.5363325363 * g! + 0.0514459929 * b!);
-  const m = Math.cbrt(0.2119034982 * r! + 0.6806995451 * g! + 0.1073969566 * b!);
-  const s = Math.cbrt(0.0883024619 * r! + 0.2817188376 * g! + 0.6299787005 * b!);
+function toOklab(hex: string): Triple {
+  const [cr, cg, cb] = channels(hex);
+  const [r, g, b] = [toLinear(cr), toLinear(cg), toLinear(cb)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   return [
     0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
     1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
@@ -36,7 +43,7 @@ function toOklab(hex: string): [number, number, number] {
   ];
 }
 
-function fromOklab([L, A, B]: [number, number, number]): string {
+function fromOklab([L, A, B]: Triple): string {
   const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
   const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
   const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
@@ -56,9 +63,9 @@ function fromOklab([L, A, B]: [number, number, number]): string {
 
 /** `mix` as a #rrggbb colour. */
 export function mixed(hex: string, other: 'white' | 'black', pct: number): string {
-  const [a, b] = [toOklab(hex), other === 'white' ? [1, 0, 0] : [0, 0, 0]];
-  const w = pct / 100;
-  return fromOklab([0, 1, 2].map((i) => a[i]! * w + b[i]! * (1 - w)) as [number, number, number]);
+  const white: Triple = [1, 0, 0];
+  const black: Triple = [0, 0, 0];
+  return fromOklab(mix(toOklab(hex), other === 'white' ? white : black, pct / 100));
 }
 
 /**
@@ -67,9 +74,12 @@ export function mixed(hex: string, other: 'white' | 'black', pct: number): strin
  * panel, 10)`).
  */
 export function mixedWith(a: string, b: string, pct: number): string {
-  const [x, y] = [toOklab(a), toOklab(b)];
-  const w = pct / 100;
-  return fromOklab([0, 1, 2].map((i) => x[i]! * w + y[i]! * (1 - w)) as [number, number, number]);
+  return fromOklab(mix(toOklab(a), toOklab(b), pct / 100));
+}
+
+/** `x` weighted `w` (0–1) and `y` the rest, channel by channel. */
+function mix([x0, x1, x2]: Triple, [y0, y1, y2]: Triple, w: number): Triple {
+  return [x0 * w + y0 * (1 - w), x1 * w + y1 * (1 - w), x2 * w + y2 * (1 - w)];
 }
 
 /** Text on fills of the colour: white unless the colour is too light for it. */
@@ -93,8 +103,9 @@ export function themeProblems(theme: { primary: string }): ThemeProblem[] {
   const onFill = onFillOf(p);
   if (contrast(p, onFill) < 4.5 || contrast(mixed(p, 'black', 85), onFill) < 4.5)
     problems.push('fill');
-  const inks = [92, 80, 62].map((pct) => mixed(p, 'black', pct)); // ink-600, -700, -800
-  if (inks.some((ink) => contrast(ink, white) < 4.5) || contrast(inks[2]!, tint) < 4.5)
+  const ink800 = mixed(p, 'black', 62);
+  const inks = [mixed(p, 'black', 92), mixed(p, 'black', 80), ink800]; // ink-600, -700, -800
+  if (inks.some((ink) => contrast(ink, white) < 4.5) || contrast(ink800, tint) < 4.5)
     problems.push('ink');
   // The tint is darker than white, so 3:1 on it holds on white too.
   if (contrast(p, tint) < 3) problems.push('mark');

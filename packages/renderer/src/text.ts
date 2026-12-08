@@ -3,7 +3,9 @@ import type { LocalizedText } from '@wansurvey/schema';
 /** Text in the active language, falling back to the first available translation. */
 export function pick(text: LocalizedText | undefined, lang: string): string | undefined {
   if (!text) return undefined;
-  return text[lang] ?? text[lang.split('-')[0]!] ?? Object.values(text)[0];
+  const dash = lang.indexOf('-');
+  const base = dash < 0 ? lang : lang.slice(0, dash);
+  return text[lang] ?? text[base] ?? Object.values(text)[0];
 }
 
 /** DOM-safe id fragment for an answer key such as `HH[2].AGE`. */

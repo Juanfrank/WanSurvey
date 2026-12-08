@@ -15,7 +15,12 @@ export class Crc32 {
   private c = 0xffffffff;
   update(data: Uint8Array) {
     let c = this.c;
-    for (const b of data) c = TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
+    for (const b of data) {
+      // Always there (a byte indexes the 256 entries); checked without a call per byte.
+      const t = TABLE[(c ^ b) & 0xff];
+      if (t === undefined) throw new Error('Expected an entry of the CRC table');
+      c = t ^ (c >>> 8);
+    }
     this.c = c;
     return this;
   }

@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import type { Cell, Column, Table } from './table.js';
 
 /** One row of a frequency table. */
@@ -68,15 +69,20 @@ export const TEXT_EXAMPLES = 10;
 const pct = (a: number, b: number) => (b > 0 ? (100 * a) / b : null);
 
 function stats(values: number[]) {
-  if (!values.length) return { n: 0, mean: null, median: null, min: null, max: null };
   const s = [...values].sort((a, b) => a - b);
-  const m = s.length >> 1;
+  // The two middle values (the same one for an odd count), the smallest and the largest.
+  const lo = s[(s.length - 1) >> 1];
+  const hi = s[s.length >> 1];
+  const min = s[0];
+  const max = s.at(-1);
+  if (lo === undefined || hi === undefined || min === undefined || max === undefined)
+    return { n: 0, mean: null, median: null, min: null, max: null };
   return {
     n: s.length,
     mean: s.reduce((a, b) => a + b, 0) / s.length,
-    median: s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2,
-    min: s[0]!,
-    max: s[s.length - 1]!,
+    median: s.length % 2 ? hi : (lo + hi) / 2,
+    min,
+    max,
   };
 }
 
@@ -123,8 +129,8 @@ export function textGroups(written: string[]): {
 const isCoded = (c: Column) =>
   c.type === 'numeric' && !!c.valueLabels?.size && c.measure !== 'scale';
 
-function frequencies(table: Table, i: number): { base: number; rows: Frequency[] } {
-  const col = table.columns[i]!;
+function frequencies(table: Table, col: Column, i: number): { base: number; rows: Frequency[] } {
+  const labels = must(col.valueLabels, `the value labels of coded column ${col.name}`);
   const missing = new Set(col.missing ?? []);
   const counts = new Map<number, number>();
   for (const row of table.rows) {
@@ -132,8 +138,8 @@ function frequencies(table: Table, i: number): { base: number; rows: Frequency[]
     if (typeof v === 'number') counts.set(v, (counts.get(v) ?? 0) + 1);
   }
   const base = [...counts].reduce((a, [code, n]) => a + (missing.has(code) ? 0 : n), 0);
-  const codes = [...col.valueLabels!.keys()];
-  for (const c of counts.keys()) if (!col.valueLabels!.has(c)) codes.push(c);
+  const codes = [...labels.keys()];
+  for (const c of counts.keys()) if (!labels.has(c)) codes.push(c);
   const rows = codes
     .filter((c) => !missing.has(c) || counts.get(c))
     .map((code) => {
@@ -141,7 +147,7 @@ function frequencies(table: Table, i: number): { base: number; rows: Frequency[]
       const m = missing.has(code);
       return {
         code,
-        label: col.valueLabels!.get(code) ?? String(code),
+        label: labels.get(code) ?? String(code),
         count,
         percent: m ? null : pct(count, base),
         missing: m,
@@ -176,43 +182,40 @@ export function topline(table: Table): ToplineItem[] {
       return;
     }
     if (!col.variable || col.type !== 'numeric') return;
-    if (col.group) {
-      if (done.has(col.group.name)) return;
-      done.add(col.group.name);
-      const idx = table.columns
-        .map((c, j) => (c.group?.name === col.group!.name ? j : -1))
-        .filter((j) => j >= 0);
+    const { group } = col;
+    if (group) {
+      if (done.has(group.name)) return;
+      done.add(group.name);
+      const options = table.columns.flatMap((c, j) =>
+        c.group?.name === group.name ? [{ c, j, count: 0 }] : [],
+      );
+      // The group's first column (this one is among them) says whether the row answered.
+      const lead = must(options[0], `a column of group ${group.name}`).j;
       const missing = new Set(col.missing ?? []);
       let base = 0;
-      const counts = idx.map(() => 0);
       for (const row of table.rows) {
-        const v = row[idx[0]!];
+        const v = row[lead];
         if (typeof v !== 'number' || missing.has(v)) continue;
         base++;
-        idx.forEach((j, k) => {
-          if (row[j] === 1) counts[k]!++;
-        });
+        for (const o of options) if (row[o.j] === 1) o.count++;
       }
       items.push({
         kind: 'multi',
-        name: col.group.name,
-        label: col.group.label,
+        name: group.name,
+        label: group.label,
         ...(isComputed(col) ? { computed: true } : {}),
         base,
-        rows: idx.map((j, k) => {
-          const c = table.columns[j]!;
-          return {
-            code: c.name.slice(col.group!.name.length + 1),
-            label: c.label.slice(col.group!.label.length + 2),
-            count: counts[k]!,
-            percent: pct(counts[k]!, base),
-          };
-        }),
+        rows: options.map(({ c, count }) => ({
+          code: c.name.slice(group.name.length + 1),
+          label: c.label.slice(group.label.length + 2),
+          count,
+          percent: pct(count, base),
+        })),
       });
       return;
     }
     if (isCoded(col)) {
-      const f = frequencies(table, i);
+      const f = frequencies(table, col, i);
       const mean =
         col.measure === 'ordinal' && f.base
           ? f.rows.reduce((a, r) => a + (r.missing ? 0 : r.code * r.count), 0) / f.base
@@ -333,11 +336,13 @@ function chiSquare(counts: number[][], rowTotals: number[], colTotals: number[],
   if (rs.length < 2 || cs.length < 2) return null;
   let statistic = 0;
   let small = 0;
+  const cell = (n: number[] | undefined, k: number, what: string) =>
+    must(n?.[k], `${what} ${k} of the crosstab`);
   for (const i of rs)
     for (const j of cs) {
-      const e = (rowTotals[i]! * colTotals[j]!) / total;
+      const e = (cell(rowTotals, i, 'row total') * cell(colTotals, j, 'column total')) / total;
       if (e < 5) small++;
-      statistic += (counts[i]![j]! - e) ** 2 / e;
+      statistic += (cell(counts[i], j, `row ${i}, column`) - e) ** 2 / e;
     }
   const df = (rs.length - 1) * (cs.length - 1);
   return {
@@ -352,28 +357,37 @@ function chiSquare(counts: number[][], rowTotals: number[], colTotals: number[],
 export function crosstab(table: Table, rowName: string, colName: string): Crosstab | null {
   const ri = table.columns.findIndex((c) => c.name === rowName);
   const ci = table.columns.findIndex((c) => c.name === colName);
-  if (ri < 0 || ci < 0) return null;
-  const rc = table.columns[ri]!;
-  const cc = table.columns[ci]!;
+  const rc = table.columns[ri];
+  const cc = table.columns[ci];
+  if (!rc || !cc) return null;
   if (!isCoded(rc) || !isCoded(cc)) return null;
   const cats = (c: Column) => {
     const missing = new Set(c.missing ?? []);
-    return [...c.valueLabels!]
+    return [...must(c.valueLabels, `the value labels of coded column ${c.name}`)]
       .filter(([code]) => !missing.has(code))
       .map(([code, label]) => ({ code, label }));
   };
   const rows = cats(rc);
   const cols = cats(cc);
-  const counts = rows.map(() => cols.map(() => 0));
-  const rpos = new Map(rows.map((r, k) => [r.code, k]));
+  // Each row code to its line of counts, each column code to its place in a line.
+  const rpos = new Map<number, number[]>();
+  const counts = rows.map((r) => {
+    const line = cols.map(() => 0);
+    rpos.set(r.code, line);
+    return line;
+  });
   const cpos = new Map(cols.map((c, k) => [c.code, k]));
   for (const row of table.rows) {
-    const a = rpos.get(row[ri] as number);
+    const line = rpos.get(row[ri] as number);
     const b = cpos.get(row[ci] as number);
-    if (a !== undefined && b !== undefined) counts[a]![b]!++;
+    if (!line || b === undefined) continue;
+    const n = line[b];
+    if (n !== undefined) line[b] = n + 1;
   }
   const rowTotals = counts.map((r) => r.reduce((x, y) => x + y, 0));
-  const colTotals = cols.map((_, b) => counts.reduce((x, r) => x + r[b]!, 0));
+  const colTotals = cols.map((_, b) =>
+    counts.reduce((x, r) => x + must(r[b], `column ${b} of a crosstab row`), 0),
+  );
   const total = rowTotals.reduce((x, y) => x + y, 0);
   return {
     row: { name: rc.name, label: rc.label, categories: rows },
@@ -382,8 +396,13 @@ export function crosstab(table: Table, rowName: string, colName: string): Crosst
     rowTotals,
     colTotals,
     total,
-    colPercents: counts.map((r) => r.map((n, b) => pct(n, colTotals[b]!))),
-    rowPercents: counts.map((r, a) => r.map((n) => pct(n, rowTotals[a]!))),
+    colPercents: counts.map((r) =>
+      r.map((n, b) => pct(n, must(colTotals[b], `column total ${b} of the crosstab`))),
+    ),
+    rowPercents: counts.map((r, a) => {
+      const t = must(rowTotals[a], `row total ${a} of the crosstab`);
+      return r.map((n) => pct(n, t));
+    }),
     totalPercents: counts.map((r) => r.map((n) => pct(n, total))),
     chi2: chiSquare(counts, rowTotals, colTotals, total),
   };

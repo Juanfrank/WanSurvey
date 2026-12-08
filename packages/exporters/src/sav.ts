@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 import {
   Bytes,
   encodeAll,
@@ -52,7 +53,13 @@ export function savEncoder(
 ): TableEncoder {
   const now = opts.now ?? new Date();
   const cols = columns.map((c, i) => {
-    const width = c.type === 'string' ? Math.min(SAV_MAX_STRING, Math.max(1, stats.widths[i]!)) : 0;
+    const width =
+      c.type === 'string'
+        ? Math.min(
+            SAV_MAX_STRING,
+            Math.max(1, must(stats.widths[i], `the width of column ${c.name}`)),
+          )
+        : 0;
     const decimals = c.type === 'numeric' && stats.decimals[i] ? 2 : 0;
     return { ...c, width, decimals, segments: c.type === 'string' ? Math.ceil(width / 8) : 1 };
   });
@@ -90,7 +97,9 @@ export function savEncoder(
         .i32(c.type === 'string' ? c.width : 0)
         .i32(label.length ? 1 : 0)
         .i32(missing.length);
-      b.i32(fmt).i32(fmt).fixed(shorts[i]!, 8);
+      b.i32(fmt)
+        .i32(fmt)
+        .fixed(must(shorts[i], `the short name of ${c.name}`), 8);
       if (label.length) {
         b.i32(label.length).bytes(label);
         for (let p = label.length; p % 4; p++) b.u8(0x20);
@@ -109,7 +118,9 @@ export function savEncoder(
         b.f64(value).u8(l.length).bytes(l);
         for (let p = 1 + l.length; p % 8; p++) b.u8(0x20);
       }
-      b.i32(4).i32(1).i32(index[i]!);
+      b.i32(4)
+        .i32(1)
+        .i32(must(index[i], `the dictionary index of ${c.name}`));
     });
 
     // Extension records: machine integers (UTF-8), machine floats, display, long names, encoding.

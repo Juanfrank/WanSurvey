@@ -47,7 +47,7 @@ export function readableRow(columns: Column[], fmt: ReadableFormat): (row: Cell[
         const d = new Date(cell);
         return Number.isNaN(d.getTime()) ? cell : plain(`${day.format(d)} ${time.format(d)}`);
       }
-      if (kind === 'number' && typeof cell === 'number' && !columns[i]!.valueLabels?.has(cell))
+      if (kind === 'number' && typeof cell === 'number' && !columns[i]?.valueLabels?.has(cell))
         return number.format(cell);
       return cell;
     });

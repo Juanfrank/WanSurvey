@@ -21,17 +21,19 @@ export function csvEncoder(
   columns: Column[],
   opts: { labels?: boolean; format?: ReadableFormat } = {},
 ): TableEncoder {
-  const readable = opts.labels && opts.format ? readableRow(columns, opts.format) : null;
-  const sep = readable ? csvSeparator(opts.format!.locale) : ',';
+  const format = opts.labels ? opts.format : undefined;
+  const readable = format ? readableRow(columns, format) : null;
+  const sep = format ? csvSeparator(format.locale) : ',';
   const line = (row: Cell[]) => {
     const shown = readable ? readable(row) : row;
     return row
       .map((cell: Cell | undefined, i) => {
         // Rows come from callers (the API passes database rows): a missing cell is empty.
         if (cell === null || cell === undefined) return '';
-        const col = columns[i]!;
-        if (opts.labels && typeof cell === 'number' && col.valueLabels?.has(cell))
-          return quote(safeCell(col.valueLabels.get(cell)!));
+        // A cell past the columns has no labels: it is written as it is.
+        const label =
+          opts.labels && typeof cell === 'number' ? columns[i]?.valueLabels?.get(cell) : undefined;
+        if (label !== undefined) return quote(safeCell(label));
         // A number stays a number (-1,5 is not a formula), however the format writes it.
         return quote(typeof cell === 'string' ? safeCell(String(shown[i])) : String(shown[i]));
       })

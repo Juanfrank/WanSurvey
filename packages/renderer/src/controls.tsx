@@ -531,10 +531,11 @@ function ApproximateDate(p: ControlProps) {
   );
 }
 
-export function Scale(p: ControlProps) {
+/** A scale question's points, given apart: a scale question may come without them. */
+export function Scale(p: ControlProps & { scale: NonNullable<Question['scale']> }) {
   const { t } = useTranslation(RENDERER_NS);
   const id = useId();
-  const scale = p.question.scale!;
+  const { scale } = p;
   const minLabel = pick(scale.minLabel, p.lang);
   const maxLabel = pick(scale.maxLabel, p.lang);
   const value = typeof p.value === 'number' ? p.value : null;
@@ -770,11 +771,13 @@ export function Ranking(p: ControlProps) {
         .filter((o): o is RenderedOption => !!o)
     : p.options;
   const move = (i: number, d: -1 | 1) => {
-    const next = order.map((o) => o.code);
     const j = i + d;
-    if (j < 0 || j >= next.length) return;
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    const o = order[i]!;
+    const o = order[i];
+    const other = order[j];
+    if (!o || !other) return;
+    const next = order.map((x) => x.code);
+    next[i] = other.code;
+    next[j] = o.code;
     pressed.current = { code: String(o.code), dir: d < 0 ? 'up' : 'down' };
     setAnnounce({ key: 'question.moved', vars: { label: o.label, n: j + 1, total: next.length } });
     p.onChange(next);
@@ -797,7 +800,9 @@ export function Ranking(p: ControlProps) {
     const items = listRef.current?.querySelectorAll<HTMLElement>('[data-rank-code]') ?? [];
     const reduce = mediaQuery('(prefers-reduced-motion: reduce)')?.matches;
     items.forEach((el) => {
-      const code = el.dataset.rankCode!;
+      // Always set: the rows were selected by it.
+      const code = el.dataset.rankCode;
+      if (code === undefined) return;
       const top = el.offsetTop;
       const before = positions.current.get(code);
       positions.current.set(code, top);
