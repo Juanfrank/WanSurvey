@@ -12,6 +12,7 @@ import { ChevronDownIcon } from './icons.js';
 import { MoreMenu, type MenuEntry } from './MoreMenu.js';
 import { useMedia } from './SideDrawer.js';
 import { TableScroll } from './ui.js';
+import { must } from '@wansurvey/schema';
 
 /**
  * DataTable: a list of records as a table on a tablet or a computer and, on a phone, as one
@@ -304,13 +305,13 @@ export function DataTable<T>(props: DataTableProps<T>) {
         b,
         ...Array.from(b.children as HTMLCollectionOf<HTMLElement>),
       ]);
-      const before = caps.map((c) => c.style.maxWidth);
+      const before = caps.map((c) => ({ c, maxWidth: c.style.maxWidth }));
       caps.forEach((c) => (c.style.maxWidth = 'none'));
       const width = table.style.width;
       table.style.width = 'min-content';
       const need = table.getBoundingClientRect().width;
       table.style.width = width;
-      caps.forEach((c, i) => (c.style.maxWidth = before[i]!));
+      before.forEach(({ c, maxWidth }) => (c.style.maxWidth = maxWidth));
       setCapActions(need > box.clientWidth + 0.5);
     };
     fit();
@@ -343,16 +344,17 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const toggle = (i: number, shift: boolean) => {
     if (!selection) return;
     const next = new Set(selection.selected);
-    const on = !next.has(keys[i]!);
+    const key = must(keys[i], `the key of row ${i}`);
+    const on = !next.has(key);
     // Looked up again: the list may have been filtered or reordered since.
     const anchor = shift && last.current !== null ? keys.indexOf(last.current) : -1;
     const from = anchor < 0 ? i : Math.min(anchor, i);
     const to = anchor < 0 ? i : Math.max(anchor, i);
-    for (let j = from; j <= to; j++) {
-      if (on) next.add(keys[j]!);
-      else next.delete(keys[j]!);
+    for (const k of keys.slice(from, to + 1)) {
+      if (on) next.add(k);
+      else next.delete(k);
     }
-    last.current = keys[i]!;
+    last.current = key;
     selection.onChange(next);
   };
 
@@ -390,7 +392,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
         data-view="cards"
       >
         {rows.map((row, i) => {
-          const key = keys[i]!;
+          const key = rowKey(row);
           const ticked = !!selection?.selected.has(key);
           const entries = moreActions?.(row) ?? [];
           const main = primaryAction?.(row);
@@ -567,7 +569,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
         </thead>
         <tbody>
           {rows.map((row, i) => {
-            const key = keys[i]!;
+            const key = rowKey(row);
             const ticked = !!selection?.selected.has(key);
             const extra = rowProps?.(row);
             const detailId = `${baseId}-more-${i}`;

@@ -164,7 +164,7 @@ function NameField({
     }
   };
 
-  if (!root)
+  if (!section || !root)
     return (
       <div ref={ref}>
         <TextField
@@ -185,7 +185,7 @@ function NameField({
       <div className="flex items-stretch">
         <span
           className="flex items-center rounded-l-md border border-r-0 border-slate-300 bg-slate-100 px-2.5 font-mono text-sm text-slate-700"
-          title={t('designer.rootFixed', { root, section: section!.id })}
+          title={t('designer.rootFixed', { root, section: section.id })}
           data-testid="name-root"
         >
           {root}
@@ -200,7 +200,7 @@ function NameField({
       </div>
       {/* Where names start, and the warning that this one does not yet: in view. */}
       <p id={`${inputId}-root`} className="text-xs text-slate-600">
-        {t('designer.rootHelp', { root, section: section!.id })}{' '}
+        {t('designer.rootHelp', { root, section: section.id })}{' '}
         {!rooted ? (
           <span className="font-medium text-amber-ink-900">
             {t('designer.rootMissing', { root })}
@@ -641,6 +641,7 @@ const wordingIn = (text: LocalizedText | undefined, lang: string) =>
 function QuestionEditor(props: EditorProps & { node: Question; patch: Patch }) {
   const { t } = useTranslation();
   const q = props.node;
+  const scale = q.type === 'scale' ? q.scale : undefined;
   const langs = props.draft.languages;
   const answerSets = Object.keys(props.draft.answerSets ?? {});
   const p = (x: Partial<Question>, coalesce?: string) => props.patch<Question>(x, coalesce);
@@ -857,39 +858,36 @@ function QuestionEditor(props: EditorProps & { node: Question; patch: Patch }) {
         </Group>
       ) : null}
 
-      {q.type === 'scale' && q.scale ? (
+      {scale ? (
         <Group title={t('designer.scale')}>
           <SelectField
             label={t('designer.scaleStyle')}
-            value={q.scale.style}
+            value={scale.style}
             options={(['likert', 'nps', 'slider'] as const).map((s) => ({
               value: s,
               label: t(`designer.scaleStyles.${s}`),
             }))}
             onChange={(style) =>
               p({
-                scale:
-                  style === 'nps'
-                    ? { ...q.scale!, style, min: 0, max: 10 }
-                    : { ...q.scale!, style },
+                scale: style === 'nps' ? { ...scale, style, min: 0, max: 10 } : { ...scale, style },
               })
             }
           />
-          {q.scale.style !== 'slider' ? (
+          {scale.style !== 'slider' ? (
             <SelectField
               label={t('designer.palette')}
-              value={q.scale.palette ?? ''}
-              hint={q.scale.palette === 'diverging' ? undefined : t('designer.paletteHelp')}
+              value={scale.palette ?? ''}
+              hint={scale.palette === 'diverging' ? undefined : t('designer.paletteHelp')}
               options={(['', 'sequential', 'nps', 'diverging'] as const).map((v) => ({
                 value: v,
                 label: t(`designer.palettes.${v || 'none'}`),
               }))}
               onChange={(palette) =>
-                p({ scale: clean({ ...q.scale!, palette: palette || undefined }) })
+                p({ scale: clean({ ...scale, palette: palette || undefined }) })
               }
             />
           ) : null}
-          {q.scale.style !== 'slider' && q.scale.palette === 'diverging' ? (
+          {scale.style !== 'slider' && scale.palette === 'diverging' ? (
             <p
               role="note"
               data-testid="palette-warning"
@@ -901,33 +899,33 @@ function QuestionEditor(props: EditorProps & { node: Question; patch: Patch }) {
           <div className="grid grid-cols-3 gap-3">
             <NumberField
               label={t('designer.min')}
-              value={q.scale.min}
-              onChange={(min) => p({ scale: { ...q.scale!, min: min ?? 0 } })}
+              value={scale.min}
+              onChange={(min) => p({ scale: { ...scale, min: min ?? 0 } })}
             />
             <NumberField
               label={t('designer.max')}
-              value={q.scale.max}
-              onChange={(max) => p({ scale: { ...q.scale!, max: max ?? 0 } })}
+              value={scale.max}
+              onChange={(max) => p({ scale: { ...scale, max: max ?? 0 } })}
             />
             <NumberField
               label={t('designer.step')}
-              value={q.scale.step}
-              onChange={(step) => p({ scale: clean({ ...q.scale!, step }) })}
+              value={scale.step}
+              onChange={(step) => p({ scale: clean({ ...scale, step }) })}
             />
           </div>
           <LocalizedField
             label={t('designer.minLabel')}
-            value={q.scale.minLabel}
+            value={scale.minLabel}
             languages={langs}
             keepEmpty={false}
-            onChange={(minLabel) => p({ scale: clean({ ...q.scale!, minLabel }) }, 'minLabel')}
+            onChange={(minLabel) => p({ scale: clean({ ...scale, minLabel }) }, 'minLabel')}
           />
           <LocalizedField
             label={t('designer.maxLabel')}
-            value={q.scale.maxLabel}
+            value={scale.maxLabel}
             languages={langs}
             keepEmpty={false}
-            onChange={(maxLabel) => p({ scale: clean({ ...q.scale!, maxLabel }) }, 'maxLabel')}
+            onChange={(maxLabel) => p({ scale: clean({ ...scale, maxLabel }) }, 'maxLabel')}
           />
         </Group>
       ) : null}

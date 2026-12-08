@@ -24,6 +24,7 @@ import {
 import { usePasswordLogin } from '../auth-methods.js';
 import { actionLabel, describeDetails, type DescribeContext } from './audit-details.js';
 import { wordsLocale } from '../format.js';
+import { must } from '@wansurvey/schema';
 
 interface Entry {
   id: string;
@@ -38,7 +39,7 @@ interface Entry {
 
 /** Entries per step: the list grows by blocks of 20. */
 const PAGE = 20;
-const areaOf = (action: string) => action.split('.')[0]!;
+const areaOf = (action: string) => must(action.split('.')[0], 'the first part of an action');
 const PRESETS = Object.keys(AUDIT_PRESETS) as AuditPreset[];
 const chip =
   'rounded-full border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-ink-700';
@@ -118,10 +119,10 @@ export function AuditPage() {
     },
     initialPageParam: null as { at: string; id: string } | null,
     // A full page may have more behind it: the next starts after its last entry.
-    getNextPageParam: (last) =>
-      last.length === PAGE
-        ? { at: last[last.length - 1]!.at, id: last[last.length - 1]!.id }
-        : null,
+    getNextPageParam: (last) => {
+      const end = last.at(-1);
+      return last.length === PAGE && end ? { at: end.at, id: end.id } : null;
+    },
     enabled: !!me.data,
   });
   const entries = useMemo(() => log.data?.pages.flat() ?? [], [log.data]);

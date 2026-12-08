@@ -44,7 +44,7 @@ export function paramQuestions(
                 ? YES_NO_OPTIONS
                 : [];
         out.push({
-          param: q.urlParam!,
+          param: it.urlParam,
           name: q.name,
           text: pick(q.text, lang) ?? q.name,
           type: q.type,

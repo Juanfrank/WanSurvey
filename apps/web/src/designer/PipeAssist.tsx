@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { KindIcon } from './kinds.js';
 import type { VarOption } from './vars.js';
+import { must } from '@wansurvey/schema';
 
 /** The variables offered after `{{` in question texts and labels (set by the designer). */
 export const PipeVariablesContext = createContext<VarOption[] | null>(null);
@@ -39,7 +40,7 @@ function suggestions(vars: VarOption[], query: string, labelWord: string): Sugge
   for (const v of vars) {
     const hit =
       !q ||
-      v.name.toLowerCase().includes(q.split('|')[0]!.trim()) ||
+      v.name.toLowerCase().includes(must(q.split('|')[0], 'the name part of the query').trim()) ||
       v.text.toLowerCase().includes(q);
     if (!hit) continue;
     out.push({
@@ -126,7 +127,8 @@ export function PipeField({ multiline, ...props }: FieldProps & { multiline?: bo
       }
       if (e.key === 'Enter' || e.key === 'Tab') {
         e.preventDefault();
-        insert(list[active]!);
+        const picked = list[active];
+        if (picked) insert(picked);
         return;
       }
       if (e.key === 'Escape') {

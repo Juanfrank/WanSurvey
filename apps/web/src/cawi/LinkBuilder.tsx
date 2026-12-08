@@ -319,7 +319,9 @@ export function LinkBuilder({
               className={smallBtn}
               disabled={free.length === 0}
               onClick={() => {
-                setRows([...rows, { key: next, param: free[0]!.param, value: '' }]);
+                const [first] = free;
+                if (!first) return;
+                setRows([...rows, { key: next, param: first.param, value: '' }]);
                 setNext(next + 1);
               }}
             >

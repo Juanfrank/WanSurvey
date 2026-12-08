@@ -10,6 +10,7 @@ import { controlCls, FoldedHelp, smallBtn } from '../designer/fields.js';
 import { Button, Card, ErrorText, FileInput } from '../routes/ui.js';
 import { dateTime } from '../format.js';
 import { headerLooksPersonal } from '@wansurvey/schema/sampling';
+import { must } from '@wansurvey/schema';
 
 type FieldType = 'text' | 'number' | 'date' | 'code';
 type Column =
@@ -161,10 +162,13 @@ export function ImportTab({
   });
   const validate = useMutation({
     mutationFn: (m: Mapping) =>
-      api<Report>(`/projects/${projectId}/imports/${uploaded!.id}/mapping`, {
-        method: 'PUT',
-        body: m,
-      }),
+      api<Report>(
+        `/projects/${projectId}/imports/${must(uploaded, 'an uploaded file').id}/mapping`,
+        {
+          method: 'PUT',
+          body: m,
+        },
+      ),
     onSuccess: (r) => {
       setReport(r);
       setError(null);
@@ -173,12 +177,13 @@ export function ImportTab({
   });
   const commit = useMutation({
     mutationFn: async () => {
+      const { id } = must(uploaded, 'an uploaded file');
       // The skip-invalid choice is part of the stored mapping.
-      await api(`/projects/${projectId}/imports/${uploaded!.id}/mapping`, {
+      await api(`/projects/${projectId}/imports/${id}/mapping`, {
         method: 'PUT',
         body: mapping,
       });
-      return api<Record<string, number>>(`/projects/${projectId}/imports/${uploaded!.id}/commit`, {
+      return api<Record<string, number>>(`/projects/${projectId}/imports/${id}/commit`, {
         method: 'POST',
       });
     },
@@ -290,7 +295,7 @@ export function ImportTab({
               </thead>
               <tbody className="divide-y divide-slate-100 max-sm:flex max-sm:flex-col max-sm:gap-2 max-sm:divide-y-0">
                 {uploaded.headers.map((h, i) => {
-                  const c = mapping.columns[i]!;
+                  const c = must(mapping.columns[i], `the mapping of column ${i}`);
                   const target = targetOf(c);
                   return (
                     <tr

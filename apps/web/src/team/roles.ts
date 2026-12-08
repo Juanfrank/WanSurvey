@@ -1,3 +1,4 @@
+import { must } from '@wansurvey/schema';
 /** Pure rules of the people page: which role rows add nothing, and who matches the filters. */
 
 export interface Grant {
@@ -24,11 +25,13 @@ export function redundantRows(
   if (!permissions) return grants.map(() => null);
   const coveredBy = (i: number, j: number) => {
     if (j === i) return false;
-    const mine = permissions[grants[i]!.role];
-    const theirs = permissions[grants[j]!.role];
-    if (!mine || !theirs || !covers(grants[j]!, grants[i]!) || !within(mine, theirs)) return false;
+    const gi = must(grants[i], `role row ${i}`);
+    const gj = must(grants[j], `role row ${j}`);
+    const mine = permissions[gi.role];
+    const theirs = permissions[gj.role];
+    if (!mine || !theirs || !covers(gj, gi) || !within(mine, theirs)) return false;
     // Mutual cover (the same row twice, or roles equal here): the earlier one stays.
-    const mutual = covers(grants[i]!, grants[j]!) && within(theirs, mine);
+    const mutual = covers(gi, gj) && within(theirs, mine);
     return !mutual || j < i;
   };
   const flagged = grants.map((_, i) => grants.some((_, j) => coveredBy(i, j)));

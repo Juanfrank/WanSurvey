@@ -26,6 +26,7 @@ import { useTypeVars } from './context.js';
 import { controlCls, FieldError, Hint, inputCls, smallBtn } from './fields.js';
 import { readNames, testScope, testValue } from './testScope.js';
 import type { VarOption } from './vars.js';
+import { must } from '@wansurvey/schema';
 
 const TESTS: ConditionOp[] = ['answered', 'notAnswered', 'isDK', 'isRF'];
 const COMPARE: ConditionOp[] = ['==', '!=', '<', '<=', '>', '>='];
@@ -323,7 +324,7 @@ function GroupEditor({
                   if (to < 0 || to >= group.items.length) return;
                   const items = [...group.items];
                   const [x] = items.splice(i, 1);
-                  items.splice(to, 0, x!);
+                  items.splice(to, 0, must(x, `condition ${i} of the group`));
                   setGroup({ items });
                 }
               }}
@@ -419,7 +420,7 @@ function RowEditor({
   const setLeft = (left: Operand) => {
     const s = shapeOf(left, byName);
     const allowed = opsFor(left, s);
-    const op = allowed.includes(row.op) ? row.op : allowed[0]!;
+    const op = allowed.includes(row.op) ? row.op : must(allowed[0], 'an operator for the operand');
     onChange({ ...row, left, op, right: rightFor(op, row.right) });
   };
   const rightFor = (op: ConditionOp, current: Operand[]): Operand[] => {
@@ -784,7 +785,7 @@ function TryIt({
             const raw = values[name];
             const set = (x: string | string[]) => setValues((s) => ({ ...s, [name]: x }));
             const label = t('designer.cond.testValue', { name });
-            const isNs = name.includes('.') && ns.has(name.split('.')[0]!);
+            const isNs = name.includes('.') && ns.has(must(name.split('.')[0], 'a name prefix'));
             let input: ReactNode;
             if (v?.codes && (v.questionType === 'multi' || v.questionType === 'ranking')) {
               const sel = Array.isArray(raw) ? raw : [];

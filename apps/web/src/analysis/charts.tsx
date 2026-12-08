@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { locale, wordsLocale } from '../format.js';
+import { must } from '@wansurvey/schema';
 
 export const fmtPct = (lang: string, v: number | null | undefined, digits = 0) =>
   v === null || v === undefined
@@ -179,8 +180,8 @@ export function DayColumns({
           ))}
         </div>
         <div className="mt-1 flex justify-between text-xs text-slate-600">
-          <span>{short(days[0]!.day)}</span>
-          <span>{short(days[days.length - 1]!.day)}</span>
+          <span>{short(must(days[0], 'the first of the days drawn').day)}</span>
+          <span>{short(must(days.at(-1), 'the last of the days drawn').day)}</span>
         </div>
       </div>
       <details className="mt-1 text-sm">

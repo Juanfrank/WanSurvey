@@ -470,16 +470,16 @@ export function SettingsEditor({
                   const used = new Set((draft.quotas ?? []).map((q) => q.id));
                   let n = (draft.quotas ?? []).length + 1;
                   while (used.has(`quota${n}`)) n++;
-                  const first = variables.find((v) => v.codes);
+                  const first = variables.find((v) => v.codes?.length);
+                  const code = first?.codes?.[0];
                   set({
                     quotas: [
                       ...(draft.quotas ?? []),
                       {
                         id: `quota${n}`,
                         name: t('designer.settings.quotaDefault', { n }),
-                        when: first
-                          ? `${first.name} == ${JSON.stringify(first.codes![0]!.code)}`
-                          : 'true',
+                        when:
+                          first && code ? `${first.name} == ${JSON.stringify(code.code)}` : 'true',
                         max: 100,
                         disposition: 'QUOTA_FULL',
                       },

@@ -15,6 +15,7 @@ import {
   type DataColumn,
 } from '../routes/ui.js';
 import { locale } from '../format.js';
+import { must } from '@wansurvey/schema';
 
 export const FLAG_KINDS = [
   'speeding',
@@ -61,7 +62,7 @@ const BLOCK = 20;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const STATUSES = [
+const STATUSES: [string, ...string[]] = [
   'submitted,in_review',
   'submitted',
   'in_review',
@@ -154,10 +155,11 @@ function Queue({ projectId }: { projectId: string }) {
   const raw = useSearch({ from: '/app/projects/$projectId' });
   // Only values the queue can ask for: a mistyped link opens the whole queue, not an error.
   const search = {
-    interviewer: UUID.test(raw.interviewer ?? '') ? raw.interviewer!.toLowerCase() : undefined,
+    interviewer:
+      raw.interviewer && UUID.test(raw.interviewer) ? raw.interviewer.toLowerCase() : undefined,
     result: DISPOSITIONS.includes(raw.result ?? '') ? raw.result : undefined,
   };
-  const [status, setStatus] = useState(STATUSES[0]!);
+  const [status, setStatus] = useState(STATUSES[0]);
   // Part of the case's id; asked of the server once typing pauses.
   const [caseSearch, setCaseSearch] = useState('');
   const [term, setTerm] = useState('');
@@ -327,7 +329,7 @@ function Queue({ projectId }: { projectId: string }) {
             id: 'status',
             label: t('review.queue.status'),
             value: t(`review.queue.statuses.${status}`),
-            onRemove: () => setStatus(STATUSES[0]!),
+            onRemove: () => setStatus(STATUSES[0]),
           },
         ]
       : []),
@@ -630,7 +632,9 @@ function Coding({ projectId }: { projectId: string }) {
       api<CodingDetail & { changed: number }>(`/projects/${projectId}/coding/${current}/assign`, {
         method: 'POST',
         body: {
-          texts: detail.data!.texts.filter((x) => picked.has(x.key)).map((x) => x.text),
+          texts: must(detail.data, 'the texts to code')
+            .texts.filter((x) => picked.has(x.key))
+            .map((x) => x.text),
           code: code ? Number(code) : null,
         },
       }),

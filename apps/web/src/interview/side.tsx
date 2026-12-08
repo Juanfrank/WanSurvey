@@ -3,16 +3,17 @@ import type { Question } from '@wansurvey/schema';
 import type { TFunction } from 'i18next';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { must } from '@wansurvey/schema';
 
 const MASK = '•••';
 
 /** The variable name of an answer key (`HH[2].M_AGE` → `M_AGE`). */
-const nameOf = (key: string) => key.split('[', 1)[0]!.split('.').pop()!;
+const nameOf = (key: string) => key.replace(/\[.*$/s, '').replace(/^.*\./s, '');
 
 function questionOf(session: InterviewSession, name: string): Question | null {
   const info = own(session.compiled.vars, name);
   if (!info || info.kind !== 'question') return null;
-  return session.compiled.nodes[info.node]!.def as Question;
+  return must(session.compiled.nodes[info.node], `the node of question ${name}`).def as Question;
 }
 
 /** An answer as the interviewer reads it: option labels, special answers, scale points. */
@@ -40,7 +41,7 @@ export function fieldLabel(t: TFunction, key: string): string {
   const known = t(`interview.fields.${key.toLowerCase()}`, { defaultValue: none });
   if (known !== none) return known;
   const words = key.replace(/[_\-.]+/g, ' ').trim();
-  return words ? words[0]!.toUpperCase() + words.slice(1) : key;
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : key;
 }
 
 const prefilledCache = new WeakMap<object, Map<string, string>>();
@@ -54,7 +55,8 @@ function prefilledFrom(session: InterviewSession): Map<string, string> {
   for (const node of session.compiled.nodes) {
     if (node.kind !== 'question' || !node.name) continue;
     const m = /^\s*case\.([A-Za-z_][\w]*)\s*$/.exec((node.def as Question).prefill ?? '');
-    if (m && !out.has(m[1]!)) out.set(m[1]!, node.name);
+    const column = m?.[1];
+    if (column && !out.has(column)) out.set(column, node.name);
   }
   prefilledCache.set(session.compiled, out);
   return out;

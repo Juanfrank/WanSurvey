@@ -21,6 +21,7 @@ import {
 import { fmtNum, fmtPct } from './charts.js';
 import { ToplineItems, type ToplineItem } from './Topline.js';
 import { locale } from '../format.js';
+import { must } from '@wansurvey/schema';
 
 export interface DataFilters {
   questionnaireId?: string;
@@ -200,20 +201,22 @@ export function DataFilterFields({
   const { t } = useTranslation();
   const qs = useDataQuestionnaires(projectId);
   const [whereVar, whereCodes] = (value.where ?? ':').split(':');
+  const questionnaires = qs.data ?? [];
+  const firstQuestionnaire = questionnaires[0];
   return (
     // Under 600 px one field per line, each the whole width (R6): the filters' sheet and the
     // export drawer of a phone.
     <fieldset className="flex flex-wrap items-end gap-3 max-[599px]:flex-col max-[599px]:items-stretch max-[599px]:[&_select]:w-full max-[599px]:[&_input[type=date]]:w-full">
       <legend className="sr-only">{t('analysis.results.filters')}</legend>
-      {(qs.data?.length ?? 0) > 1 ? (
+      {firstQuestionnaire && questionnaires.length > 1 ? (
         <label className="flex flex-col gap-1">
           {t('analysis.results.questionnaire')}
           <select
             className={controlCls}
-            value={value.questionnaireId ?? qs.data![0]!.id}
+            value={value.questionnaireId ?? firstQuestionnaire.id}
             onChange={(e) => onChange({ ...value, questionnaireId: e.target.value, where: '' })}
           >
-            {qs.data!.map((q) => (
+            {questionnaires.map((q) => (
               <option key={q.id} value={q.id}>
                 {q.name} (v{q.version})
               </option>
@@ -442,8 +445,15 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
   const group = useId();
   const pcts = kind === 'col' ? x.colPercents : kind === 'row' ? x.rowPercents : x.totalPercents;
   const low = (n: number) => n > 0 && n < LOW_BASE;
+  const rowTotal = (i: number) => must(x.rowTotals[i], `the total of crosstab row ${i}`);
+  const rowCounts = (i: number) => must(x.counts[i], `the counts of crosstab row ${i}`);
+  const rowPcts = (i: number) => must(pcts[i], `the percentages of crosstab row ${i}`);
   const baseOf = (i: number, j: number) =>
-    kind === 'col' ? x.colTotals[j]! : kind === 'row' ? x.rowTotals[i]! : x.total;
+    kind === 'col'
+      ? must(x.colTotals[j], `the base of crosstab column ${j}`)
+      : kind === 'row'
+        ? rowTotal(i)
+        : x.total;
   const anyLow = (kind === 'col' ? x.colTotals : kind === 'row' ? x.rowTotals : [x.total]).some(
     low,
   );
@@ -456,13 +466,13 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
     const cols = x.col.categories.map((c) => c.label);
     return [
       [`${x.row.name} / ${x.col.name}`, ...cols, t('analysis.results.total')],
-      ...x.row.categories.map((r, i) => [r.label, ...x.counts[i]!, x.rowTotals[i]!]),
+      ...x.row.categories.map((r, i) => [r.label, ...rowCounts(i), rowTotal(i)]),
       [t('analysis.results.baseRow'), ...x.colTotals, x.total],
       [],
       [`% ${t(`analysis.results.pctKinds.${kind}`)}`, ...cols],
       ...x.row.categories.map((r, i) => [
         r.label,
-        ...pcts[i]!.map((v) => (v === null ? null : pct(v))),
+        ...rowPcts(i).map((v) => (v === null ? null : pct(v))),
       ]),
     ];
   };
@@ -567,7 +577,7 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
                   {r.label}
                 </th>
                 {x.col.categories.map((c, j) => {
-                  const v = pcts[i]![j] ?? null;
+                  const v = rowPcts(i)[j] ?? null;
                   return (
                     <td
                       key={c.code}
@@ -575,13 +585,13 @@ export function CrosstabTable({ x, lang }: { x: Crosstab; lang: string }) {
                     >
                       {fmtPct(lang, v === null ? null : v / 100)}
                       {star(baseOf(i, j))}{' '}
-                      <span className="text-slate-500">[{x.counts[i]![j]}]</span>
+                      <span className="text-slate-500">[{rowCounts(i)[j]}]</span>
                     </td>
                   );
                 })}
                 <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums">
                   {x.rowTotals[i]}
-                  {kind === 'row' ? star(x.rowTotals[i]!) : null}
+                  {kind === 'row' ? star(rowTotal(i)) : null}
                 </td>
               </tr>
             ))}
@@ -707,7 +717,7 @@ function ShareLinks({ projectId }: { projectId: string }) {
                     type="button"
                     className={smallBtn}
                     onClick={async () => {
-                      await clipboard()?.writeText(l.url!);
+                      if (l.url) await clipboard()?.writeText(l.url);
                       setCopied(l.id);
                     }}
                   >

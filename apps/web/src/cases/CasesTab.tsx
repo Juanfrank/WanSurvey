@@ -164,12 +164,13 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   // that moved between two blocks while they loaded shows once).
   const data = useMemo<CaseList | undefined>(() => {
     const pages = list.data?.pages;
-    if (!pages?.length) return undefined;
+    const first = pages?.[0];
+    if (!pages || !first) return undefined;
     const seen = new Set<string>();
     const rows = pages
       .flatMap((p) => p.rows)
       .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
-    return { ...pages[0]!, rows };
+    return { ...first, rows };
   }, [list.data]);
   const fields = useMemo(() => data?.fields ?? [], [data]);
   const shownNames = cols ?? fields.slice(0, MAX_FIELD_COLUMNS).map((f) => f.name);
@@ -474,6 +475,7 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
         <ul aria-label={t('cases.list.kpi.label')} className="flex flex-wrap gap-2">
           {kpis.map((k) => {
             const def = t(`cases.list.kpi.def.${k.key}`, { count: k.sub ?? 0 });
+            const kStatus = k.status;
             const body = (
               <>
                 <span className="text-xs font-medium text-slate-600">
@@ -490,13 +492,13 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
               'inline-flex h-full items-baseline gap-2 whitespace-nowrap rounded-lg border bg-white px-3 py-1.5 text-left shadow-sm pointer-coarse:min-h-11 pointer-coarse:items-center';
             return (
               <li key={k.key} data-kpi={k.key}>
-                {k.status ? (
+                {kStatus ? (
                   <button
                     type="button"
-                    aria-pressed={status === k.status}
+                    aria-pressed={status === kStatus}
                     title={`${def}. ${t('cases.list.kpi.filterBy')}`}
                     className={`${pill} border-slate-200 hover:border-indigo-400 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50`}
-                    onClick={() => setStatus(status === k.status ? '' : k.status!)}
+                    onClick={() => setStatus(status === kStatus ? '' : kStatus)}
                   >
                     {body}
                   </button>

@@ -7,8 +7,8 @@ export type PublicRoute = { page: 's' | 'o' | 'f' | 'u'; param: string } | null;
 
 export function matchPublic(pathname: string): PublicRoute {
   const m = /^\/(s|o|f|u)\/([^/]+)\/?$/.exec(pathname);
-  if (!m) return null;
-  let param = m[2]!;
+  let param = m?.[2];
+  if (!m || param === undefined) return null;
   try {
     param = decodeURIComponent(param);
   } catch {

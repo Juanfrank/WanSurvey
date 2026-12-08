@@ -25,6 +25,7 @@ import { useMe } from '../routes/AppLayout.js';
 import { Button, PageHeader } from '../routes/ui.js';
 import { FlagChips, minutes } from './ReviewTab.js';
 import { locale } from '../format.js';
+import { must } from '@wansurvey/schema';
 
 type To = 'in_review' | 'approved' | 'returned' | 'rejected';
 
@@ -80,10 +81,7 @@ interface Detail {
 
 export function shownValue(v: unknown, session: InterviewSession, key: string): string {
   if (v === null || v === undefined || v === '') return '—';
-  const name = key
-    .replace(/\[\d+\]/g, '')
-    .split('.')
-    .pop()!;
+  const name = key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
   if (typeof v === 'object' && '$special' in v)
     return session.specialLabel((v as { $special: 'DK' }).$special);
   if (typeof v === 'number' || typeof v === 'string') {
@@ -610,12 +608,11 @@ function CorrectDialog({
   onDone(message: Note): unknown;
 }) {
   const { t } = useTranslation();
-  const name = variable
-    .replace(/\[\d+\]/g, '')
-    .split('.')
-    .pop()!;
+  const name = variable.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
   const info = own(compiled.vars, name);
-  const q = info ? (compiled.nodes[info.node]!.def as Question) : null;
+  const q = info
+    ? (must(compiled.nodes[info.node], `the node of question ${name}`).def as Question)
+    : null;
   const options =
     q && (q.type === 'single' || q.type === 'multi') ? session.optionsFor(variable).options : [];
   const current = session.getAnswer(variable);
@@ -740,7 +737,9 @@ function AudioPlayer({ projectId, interviewId }: { projectId: string; interviewI
   });
   const [i, setI] = useState(0);
   const segments = q.data ?? [];
-  if (!may || !segments.length) return null;
+  // The part playing; none when the list came back shorter than the part reached.
+  const current = segments[i];
+  if (!may || !current) return null;
   const seconds = Math.round(segments.reduce((n, s) => n + s.durationMs, 0) / 1000);
   return (
     <section
@@ -753,11 +752,11 @@ function AudioPlayer({ projectId, interviewId }: { projectId: string; interviewI
         {t('review.audio.length', { parts: segments.length, seconds })}
       </span>
       <audio
-        key={segments[i]!.segment}
+        key={current.segment}
         controls
         autoPlay={i > 0}
         preload="none"
-        src={`/api/v1/projects/${projectId}/interviews/${interviewId}/audio/${segments[i]!.segment}`}
+        src={`/api/v1/projects/${projectId}/interviews/${interviewId}/audio/${current.segment}`}
         onEnded={() => setI((n) => (n + 1 < segments.length ? n + 1 : n))}
       />
       <span className="text-sm tabular-nums">

@@ -779,7 +779,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
       api<WaveLink[]>(linksPage(projectId, wave.id, pageParam, LINKS_PAGE)),
     initialPageParam: null as WaveLink | null,
     // A full page may have more behind it: the next starts after its last link.
-    getNextPageParam: (last) => (last.length === LINKS_PAGE ? last[last.length - 1]! : null),
+    getNextPageParam: (last) => (last.length === LINKS_PAGE ? (last.at(-1) ?? null) : null),
     // Each listing is logged: fetched when opened, not again on every focus of the window.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -799,8 +799,8 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
           linksPage(projectId, wave.id, after, LINKS_FILE_PAGE, true),
         );
         for (const l of page) all.push(l);
-        if (page.length < LINKS_FILE_PAGE) break;
-        after = page[page.length - 1]!;
+        after = page.at(-1) ?? null;
+        if (!after || page.length < LINKS_FILE_PAGE) break;
       }
     } catch (e) {
       setProblem({ error: e });

@@ -28,13 +28,14 @@ export function FieldLabels({
   const [note, setNote] = useNote();
   const save = useMutation({
     mutationFn: async () => {
-      const changed = fields.filter(
-        (f) => draft[f.name] !== undefined && draft[f.name]!.trim() !== (f.label ?? ''),
-      );
-      for (const f of changed)
+      const changed = fields.flatMap((f) => {
+        const label = draft[f.name]?.trim();
+        return label !== undefined && label !== (f.label ?? '') ? [{ f, label }] : [];
+      });
+      for (const { f, label } of changed)
         await api(`/projects/${projectId}/sample-fields/${encodeURIComponent(f.name)}`, {
           method: 'PUT',
-          body: { label: draft[f.name]!.trim() || null },
+          body: { label: label || null },
         });
       return changed.length;
     },

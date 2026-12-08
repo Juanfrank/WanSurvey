@@ -46,11 +46,11 @@ export function ScanPanel({
   });
   if (!info.data || !currentKey) return null;
   // Questions in a roster are shown as the roster's area.
-  const name = currentKey.split('[', 1)[0]!;
+  const name = currentKey.replace(/\[.*$/s, '');
   const q = info.data.questions[name];
   const projectId = info.data.projectId;
   // The questions left for this round, in the order they come: where the current one is.
-  const pending = pathKeys.filter((k) => info.data.questions[k.split('[', 1)[0]!]?.issue);
+  const pending = pathKeys.filter((k) => info.data.questions[k.replace(/\[.*$/s, '')]?.issue);
   const at = pending.indexOf(currentKey);
   return (
     <section

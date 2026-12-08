@@ -29,6 +29,7 @@ import {
   flushSegments,
   recorderMime,
 } from './audio.js';
+import { must } from '@wansurvey/schema';
 
 export interface InterviewPayload {
   interview: {
@@ -306,7 +307,7 @@ export function useInterview(id: string) {
     (type: string, payloadData: Record<string, unknown> = {}): NewOp => ({
       kind: 'paradata',
       type,
-      ...ref.current!.clock.at(),
+      ...must(ref.current, 'a loaded interview').clock.at(),
       payload: payloadData,
     }),
     [],
@@ -571,7 +572,7 @@ export function useInterview(id: string) {
    * the next sync: `queued`.
    */
   const submit = useCallback(async (): Promise<{ status: string; disposition: string | null }> => {
-    const r = ref.current!;
+    const r = must(ref.current, 'a loaded interview');
     if (payload?.settings?.capi?.gps === 'start_end' && payload.interview.mode === 'CAPI')
       record([paradata('gps', { when: 'end', ...(await position()) })]);
     // The recording ends with the interview; what is on the device goes up when it can.

@@ -8,6 +8,7 @@ import type {
   Section,
 } from '@wansurvey/schema';
 import { renameInExpression, renameInTemplate } from '@wansurvey/logic';
+import { must } from '@wansurvey/schema';
 
 /**
  * Pure edits on a questionnaire draft, addressed by item/section id. Every function returns a
@@ -42,8 +43,7 @@ export const isSection = (n: TreeNode): n is Section => !('kind' in n);
 
 export function locate(draft: Draft, id: string): Located | null {
   const walk = (list: TreeNode[], parentId: string | null, depth: number): Located | null => {
-    for (let i = 0; i < list.length; i++) {
-      const node = list[i]!;
+    for (const [i, node] of list.entries()) {
       if (node.id === id) return { node, siblings: list, index: i, parentId, depth };
       if (hasItems(node)) {
         const hit = walk(node.items, node.id, depth + 1);
@@ -91,8 +91,8 @@ export function move(draft: Draft, id: string, delta: -1 | 1): Draft {
     if (!at) return;
     const to = at.index + delta;
     if (to < 0 || to >= at.siblings.length) return;
-    const [n] = at.siblings.splice(at.index, 1);
-    at.siblings.splice(to, 0, n!);
+    at.siblings.splice(at.index, 1);
+    at.siblings.splice(to, 0, at.node);
   });
 }
 
@@ -101,7 +101,7 @@ export function indent(draft: Draft, id: string): Draft {
   return edit(draft, (d) => {
     const at = locate(d, id);
     if (!at || isSection(at.node) || at.index === 0) return;
-    const prev = at.siblings[at.index - 1]!;
+    const prev = must(at.siblings[at.index - 1], `the item before ${id}`);
     if (isSection(prev) || !hasItems(prev)) return;
     at.siblings.splice(at.index, 1);
     prev.items.push(at.node);
@@ -113,7 +113,7 @@ export function outdent(draft: Draft, id: string): Draft {
   return edit(draft, (d) => {
     const at = locate(d, id);
     if (!at || isSection(at.node) || at.parentId === null) return;
-    const parent = locate(d, at.parentId)!;
+    const parent = must(locate(d, at.parentId), `the parent ${at.parentId} of ${id}`);
     if (isSection(parent.node)) return;
     at.siblings.splice(at.index, 1);
     parent.siblings.splice(parent.index + 1, 0, at.node);
@@ -166,9 +166,11 @@ export function dropPlace(
 export function moveTo(draft: Draft, id: string, parentId: string | null, index: number): Draft {
   if (!canMoveTo(draft, id, parentId)) return draft;
   return edit(draft, (d) => {
-    const at = locate(d, id)!;
+    const at = must(locate(d, id), `item ${id} to move`);
     const target: TreeNode[] =
-      parentId === null ? d.sections : (locate(d, parentId)!.node as { items: TreeNode[] }).items;
+      parentId === null
+        ? d.sections
+        : (must(locate(d, parentId), `the target ${parentId}`).node as { items: TreeNode[] }).items;
     let to = Math.max(0, Math.min(index, target.length));
     if (target === at.siblings && at.index < to) to -= 1;
     at.siblings.splice(at.index, 1);
@@ -304,7 +306,7 @@ export function addNotice(draft: Draft): { draft: Draft; newId: string } {
     const nameVar = freshName(used, 'NOTICE_ACCEPT');
     used.add(nameVar);
     newId = textId;
-    d.sections[0]!.items.unshift(
+    must(d.sections[0], 'the first section').items.unshift(
       { kind: 'static', id: textId, role: 'consent', text: by(NOTICE_TEXT) },
       {
         kind: 'question',
@@ -338,7 +340,7 @@ export function addAgeScreen(draft: Draft, minAge: number): { draft: Draft; newI
     const id = freshName(used, 'AGE_SCREEN');
     used.add(id);
     newId = id;
-    const items = d.sections[0]!.items;
+    const items = must(d.sections[0], 'the first section').items;
     // After the notice's refusing question when the questionnaire opens with one.
     const at = items.findIndex(
       (it) =>
@@ -453,7 +455,7 @@ export function insert(
     }
     const at = afterId ? locate(d, afterId) : null;
     if (!at) {
-      (d.sections[d.sections.length - 1]!.items as TreeNode[]).push(node);
+      (must(d.sections.at(-1), 'a section to put the item in').items as TreeNode[]).push(node);
       return;
     }
     if (hasItems(at.node) && (opts.inside || isSection(at.node))) {
@@ -526,7 +528,8 @@ export function libraryContentOf(draft: Draft, id: string): LibraryContent | nul
   const sets: Record<string, AnswerOption[]> = {};
   const walk = (n: TreeNode) => {
     const set = (n as { answerSetId?: string }).answerSetId;
-    if (set && draft.answerSets?.[set]) sets[set] = draft.answerSets[set]!;
+    const options = set ? draft.answerSets?.[set] : undefined;
+    if (set && options) sets[set] = options;
     if (hasItems(n)) n.items.forEach(walk);
   };
   walk(node);
@@ -573,7 +576,7 @@ export function insertFromLibrary(
       }
     } else scratch = updateNode(scratch, node.id, (n) => ({ ...n, id: fresh }));
   }
-  let node = scratch.sections[0]!.items[0]!;
+  let node = must(scratch.sections[0]?.items[0], 'the library entry in its scratch copy');
 
   // Answer sets: same name and content reuses it; a different set with the name is renamed.
   const sets = { ...(draft.answerSets ?? {}) };
@@ -595,7 +598,7 @@ export function insertFromLibrary(
   const placed = edit({ ...draft, answerSets: sets }, (d) => {
     const at = afterId ? locate(d, afterId) : null;
     if (!at) {
-      (d.sections[d.sections.length - 1]!.items as TreeNode[]).push(node);
+      (must(d.sections.at(-1), 'a section to put the item in').items as TreeNode[]).push(node);
       return;
     }
     if (hasItems(at.node) && (opts.inside || isSection(at.node))) {

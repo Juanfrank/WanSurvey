@@ -96,7 +96,10 @@ function PublicApp() {
 }
 
 export function startPublic() {
-  createRoot(document.getElementById('root')!).render(
+  // Checked here rather than with `must`, which would bring @wansurvey/schema into this entry.
+  const root = document.getElementById('root');
+  if (!root) throw new Error('Expected the page to have a #root element');
+  createRoot(root).render(
     <StrictMode>
       <PublicApp />
     </StrictMode>,

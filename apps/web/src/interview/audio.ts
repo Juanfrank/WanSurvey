@@ -230,10 +230,9 @@ export class IdbSegmentStore implements SegmentStore {
 export async function drawnLocally(interviewId: string, samplePercent: number): Promise<boolean> {
   if (samplePercent <= 0) return false;
   if (samplePercent >= 100) return true;
-  const d = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(interviewId)),
-  );
-  const n = ((d[0]! << 24) | (d[1]! << 16) | (d[2]! << 8) | d[3]!) >>> 0;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(interviewId));
+  // The first four bytes, big-endian, as an unsigned number.
+  const n = new DataView(digest).getUint32(0);
   return n % 100 < samplePercent;
 }
 

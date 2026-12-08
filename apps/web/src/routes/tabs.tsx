@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { documentFonts } from '../browser.js';
 import { MoreMenu, type MenuEntry } from './MoreMenu.js';
 import { useMedia } from './SideDrawer.js';
+import { must } from '@wansurvey/schema';
 
 /** First level: underlined tabs across the page. */
 export const tabCls =
@@ -332,19 +333,22 @@ export function useOverflowFit<T extends FitItem>(
   const count = items.length + 1 + (trailing === undefined ? 0 : 1);
   const known = sizes.length === count && sizes.every((s) => s > 0);
   if (known && Number.isFinite(width)) {
-    const w = (x: T) => sizes[items.indexOf(x)]! + gap;
+    // Every entry is measured (`known`): the entries, then "More", then the link.
+    const sizeAt = (i: number) => must(sizes[i], `the measured width of entry ${i}`);
+    const w = (x: T) => sizeAt(items.indexOf(x)) + gap;
+    const moreSize = sizeAt(items.length);
     const all = kept.reduce((a, x) => a + w(x), 0);
-    const trail = trailing === undefined ? 0 : sizes[items.length + 1]! + gap;
+    const trail = trailing === undefined ? 0 : sizeAt(items.length + 1) + gap;
     const active = kept.find((x) => x.value === value);
-    need = (active ? w(active) : 0) + sizes[items.length]! + gap;
+    need = (active ? w(active) : 0) + moreSize + gap;
     // The link stays in the row only beside every entry (and "More", for a seldom used one);
     // otherwise it goes in "More".
-    const moreW = kept.length < items.length ? sizes[items.length]! + gap : 0;
+    const moreW = kept.length < items.length ? moreSize + gap : 0;
     if (all + moreW + trail > width) trailingShown = false;
     // "More" is there for a seldom used tab, for the link, or for tabs that do not fit.
     if (kept.length < items.length || (trailing !== undefined && !trailingShown) || all > width) {
       // Room for "More", then the open entry, then the others in order while they fit.
-      let left = width - sizes[items.length]! - gap;
+      let left = width - moreSize - gap;
       if (active) left -= w(active);
       const fit = new Set(active ? [active.value] : []);
       for (const x of kept) {

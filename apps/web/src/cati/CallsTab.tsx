@@ -316,6 +316,7 @@ export function CallsTab({
   }, [busy]);
 
   const interrupted = served?.attempt.outcome === 'answered';
+  const interruptedInterviewId = served?.attempt.interviewId;
   const choices = interrupted ? INTERRUPTED : [...CALL_OUTCOMES];
   const tz = served?.case.timezone ?? 'UTC';
   const hours = served?.callingHours ?? { from: '09:00', to: '21:00' };
@@ -724,13 +725,13 @@ export function CallsTab({
             {interrupted ? (
               <div className="flex flex-col items-start gap-2 rounded-md bg-amber-50 p-3 text-sm">
                 <p>{t('cati.interrupted')}</p>
-                {served.attempt.interviewId ? (
+                {interruptedInterviewId ? (
                   <Button
                     type="button"
                     onClick={() =>
                       void navigate({
                         to: '/projects/$projectId/interviews/$interviewId',
-                        params: { projectId, interviewId: served.attempt.interviewId! },
+                        params: { projectId, interviewId: interruptedInterviewId },
                       })
                     }
                   >

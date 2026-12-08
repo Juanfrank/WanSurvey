@@ -11,6 +11,7 @@ import { startInterview } from '../interview/useInterview.js';
 import { Dialog } from '../designer/Dialog.js';
 import { Button, DataTable, type DataColumn } from '../routes/ui.js';
 import { timeOnly } from '../format.js';
+import { must } from '@wansurvey/schema';
 
 interface QuestionnaireRow {
   id: string;
@@ -223,7 +224,11 @@ export function StartInterviewButton({
   const go = async () => {
     setBusy(true);
     try {
-      await open(target.caseId, usable[0]!.id, offered[0] ?? 'CAPI');
+      await open(
+        target.caseId,
+        must(usable[0], 'a questionnaire to start').id,
+        offered[0] ?? 'CAPI',
+      );
     } catch (e) {
       onError(e);
       setBusy(false);
@@ -345,6 +350,25 @@ export function InterviewHistory({ projectId, caseId }: { projectId: string; cas
     queryKey: ['case-interviews', caseId],
     queryFn: () => api<HistoryRow[]>(`/projects/${projectId}/cases/${caseId}/interviews`),
   });
+  const toColumn: DataColumn<Change> = {
+    id: 'to',
+    header: t('interview.to'),
+    maxWidth: '14rem',
+    title: (e) =>
+      e.reason
+        ? `${show(e.newValue)} (${t(`interview.reason.${e.reason}`, { defaultValue: e.reason })})`
+        : show(e.newValue),
+    cell: (e) => (
+      <>
+        {show(e.newValue)}
+        {e.reason ? (
+          <span className="ml-1 text-slate-600">
+            ({t(`interview.reason.${e.reason}`, { defaultValue: e.reason })})
+          </span>
+        ) : null}
+      </>
+    ),
+  };
   const historyColumns: DataColumn<Change>[] = [
     {
       id: 'variable',
@@ -354,25 +378,7 @@ export function InterviewHistory({ projectId, caseId }: { projectId: string; cas
       title: (e) => e.variable,
     },
     { id: 'from', header: t('interview.from'), maxWidth: '14rem', cell: (e) => show(e.oldValue) },
-    {
-      id: 'to',
-      header: t('interview.to'),
-      maxWidth: '14rem',
-      title: (e) =>
-        e.reason
-          ? `${show(e.newValue)} (${t(`interview.reason.${e.reason}`, { defaultValue: e.reason })})`
-          : show(e.newValue),
-      cell: (e) => (
-        <>
-          {show(e.newValue)}
-          {e.reason ? (
-            <span className="ml-1 text-slate-600">
-              ({t(`interview.reason.${e.reason}`, { defaultValue: e.reason })})
-            </span>
-          ) : null}
-        </>
-      ),
-    },
+    toColumn,
     { id: 'when', header: t('interview.when'), cell: (e) => timeOnly(e.at) },
     { id: 'who', header: t('interview.who'), priority: 2, cell: (e) => e.by ?? e.source },
   ];
@@ -417,8 +423,7 @@ export function InterviewHistory({ projectId, caseId }: { projectId: string; cas
                       <>
                         <p className="break-words">
                           {show(e.oldValue)} <span aria-hidden="true">→</span>
-                          <span className="sr-only">{t('interview.to')}</span>{' '}
-                          {historyColumns[2]!.cell(e)}
+                          <span className="sr-only">{t('interview.to')}</span> {toColumn.cell(e)}
                         </p>
                         <p className="text-xs text-slate-600">
                           {timeOnly(e.at)} · {e.by ?? e.source}

@@ -6,6 +6,7 @@ import {
   type Role,
   grantReaches,
   type ProjectGrant,
+  must,
 } from '@wansurvey/schema';
 import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -190,10 +191,10 @@ export function HomePage() {
     <div className="flex flex-col gap-4">
       <PageHeader title={t('home.welcome', { name })} />
       {isAdmin && members.data ? <AdminPending members={members.data} /> : null}
-      {working.length ? (
+      {working.length && summary.data ? (
         <MyDay
           projects={working}
-          summary={summary.data!}
+          summary={summary.data}
           goal={myGoal}
           canCall={(id) => {
             const modes = rows.find((p) => p.id === id)?.modesEnabled ?? [];
@@ -375,7 +376,7 @@ function MyDay({
         )}
         <ul className="divide-y divide-slate-100">
           {projects.map((p) => {
-            const m = mine(p.id)!;
+            const m = must(mine(p.id), `the figures of project ${p.id}`);
             const g = goal(p.id);
             return (
               <li key={p.id} className="flex flex-col gap-1 py-2" data-testid="home-day-project">
@@ -610,7 +611,10 @@ function Portfolio({
     active: t('home.portfolio.activeNow'),
   };
   const pair = (id: string, p: ProjectRow) => {
-    const c = columns.find((x) => x.id === id)!;
+    const c = must(
+      columns.find((x) => x.id === id),
+      `the column ${id}`,
+    );
     return (
       <div key={id} className="contents">
         <dt className="text-slate-600">{full[id] ?? c.header}</dt>

@@ -419,7 +419,7 @@ export function LocalizedField({
         </p>
       ) : null}
       {hint ? <Hint id={`${id}-hint`}>{hint}</Hint> : null}
-      {missing.length && (value?.[shown[0]!] ?? '').trim() ? (
+      {missing.length && shown[0] !== undefined && (value?.[shown[0]] ?? '').trim() ? (
         // A warning: never folded.
         <p className="text-xs text-slate-600">
           {t('designer.missingTranslation', { langs: missing.join(', ') })}

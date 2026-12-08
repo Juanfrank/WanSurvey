@@ -4,7 +4,7 @@ function cells(line: string, sep: string): string[] {
   let cur = '';
   let quoted = false;
   for (let i = 0; i < line.length; i++) {
-    const c = line[i]!;
+    const c = line.charAt(i);
     if (quoted) {
       if (c === '"' && line[i + 1] === '"') {
         cur += '"';
@@ -30,8 +30,8 @@ export function parseTable(text: string): Record<string, string>[] {
   const lines = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
     .split(/\r?\n/)
     .filter((l) => l.trim());
-  if (lines.length < 2) return [];
-  const head = lines[0]!;
+  const [head] = lines;
+  if (head === undefined || lines.length < 2) return [];
   const sep = [',', ';', '\t'].reduce((best, s) =>
     head.split(s).length > head.split(best).length ? s : best,
   );

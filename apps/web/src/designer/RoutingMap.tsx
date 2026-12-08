@@ -8,6 +8,7 @@ import { iconKeyOf, KindIcon } from './kinds.js';
 import { isSection, locate, type Draft } from './tree.js';
 import { assignLanes, logicSummary, type Routing } from './useRouting.js';
 import { nodeLabel } from './vars.js';
+import { must } from '@wansurvey/schema';
 
 const END_ID = '__END';
 const LANE = 14;
@@ -86,7 +87,8 @@ export function RoutingMap({
             p = routing.byId.get(p)?.parentId ?? null;
           if (p) out.push({ from: n.id, to: p, kind: 'row', label });
         } else if (typeof s.target === 'number') {
-          out.push({ from: n.id, to: nodes[s.target]!.id, kind: 'skip', label });
+          const to = must(nodes[s.target], `routing node ${s.target}`).id;
+          out.push({ from: n.id, to, kind: 'skip', label });
         }
       }
     }
@@ -112,7 +114,8 @@ export function RoutingMap({
     const measure = () => {
       const y: Record<string, number> = {};
       el.querySelectorAll<HTMLElement>('[data-card]').forEach((c) => {
-        y[c.dataset.card!] = c.offsetTop + Math.min(c.offsetHeight / 2, 18);
+        const card = c.dataset.card;
+        if (card !== undefined) y[card] = c.offsetTop + Math.min(c.offsetHeight / 2, 18);
       });
       setGeo({ y, width: el.clientWidth });
     };
@@ -241,7 +244,7 @@ export function RoutingMap({
             const y1 = geo.y[a.to];
             if (y0 === undefined || y1 === undefined) return null;
             const x = 4;
-            const bulge = 14 + lanes[i]! * LANE;
+            const bulge = 14 + must(lanes[i], `the lane of arc ${i}`) * LANE;
             const hot = active !== null && (a.from === active || a.to === active);
             return (
               <path
@@ -481,7 +484,10 @@ function CardPreview({
   onOpen(id: string): void;
 }) {
   const { t } = useTranslation();
-  const node = locate(draft, nodeId)!.node;
+  // The item may be gone (deleted, or undone) while its card is still open.
+  const found = locate(draft, nodeId);
+  if (!found) return null;
+  const { node } = found;
   const scripts = (draft.scripts ?? []).filter(
     (s) =>
       (s.anchor.at === 'item' && s.anchor.itemId === nodeId) ||
