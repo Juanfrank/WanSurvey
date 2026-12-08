@@ -37,8 +37,8 @@ const ALLOWED: Record<string, string> = {
   // The type of question the feedback form uses, as the questionnaire language calls it.
   'apps/web/src/feedback/FeedbackDesigner.tsx|text|LIKERT': 'technical: question type',
   // Placeholders that show the syntax of a field: an expression, a parameter, a language tag.
-  'apps/web/src/cases/SamplingTab.tsx|attr|case.sex == 2': 'syntax example',
-  'apps/web/src/cases/SamplingTab.tsx|attr|case.age >= 18': 'syntax example',
+  'apps/web/src/cases/sampling/QuotasEditor.tsx|attr|case.sex == 2': 'syntax example',
+  'apps/web/src/cases/sampling/EligibilityFields.tsx|attr|case.age >= 18': 'syntax example',
   'apps/web/src/papi/PaperTab.tsx|attr|case.region == 1': 'syntax example',
   'apps/web/src/cawi/CawiTab.tsx|attr|https://': 'syntax example',
   'apps/web/src/cawi/CawiTab.tsx|attr|sede=2': 'syntax example',
