@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { contactSeal } from '../common/keys.js';
 import { CHUNK, MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
@@ -7,8 +7,11 @@ import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { refreshDue } from '../cases/due.js';
 import { readJson } from '../db/mssql/json.js';
+
+type Case = Selectable<MssqlSchema['cases']>;
 
 /**
  * The database side of sample imports and the sampling selector, whichever engine runs (the
@@ -292,23 +295,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     super(mtx, tenant, store);
   }
 
-  private planView(r: {
-    id: string;
-    project_id: string;
-    questionnaire_id: string | null;
-    source: string;
-    design: string;
-    size: string;
-    eligibility: string | null;
-    exclusions: string | null;
-    quotas: string;
-    substitution: string;
-    cross_checks: string;
-    seed: string;
-    status: string;
-    result: string | null;
-    selected_at: Date | null;
-  }): PlanView {
+  private planView(r: Selectable<MssqlSchema['sampling_plans']>): PlanView {
     return {
       id: low(r.id),
       projectId: low(r.project_id),
@@ -331,7 +318,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   async plan(projectId: string, q: string | null, lock = false) {
     const hint = ksql.raw(lock ? 'WITH (UPDLOCK, ROWLOCK)' : '');
     const where = q === null ? ksql`questionnaire_id IS NULL` : ksql`questionnaire_id = ${q}`;
-    const res = await ksql<Parameters<MssqlSampleTx['planView']>[0]>`
+    const res = await ksql<Selectable<MssqlSchema['sampling_plans']>>`
       SELECT * FROM sampling_plans ${hint}
       WHERE project_id = ${projectId} AND ${where}`.execute(this.mtx);
     const r = res.rows[0];
@@ -465,7 +452,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async withdrawUnworked(projectId: string, questionnaireId: string | null) {
-    const res = await ksql<{ id: string }>`
+    const res = await ksql<Pick<Case, 'id'>>`
       UPDATE c SET status = 'withdrawn', updated_at = SYSDATETIMEOFFSET()
       OUTPUT inserted.id
       FROM cases c
@@ -657,12 +644,9 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async lockCase(projectId: string, id: string) {
-    const res = await ksql<{
-      id: string;
-      questionnaire_id: string | null;
-      disposition: string | null;
-      frame_unit_id: string | null;
-    }>`SELECT id, questionnaire_id, disposition, frame_unit_id
+    const res = await ksql<
+      Pick<Case, 'id' | 'questionnaire_id' | 'disposition' | 'frame_unit_id'>
+    >`SELECT id, questionnaire_id, disposition, frame_unit_id
        FROM cases WITH (UPDLOCK, ROWLOCK) WHERE id = ${id} AND project_id = ${projectId}`.execute(
       this.mtx,
     );
@@ -707,7 +691,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
         prob: r.inclusionProb ?? null,
         weight: r.baseWeight ?? null,
       }));
-      const res = await ksql<{ id: string; external_id: string; frame_unit_id: string | null }>`
+      const res = await ksql<Pick<Case, 'id' | 'external_id' | 'frame_unit_id'>>`
         DECLARE @out TABLE (id uniqueidentifier, external_id nvarchar(450), frame_unit_id uniqueidentifier);
         INSERT INTO cases (id, tenant_id, project_id, questionnaire_id, external_id, sample,
           sample_pii, sample_pii_index, priority, mode_preference, import_id, frame_unit_id,
@@ -816,7 +800,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     since: Date,
   ) {
     const list = ksql.join(results.map((r) => ksql`${r}`));
-    const res = await ksql<{ id: string; sample: string; sample_pii_index: string | null }>`
+    const res = await ksql<Pick<Case, 'id' | 'sample' | 'sample_pii_index'>>`
       SELECT c.id, c.sample, c.sample_pii_index FROM cases c
       WHERE ${scope === 'project' ? ksql`c.project_id = ${projectId}` : ksql`1 = 1`}
         AND (EXISTS (SELECT 1 FROM interviews i WHERE i.case_id = c.id
@@ -851,23 +835,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     return out;
   }
 
-  private importView(r: {
-    id: string;
-    project_id: string;
-    questionnaire_id: string | null;
-    file_name: string;
-    size: number;
-    sha256: string;
-    headers: string;
-    mapping: string | null;
-    status: string;
-    report: string | null;
-    rows: number;
-    target: string;
-    source_label: string | null;
-    created_at: Date;
-    committed_at: Date | null;
-  }): ImportView {
+  private importView(r: Selectable<MssqlSchema['sample_imports']>): ImportView {
     return {
       id: low(r.id),
       projectId: low(r.project_id),
@@ -888,7 +856,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async importRow(projectId: string, id: string, lock = false) {
-    const res = await ksql<Parameters<MssqlSampleTx['importView']>[0]>`
+    const res = await ksql<Selectable<MssqlSchema['sample_imports']>>`
       SELECT * FROM sample_imports ${ksql.raw(lock ? 'WITH (UPDLOCK, ROWLOCK)' : '')}
       WHERE id = ${id} AND project_id = ${projectId}`.execute(this.mtx);
     const r = res.rows[0];

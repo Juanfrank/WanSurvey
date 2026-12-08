@@ -1,5 +1,6 @@
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { COUNTED } from '../review/review-store.mssql.js';
 import { dayBounds, localDay, nextDay } from './zoned-day.js';
 
@@ -85,16 +86,16 @@ export class StatsStore {
     tx: MssqlTx,
     v: { projectId: string; from?: string; to?: string; mode?: string; interviewerId?: string },
   ) {
-    const res = await sql<{
-      day: string;
-      mode: string;
-      interviewer_id: string | null;
-      submitted: number;
-      completes: number;
-      approved: number;
-      rejected: number;
-      active_ms: number;
-    }>`
+    const res = await sql<
+      Pick<
+        Selectable<MssqlSchema['stats_daily']>,
+        'mode' | 'interviewer_id' | 'submitted' | 'completes' | 'approved' | 'rejected'
+      > & {
+        // The day as YYYY-MM-DD text; active_ms is a bigint, which the driver returns as a string.
+        day: string;
+        active_ms: string;
+      }
+    >`
       SELECT CONVERT(varchar(10), day, 23) AS day, mode, interviewer_id, submitted, completes,
         approved, rejected, active_ms
       FROM stats_daily
@@ -113,12 +114,13 @@ export class StatsStore {
 
   /** Totals of a project over a range of local days. */
   async totals(tx: MssqlTx, v: { projectId: string; from?: string; to?: string }) {
+    // NULL over no rows; the sum of active_ms (bigint) is a bigint, returned as a string.
     const res = await sql<{
       submitted: number | null;
       completes: number | null;
       approved: number | null;
       rejected: number | null;
-      active_ms: number | null;
+      active_ms: string | null;
     }>`
       SELECT SUM(submitted) AS submitted, SUM(completes) AS completes, SUM(approved) AS approved,
         SUM(rejected) AS rejected, SUM(active_ms) AS active_ms

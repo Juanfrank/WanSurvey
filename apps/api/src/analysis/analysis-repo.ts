@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ExportInterview } from '@wansurvey/exporters';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
@@ -9,6 +9,7 @@ import { COUNTED } from '../common/statuses.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { dayStart, nextDay } from '../stats/zoned-day.js';
 import { readJson } from '../db/mssql/json.js';
 
@@ -154,7 +155,12 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
   }
 
   async questionnairesWithVersions(projectId: string) {
-    const res = await ksql<{ id: string; name: string; version: number }>`
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['questionnaires']>, 'id' | 'name'> & {
+        // MAX over the questionnaire's versions, of which the JOIN keeps at least one.
+        version: number;
+      }
+    >`
       SELECT q.id, q.name, MAX(v.version) AS version
       FROM questionnaires q JOIN questionnaire_versions v ON v.questionnaire_id = q.id
       WHERE q.project_id = ${projectId}
@@ -206,7 +212,39 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
                  SUM(CASE WHEN type = 'warning_confirmed' THEN 1 ELSE 0 END) AS warnings
           FROM interview_paradata pd WHERE pd.interview_id = i.id) pd`
       : ksql``;
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<
+      Pick<
+        Selectable<MssqlSchema['interviews']>,
+        | 'id'
+        | 'case_id'
+        | 'mode'
+        | 'status'
+        | 'disposition'
+        | 'exit_reason'
+        | 'started_at'
+        | 'active_ms'
+        | 'language'
+        | 'answers'
+        | 'flags'
+      > &
+        Pick<Selectable<MssqlSchema['questionnaire_versions']>, 'version'> & {
+          // Only submitted interviews are read.
+          submitted_at: Date;
+          // The interviewer, the case and its frame unit are LEFT JOINs.
+          case_code: string | null;
+          interviewer: string | null;
+          role: string | null;
+          stratum: string | null;
+          prob: number | null;
+          weight: number | null;
+          // SUMs over the paradata: NULL without any, or without the paradata asked for.
+          back: number | null;
+          notes: number | null;
+          pauses: number | null;
+          warnings: number | null;
+          page_at: string;
+        }
+    >`
       SELECT ${page ? ksql`TOP (${page.size})` : ksql``}
              i.id, i.case_id, c.external_id AS case_code, i.mode, i.status, i.disposition, i.exit_reason,
              u.name AS interviewer, c.selection_role AS role, fu.stratum,
@@ -237,35 +275,36 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
         }
       ORDER BY i.submitted_at, i.id`.execute(this.xtx);
     const rows = res.rows.map((r) => ({
-      id: low(r.id as string),
-      caseId: r.case_id ? low(r.case_id as string) : null,
-      caseCode: r.case_code as string | null,
-      mode: r.mode as string,
-      status: r.status as string,
-      disposition: r.disposition as string | null,
-      exitReason: (r.exit_reason as string | null) ?? null,
-      interviewer: r.interviewer as string | null,
-      startedAt: r.started_at as Date,
-      submittedAt: r.submitted_at as Date | null,
-      activeMs: r.active_ms as number,
-      version: r.version as number,
-      language: r.language as string,
-      answers: readJson<Record<string, unknown>>(r.answers as string),
-      flags: readJson<Record<string, unknown>>(r.flags as string),
-      back: (r.back as number | null) ?? null,
-      notes: (r.notes as number | null) ?? null,
-      pauses: (r.pauses as number | null) ?? null,
-      warnings: (r.warnings as number | null) ?? null,
-      role: r.role as string | null,
-      stratum: r.stratum as string | null,
-      prob: r.prob as number | null,
-      weight: r.weight as number | null,
-      pageAt: r.page_at as string,
+      id: low(r.id),
+      caseId: r.case_id ? low(r.case_id) : null,
+      caseCode: r.case_code,
+      mode: r.mode,
+      status: r.status,
+      disposition: r.disposition,
+      exitReason: r.exit_reason,
+      interviewer: r.interviewer,
+      startedAt: r.started_at,
+      submittedAt: r.submitted_at,
+      activeMs: r.active_ms,
+      version: r.version,
+      language: r.language,
+      answers: readJson<Record<string, unknown>>(r.answers),
+      flags: readJson<Record<string, unknown>>(r.flags),
+      back: r.back,
+      notes: r.notes,
+      pauses: r.pauses,
+      warnings: r.warnings,
+      role: r.role,
+      stratum: r.stratum,
+      prob: r.prob,
+      weight: r.weight,
+      pageAt: r.page_at,
     }));
     return shape(rows, opts.paradata, page);
   }
 
   async dataStamp(projectId: string) {
+    // MAX over no rows is NULL.
     const a = await ksql<{ n: number; m: string | null }>`
       SELECT COUNT(*) AS n, CONVERT(varchar(40), MAX(updated_at), 127) AS m
       FROM interviews WHERE project_id = ${projectId}`.execute(this.xtx);

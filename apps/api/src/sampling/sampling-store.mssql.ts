@@ -269,7 +269,10 @@ export class SamplingStore {
         weight: c.weight,
         substituteFor: c.substituteFor ?? null,
       }));
-      const res = await sql<{ id: string; frame_unit_id: string }>`
+      // frame_unit_id is the unit's id here, never NULL.
+      const res = await sql<
+        Pick<Selectable<MssqlSchema['cases']>, 'id'> & { frame_unit_id: string }
+      >`
         DECLARE @out TABLE (id uniqueidentifier, frame_unit_id uniqueidentifier);
         INSERT INTO cases (id, tenant_id, project_id, questionnaire_id, external_id, sample,
           sample_pii, import_id, frame_unit_id, selection_role, substitute_for, inclusion_prob,
@@ -354,7 +357,7 @@ export class SamplingStore {
     tx: MssqlTx,
     v: { projectId: string; questionnaireId: string | null; count: number },
   ): Promise<string[]> {
-    const res = await sql<{ id: string }>`
+    const res = await sql<Pick<Selectable<MssqlSchema['frame_units']>, 'id'>>`
       WITH next AS (
         SELECT TOP (${v.count}) * FROM frame_units WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(frame_units_reserve_idx))
         WHERE project_id = ${v.projectId}
@@ -404,15 +407,12 @@ export class SamplingStore {
 
   /** Dates come back as `YYYY-MM-DD` text, not as instants. */
   async goals(tx: MssqlTx, projectId: string) {
-    const res = await sql<{
-      id: string;
-      user_id: string | null;
-      questionnaire_id: string | null;
-      frequency: string;
-      starts_on: string;
-      ends_on: string;
-      target: number;
-    }>`
+    const res = await sql<
+      Pick<
+        Selectable<MssqlSchema['interviewer_goals']>,
+        'id' | 'user_id' | 'questionnaire_id' | 'frequency' | 'target'
+      > & { starts_on: string; ends_on: string }
+    >`
       SELECT id, user_id, questionnaire_id, frequency,
         CONVERT(varchar(10), starts_on, 23) AS starts_on, CONVERT(varchar(10), ends_on, 23) AS ends_on,
         target

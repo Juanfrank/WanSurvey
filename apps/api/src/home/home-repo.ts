@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 
 /** Counts per project for the home page, read in one transaction of the organisation. */
 export interface HomeTx {
@@ -55,8 +56,8 @@ export class MssqlHomeTx implements HomeTx {
   constructor(private readonly tx: MssqlTx) {}
 
   async projectIds() {
-    const res = await sql<{ id: string }>`SELECT id FROM projects`.execute(this.tx);
-    return res.rows.map((r) => low(r.id));
+    const rows = await this.tx.selectFrom('projects').select('id').execute();
+    return rows.map((r) => low(r.id));
   }
 
   async completes() {
@@ -144,12 +145,10 @@ export class MssqlHomeTx implements HomeTx {
 
   async dueCallbacks(userId: string, projectIds: string[] | null, limit: number) {
     if (projectIds && !projectIds.length) return [];
-    const res = await sql<{
-      project_id: string;
-      id: string;
-      external_id: string | null;
-      at: Date;
-    }>`
+    // The callbacks served have a contact time (c.next_contact_at <= now).
+    const res = await sql<
+      Pick<Selectable<MssqlSchema['cases']>, 'project_id' | 'id' | 'external_id'> & { at: Date }
+    >`
       SELECT TOP (${limit}) c.project_id, c.id, c.external_id, c.next_contact_at AS at
       FROM cases c JOIN projects p ON p.id = c.project_id
       WHERE ${myCallback(userId)} AND c.next_contact_at <= SYSDATETIMEOFFSET()

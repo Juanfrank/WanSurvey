@@ -10,13 +10,14 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { projectSettings, type AudioSettings } from '@wansurvey/schema';
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import { AuditService } from '../audit/audit.service.js';
 import { can, isClosed, lateUploadAllowed, type AuthContext } from '../common/auth-context.js';
 import { isUniqueViolation } from '../db/common.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { BlobStorage, LocalStorage, type ExportStorage } from '../exports/storage.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { inSample } from '../review/flags.js';
@@ -147,13 +148,17 @@ export class AudioService implements OnModuleInit {
           message: 'This interview is not recorded',
         });
       // Nothing is kept without the respondent's yes, recorded as paradata of the interview.
-      const consent = await sql<{ payload: string }>`
-        SELECT TOP (1) payload FROM interview_paradata
-        WHERE interview_id = ${interviewId} AND type = 'audio_consent'
-        ORDER BY at DESC, seq DESC`.execute(tx);
+      const consent = await tx
+        .selectFrom('interview_paradata')
+        .select('payload')
+        .where('interview_id', '=', interviewId)
+        .where('type', '=', 'audio_consent')
+        .orderBy('at', 'desc')
+        .orderBy('seq', 'desc')
+        .top(1)
+        .executeTakeFirst();
       const granted =
-        consent.rows[0] &&
-        (JSON.parse(consent.rows[0].payload) as { granted?: boolean }).granted === true;
+        consent && (JSON.parse(consent.payload) as { granted?: boolean }).granted === true;
       if (!granted)
         throw new ConflictException({
           code: 'CONSENT_REQUIRED',
@@ -220,7 +225,8 @@ export class AudioService implements OnModuleInit {
    * case was erased (the voice is the person's data).
    */
   private async stillTaking(tx: MssqlTx, interviewId: string) {
-    const r = await sql<{ status: string; erased: number }>`
+    // erased: CASE ... THEN 1 ELSE 0, an int.
+    const r = await sql<Pick<Selectable<MssqlSchema['interviews']>, 'status'> & { erased: number }>`
       SELECT i.status, CASE WHEN c.anonymised_at IS NULL THEN 0 ELSE 1 END AS erased
       FROM interviews i LEFT JOIN cases c ON c.id = i.case_id
       WHERE i.id = ${interviewId}`.execute(tx);
@@ -383,7 +389,7 @@ export class AudioService implements OnModuleInit {
     for (;;) {
       const files = await this.engine.sql.withTenantForRetention(tenantId, async (tx) =>
         recordings(
-          await sql<{ id: string; storage_key: string }>`
+          await sql<Recording>`
             SELECT TOP (${RECORDING_BATCH}) a.id, a.storage_key FROM interview_audio a
             JOIN interviews i ON i.id = a.interview_id
             JOIN cases c ON c.id = i.case_id
@@ -418,7 +424,7 @@ export class AudioService implements OnModuleInit {
           for (;;) {
             const files = await this.engine.sql.withTenantForRetention(tenantId, async (tx) =>
               recordings(
-                await sql<{ id: string; storage_key: string }>`
+                await sql<Recording>`
                   SELECT TOP (${RECORDING_BATCH}) a.id, a.storage_key FROM interview_audio a
                   JOIN interviews i ON i.id = a.interview_id
                   WHERE a.project_id = ${p.id} AND i.status IN ('approved', 'rejected')
@@ -447,7 +453,8 @@ export class AudioService implements OnModuleInit {
   }
 }
 
-const recordings = (r: { rows: { id: string; storage_key: string }[] }): RecordingFile[] =>
+type Recording = Pick<Selectable<MssqlSchema['interview_audio']>, 'id' | 'storage_key'>;
+const recordings = (r: { rows: Recording[] }): RecordingFile[] =>
   r.rows.map((x) => ({ id: x.id.toLowerCase(), key: x.storage_key }));
 
 /** Passes on bytes `start..end` (inclusive) of a stream. */

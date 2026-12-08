@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { contactSeal } from '../common/keys.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import {
   MssqlInterviewsTx,
   toCase,
@@ -157,26 +158,24 @@ const low = (s: string) => s.toLowerCase();
 const CONTACT_OUTCOMES = ['answered', 'refusal', 'callback', 'appointment', 'do_not_contact'];
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
-function toAttempt(r: Record<string, unknown>): AttemptRow {
-  const g = (k: string) => r[k] as never;
-  const id = (k: string) => lowOrNull((r[k] as string | null) ?? null);
+function toAttempt(r: Selectable<MssqlSchema['call_attempts']>): AttemptRow {
   return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    caseId: low(r.case_id as string),
-    interviewerId: low(r.interviewer_id as string),
-    contactId: id('contact_id'),
-    numberMasked: g('number_masked'),
-    startedAt: g('started_at'),
-    endedAt: g('ended_at'),
-    connectedMs: g('connected_ms'),
-    wrapUpMs: g('wrap_up_ms'),
-    outcome: g('outcome'),
-    disposition: g('disposition'),
-    callbackAt: g('callback_at'),
-    note: g('note'),
-    interviewId: id('interview_id'),
+    id: low(r.id),
+    tenantId: low(r.tenant_id),
+    projectId: low(r.project_id),
+    caseId: low(r.case_id),
+    interviewerId: low(r.interviewer_id),
+    contactId: lowOrNull(r.contact_id),
+    numberMasked: r.number_masked,
+    startedAt: r.started_at,
+    endedAt: r.ended_at,
+    connectedMs: r.connected_ms,
+    wrapUpMs: r.wrap_up_ms,
+    outcome: r.outcome,
+    disposition: r.disposition,
+    callbackAt: r.callback_at,
+    note: r.note,
+    interviewId: lowOrNull(r.interview_id),
   };
 }
 
@@ -210,19 +209,19 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async attemptForUpdate(id: string) {
-    const res = await ksql<Record<string, unknown>>`
+    const res = await ksql<Selectable<MssqlSchema['call_attempts']>>`
       SELECT * FROM call_attempts WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(this.mtx);
     return res.rows[0] ? toAttempt(res.rows[0]) : null;
   }
 
   async caseOf(id: string) {
-    const res = await ksql<Record<string, unknown> & { sample: string }>`
+    const res = await ksql<Selectable<MssqlSchema['cases']>>`
       SELECT * FROM cases WHERE id = ${id}`.execute(this.mtx);
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
 
   async callable(projectId: string, caseId: string, lock: boolean) {
-    const res = await ksql<Record<string, unknown> & { sample: string }>`
+    const res = await ksql<Selectable<MssqlSchema['cases']>>`
       SELECT * FROM cases c ${ksql.raw(lock ? 'WITH (UPDLOCK, ROWLOCK)' : '')}
       WHERE c.id = ${caseId} AND c.project_id = ${projectId}
         AND c.status IN ('fresh', 'assigned', 'in_progress')
@@ -237,11 +236,11 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
 
   async candidates(f: QueueFilter) {
     const rows = await this.cati.candidates(this.mtx, f);
-    return rows.map((r) => toCase(r as never));
+    return rows.map((r) => toCase(r));
   }
 
   async lockSkipping(id: string) {
-    const res = await ksql<Record<string, unknown> & { sample: string }>`
+    const res = await ksql<Selectable<MssqlSchema['cases']>>`
       SELECT * FROM cases WITH (UPDLOCK, READPAST, ROWLOCK) WHERE id = ${id}`.execute(this.mtx);
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
@@ -351,7 +350,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async usableQuestionnaires(projectId: string) {
-    const res = await ksql<{ id: string; name: string }>`
+    const res = await ksql<Pick<Selectable<MssqlSchema['questionnaires']>, 'id' | 'name'>>`
       SELECT DISTINCT q.id, q.name FROM questionnaires q
       JOIN questionnaire_versions v ON v.questionnaire_id = q.id
       WHERE q.project_id = ${projectId} AND v.status = 'published' AND q.state = 'active'
@@ -434,8 +433,15 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
     const from = instant(since);
     // Calls and contacts by when they started; completes by when the interview closed the call;
     // time on the phone from the start of each call to its end (the interview included).
-    const [r] = (
-      await ksql<{ calls: number; contacts: number; completes: number; talk_ms: number | null }>`
+    const [r] =
+      // Each SUM is NULL when no call matches; talk_ms is a bigint (DATEDIFF_BIG), a string.
+      (
+        await ksql<{
+          calls: number | null;
+          contacts: number | null;
+          completes: number | null;
+          talk_ms: string | null;
+        }>`
       SELECT
         SUM(CASE WHEN started_at >= ${from} THEN 1 ELSE 0 END) AS calls,
         SUM(CASE WHEN started_at >= ${from} AND outcome IN (${ksql.join(CONTACT_OUTCOMES.map((o) => ksql`${o}`))}) THEN 1 ELSE 0 END) AS contacts,
@@ -445,7 +451,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       FROM call_attempts
       WHERE project_id = ${projectId} AND interviewer_id = ${userId} AND outcome IS NOT NULL
         AND (started_at >= ${from} OR ended_at >= ${from})`.execute(this.mtx)
-    ).rows;
+      ).rows;
     return {
       calls: Number(r?.calls ?? 0),
       contacts: Number(r?.contacts ?? 0),
@@ -494,7 +500,18 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async callbacks(projectId: string, userId: string, pool: boolean) {
-    const res = await ksql<Record<string, unknown> & { sample: string }>`
+    const res = await ksql<
+      Selectable<MssqlSchema['cases']> & {
+        for_user_name: string | null;
+        // The last booking's: NULL without one (and its interviewer's name, without a user).
+        b_outcome: string | null;
+        b_note: string | null;
+        b_by: string | null;
+        // CASE ... THEN 1 ELSE 0: an int.
+        has_phone: number;
+        other_mode: number;
+      }
+    >`
       SELECT TOP (200) c.*,
         (SELECT u.name FROM users u WHERE u.id = c.callback_user_id) AS for_user_name,
         (SELECT TOP (1) a.outcome FROM call_attempts a
@@ -517,12 +534,12 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       ORDER BY c.next_contact_at`.execute(this.mtx);
     return res.rows.map((r) => ({
       c: toCase(r),
-      forUserName: (r.for_user_name as string | null) ?? null,
+      forUserName: r.for_user_name,
       booking: r.b_outcome
         ? {
-            outcome: r.b_outcome as string,
-            note: (r.b_note as string | null) ?? null,
-            by: (r.b_by as string | null) ?? null,
+            outcome: r.b_outcome,
+            note: r.b_note,
+            by: r.b_by,
           }
         : null,
       phone: !!r.has_phone,

@@ -9,7 +9,7 @@ import {
   NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { decryptField, encryptField } from '../common/crypto.js';
@@ -17,6 +17,7 @@ import { keysOf, SEALED } from '../common/keys.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { renewClaim, WEBHOOK_EVENTS, type WebhookEvent } from './outbox.js';
 import { newSecret, signedHeaders } from './signing.js';
@@ -52,14 +53,10 @@ export interface EndpointBody {
   projectId: string | null;
 }
 
-interface Due {
-  id: string;
-  endpoint_id: string;
-  event_id: string;
-  event: string;
-  payload: string;
-  attempt: number;
-}
+type Due = Pick<
+  Selectable<MssqlSchema['webhook_deliveries']>,
+  'id' | 'endpoint_id' | 'event_id' | 'event' | 'payload' | 'attempt'
+>;
 
 /**
  * Outgoing webhooks (ADR 0001, decision 3, phase B): the endpoints of an organisation, and the
@@ -103,7 +100,11 @@ export class WebhooksService implements OnModuleInit {
         .selectAll()
         .orderBy('created_at')
         .execute();
-      const counts = await sql<{ endpoint_id: string; status: string; n: number }>`
+      const counts = await sql<
+        Pick<Selectable<MssqlSchema['webhook_deliveries']>, 'endpoint_id' | 'status'> & {
+          n: number;
+        }
+      >`
         SELECT endpoint_id, status, COUNT(*) AS n FROM webhook_deliveries
         WHERE created_at > DATEADD(day, -7, SYSDATETIMEOFFSET()) GROUP BY endpoint_id, status`.execute(
         tx,

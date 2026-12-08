@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type { AuthContext } from '../common/auth-context.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { renewClaim } from '../webhooks/outbox.js';
 import { resolveTarget, UnsafeUrlError } from '../webhooks/url-guard.js';
@@ -216,13 +217,12 @@ export class PushService implements OnModuleInit {
   private running = false;
 
   private async claim(tx: MssqlTx) {
-    const res = await sql<{
-      id: string;
-      user_id: string;
-      category: string;
-      payload: string;
-      attempt: number;
-    }>`
+    const res = await sql<
+      Pick<
+        Selectable<MssqlSchema['push_outbox']>,
+        'id' | 'user_id' | 'category' | 'payload' | 'attempt'
+      >
+    >`
       UPDATE TOP (${BATCH}) push_outbox
       SET claimed_until = DATEADD(millisecond, ${CLAIM_MS}, SYSDATETIMEOFFSET()), attempt = attempt + 1
       OUTPUT inserted.id, inserted.user_id, inserted.category, inserted.payload, inserted.attempt

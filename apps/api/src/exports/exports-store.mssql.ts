@@ -67,7 +67,7 @@ export class ExportsStore {
         options: JSON.stringify(v.options),
         file_name: null,
         content_type: null,
-        file: sql<Buffer>`CAST(NULL AS varbinary(max))`,
+        file: sql<null>`CAST(NULL AS varbinary(max))`,
         storage_key: null,
         size: null,
         rows: null,
@@ -193,7 +193,7 @@ export class ExportsStore {
 
   /** Exports finished before `before`: removes their rows and returns the storage keys to delete. */
   async purge(tx: MssqlTx, v: { projectId: string; before: Date }): Promise<string[]> {
-    const res = await sql<{ storage_key: string | null }>`
+    const res = await sql<Pick<Selectable<MssqlSchema['exports']>, 'storage_key'>>`
       DELETE FROM exports OUTPUT deleted.storage_key
       WHERE project_id = ${v.projectId} AND finished_at IS NOT NULL AND finished_at < ${v.before.toISOString()}`.execute(
       tx,
@@ -213,32 +213,39 @@ export class ExportsStore {
     const dayFrom = f.from ? dayStart(f.from, f.timezone).toISOString() : null;
     const dayTo = f.to ? dayStart(nextDay(f.to), f.timezone).toISOString() : null;
     const statuses = f.approvedOnly ? ['approved'] : [...COUNTED];
-    const res = await sql<{
-      id: string;
-      case_id: string | null;
-      case_code: string | null;
-      mode: string;
-      status: string;
-      disposition: string | null;
-      exit_reason: string | null;
-      interviewer: string | null;
-      started_at: Date;
-      submitted_at: Date;
-      active_ms: number;
-      version: number;
-      language: string;
-      answers: string;
-      flags: string;
-      role: string | null;
-      stratum: string | null;
-      prob: number | null;
-      weight: number | null;
-      back: number | null;
-      notes: number | null;
-      pauses: number | null;
-      warnings: number | null;
-      page_at: string;
-    }>`
+    const res = await sql<
+      Pick<
+        Selectable<MssqlSchema['interviews']>,
+        | 'id'
+        | 'case_id'
+        | 'mode'
+        | 'status'
+        | 'disposition'
+        | 'exit_reason'
+        | 'started_at'
+        | 'active_ms'
+        | 'language'
+        | 'answers'
+        | 'flags'
+      > &
+        Pick<Selectable<MssqlSchema['questionnaire_versions']>, 'version'> & {
+          // Only submitted interviews are read.
+          submitted_at: Date;
+          // The interviewer, the case and its frame unit are LEFT JOINs.
+          case_code: string | null;
+          interviewer: string | null;
+          role: string | null;
+          stratum: string | null;
+          prob: number | null;
+          weight: number | null;
+          // SUMs over the paradata: NULL without any, or without the paradata asked for.
+          back: number | null;
+          notes: number | null;
+          pauses: number | null;
+          warnings: number | null;
+          page_at: string;
+        }
+    >`
       SELECT TOP (${size}) i.id, i.case_id, c.external_id AS case_code, i.mode, i.status,
         i.disposition, i.exit_reason, u.name AS interviewer, i.started_at, i.submitted_at, i.active_ms,
         v.version, i.language, i.answers, i.flags,

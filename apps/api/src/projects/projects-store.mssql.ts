@@ -240,7 +240,7 @@ export class ProjectsStore {
         (SELECT COUNT(*) FROM waves WHERE project_id = ${projectId}) AS waves,
         (SELECT COUNT(*) FROM open_links WHERE project_id = ${projectId}
           AND active = 1) AS activeOpenLinks`.execute(tx);
-    const roles = await sql<{ role: string }>`
+    const roles = await sql<Pick<Selectable<MssqlSchema['memberships']>, 'role'>>`
       SELECT DISTINCT g.role FROM memberships g
       JOIN tenant_members m ON m.user_id = g.user_id AND m.tenant_id = g.tenant_id
       WHERE (g.project_id = ${projectId} OR g.project_id IS NULL) AND m.status = 'active'`.execute(
@@ -277,7 +277,7 @@ export class ProjectsStore {
     projectId: string,
     change: (setup: Record<string, unknown>) => Record<string, unknown>,
   ): Promise<boolean> {
-    const r = await sql<{ settings: string }>`
+    const r = await sql<Pick<Selectable<MssqlSchema['projects']>, 'settings'>>`
       SELECT settings FROM projects WITH (UPDLOCK, ROWLOCK) WHERE id = ${projectId}`.execute(tx);
     const row = r.rows[0];
     if (!row) return false;
@@ -293,7 +293,8 @@ export class ProjectsStore {
 
   /** What is still open in a project, for the checklist before closing or archiving it. */
   async closeout(tx: MssqlTx, projectId: string): Promise<Closeout> {
-    const r = await sql<Closeout & { lastExportAt: Date | null }>`
+    // MAX over no exports is NULL: lastExportAt is null then.
+    const r = await sql<Omit<Closeout, 'grants'>>`
       SELECT
         (SELECT COUNT(*) FROM cases WHERE project_id = ${projectId}
           AND status IN ('fresh', 'assigned', 'in_progress')) AS openCases,
@@ -313,7 +314,9 @@ export class ProjectsStore {
           AND checked_out_device IS NOT NULL) AS casesOnDevices`.execute(tx);
     const row = r.rows[0]!;
     // Active members only: someone deactivated reaches nothing anyway.
-    const grants = await sql<{ user_id: string; role: string; project_id: string | null }>`
+    const grants = await sql<
+      Pick<Selectable<MssqlSchema['memberships']>, 'user_id' | 'role' | 'project_id'>
+    >`
       SELECT g.user_id, g.role, g.project_id FROM memberships g
       JOIN tenant_members m ON m.user_id = g.user_id AND m.tenant_id = g.tenant_id
       WHERE (g.project_id = ${projectId} OR g.project_id IS NULL) AND m.status = 'active'`.execute(

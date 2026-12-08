@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import { sql as ksql } from 'kysely';
+import { sql as ksql, type Selectable } from 'kysely';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
+import type { MssqlSchema } from '../db/mssql/schema.js';
 import { InterviewsStore } from './interviews-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
 
@@ -309,44 +310,42 @@ export interface InterviewsRepo {
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
-export function toCase(r: Record<string, unknown> & { sample: string }): CaseFull {
-  const g = (k: string) => r[k] as never;
-  const id = (k: string) => lowOrNull((r[k] as string | null) ?? null);
+export function toCase(r: Selectable<MssqlSchema['cases']>): CaseFull {
   return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    questionnaireId: id('questionnaire_id'),
-    externalId: g('external_id'),
+    id: low(r.id),
+    tenantId: low(r.tenant_id),
+    projectId: low(r.project_id),
+    questionnaireId: lowOrNull(r.questionnaire_id),
+    externalId: r.external_id,
     sample: readJson(r.sample),
-    samplePii: g('sample_pii'),
-    samplePiiIndex: r.sample_pii_index ? readJson(r.sample_pii_index as string) : null,
-    anonymisedAt: g('anonymised_at'),
-    status: g('status'),
-    disposition: g('disposition'),
-    priority: g('priority'),
-    modePreference: g('mode_preference'),
-    assignedTo: id('assigned_to'),
-    assignedAt: g('assigned_at'),
-    importId: id('import_id'),
-    attempts: g('attempts'),
-    lastAttemptAt: g('last_attempt_at'),
-    nextContactAt: g('next_contact_at'),
-    callbackUserId: id('callback_user_id'),
-    queuePinUserId: id('queue_pin_user_id'),
-    callLockUserId: id('call_lock_user_id'),
-    callLockUntil: g('call_lock_until'),
-    checkedOutDevice: g('checked_out_device'),
-    checkedOutBy: id('checked_out_by'),
-    checkedOutAt: g('checked_out_at'),
-    frameUnitId: id('frame_unit_id'),
-    selectionRole: g('selection_role'),
-    substituteFor: id('substitute_for'),
-    inclusionProb: g('inclusion_prob'),
-    baseWeight: g('base_weight'),
-    createdAt: g('created_at'),
-    updatedAt: g('updated_at'),
-  } as unknown as CaseFull;
+    samplePii: r.sample_pii,
+    samplePiiIndex: r.sample_pii_index ? readJson<string[]>(r.sample_pii_index) : null,
+    anonymisedAt: r.anonymised_at,
+    status: r.status,
+    disposition: r.disposition,
+    priority: r.priority,
+    modePreference: r.mode_preference,
+    assignedTo: lowOrNull(r.assigned_to),
+    assignedAt: r.assigned_at,
+    importId: lowOrNull(r.import_id),
+    attempts: r.attempts,
+    lastAttemptAt: r.last_attempt_at,
+    nextContactAt: r.next_contact_at,
+    callbackUserId: lowOrNull(r.callback_user_id),
+    queuePinUserId: lowOrNull(r.queue_pin_user_id),
+    callLockUserId: lowOrNull(r.call_lock_user_id),
+    callLockUntil: r.call_lock_until,
+    checkedOutDevice: r.checked_out_device,
+    checkedOutBy: lowOrNull(r.checked_out_by),
+    checkedOutAt: r.checked_out_at,
+    frameUnitId: lowOrNull(r.frame_unit_id),
+    selectionRole: r.selection_role,
+    substituteFor: lowOrNull(r.substitute_for),
+    inclusionProb: r.inclusion_prob,
+    baseWeight: r.base_weight,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
 }
 
 export function toInterview(r: Record<string, unknown>): InterviewRow {
@@ -400,7 +399,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async lockCase(projectId: string, id: string) {
-    const res = await ksql<Record<string, unknown> & { sample: string }>`
+    const res = await ksql<Selectable<MssqlSchema['cases']>>`
       SELECT * FROM cases WITH (UPDLOCK, ROWLOCK) WHERE id = ${id} AND project_id = ${projectId}`.execute(
       this.itx,
     );
@@ -409,7 +408,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
 
   async lockCases(projectId: string, ids: string[]) {
     if (!ids.length) return [];
-    const res = await ksql<Record<string, unknown> & { sample: string }>`
+    const res = await ksql<Selectable<MssqlSchema['cases']>>`
       SELECT * FROM cases WITH (UPDLOCK, ROWLOCK)
       WHERE project_id = ${projectId}
         AND id IN (SELECT CAST(j.[value] AS uniqueidentifier) FROM OPENJSON(${JSON.stringify(ids)}) j)
@@ -418,7 +417,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async lockCaseById(id: string) {
-    const res = await ksql<Record<string, unknown> & { sample: string }>`
+    const res = await ksql<Selectable<MssqlSchema['cases']>>`
       SELECT * FROM cases WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(this.itx);
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
@@ -456,7 +455,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async checkIn(projectId: string, ids: string[], deviceId: string, userId: string) {
-    const res = await ksql<{ id: string }>`
+    const res = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id'>>`
       UPDATE cases SET checked_out_device = NULL, checked_out_by = NULL, checked_out_at = NULL
       OUTPUT inserted.id
       WHERE project_id = ${projectId}
@@ -579,7 +578,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async revokeDevice(deviceId: string, userId: string, by: string) {
-    const res = await ksql<{ device_id: string }>`
+    const res = await ksql<Pick<Selectable<MssqlSchema['device_revocations']>, 'device_id'>>`
       INSERT INTO device_revocations (tenant_id, device_id, user_id, revoked_by)
       OUTPUT inserted.device_id
       SELECT ${this.tenant}, ${deviceId}, ${userId}, ${by}
@@ -589,7 +588,11 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async releaseDevice(deviceId: string) {
-    const res = await ksql<{ id: string; project_id: string; by: string | null }>`
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['cases']>, 'id' | 'project_id'> & {
+        by: Selectable<MssqlSchema['cases']>['checked_out_by'];
+      }
+    >`
       UPDATE cases SET checked_out_device = NULL, checked_out_by = NULL, checked_out_at = NULL
       OUTPUT inserted.id, inserted.project_id, deleted.checked_out_by AS [by]
       WHERE checked_out_device = ${deviceId}`.execute(this.itx);
@@ -822,7 +825,12 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async questionnairesWithModes(projectId: string) {
-    const res = await ksql<{ id: string; name: string; modes: string | null }>`
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['questionnaires']>, 'id' | 'name'> & {
+        // JSON_QUERY: NULL when the compiled questionnaire names no modes.
+        modes: string | null;
+      }
+    >`
       SELECT id, name, modes FROM (
         SELECT q.id, q.name,
           JSON_QUERY(v.compiled, '$.questionnaire.modes') AS modes,

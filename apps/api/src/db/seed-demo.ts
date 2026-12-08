@@ -1,12 +1,13 @@
 import { pathToFileURL } from 'node:url';
 import { type CompiledQuestionnaire } from '@wansurvey/logic';
-import { sql, type Transaction } from 'kysely';
+import { sql, type Selectable, type Transaction } from 'kysely';
 import { uuidv7 } from 'uuidv7';
 import { hashPassword } from '../auth/auth.service.js';
 import { PiiCipher } from '../cases/pii.js';
 import { FieldKeys } from '../common/crypto.js';
 import { localDay } from '../stats/zoned-day.js';
 import { createOwnerDb } from './mssql/owner-schema.js';
+import type { MssqlSchema } from './mssql/schema.js';
 import { simulateInterview } from './simulate.js';
 
 type Tx = Transaction<Record<string, never>>;
@@ -27,7 +28,7 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
   const db = createOwnerDb<Record<string, never>>(adminUrl, { max: 1, requestTimeoutMs: 0 });
   try {
     const p = (
-      await sql<{ id: string; tenant_id: string; timezone: string }>`
+      await sql<Pick<Selectable<MssqlSchema['projects']>, 'id' | 'tenant_id' | 'timezone'>>`
         SELECT p.id, p.tenant_id, p.timezone FROM projects p JOIN tenants t ON t.id = p.tenant_id
         WHERE t.slug = 'demo' AND p.code = 'HH2026'`.execute(db)
     ).rows[0];
@@ -38,7 +39,12 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
       );
     if (done.rows.length) return;
     const v = (
-      await sql<{ id: string; questionnaire_id: string; compiled: string }>`
+      await sql<
+        Pick<
+          Selectable<MssqlSchema['questionnaire_versions']>,
+          'id' | 'questionnaire_id' | 'compiled'
+        >
+      >`
         SELECT TOP 1 v.id, v.questionnaire_id, v.compiled FROM questionnaire_versions v
         JOIN questionnaires q ON q.id = v.questionnaire_id
         WHERE q.project_id = ${p.id} ORDER BY v.version DESC`.execute(db)
@@ -61,9 +67,9 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
     await db.transaction().execute(async (tx: Tx) => {
       const run = async (q: ReturnType<typeof sql>) => void (await q.execute(tx));
       const main = (
-        await sql<{
-          id: string;
-        }>`SELECT id FROM users WHERE email = 'interviewer@demo.wansurvey.test'`.execute(tx)
+        await sql<
+          Pick<Selectable<MssqlSchema['users']>, 'id'>
+        >`SELECT id FROM users WHERE email = 'interviewer@demo.wansurvey.test'`.execute(tx)
       ).rows[0]!;
       const team = [main.id];
       for (const [i, name] of TEAM.entries()) {
@@ -78,7 +84,7 @@ export async function seedDemoData(adminUrl: string, password: string, count = 6
         );
         team.push(id);
       }
-      const piiRows = await sql<{ name: string }>`
+      const piiRows = await sql<Pick<Selectable<MssqlSchema['sample_fields']>, 'name'>>`
         SELECT name FROM sample_fields WHERE project_id = ${p.id} AND pii = 1`.execute(tx);
       const pii = new Set(piiRows.rows.map((r) => r.name));
       const cipher = process.env.ENCRYPTION_KEY

@@ -156,7 +156,7 @@ export class InterviewsStore {
     tx: MssqlTx,
     v: { tenantId: string; interviewId: string; deviceId: string },
   ): Promise<number> {
-    const res = await sql<{ last_seq: number }>`
+    const res = await sql<Pick<Selectable<MssqlSchema['interview_devices']>, 'last_seq'>>`
       BEGIN TRY
         INSERT INTO interview_devices (tenant_id, interview_id, device_id)
         VALUES (${v.tenantId}, ${v.interviewId}, ${v.deviceId});
