@@ -68,6 +68,9 @@ export default tseslint.config(
         { considerDefaultExhaustiveForUnions: true },
       ],
       '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
+      // `value!` lets undefined travel on and fail somewhere else: handle the miss, reshape the
+      // code so the type sees the value, or state a true invariant with must() (@wansurvey/schema).
+      '@typescript-eslint/no-non-null-assertion': 'error',
     },
   },
   {
