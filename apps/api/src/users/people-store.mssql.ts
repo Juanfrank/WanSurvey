@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readJson } from '../db/mssql/json.js';
 import { must } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -72,7 +73,7 @@ export class PeopleStore {
       name: r.name,
       firstName: r.first_name,
       phone: r.phone,
-      languages: JSON.parse(r.languages) as string[],
+      languages: readJson<string[]>(r.languages),
       totpEnabled: !!r.totp_enabled,
       hasPassword: !!r.has_password,
       status: r.status,

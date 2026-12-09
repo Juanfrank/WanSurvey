@@ -1,77 +1,31 @@
+import { toCase, type CaseFull } from '../cases/cases-views.js';
 import { Injectable } from '@nestjs/common';
 import { must, roleMatrix, type Role } from '@wansurvey/schema';
-import { sql as ksql, type Selectable } from 'kysely';
+import { sql as ksql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
-import type { MssqlSchema } from '../db/mssql/schema.js';
 import { instant } from '../db/mssql/instant.js';
 import { MAX_JOB_ATTEMPTS, STUCK_AFTER_MS } from '../jobs/claims.js';
 import { claimJob, fenceClaim, holdsClaim } from '../jobs/claim.mssql.js';
 import {
   MssqlInterviewsTx,
-  toCase,
-  type CaseFull,
   type InterviewRow,
   type InterviewsTx,
 } from '../interviews/interviews-repo.js';
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
-
-/**
- * The database side of paper interviewing (double entry) and scanned forms, whichever engine
- * runs (the pattern of `auth/auth-repo.ts`). A transaction here is also an `InterviewsTx`.
- */
-export interface MismatchRow {
-  id: string;
-  tenantId: string;
-  projectId: string;
-  caseId: string;
-  firstInterviewId: string;
-  secondInterviewId: string;
-  variable: string;
-  firstValue: unknown;
-  secondValue: unknown;
-  status: string;
-  resolvedValue: unknown;
-  resolvedBy: string | null;
-  resolvedAt: Date | null;
-  createdAt: Date;
-}
-export interface BatchView {
-  id: string;
-  tenantId: string;
-  projectId: string;
-  uploadedBy: string | null;
-  fileName: string;
-  pdf: Buffer | null;
-  status: string;
-  pages: number;
-  error: string | null;
-  createdAt: Date;
-  finishedAt: Date | null;
-  startedAt: Date | null;
-  attempts: number;
-  /** The current claim of the worker reading it (see `jobs/claims.ts`); null: never taken. */
-  claimToken: string | null;
-}
-export interface FormView {
-  id: string;
-  tenantId: string;
-  projectId: string;
-  batchId: string;
-  caseId: string;
-  questionnaireVersionId: string;
-  lang: string;
-  interviewId: string | null;
-  status: string;
-  pagesExpected: number;
-  pagesFound: number[];
-  issues: unknown;
-  createdAt: Date;
-  updatedAt: Date;
-}
+import {
+  toBatch,
+  toForm,
+  toMismatch,
+  type BatchView,
+  type FormView,
+  type MismatchRow,
+  type Row,
+} from './papi-views.js';
+export type { BatchView, FormView, MismatchRow };
 
 export interface FormCase {
   id: string;
@@ -297,73 +251,9 @@ const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 const json = (v: unknown) => (v === undefined || v === null ? null : JSON.stringify(v));
 
-type Row<T extends keyof MssqlSchema> = Selectable<MssqlSchema[T]>;
-
-function toMismatch(r: Row<'entry_mismatches'>): MismatchRow {
-  return {
-    id: low(r.id),
-    tenantId: low(r.tenant_id),
-    projectId: low(r.project_id),
-    caseId: low(r.case_id),
-    firstInterviewId: low(r.first_interview_id),
-    secondInterviewId: low(r.second_interview_id),
-    variable: r.variable,
-    firstValue: readJson(r.first_value),
-    secondValue: readJson(r.second_value),
-    status: r.status,
-    resolvedValue: readJson(r.resolved_value),
-    resolvedBy: lowOrNull(r.resolved_by),
-    resolvedAt: r.resolved_at,
-    createdAt: r.created_at,
-  };
-}
-
-function toBatch(r: Row<'papi_scan_batches'>): BatchView {
-  return {
-    id: low(r.id),
-    tenantId: low(r.tenant_id),
-    projectId: low(r.project_id),
-    uploadedBy: lowOrNull(r.uploaded_by),
-    fileName: r.file_name,
-    pdf: r.pdf,
-    status: r.status,
-    pages: r.pages,
-    error: r.error,
-    createdAt: r.created_at,
-    finishedAt: r.finished_at,
-    startedAt: r.started_at,
-    attempts: r.attempts,
-    claimToken: r.claim_token ? low(r.claim_token) : null,
-  };
-}
-
-function toForm(r: Row<'papi_scan_forms'>): FormView {
-  return {
-    id: low(r.id),
-    tenantId: low(r.tenant_id),
-    projectId: low(r.project_id),
-    batchId: low(r.batch_id),
-    caseId: low(r.case_id),
-    questionnaireVersionId: low(r.questionnaire_version_id),
-    lang: r.lang,
-    interviewId: lowOrNull(r.interview_id),
-    status: r.status,
-    pagesExpected: r.pages_expected,
-    pagesFound: readJson<number[]>(r.pages_found),
-    issues: readJson(r.issues),
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-  };
-}
-
 export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
-  constructor(
-    private readonly pmtx: MssqlTx,
-    private readonly pmten: string,
-    cstore: CasesStore,
-    istore: InterviewsStore,
-  ) {
-    super(pmtx, pmten, cstore, istore);
+  constructor(tx: MssqlTx, tenantId: string, cstore: CasesStore, istore: InterviewsStore) {
+    super(tx, tenantId, cstore, istore);
   }
 
   async formCases(
@@ -397,7 +287,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
             ? ksql`AND (questionnaire_id IS NULL OR questionnaire_id = ${q.questionnaireId})`
             : ksql``
         }
-      ORDER BY external_id`.execute(this.pmtx);
+      ORDER BY external_id`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       externalId: r.external_id,
@@ -413,7 +303,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   async paperInterviews(caseId: string) {
     const res = await ksql<Pick<Row<'interviews'>, 'id'>>`
       SELECT id FROM interviews WHERE case_id = ${caseId} AND mode = 'PAPI'
-      ORDER BY started_at DESC`.execute(this.pmtx);
+      ORDER BY started_at DESC`.execute(this.tx);
     const out: InterviewRow[] = [];
     for (const r of res.rows) {
       const row = await this.interview(low(r.id));
@@ -423,7 +313,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async caseByExternalId(projectId: string, externalId: string) {
-    const c = await this.pmtx
+    const c = await this.tx
       .selectFrom('cases')
       .select(['id', 'external_id', 'status', 'assigned_to'])
       .where('project_id', '=', projectId)
@@ -440,7 +330,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async reopenCase(caseId: string) {
-    await this.pmtx
+    await this.tx
       .updateTable('cases')
       .set({
         status: 'in_progress',
@@ -452,7 +342,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async firstEntry(caseId: string, statuses: string[]) {
-    const r = await this.pmtx
+    const r = await this.tx
       .selectFrom('interviews')
       .select('id')
       .where('case_id', '=', caseId)
@@ -476,11 +366,11 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     await ksql`
       INSERT INTO entry_mismatches (id, tenant_id, project_id, case_id, first_interview_id,
         second_interview_id, variable, first_value, second_value)
-      SELECT j.id, ${this.pmten}, ${first.projectId}, ${first.caseId}, ${first.firstInterviewId},
+      SELECT j.id, ${this.tenantId}, ${first.projectId}, ${first.caseId}, ${first.firstInterviewId},
         ${first.secondInterviewId}, j.variable, j.first, j.second
       FROM OPENJSON(${JSON.stringify(items)}) WITH (
         id uniqueidentifier, variable nvarchar(450), [first] nvarchar(max), [second] nvarchar(max)
-      ) j`.execute(this.pmtx);
+      ) j`.execute(this.tx);
   }
 
   async mismatches(projectId: string, status: 'open' | 'resolved' | 'all') {
@@ -516,7 +406,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       LEFT JOIN users u1 ON u1.id = i.interviewer_id
       LEFT JOIN users u2 ON u2.id = i2.interviewer_id
       WHERE m.project_id = ${projectId} ${status === 'all' ? ksql`` : ksql`AND m.status = ${status}`}
-      ORDER BY c.external_id, m.variable`.execute(this.pmtx);
+      ORDER BY c.external_id, m.variable`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       caseId: low(r.case_id),
@@ -545,14 +435,14 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     const totals = await ksql<{ forms: number; differ: number }>`
       SELECT COUNT(*) AS forms, ISNULL(SUM(CASE WHEN p.type = 'entries_differ' THEN 1 ELSE 0 END), 0)
         AS differ
-      FROM (${pairs}) p`.execute(this.pmtx);
+      FROM (${pairs}) p`.execute(this.tx);
     const forms = await ksql<Pick<Row<'users'>, 'id' | 'name'> & { forms: number }>`
       SELECT u.id, u.name, COUNT(*) AS forms
       FROM (${pairs}) p
       CROSS APPLY (VALUES (p.f), (p.s)) v (iid)
       JOIN interviews i ON i.id = v.iid
       JOIN users u ON u.id = i.interviewer_id
-      GROUP BY u.id, u.name`.execute(this.pmtx);
+      GROUP BY u.id, u.name`.execute(this.tx);
     // A resolved difference counts against the clerk whose value was not kept.
     const errors = await ksql<{ id: string; errors: number }>`
       SELECT i.interviewer_id AS id, COUNT(*) AS errors
@@ -565,13 +455,13 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
         AND ISNULL(v.val, N'null') COLLATE Latin1_General_BIN2
           <> ISNULL(m.resolved_value, N'null') COLLATE Latin1_General_BIN2
         AND i.interviewer_id IS NOT NULL
-      GROUP BY i.interviewer_id`.execute(this.pmtx);
+      GROUP BY i.interviewer_id`.execute(this.tx);
     const variables = await ksql<
       Pick<Row<'entry_mismatches'>, 'variable'> & { differences: number }
     >`
       SELECT TOP (5) variable, COUNT(*) AS differences FROM entry_mismatches
       WHERE project_id = ${projectId}
-      GROUP BY variable ORDER BY COUNT(*) DESC, variable`.execute(this.pmtx);
+      GROUP BY variable ORDER BY COUNT(*) DESC, variable`.execute(this.tx);
     const errorsOf = new Map(errors.rows.map((r) => [low(r.id), Number(r.errors)]));
     return {
       forms: Number(totals.rows[0]?.forms ?? 0),
@@ -593,12 +483,12 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   async lockMismatch(projectId: string, id: string) {
     const res = await ksql<Row<'entry_mismatches'>>`
       SELECT * FROM entry_mismatches WITH (UPDLOCK, ROWLOCK)
-      WHERE id = ${id} AND project_id = ${projectId}`.execute(this.pmtx);
+      WHERE id = ${id} AND project_id = ${projectId}`.execute(this.tx);
     return res.rows[0] ? toMismatch(res.rows[0]) : null;
   }
 
   async resolveMismatch(id: string, v: { value: unknown; by: string; at: Date }) {
-    await this.pmtx
+    await this.tx
       .updateTable('entry_mismatches')
       .set({
         status: 'resolved',
@@ -625,7 +515,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       stateAnswers[variable] = value;
     }
     if (state.answers !== undefined || value !== null) state.answers = stateAnswers;
-    await this.pmtx
+    await this.tx
       .updateTable('interviews')
       .set({
         answers: JSON.stringify(answers),
@@ -639,24 +529,24 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   async nextEventSeq(interviewId: string, deviceId: string) {
     const res = await ksql<{ n: number }>`
       SELECT ISNULL(MAX(seq), 0) + 1 AS n FROM interview_answer_events
-      WHERE interview_id = ${interviewId} AND device_id = ${deviceId}`.execute(this.pmtx);
+      WHERE interview_id = ${interviewId} AND device_id = ${deviceId}`.execute(this.tx);
     return Number(must(res.rows[0], 'the row of an aggregate').n);
   }
 
   async openMismatches(secondInterviewId: string) {
     const res = await ksql<{ n: number }>`
       SELECT COUNT(*) AS n FROM entry_mismatches
-      WHERE second_interview_id = ${secondInterviewId} AND status = 'open'`.execute(this.pmtx);
+      WHERE second_interview_id = ${secondInterviewId} AND status = 'open'`.execute(this.tx);
     return Number(must(res.rows[0], 'the row of a count').n);
   }
 
   async insertBatch(v: { projectId: string; uploadedBy: string; fileName: string; pdf: Buffer }) {
     const id = randomUUID();
-    await this.pmtx
+    await this.tx
       .insertInto('papi_scan_batches')
       .values({
         id,
-        tenant_id: this.pmten,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         uploaded_by: v.uploadedBy,
         file_name: v.fileName,
@@ -670,12 +560,12 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async claimBatch(id: string) {
-    const token = await claimJob(this.pmtx, 'papi_scan_batches', id, {
+    const token = await claimJob(this.tx, 'papi_scan_batches', id, {
       maxAttempts: MAX_JOB_ATTEMPTS,
       stuckMs: STUCK_AFTER_MS,
     });
     if (!token) return null;
-    const r = await this.pmtx
+    const r = await this.tx
       .selectFrom('papi_scan_batches')
       .selectAll()
       .where('id', '=', id)
@@ -684,15 +574,15 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   holdsBatch(id: string, token: string) {
-    return holdsClaim(this.pmtx, 'papi_scan_batches', id, token);
+    return holdsClaim(this.tx, 'papi_scan_batches', id, token);
   }
 
   fenceBatch(id: string, token: string) {
-    return fenceClaim(this.pmtx, 'papi_scan_batches', id, token);
+    return fenceClaim(this.tx, 'papi_scan_batches', id, token);
   }
 
   async failBatch(id: string, token: string, error: string) {
-    const res = await this.pmtx
+    const res = await this.tx
       .updateTable('papi_scan_batches')
       // The upload is not kept once it cannot be read: it holds the forms' personal answers.
       .set({
@@ -709,7 +599,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async finishBatch(id: string, token: string, pages: number) {
-    const res = await this.pmtx
+    const res = await this.tx
       .updateTable('papi_scan_batches')
       .set({
         status: 'done',
@@ -726,22 +616,22 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
 
   async caseInProject(projectId: string, id: string) {
     const res = await ksql<Row<'cases'>>`
-      SELECT * FROM cases WHERE id = ${id} AND project_id = ${projectId}`.execute(this.pmtx);
+      SELECT * FROM cases WHERE id = ${id} AND project_id = ${projectId}`.execute(this.tx);
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
 
   async seesAllCases(projectId: string, userId: string) {
     // Someone no longer active in the organisation reads nothing more.
-    const member = await this.pmtx
+    const member = await this.tx
       .selectFrom('tenant_members as m')
       .innerJoin('users as u', 'u.id', 'm.user_id')
       .select(['m.status as member', 'u.status as user'])
       .where('m.user_id', '=', userId)
       .executeTakeFirst();
     if (!member || member.member !== 'active' || member.user !== 'active') return false;
-    const t = await this.pmtx.selectFrom('tenants').select('role_permissions').executeTakeFirst();
-    const matrix = roleMatrix(t ? (JSON.parse(t.role_permissions) as never) : undefined);
-    const grants = await this.pmtx
+    const t = await this.tx.selectFrom('tenants').select('role_permissions').executeTakeFirst();
+    const matrix = roleMatrix(t ? readJson<never>(t.role_permissions) : undefined);
+    const grants = await this.tx
       .selectFrom('memberships')
       .select(['role', 'project_id'])
       .where('user_id', '=', userId)
@@ -755,11 +645,11 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async insertForm(v: NewForm) {
-    await this.pmtx
+    await this.tx
       .insertInto('papi_scan_forms')
       .values({
         id: v.id,
-        tenant_id: this.pmten,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         batch_id: v.batchId,
         case_id: v.caseId,
@@ -778,11 +668,11 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     await this.fenceBatch(batchId, token);
     // Images are large: one statement each keeps a request small.
     for (const p of rows)
-      await this.pmtx
+      await this.tx
         .insertInto('papi_scan_pages')
         .values({
           id: p.id,
-          tenant_id: this.pmten,
+          tenant_id: this.tenantId,
           batch_id: p.batchId,
           form_id: p.formId,
           page_no: p.pageNo,
@@ -804,16 +694,16 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       JOIN OPENJSON(${JSON.stringify(rows)}) WITH (
         id uniqueidentifier '$.id', form_id uniqueidentifier '$.formId',
         problem nvarchar(40) '$.problem'
-      ) j ON j.id = p.id`.execute(this.pmtx);
+      ) j ON j.id = p.id`.execute(this.tx);
   }
 
   async clearPages(batchId: string, token: string) {
     await this.fenceBatch(batchId, token);
-    await this.pmtx.deleteFrom('papi_scan_pages').where('batch_id', '=', batchId).execute();
+    await this.tx.deleteFrom('papi_scan_pages').where('batch_id', '=', batchId).execute();
   }
 
   async hasTakenInterview(caseId: string) {
-    const r = await this.pmtx
+    const r = await this.tx
       .selectFrom('interviews')
       .select('id')
       .where('case_id', '=', caseId)
@@ -845,7 +735,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
                 WHERE f.batch_id = b.id AND c.assigned_to = ${viewer}))`
             : ksql``
         }
-      ORDER BY b.created_at DESC`.execute(this.pmtx);
+      ORDER BY b.created_at DESC`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       fileName: r.file_name,
@@ -883,7 +773,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       LEFT JOIN interviews i ON i.id = f.interview_id
       WHERE f.batch_id IN (SELECT value FROM OPENJSON(${JSON.stringify(batchIds)}))
         ${holder ? ksql`AND c.assigned_to = ${holder}` : ksql``}
-      ORDER BY c.external_id`.execute(this.pmtx);
+      ORDER BY c.external_id`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       batchId: low(r.batch_id),
@@ -903,7 +793,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
       SELECT batch_id, page_no, problem FROM papi_scan_pages
       WHERE batch_id IN (SELECT value FROM OPENJSON(${JSON.stringify(batchIds)}))
         AND problem IS NOT NULL
-      ORDER BY page_no`.execute(this.pmtx);
+      ORDER BY page_no`.execute(this.tx);
     return res.rows.map((r) => ({
       batchId: low(r.batch_id),
       pageNo: r.page_no,
@@ -912,7 +802,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async formOfInterview(interviewId: string) {
-    const r = await this.pmtx
+    const r = await this.tx
       .selectFrom('papi_scan_forms')
       .selectAll()
       .where('interview_id', '=', interviewId)
@@ -921,7 +811,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async formOf(projectId: string, id: string) {
-    const r = await this.pmtx
+    const r = await this.tx
       .selectFrom('papi_scan_forms')
       .selectAll()
       .where('id', '=', id)
@@ -931,7 +821,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async formPages(formId: string) {
-    const rows = await this.pmtx
+    const rows = await this.tx
       .selectFrom('papi_scan_pages')
       .select(['id', 'form_page', 'transform', 'width', 'height'])
       .where('form_id', '=', formId)
@@ -960,7 +850,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
                 WHERE f.id = p.form_id
                   AND (c.assigned_to = ${viewer} OR i.interviewer_id = ${viewer})))`
             : ksql``
-        }`.execute(this.pmtx);
+        }`.execute(this.tx);
     return res.rows[0]?.image ?? null;
   }
 
@@ -968,12 +858,12 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
     const res = await ksql<Pick<Row<'interviews'>, 'id'>>`
       UPDATE interviews SET interviewer_id = ${userId}, updated_at = SYSDATETIMEOFFSET()
       OUTPUT inserted.id
-      WHERE id = ${interviewId} AND status = 'in_progress'`.execute(this.pmtx);
+      WHERE id = ${interviewId} AND status = 'in_progress'`.execute(this.tx);
     return res.rows[0] ? low(res.rows[0].id) : null;
   }
 
   async assignCase(caseId: string, userId: string) {
-    await this.pmtx
+    await this.tx
       .updateTable('cases')
       .set({ assigned_to: userId, updated_at: ksql<Date>`SYSDATETIMEOFFSET()` })
       .where('id', '=', caseId)
@@ -981,7 +871,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async questionnaireName(id: string) {
-    const q = await this.pmtx
+    const q = await this.tx
       .selectFrom('questionnaires')
       .select('name')
       .where('id', '=', id)
@@ -990,7 +880,7 @@ export class MssqlPapiTx extends MssqlInterviewsTx implements PapiTx {
   }
 
   async versionIdOf(questionnaireId: string, version: number) {
-    const v = await this.pmtx
+    const v = await this.tx
       .selectFrom('questionnaire_versions')
       .select('id')
       .where('questionnaire_id', '=', questionnaireId)

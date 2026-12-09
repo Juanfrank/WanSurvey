@@ -3,16 +3,17 @@ import type { AuditEntry } from '../audit/audit.service.js';
 import { AuditStore } from '../audit/audit-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import { MssqlTxBase } from '../db/mssql/tx-base.js';
 import {
   ProjectsStore,
   type Closeout,
-  type ProjectRow,
   type SetupFacts,
   type TenantRow,
 } from './projects-store.mssql.js';
 import { refreshDue } from '../cases/due.js';
+import { toProjectView, type ProjectView } from './projects-views.js';
 
-export type { Closeout, SetupFacts };
+export type { Closeout, ProjectView, SetupFacts };
 
 /**
  * What the organisation and project controllers need from the database (the pattern of
@@ -31,22 +32,6 @@ export interface TenantView {
   formatLocale: string | null;
   /** The organisation's logo: its description and when it changed (null without a logo). */
   logo: { alt: string; updatedAt: Date } | null;
-  createdAt: Date;
-}
-
-export interface ProjectView {
-  id: string;
-  tenantId: string;
-  name: string;
-  code: string;
-  status: string;
-  modesEnabled: string[];
-  timezone: string;
-  languages: string[];
-  settings: unknown;
-  logoUpdatedAt: Date | null;
-  /** When it was closed (or archived without being closed first); null while open. */
-  closedAt?: Date | null;
   createdAt: Date;
 }
 
@@ -127,28 +112,15 @@ const toTenant = (t: TenantRow): TenantView => ({
   createdAt: t.created_at,
 });
 
-const toProject = (p: ProjectRow): ProjectView => ({
-  id: p.id.toLowerCase(),
-  tenantId: p.tenant_id.toLowerCase(),
-  name: p.name,
-  code: p.code,
-  status: p.status,
-  modesEnabled: p.modes_enabled,
-  timezone: p.timezone,
-  languages: p.languages,
-  settings: p.settings,
-  logoUpdatedAt: p.logo_updated_at,
-  closedAt: p.closed_at,
-  createdAt: p.created_at,
-});
-
-class MssqlOrgTx implements OrgTx {
+class MssqlOrgTx extends MssqlTxBase implements OrgTx {
   constructor(
-    private readonly tx: MssqlTx,
-    private readonly tenantId: string,
+    tx: MssqlTx,
+    tenantId: string,
     private readonly projectsStore: ProjectsStore,
     private readonly auditStore: AuditStore,
-  ) {}
+  ) {
+    super(tx, tenantId);
+  }
 
   async tenant() {
     const t = await this.projectsStore.tenant(this.tx, this.tenantId);
@@ -185,12 +157,12 @@ class MssqlOrgTx implements OrgTx {
   }
 
   async projects(only?: string[]) {
-    return (await this.projectsStore.list(this.tx, only)).map(toProject);
+    return (await this.projectsStore.list(this.tx, only)).map(toProjectView);
   }
 
   async project(id: string) {
     const p = await this.projectsStore.get(this.tx, id);
-    return p && toProject(p);
+    return p && toProjectView(p);
   }
 
   codeTaken(code: string) {
@@ -198,12 +170,14 @@ class MssqlOrgTx implements OrgTx {
   }
 
   async createProject(v: NewProject) {
-    return toProject(await this.projectsStore.create(this.tx, { tenantId: this.tenantId, ...v }));
+    return toProjectView(
+      await this.projectsStore.create(this.tx, { tenantId: this.tenantId, ...v }),
+    );
   }
 
   async updateProject(id: string, v: ProjectChanges) {
     const p = await this.projectsStore.update(this.tx, id, v);
-    return p && toProject(p);
+    return p && toProjectView(p);
   }
 
   refreshDue(id: string) {

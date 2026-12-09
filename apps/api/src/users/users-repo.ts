@@ -5,6 +5,7 @@ import { SessionsStore } from '../auth/sessions-store.mssql.js';
 import { randomToken, sha256Hex } from '../common/crypto.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import { MssqlTxBase } from '../db/mssql/tx-base.js';
 import { PeopleStore, type Grant, type Member, type Workload } from './people-store.mssql.js';
 
 /**
@@ -56,14 +57,16 @@ export interface UsersRepo {
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
-class MssqlUsersTx implements UsersTx {
+class MssqlUsersTx extends MssqlTxBase implements UsersTx {
   constructor(
-    private readonly tx: MssqlTx,
-    private readonly tenantId: string,
+    tx: MssqlTx,
+    tenantId: string,
     private readonly people: PeopleStore,
     private readonly sessionStore: SessionsStore,
     private readonly auditStore: AuditStore,
-  ) {}
+  ) {
+    super(tx, tenantId);
+  }
 
   members() {
     return this.people.members(this.tx);

@@ -1,3 +1,4 @@
+import { toCase, type CaseFull } from '../cases/cases-views.js';
 import { Injectable } from '@nestjs/common';
 import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
@@ -10,8 +11,6 @@ import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import {
   MssqlInterviewsTx,
-  toCase,
-  type CaseFull,
   type InterviewRow,
   type InterviewsTx,
 } from '../interviews/interviews-repo.js';
@@ -182,21 +181,21 @@ function toAttempt(r: Selectable<MssqlSchema['call_attempts']>): AttemptRow {
 
 export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   constructor(
-    private readonly mtx: MssqlTx,
-    private readonly tn: string,
+    tx: MssqlTx,
+    tenantId: string,
     cstore: CasesStore,
     istore: InterviewsStore,
     private readonly cati: CatiStore,
   ) {
-    super(mtx, tn, cstore, istore);
+    super(tx, tenantId, cstore, istore);
   }
 
   lockQueue(projectId: string, userId: string) {
-    return this.cati.lockUserQueue(this.mtx, projectId, userId);
+    return this.cati.lockUserQueue(this.tx, projectId, userId);
   }
 
   async openAttempt(projectId: string, userId: string) {
-    const r = await this.mtx
+    const r = await this.tx
       .selectFrom('call_attempts')
       .selectAll()
       .where('project_id', '=', projectId)
@@ -211,13 +210,13 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
 
   async attemptForUpdate(id: string) {
     const res = await ksql<Selectable<MssqlSchema['call_attempts']>>`
-      SELECT * FROM call_attempts WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(this.mtx);
+      SELECT * FROM call_attempts WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(this.tx);
     return res.rows[0] ? toAttempt(res.rows[0]) : null;
   }
 
   async caseOf(id: string) {
     const res = await ksql<Selectable<MssqlSchema['cases']>>`
-      SELECT * FROM cases WHERE id = ${id}`.execute(this.mtx);
+      SELECT * FROM cases WHERE id = ${id}`.execute(this.tx);
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
 
@@ -231,23 +230,23 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
         AND NOT ${hasNoContact('c', 'CATI')}
         AND EXISTS (SELECT 1 FROM contacts ct WHERE ct.case_id = c.id AND ct.type = 'phone' AND ct.valid = 1)
         AND NOT EXISTS (SELECT 1 FROM interviews iv WHERE iv.case_id = c.id
-                        AND iv.status = 'in_progress' AND iv.mode <> 'CATI')`.execute(this.mtx);
+                        AND iv.status = 'in_progress' AND iv.mode <> 'CATI')`.execute(this.tx);
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
 
   async candidates(f: QueueFilter) {
-    const rows = await this.cati.candidates(this.mtx, f);
+    const rows = await this.cati.candidates(this.tx, f);
     return rows.map((r) => toCase(r));
   }
 
   async lockSkipping(id: string) {
     const res = await ksql<Selectable<MssqlSchema['cases']>>`
-      SELECT * FROM cases WITH (UPDLOCK, READPAST, ROWLOCK) WHERE id = ${id}`.execute(this.mtx);
+      SELECT * FROM cases WITH (UPDLOCK, READPAST, ROWLOCK) WHERE id = ${id}`.execute(this.tx);
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
 
   async setCallLock(caseId: string, userId: string, until: Date) {
-    await this.mtx
+    await this.tx
       .updateTable('cases')
       .set({ call_lock_user_id: userId, call_lock_until: instant(until) })
       .where('id', '=', caseId)
@@ -256,11 +255,11 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
 
   async startAttempt(v: { projectId: string; caseId: string; interviewerId: string }) {
     const id = randomUUID();
-    await this.mtx
+    await this.tx
       .insertInto('call_attempts')
       .values({
         id,
-        tenant_id: this.tn,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         case_id: v.caseId,
         interviewer_id: v.interviewerId,
@@ -276,7 +275,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
         interview_id: null,
       })
       .execute();
-    const r = await this.mtx
+    const r = await this.tx
       .selectFrom('call_attempts')
       .selectAll()
       .where('id', '=', id)
@@ -285,7 +284,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async patchCase(id: string, p: CasePatch) {
-    await this.mtx
+    await this.tx
       .updateTable('cases')
       .set({
         ...(p.attempts !== undefined ? { attempts: p.attempts } : {}),
@@ -308,7 +307,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async setExit(interviewId: string, reason: string, note: string | null) {
-    await this.mtx
+    await this.tx
       .updateTable('interviews')
       .set({ exit_reason: reason, exit_note: note ? note.slice(0, 1000) : null })
       .where('id', '=', interviewId)
@@ -316,7 +315,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async patchAttempt(id: string, p: AttemptPatch) {
-    await this.mtx
+    await this.tx
       .updateTable('call_attempts')
       .set({
         ...(p.contactId !== undefined ? { contact_id: p.contactId } : {}),
@@ -337,7 +336,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async upcoming(projectId: string, userId: string) {
-    const r = await this.mtx
+    const r = await this.tx
       .selectFrom('cases')
       .select('next_contact_at')
       .where('project_id', '=', projectId)
@@ -355,12 +354,12 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       SELECT DISTINCT q.id, q.name FROM questionnaires q
       JOIN questionnaire_versions v ON v.questionnaire_id = q.id
       WHERE q.project_id = ${projectId} AND v.status = 'published' AND q.state = 'active'
-      ORDER BY q.name`.execute(this.mtx);
+      ORDER BY q.name`.execute(this.tx);
     return res.rows.map((r) => ({ id: low(r.id), name: r.name }));
   }
 
   async phones(caseId: string) {
-    const rows = await this.mtx
+    const rows = await this.tx
       .selectFrom('contacts')
       .select(['id', 'value', 'label'])
       .where('case_id', '=', caseId)
@@ -371,13 +370,13 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       .execute();
     return rows.map((r) => ({
       id: low(r.id),
-      value: contactSeal.open('contacts.value', this.tn, r.value),
+      value: contactSeal.open('contacts.value', this.tenantId, r.value),
       label: r.label,
     }));
   }
 
   async attempts(caseId: string) {
-    const rows = await this.mtx
+    const rows = await this.tx
       .selectFrom('call_attempts as a')
       .leftJoin('users as u', 'u.id', 'a.interviewer_id')
       .select([
@@ -410,19 +409,19 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async contactOf(caseId: string, contactId: string) {
-    const c = await this.mtx
+    const c = await this.tx
       .selectFrom('contacts')
       .select(['id', 'value'])
       .where('id', '=', contactId)
       .where('case_id', '=', caseId)
       .executeTakeFirst();
     return c
-      ? { id: low(c.id), value: contactSeal.open('contacts.value', this.tn, c.value) }
+      ? { id: low(c.id), value: contactSeal.open('contacts.value', this.tenantId, c.value) }
       : null;
   }
 
   async names(userId: string) {
-    const u = await this.mtx
+    const u = await this.tx
       .selectFrom('users')
       .select(['name', 'first_name'])
       .where('id', '=', userId)
@@ -451,7 +450,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
           THEN DATEDIFF_BIG(millisecond, started_at, ended_at) ELSE 0 END) AS talk_ms
       FROM call_attempts
       WHERE project_id = ${projectId} AND interviewer_id = ${userId} AND outcome IS NOT NULL
-        AND (started_at >= ${from} OR ended_at >= ${from})`.execute(this.mtx)
+        AND (started_at >= ${from} OR ended_at >= ${from})`.execute(this.tx)
       ).rows;
     return {
       calls: Number(r?.calls ?? 0),
@@ -462,7 +461,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async breakOff(interviewId: string, disposition: string, now: Date) {
-    await this.mtx
+    await this.tx
       .updateTable('interviews')
       .set({
         status: 'broken_off',
@@ -478,8 +477,8 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   async closeCallOfInterview(row: InterviewRow, disposition: string) {
     await ksql`
       UPDATE call_attempts SET disposition = ${disposition}, ended_at = SYSDATETIMEOFFSET()
-      WHERE interview_id = ${row.id} AND disposition IS NULL`.execute(this.mtx);
-    await this.mtx
+      WHERE interview_id = ${row.id} AND disposition IS NULL`.execute(this.tx);
+    await this.tx
       .updateTable('cases')
       .set({
         call_lock_user_id: null,
@@ -492,7 +491,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async unlock(caseId: string, userId: string) {
-    await this.mtx
+    await this.tx
       .updateTable('cases')
       .set({ call_lock_user_id: null, call_lock_until: null })
       .where('id', '=', caseId)
@@ -532,7 +531,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
               ? ksql`(c.assigned_to = ${userId} OR c.assigned_to IS NULL)`
               : ksql`c.assigned_to = ${userId}`
           }))
-      ORDER BY c.next_contact_at`.execute(this.mtx);
+      ORDER BY c.next_contact_at`.execute(this.tx);
     return res.rows.map((r) => ({
       c: toCase(r),
       forUserName: r.for_user_name,

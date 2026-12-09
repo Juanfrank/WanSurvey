@@ -1,4 +1,5 @@
 import { uuidv7 } from 'uuidv7';
+import { readJson } from '../db/mssql/json.js';
 import { enqueueFromAudit } from '../webhooks/outbox.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -161,6 +162,6 @@ const toRow = (r: {
   targetId: r.target_id,
   ip: r.ip,
   userAgent: r.user_agent,
-  details: JSON.parse(r.details) as Record<string, unknown>,
+  details: readJson<Record<string, unknown>>(r.details),
   at: r.at,
 });

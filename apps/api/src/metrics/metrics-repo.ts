@@ -6,7 +6,6 @@ import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { COUNTED } from '../common/statuses.js';
 import { Engine } from '../db/engine.js';
-import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { dayStart, nextDay } from '../stats/zoned-day.js';
@@ -150,14 +149,6 @@ const GOAL_COLS = ksql.raw(
 );
 
 export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
-  constructor(
-    private readonly xtx: MssqlTx,
-    private readonly tn: string,
-    cstore: CasesStore,
-  ) {
-    super(xtx, tn, cstore);
-  }
-
   async goals(projectId: string, scope: { userId?: string }) {
     const res = await ksql<
       Pick<Goal, 'id' | 'user_id' | 'frequency' | 'questionnaire_id' | 'target'> & {
@@ -173,7 +164,7 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
       FROM interviewer_goals g LEFT JOIN users u ON u.id = g.user_id
       WHERE g.project_id = ${projectId}
         ${scope.userId ? ksql`AND (g.user_id = ${scope.userId} OR g.user_id IS NULL)` : ksql``}
-      ORDER BY g.starts_on, u.name`.execute(this.xtx);
+      ORDER BY g.starts_on, u.name`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       userId: lowOrNull(r.user_id),
@@ -205,18 +196,18 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
         AND i.submitted_at >= ${instant(dayStart(from, tz))}
         AND i.submitted_at < ${instant(dayStart(nextDay(to), tz))}
         ${g.questionnaireId ? ksql`AND v.questionnaire_id = ${g.questionnaireId}` : ksql``}`.execute(
-      this.xtx,
+      this.tx,
     );
     return res.rows[0]?.n ?? 0;
   }
 
   async insertGoal(v: Parameters<MetricsTx['insertGoal']>[0]) {
     const id = randomUUID();
-    await this.xtx
+    await this.tx
       .insertInto('interviewer_goals')
       .values({
         id,
-        tenant_id: this.tn,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         questionnaire_id: v.questionnaireId,
         user_id: v.userId,
@@ -233,7 +224,7 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
   async goal(projectId: string, id: string) {
     const res = await ksql<Parameters<typeof goalRow>[0]>`
       SELECT ${GOAL_COLS} FROM interviewer_goals
-      WHERE id = ${id} AND project_id = ${projectId}`.execute(this.xtx);
+      WHERE id = ${id} AND project_id = ${projectId}`.execute(this.tx);
     return res.rows[0] ? goalRow(res.rows[0]) : null;
   }
 
@@ -248,15 +239,15 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
       ...(patch.target !== undefined ? { target: patch.target } : {}),
     };
     if (Object.keys(set).length)
-      await this.xtx.updateTable('interviewer_goals').set(set).where('id', '=', id).execute();
+      await this.tx.updateTable('interviewer_goals').set(set).where('id', '=', id).execute();
     const res = await ksql<Parameters<typeof goalRow>[0]>`
-      SELECT ${GOAL_COLS} FROM interviewer_goals WHERE id = ${id}`.execute(this.xtx);
+      SELECT ${GOAL_COLS} FROM interviewer_goals WHERE id = ${id}`.execute(this.tx);
     // Read by the caller in this transaction.
     return goalRow(must(res.rows[0], 'the goal being changed'));
   }
 
   async deleteGoal(projectId: string, id: string) {
-    const r = await this.xtx
+    const r = await this.tx
       .deleteFrom('interviewer_goals')
       .where('id', '=', id)
       .where('project_id', '=', projectId)
@@ -291,7 +282,7 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
       WHERE project_id = ${f.projectId} AND interviewer_id IS NOT NULL
         ${f.from ? ksql`AND day >= ${f.from}` : ksql``} ${f.to ? ksql`AND day <= ${f.to}` : ksql``}
         ${this.mode('mode', f)} ${this.who('interviewer_id', f)}
-      GROUP BY interviewer_id, day`.execute(this.xtx);
+      GROUP BY interviewer_id, day`.execute(this.tx);
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
   }
 
@@ -318,7 +309,7 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
       WHERE i.project_id = ${f.projectId} AND i.interviewer_id IS NOT NULL AND i.entry_pass = 1
         AND i.status IN (${counted}) AND i.disposition = 'COMPLETE'
         ${this.range('i.submitted_at', f)} ${this.mode('i.mode', f)} ${this.who('i.interviewer_id', f)}`.execute(
-      this.xtx,
+      this.tx,
     );
     return res.rows.map((r) => ({
       ...r,
@@ -332,7 +323,7 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
     const res = await ksql<{ id: string; n: number }>`
       SELECT interviewer_id AS id, COUNT(*) AS n FROM call_attempts
       WHERE project_id = ${f.projectId} ${this.range('started_at', f)} ${this.who('interviewer_id', f)}
-      GROUP BY interviewer_id`.execute(this.xtx);
+      GROUP BY interviewer_id`.execute(this.tx);
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
   }
 
@@ -346,7 +337,7 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
         SELECT interviewer_id, case_id FROM interviews
           WHERE project_id = ${f.projectId} AND interviewer_id IS NOT NULL AND case_id IS NOT NULL
             AND entry_pass = 1 ${this.range('started_at', f)} ${this.mode('mode', f)} ${this.who('interviewer_id', f)}
-      ) w JOIN cases c ON c.id = w.case_id`.execute(this.xtx);
+      ) w JOIN cases c ON c.id = w.case_id`.execute(this.tx);
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
   }
 
@@ -359,13 +350,13 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
       FROM interview_answer_events e JOIN interviews i ON i.id = e.interview_id
       WHERE i.project_id = ${f.projectId} AND i.mode = 'CAPI' AND i.interviewer_id IS NOT NULL
         AND e.received_at IS NOT NULL ${this.range('e.at', f)} ${this.who('i.interviewer_id', f)}`.execute(
-      this.xtx,
+      this.tx,
     );
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
   }
 
   async userNames(ids: string[]) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('users')
       .select(['id', 'name'])
       .where('id', 'in', ids)

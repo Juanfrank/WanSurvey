@@ -5,7 +5,6 @@ import { contactSeal } from '../common/keys.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
-import { readJson } from '../db/mssql/json.js';
 
 /**
  * Web surveys and e-mail on SQL Server (Kysely): templates, waves, invitations with the leases the
@@ -14,9 +13,6 @@ import { readJson } from '../db/mssql/json.js';
  * `MssqlDatabase.withTenantOf`.
  */
 export type InvitationRow = Selectable<MssqlSchema['invitations']>;
-export type WaveRow = Omit<Selectable<MssqlSchema['waves']>, 'reminder_days'> & {
-  reminder_days: number[];
-};
 
 /**
  * How long a message's first try stays its identity (`invitations.send_started_at`): a retry
@@ -28,10 +24,6 @@ export const SEND_IDENTITY_MS = 60 * 60_000;
 
 const chunks = <T>(xs: T[], n: number): T[][] =>
   Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
-const toWave = (w: Selectable<MssqlSchema['waves']>): WaveRow => ({
-  ...w,
-  reminder_days: readJson(w.reminder_days),
-});
 
 /** An invitation as stored, with its address opened (it is sealed, M11). */
 const opened = (r: InvitationRow): InvitationRow => ({
@@ -132,11 +124,11 @@ export class CawiStore {
   }
 
   /** The wave with a row lock for the rest of the transaction (sending is decided once). */
-  async lockWave(tx: MssqlTx, id: string): Promise<WaveRow | undefined> {
+  async lockWave(tx: MssqlTx, id: string): Promise<Selectable<MssqlSchema['waves']> | undefined> {
     const res = await sql<
       Selectable<MssqlSchema['waves']>
     >`SELECT * FROM waves WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(tx);
-    return res.rows[0] && toWave(res.rows[0]);
+    return res.rows[0];
   }
 
   // Invitations

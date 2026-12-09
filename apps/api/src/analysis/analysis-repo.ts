@@ -7,7 +7,6 @@ import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { COUNTED } from '../common/statuses.js';
 import { Engine } from '../db/engine.js';
-import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { dayStart, nextDay } from '../stats/zoned-day.js';
@@ -146,14 +145,6 @@ function shape(
 const low = (s: string) => s.toLowerCase();
 
 export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
-  constructor(
-    private readonly xtx: MssqlTx,
-    private readonly tn: string,
-    cstore: CasesStore,
-  ) {
-    super(xtx, tn, cstore);
-  }
-
   async questionnairesWithVersions(projectId: string) {
     const res = await ksql<
       Pick<Selectable<MssqlSchema['questionnaires']>, 'id' | 'name'> & {
@@ -164,12 +155,12 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
       SELECT q.id, q.name, MAX(v.version) AS version
       FROM questionnaires q JOIN questionnaire_versions v ON v.questionnaire_id = q.id
       WHERE q.project_id = ${projectId}
-      GROUP BY q.id, q.name ORDER BY MAX(v.published_at) DESC`.execute(this.xtx);
+      GROUP BY q.id, q.name ORDER BY MAX(v.published_at) DESC`.execute(this.tx);
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
   }
 
   async latestVersion(projectId: string, questionnaireId: string) {
-    const r = await this.xtx
+    const r = await this.tx
       .selectFrom('questionnaire_versions as v')
       .innerJoin('questionnaires as q', 'q.id', 'v.questionnaire_id')
       .innerJoin('projects as p', 'p.id', 'q.project_id')
@@ -273,7 +264,7 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
                         AND i.id > CAST(${page.after.id} AS uniqueidentifier)))`
             : ksql``
         }
-      ORDER BY i.submitted_at, i.id`.execute(this.xtx);
+      ORDER BY i.submitted_at, i.id`.execute(this.tx);
     const rows = res.rows.map((r) => ({
       id: low(r.id),
       caseId: r.case_id ? low(r.case_id) : null,
@@ -307,16 +298,16 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
     // MAX over no rows is NULL.
     const a = await ksql<{ n: number; m: string | null }>`
       SELECT COUNT(*) AS n, CONVERT(varchar(40), MAX(updated_at), 127) AS m
-      FROM interviews WHERE project_id = ${projectId}`.execute(this.xtx);
+      FROM interviews WHERE project_id = ${projectId}`.execute(this.tx);
     const b = await ksql<{ m: string | null }>`
       SELECT CONVERT(varchar(40), MAX(v.published_at), 127) AS m
       FROM questionnaire_versions v JOIN questionnaires qq ON qq.id = v.questionnaire_id
-      WHERE qq.project_id = ${projectId}`.execute(this.xtx);
+      WHERE qq.project_id = ${projectId}`.execute(this.tx);
     return `${a.rows[0]?.n ?? 0}:${a.rows[0]?.m ?? ''}|${b.rows[0]?.m ?? ''}`;
   }
 
   async projectBrief(projectId: string) {
-    const p = await this.xtx
+    const p = await this.tx
       .selectFrom('projects')
       .select(['name', 'code', 'settings'])
       .where('id', '=', projectId)
@@ -325,7 +316,7 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
   }
 
   async shareLinks(projectId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('share_links')
       .select(['id', 'created_at', 'expires_at', 'revoked_at', 'token_enc', 'approved_only'])
       .where('project_id', '=', projectId)
@@ -343,11 +334,11 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
 
   async createShareLink(v: Parameters<AnalysisTx['createShareLink']>[0]) {
     const id = randomUUID();
-    await this.xtx
+    await this.tx
       .insertInto('share_links')
       .values({
         id,
-        tenant_id: this.tn,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         token_hash: v.tokenHash,
         token_enc: v.tokenEnc,
@@ -361,7 +352,7 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
   }
 
   async revokeShareLink(projectId: string, id: string) {
-    const r = await this.xtx
+    const r = await this.tx
       .updateTable('share_links')
       .set({ revoked_at: ksql<Date>`SYSDATETIMEOFFSET()` })
       .where('id', '=', id)
@@ -372,7 +363,7 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
   }
 
   async shareLinkInfo(id: string) {
-    const r = await this.xtx
+    const r = await this.tx
       .selectFrom('share_links')
       .select(['project_id', 'approved_only'])
       .where('id', '=', id)

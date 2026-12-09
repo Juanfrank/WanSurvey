@@ -3,6 +3,7 @@ import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
+import { toCase, type CaseFull } from '../cases/cases-views.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -44,42 +45,6 @@ export interface InterviewRow {
   submissions: number;
   reviewedBy: string | null;
   reviewedAt: Date | null;
-  updatedAt: Date;
-}
-export interface CaseFull {
-  id: string;
-  tenantId: string;
-  projectId: string;
-  questionnaireId: string | null;
-  externalId: string;
-  sample: unknown;
-  samplePii: string | null;
-  samplePiiIndex: string[] | null;
-  anonymisedAt: Date | null;
-  status: string;
-  disposition: string | null;
-  priority: number;
-  modePreference: string | null;
-  assignedTo: string | null;
-  assignedAt: Date | null;
-  importId: string | null;
-  attempts: number;
-  lastAttemptAt: Date | null;
-  nextContactAt: Date | null;
-  callbackUserId: string | null;
-  /** The caller who made this case the next one to call. */
-  queuePinUserId: string | null;
-  callLockUserId: string | null;
-  callLockUntil: Date | null;
-  checkedOutDevice: string | null;
-  checkedOutBy: string | null;
-  checkedOutAt: Date | null;
-  frameUnitId: string | null;
-  selectionRole: string | null;
-  substituteFor: string | null;
-  inclusionProb: number | null;
-  baseWeight: number | null;
-  createdAt: Date;
   updatedAt: Date;
 }
 
@@ -311,44 +276,6 @@ export interface InterviewsRepo {
 const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
-export function toCase(r: Selectable<MssqlSchema['cases']>): CaseFull {
-  return {
-    id: low(r.id),
-    tenantId: low(r.tenant_id),
-    projectId: low(r.project_id),
-    questionnaireId: lowOrNull(r.questionnaire_id),
-    externalId: r.external_id,
-    sample: readJson(r.sample),
-    samplePii: r.sample_pii,
-    samplePiiIndex: r.sample_pii_index ? readJson<string[]>(r.sample_pii_index) : null,
-    anonymisedAt: r.anonymised_at,
-    status: r.status,
-    disposition: r.disposition,
-    priority: r.priority,
-    modePreference: r.mode_preference,
-    assignedTo: lowOrNull(r.assigned_to),
-    assignedAt: r.assigned_at,
-    importId: lowOrNull(r.import_id),
-    attempts: r.attempts,
-    lastAttemptAt: r.last_attempt_at,
-    nextContactAt: r.next_contact_at,
-    callbackUserId: lowOrNull(r.callback_user_id),
-    queuePinUserId: lowOrNull(r.queue_pin_user_id),
-    callLockUserId: lowOrNull(r.call_lock_user_id),
-    callLockUntil: r.call_lock_until,
-    checkedOutDevice: r.checked_out_device,
-    checkedOutBy: lowOrNull(r.checked_out_by),
-    checkedOutAt: r.checked_out_at,
-    frameUnitId: lowOrNull(r.frame_unit_id),
-    selectionRole: r.selection_role,
-    substituteFor: lowOrNull(r.substitute_for),
-    inclusionProb: r.inclusion_prob,
-    baseWeight: r.base_weight,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-  };
-}
-
 export function toInterview(r: Record<string, unknown>): InterviewRow {
   const g = (k: string) => r[k] as never;
   const id = (k: string) => lowOrNull((r[k] as string | null) ?? null);
@@ -387,22 +314,22 @@ export function toInterview(r: Record<string, unknown>): InterviewRow {
 
 export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   constructor(
-    private readonly itx: MssqlTx,
-    private readonly tenant: string,
+    tx: MssqlTx,
+    tenantId: string,
     cstore: CasesStore,
     private readonly istore: InterviewsStore,
   ) {
-    super(itx, tenant, cstore);
+    super(tx, tenantId, cstore);
   }
 
   handle(): TxHandle {
-    return { tx: this.itx, tenantId: this.tenant };
+    return { tx: this.tx, tenantId: this.tenantId };
   }
 
   async lockCase(projectId: string, id: string) {
     const res = await ksql<Selectable<MssqlSchema['cases']>>`
       SELECT * FROM cases WITH (UPDLOCK, ROWLOCK) WHERE id = ${id} AND project_id = ${projectId}`.execute(
-      this.itx,
+      this.tx,
     );
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
@@ -413,18 +340,18 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       SELECT * FROM cases WITH (UPDLOCK, ROWLOCK)
       WHERE project_id = ${projectId}
         AND id IN (SELECT CAST(j.[value] AS uniqueidentifier) FROM OPENJSON(${JSON.stringify(ids)}) j)
-      ORDER BY id`.execute(this.itx);
+      ORDER BY id`.execute(this.tx);
     return res.rows.map(toCase);
   }
 
   async lockCaseById(id: string) {
     const res = await ksql<Selectable<MssqlSchema['cases']>>`
-      SELECT * FROM cases WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(this.itx);
+      SELECT * FROM cases WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(this.tx);
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
 
   async setCaseInProgress(id: string) {
-    await this.itx
+    await this.tx
       .updateTable('cases')
       .set({ status: 'in_progress', updated_at: ksql<Date>`SYSDATETIMEOFFSET()` })
       .where('id', '=', id)
@@ -432,7 +359,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async finaliseCase(id: string, disposition: string) {
-    await this.itx
+    await this.tx
       .updateTable('cases')
       .set({ status: 'finalised', disposition, updated_at: ksql<Date>`SYSDATETIMEOFFSET()` })
       .where('id', '=', id)
@@ -440,7 +367,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async setCheckout(id: string, v: { device: string; by: string; at: Date } | null) {
-    await this.itx
+    await this.tx
       .updateTable('cases')
       .set(
         v
@@ -461,7 +388,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       OUTPUT inserted.id
       WHERE project_id = ${projectId}
         AND id IN (SELECT CAST(j.[value] AS uniqueidentifier) FROM OPENJSON(${JSON.stringify(ids)}) j)
-        AND checked_out_device = ${deviceId} AND checked_out_by = ${userId}`.execute(this.itx);
+        AND checked_out_device = ${deviceId} AND checked_out_by = ${userId}`.execute(this.tx);
     return res.rows.map((r) => low(r.id));
   }
 
@@ -472,12 +399,12 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       IF @@ROWCOUNT = 0
       BEGIN TRY
         INSERT INTO device_syncs (tenant_id, project_id, user_id, device_id)
-        VALUES (${this.tenant}, ${projectId}, ${userId}, ${deviceId});
+        VALUES (${this.tenantId}, ${projectId}, ${userId}, ${deviceId});
       END TRY
       BEGIN CATCH
         -- The same device at the same moment in another request: its row is there now.
         IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;
-      END CATCH;`.execute(this.itx);
+      END CATCH;`.execute(this.tx);
   }
 
   async devicesOverview(projectId: string, sinceDays: number) {
@@ -519,7 +446,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       WHERE h.user_id IS NOT NULL
         OR s.last_sync > DATEADD(day, ${-sinceDays}, SYSDATETIMEOFFSET())
       ORDER BY CASE WHEN h.user_id IS NULL THEN 1 ELSE 0 END,
-        COALESCE(h.last_sync, s.last_sync), u.name`.execute(this.itx);
+        COALESCE(h.last_sync, s.last_sync), u.name`.execute(this.tx);
     return res.rows.map((r) => ({
       userId: low(r.user_id),
       name: r.name,
@@ -559,7 +486,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
       LEFT JOIN device_syncs d ON d.project_id = ${projectId} AND d.user_id = s.user_id
         AND d.device_id = s.device_id
       LEFT JOIN device_revocations r ON r.device_id = s.device_id
-      ORDER BY s.user_id, COALESCE(d.synced_at, h.checked_out_at) DESC`.execute(this.itx);
+      ORDER BY s.user_id, COALESCE(d.synced_at, h.checked_out_at) DESC`.execute(this.tx);
     return res.rows.map((r) => ({
       userId: low(r.user_id),
       deviceId: r.device_id,
@@ -570,7 +497,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async deviceRevokedAt(deviceId: string) {
-    const r = await this.itx
+    const r = await this.tx
       .selectFrom('device_revocations')
       .select('revoked_at')
       .where('device_id', '=', deviceId)
@@ -582,9 +509,9 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     const res = await ksql<Pick<Selectable<MssqlSchema['device_revocations']>, 'device_id'>>`
       INSERT INTO device_revocations (tenant_id, device_id, user_id, revoked_by)
       OUTPUT inserted.device_id
-      SELECT ${this.tenant}, ${deviceId}, ${userId}, ${by}
+      SELECT ${this.tenantId}, ${deviceId}, ${userId}, ${by}
       WHERE NOT EXISTS (SELECT 1 FROM device_revocations WITH (UPDLOCK, HOLDLOCK)
-        WHERE device_id = ${deviceId})`.execute(this.itx);
+        WHERE device_id = ${deviceId})`.execute(this.tx);
     return res.rows.length > 0;
   }
 
@@ -596,7 +523,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     >`
       UPDATE cases SET checked_out_device = NULL, checked_out_by = NULL, checked_out_at = NULL
       OUTPUT inserted.id, inserted.project_id, deleted.checked_out_by AS [by]
-      WHERE checked_out_device = ${deviceId}`.execute(this.itx);
+      WHERE checked_out_device = ${deviceId}`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       projectId: low(r.project_id),
@@ -605,7 +532,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async noteDeviceWiped(deviceId: string) {
-    const res = await this.itx
+    const res = await this.tx
       .updateTable('device_revocations')
       .set({ wiped_at: new Date() })
       .where('device_id', '=', deviceId)
@@ -615,7 +542,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async caseBrief(projectId: string, id: string) {
-    const c = await this.itx
+    const c = await this.tx
       .selectFrom('cases')
       .select(['id', 'assigned_to'])
       .where('id', '=', id)
@@ -625,13 +552,13 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async openInterview(caseId: string) {
-    const r = await this.istore.openForCase(this.itx, caseId);
+    const r = await this.istore.openForCase(this.tx, caseId);
     return r ? this.fresh(r.id) : null;
   }
 
   /** The row as the module's views take it. */
   private async fresh(id: string) {
-    const r = await this.itx
+    const r = await this.tx
       .selectFrom('interviews')
       .selectAll()
       .where('id', '=', id)
@@ -640,12 +567,12 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async interview(id: string, lock = false) {
-    if (lock) await this.istore.lock(this.itx, id);
+    if (lock) await this.istore.lock(this.tx, id);
     return this.fresh(id);
   }
 
   async takeOver(id: string, v: { deviceId: string; interviewerId?: string; now: Date }) {
-    await this.itx
+    await this.tx
       .updateTable('interviews')
       .set({
         device_id: v.deviceId,
@@ -658,11 +585,11 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async insertInterview(v: Parameters<InterviewsTx['insertInterview']>[0]) {
-    await this.itx
+    await this.tx
       .insertInto('interviews')
       .values({
         id: v.id,
-        tenant_id: this.tenant,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         case_id: v.caseId,
         questionnaire_version_id: v.questionnaireVersionId,
@@ -689,15 +616,15 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async ensureDevice(interviewId: string, deviceId: string) {
-    await this.istore.touchDevice(this.itx, { tenantId: this.tenant, interviewId, deviceId });
+    await this.istore.touchDevice(this.tx, { tenantId: this.tenantId, interviewId, deviceId });
   }
 
   deviceSeq(interviewId: string, deviceId: string) {
-    return this.istore.deviceSeq(this.itx, interviewId, deviceId);
+    return this.istore.deviceSeq(this.tx, interviewId, deviceId);
   }
 
   touchDevice(interviewId: string, deviceId: string) {
-    return this.istore.touchDevice(this.itx, { tenantId: this.tenant, interviewId, deviceId });
+    return this.istore.touchDevice(this.tx, { tenantId: this.tenantId, interviewId, deviceId });
   }
 
   insertAnswerEvents(
@@ -705,8 +632,8 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     deviceId: string,
     rows: Parameters<InterviewsTx['insertAnswerEvents']>[2],
   ) {
-    return this.istore.appendAnswers(this.itx, {
-      tenantId: this.tenant,
+    return this.istore.appendAnswers(this.tx, {
+      tenantId: this.tenantId,
       interviewId,
       deviceId,
       ops: rows.map((o) => ({
@@ -727,8 +654,8 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     deviceId: string,
     rows: Parameters<InterviewsTx['insertParadata']>[2],
   ) {
-    return this.istore.appendParadata(this.itx, {
-      tenantId: this.tenant,
+    return this.istore.appendParadata(this.tx, {
+      tenantId: this.tenantId,
       interviewId,
       deviceId,
       ops: rows.map((o) => ({
@@ -742,7 +669,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   finishSync(v: FinishSync) {
-    return this.istore.finishSync(this.itx, {
+    return this.istore.finishSync(this.tx, {
       id: v.id,
       device: v.device,
       seq: v.seq,
@@ -756,7 +683,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async markSubmitted(id: string, v: Parameters<InterviewsTx['markSubmitted']>[1]) {
-    await this.istore.markSubmitted(this.itx, id, {
+    await this.istore.markSubmitted(this.tx, id, {
       disposition: v.disposition,
       flags: v.extra.flags as Record<string, unknown> | undefined,
       sampled: v.extra.sampled,
@@ -765,7 +692,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async latestPublished(projectId: string, qid: string) {
-    const r = await this.itx
+    const r = await this.tx
       .selectFrom('questionnaire_versions as v')
       .innerJoin('questionnaires as q', 'q.id', 'v.questionnaire_id')
       .select(['v.id', 'v.version', 'q.state'])
@@ -779,7 +706,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async compiledRaw(versionId: string) {
-    const r = await this.itx
+    const r = await this.tx
       .selectFrom('questionnaire_versions')
       .select('compiled')
       .where('id', '=', versionId)
@@ -788,7 +715,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async versionBrief(versionId: string) {
-    const r = await this.itx
+    const r = await this.tx
       .selectFrom('questionnaire_versions')
       .select(['version', 'questionnaire_id'])
       .where('id', '=', versionId)
@@ -797,7 +724,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async versionRow(versionId: string) {
-    const r = await this.itx
+    const r = await this.tx
       .selectFrom('questionnaire_versions')
       .select(['id', 'version', 'compiled'])
       .where('id', '=', versionId)
@@ -806,7 +733,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async publishedVersion(projectId: string, versionId: string) {
-    const r = await this.itx
+    const r = await this.tx
       .selectFrom('questionnaire_versions as v')
       .innerJoin('questionnaires as q', 'q.id', 'v.questionnaire_id')
       .select(['v.id', 'v.version', 'v.compiled', 'q.id as qid', 'q.state'])
@@ -839,7 +766,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
         FROM questionnaires q
         JOIN questionnaire_versions v ON v.questionnaire_id = q.id
         WHERE q.project_id = ${projectId} AND v.status = 'published' AND q.state = 'active'
-      ) t WHERE rn = 1 ORDER BY id`.execute(this.itx);
+      ) t WHERE rn = 1 ORDER BY id`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       name: r.name,
@@ -848,7 +775,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async userName(id: string) {
-    const u = await this.itx
+    const u = await this.tx
       .selectFrom('users')
       .select('name')
       .where('id', '=', id)
@@ -857,7 +784,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async lastNote(interviewId: string) {
-    const row = await this.itx
+    const row = await this.tx
       .selectFrom('interview_paradata')
       .select(['payload', 'at'])
       .where('interview_id', '=', interviewId)
@@ -874,7 +801,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async projectName(projectId: string) {
-    const p = await this.itx
+    const p = await this.tx
       .selectFrom('projects')
       .select('name')
       .where('id', '=', projectId)
@@ -883,7 +810,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
   }
 
   async caseInterviews(caseId: string) {
-    const rows = await this.itx
+    const rows = await this.tx
       .selectFrom('interviews as i')
       .innerJoin('questionnaire_versions as v', 'v.id', 'i.questionnaire_version_id')
       .leftJoin('users as u', 'u.id', 'i.interviewer_id')
@@ -920,7 +847,7 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
 
   async answerEventsOf(ids: string[]) {
     if (!ids.length) return [];
-    const rows = await this.itx
+    const rows = await this.tx
       .selectFrom('interview_answer_events as e')
       .leftJoin('users as u', 'u.id', 'e.by_user_id')
       .select([

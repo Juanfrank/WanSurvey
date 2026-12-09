@@ -5,10 +5,9 @@ import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { contactSeal } from '../common/keys.js';
 import { Engine } from '../db/engine.js';
-import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
-import { toCase, type CaseFull } from '../interviews/interviews-repo.js';
+import { toCase, type CaseFull } from '../cases/cases-views.js';
 import type { RecordingFile } from '../audio/audio.service.js';
 import { readJson } from '../db/mssql/json.js';
 
@@ -111,16 +110,8 @@ const low = (s: string) => s.toLowerCase();
 const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
 export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
-  constructor(
-    private readonly xtx: MssqlTx,
-    private readonly tn: string,
-    cstore: CasesStore,
-  ) {
-    super(xtx, tn, cstore);
-  }
-
   async caseRow(projectId: string, caseId: string) {
-    const r = await this.xtx
+    const r = await this.tx
       .selectFrom('cases')
       .selectAll()
       .where('id', '=', caseId)
@@ -137,7 +128,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
         AND EXISTS (SELECT 1 FROM OPENJSON(c.sample) s
                     WHERE s.[key] COLLATE DATABASE_DEFAULT IN
                       (SELECT f.[value] FROM OPENJSON(${JSON.stringify(fields)}) f))
-      ORDER BY c.id`.execute(this.xtx);
+      ORDER BY c.id`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       sample: readJson<Record<string, unknown>>(r.sample),
@@ -147,7 +138,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
 
   async dueForRetention(projectId: string, before: Date, limit: number) {
     const at = instant(before);
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('cases')
       .select('id')
       .where('project_id', '=', projectId)
@@ -183,7 +174,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
           OR EXISTS (SELECT 1 FROM OPENJSON(f.sample) s
                      WHERE s.[key] COLLATE DATABASE_DEFAULT IN
                        (SELECT k.[value] FROM OPENJSON(${JSON.stringify(piiFields)}) k)))
-      ORDER BY f.created_at, f.id`.execute(this.xtx);
+      ORDER BY f.created_at, f.id`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       sample: readJson<Record<string, unknown>>(r.sample),
@@ -192,7 +183,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async anonymiseCase(caseId: string, plain: Record<string, unknown>, now: Date) {
-    await this.xtx
+    await this.tx
       .updateTable('cases')
       .set({
         sample: JSON.stringify(plain),
@@ -210,28 +201,25 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
     // erased person is still not contacted (ADR 0002). Found by the contacts' keyed hashes, and
     // by their plain values for participations not sealed yet.
     const values = (
-      await this.xtx.selectFrom('contacts').select('value').where('case_id', '=', caseId).execute()
-    ).map((c) => contactSeal.open('contacts.value', this.tn, c.value));
+      await this.tx.selectFrom('contacts').select('value').where('case_id', '=', caseId).execute()
+    ).map((c) => contactSeal.open('contacts.value', this.tenantId, c.value));
     if (values.length)
       await ksql`DELETE p FROM participations p
         WHERE p.value_hash IN (SELECT h.[value] FROM OPENJSON(${JSON.stringify(values.map((v) => contactSeal.hash(v)))}) h)
           OR (p.value_hash IS NULL AND p.value IN (SELECT v.[value] FROM OPENJSON(${JSON.stringify(values)}) v))`.execute(
-        this.xtx,
+        this.tx,
       );
-    const r = await this.xtx
-      .deleteFrom('contacts')
-      .where('case_id', '=', caseId)
-      .executeTakeFirst();
+    const r = await this.tx.deleteFrom('contacts').where('case_id', '=', caseId).executeTakeFirst();
     return Number(r.numDeletedRows);
   }
 
   async scrubCalls(caseId: string) {
     // Calls with a result are history: the owner procedure clears only the note and the number.
-    await ksql`EXEC erase_call_notes @case = ${caseId}`.execute(this.xtx);
+    await ksql`EXEC erase_call_notes @case = ${caseId}`.execute(this.tx);
   }
 
   async scrubInvitations(caseId: string) {
-    await this.xtx
+    await this.tx
       .updateTable('invitations')
       .set({ email: null, email_hash: null })
       .where('case_id', '=', caseId)
@@ -239,7 +227,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async unitsOfCase(projectId: string, caseId: string, frameUnitId: string | null) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('frame_units')
       .select(['id', 'sample', 'import_id'])
       .where('project_id', '=', projectId)
@@ -255,7 +243,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async scrubUnit(id: string, plain: Record<string, unknown>) {
-    await this.xtx
+    await this.tx
       .updateTable('frame_units')
       .set({ sample: JSON.stringify(plain), sample_pii: null, contacts: '[]' })
       .where('id', '=', id)
@@ -263,7 +251,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async importsToScrub(projectId: string, ids: string[]) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('sample_imports')
       .select(['id', 'headers', 'mapping', 'report'])
       .where('project_id', '=', projectId)
@@ -278,7 +266,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async setImportReport(id: string, report: unknown) {
-    await this.xtx
+    await this.tx
       .updateTable('sample_imports')
       .set({ report: JSON.stringify(report) })
       .where('id', '=', id)
@@ -288,13 +276,11 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   async deleteScanPages(caseId: string) {
     await ksql`
       DELETE FROM papi_scan_pages
-      WHERE form_id IN (SELECT id FROM papi_scan_forms WHERE case_id = ${caseId})`.execute(
-      this.xtx,
-    );
+      WHERE form_id IN (SELECT id FROM papi_scan_forms WHERE case_id = ${caseId})`.execute(this.tx);
   }
 
   async interviewsOfCase(caseId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('interviews as i')
       .innerJoin('questionnaire_versions as v', 'v.id', 'i.questionnaire_version_id')
       .select(['i.id', 'i.answers', 'i.state', 'v.compiled'])
@@ -309,7 +295,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async scrubInterview(id: string, answers: unknown, state: unknown, now: Date) {
-    await this.xtx
+    await this.tx
       .updateTable('interviews')
       .set({
         answers: JSON.stringify(answers),
@@ -323,7 +309,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
 
   async recordingsOf(interviewIds: string[]) {
     if (!interviewIds.length) return [];
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('interview_audio')
       .select(['id', 'storage_key'])
       .where('interview_id', 'in', interviewIds)
@@ -333,12 +319,12 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
 
   async eraseHistory(interviewId: string, names: string[]) {
     await ksql`EXEC erase_interview_history @interview = ${interviewId}, @variables = ${JSON.stringify(names)}`.execute(
-      this.xtx,
+      this.tx,
     );
   }
 
   async mismatches(caseId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('entry_mismatches')
       .select(['id', 'variable', 'first_value', 'second_value', 'resolved_value'])
       .where('case_id', '=', caseId)
@@ -357,7 +343,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
     v: { firstValue: unknown; secondValue: unknown; resolvedValue: unknown },
   ) {
     const j = (x: unknown) => (x === null || x === undefined ? null : JSON.stringify(x));
-    await this.xtx
+    await this.tx
       .updateTable('entry_mismatches')
       .set({
         first_value: j(v.firstValue),
@@ -369,20 +355,20 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async subjectContacts(caseId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('contacts')
       .select(['type', 'value', 'label', 'consent'])
       .where('case_id', '=', caseId)
       .execute();
     return rows.map((r) => ({
       ...r,
-      value: contactSeal.open('contacts.value', this.tn, r.value),
+      value: contactSeal.open('contacts.value', this.tenantId, r.value),
       consent: readJson<unknown>(r.consent),
     }));
   }
 
   async subjectInterviews(caseId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('interviews')
       .select(['id', 'mode', 'status', 'language', 'started_at', 'submitted_at', 'answers'])
       .where('case_id', '=', caseId)
@@ -399,7 +385,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async subjectCalls(caseId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('call_attempts')
       .select(['started_at', 'outcome', 'note', 'number_masked'])
       .where('case_id', '=', caseId)
@@ -413,13 +399,13 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async subjectInvitations(caseId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('invitations')
       .select(['email', 'status', 'sent_at', 'opened_at', 'completed_at'])
       .where('case_id', '=', caseId)
       .execute();
     return rows.map((r) => ({
-      email: contactSeal.openOrNull('invitations.email', this.tn, r.email),
+      email: contactSeal.openOrNull('invitations.email', this.tenantId, r.email),
       status: r.status,
       sentAt: r.sent_at,
       openedAt: r.opened_at,
@@ -428,7 +414,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async subjectEvents(caseId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('case_events')
       .select(['type', 'at'])
       .where('case_id', '=', caseId)
@@ -438,7 +424,7 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   }
 
   async piiViews(caseId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('audit_log')
       .select('at')
       .where('target_id', '=', caseId)

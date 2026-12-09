@@ -6,7 +6,7 @@ import { AnalysisTx } from '../analysis/analysis-repo.js';
 import { MssqlAnalysisTx } from '../analysis/analysis-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
-import { busy, type MssqlTx } from '../db/mssql/database.js';
+import { busy } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { holdsClaim, staleSince } from '../jobs/claim.mssql.js';
@@ -149,30 +149,22 @@ function toExport(r: ExportRow): ExportRowView {
 }
 
 export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
-  constructor(
-    private readonly metx: MssqlTx,
-    private readonly met: string,
-    cstore: CasesStore,
-  ) {
-    super(metx, met, cstore);
-  }
-
   async formatLocale() {
-    const t = await this.metx
+    const t = await this.tx
       .selectFrom('tenants')
       .select('format_locale')
-      .where('id', '=', this.met)
+      .where('id', '=', this.tenantId)
       .executeTakeFirst();
     return t?.format_locale ?? null;
   }
 
   async createExport(v: Parameters<ExportsTx['createExport']>[0]) {
     const id = randomUUID();
-    await this.metx
+    await this.tx
       .insertInto('exports')
       .values({
         id,
-        tenant_id: this.met,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         questionnaire_id: v.questionnaireId,
         requested_by: v.requestedBy,
@@ -188,7 +180,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
         started_at: null,
       })
       .execute();
-    const r = await this.metx
+    const r = await this.tx
       .selectFrom('exports')
       .select(['id', 'status', 'created_at'])
       .where('id', '=', id)
@@ -197,7 +189,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
   }
 
   async listExports(projectId: string) {
-    const rows = await this.metx
+    const rows = await this.tx
       .selectFrom('exports')
       .select([
         'id',
@@ -230,7 +222,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
   }
 
   async exportFile(projectId: string, id: string) {
-    const r = await this.metx
+    const r = await this.tx
       .selectFrom('exports')
       .select(['file_name', 'content_type', 'file', 'storage_key', 'status', 'options'])
       .where('id', '=', id)
@@ -249,7 +241,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
   }
 
   async exportRow(id: string) {
-    const r = await this.metx
+    const r = await this.tx
       .selectFrom('exports')
       .selectAll()
       .where('id', '=', id)
@@ -266,18 +258,18 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
       WHERE id = ${id} AND attempts < ${MAX_JOB_ATTEMPTS}
         AND (status = 'queued'
           OR (status = 'running' AND ${staleSince(new Date(Date.now() - STUCK_AFTER_MS))}))`.execute(
-      this.metx,
+      this.tx,
     );
     return res.rows[0] ? toExport(res.rows[0]) : null;
   }
 
   beatExport(id: string, token: string) {
-    return holdsClaim(this.metx, 'exports', id, token);
+    return holdsClaim(this.tx, 'exports', id, token);
   }
 
   /** An update of the export's row that only lands while `token` holds it running. */
   private async whileClaimed(id: string, token: string, set: UpdateObject<MssqlSchema, 'exports'>) {
-    const res = await this.metx
+    const res = await this.tx
       .updateTable('exports')
       .set(set)
       .where('id', '=', id)
@@ -292,9 +284,9 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
     // at once cannot both find room for one more. Without waiting longer than the lock limit.
     const got = await ksql<{ r: number }>`
       DECLARE @r int;
-      EXEC @r = sp_getapplock @Resource = ${`wansurvey-exports:${this.met}`},
+      EXEC @r = sp_getapplock @Resource = ${`wansurvey-exports:${this.tenantId}`},
         @LockMode = 'Exclusive', @LockOwner = 'Transaction';
-      SELECT @r AS r;`.execute(this.metx);
+      SELECT @r AS r;`.execute(this.tx);
     if ((got.rows[0]?.r ?? -1) < 0) throw busy();
     // The literal statuses match the filtered index `exports_pending_idx`.
     const res = await ksql<{ mine: number; organisation: number }>`
@@ -302,7 +294,7 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
         COUNT(CASE WHEN project_id = ${projectId} AND requested_by = ${userId} THEN 1 END) AS mine,
         COUNT(*) AS organisation
       FROM exports
-      WHERE tenant_id = ${this.met} AND status IN ('queued', 'running')`.execute(this.metx);
+      WHERE tenant_id = ${this.tenantId} AND status IN ('queued', 'running')`.execute(this.tx);
     return { mine: res.rows[0]?.mine ?? 0, organisation: res.rows[0]?.organisation ?? 0 };
   }
 
@@ -334,14 +326,14 @@ export class MssqlExportsTx extends MssqlAnalysisTx implements ExportsTx {
     const res = await ksql<Pick<ExportRow, 'id' | 'storage_key'>>`
       UPDATE exports SET status = 'expired', [file] = NULL, storage_key = NULL
       OUTPUT inserted.id, deleted.storage_key
-      WHERE status = 'done' AND finished_at < ${instant(before)}`.execute(this.metx);
+      WHERE status = 'done' AND finished_at < ${instant(before)}`.execute(this.tx);
     return res.rows.map((r) => ({ id: low(r.id), key: r.storage_key }));
   }
 
   async exportDownloads(ids: string[]) {
     const out = new Map<string, { count: number; last: { at: Date; by: string | null } | null }>();
     if (!ids.length) return out;
-    const rows = await this.metx
+    const rows = await this.tx
       .selectFrom('audit_log as a')
       .leftJoin('users as u', 'u.id', 'a.actor_user_id')
       .select(['a.target_id', 'a.at', 'u.name', 'u.email'])

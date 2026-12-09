@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readJson } from '../db/mssql/json.js';
 import { CLOSED_PROJECT_STATUSES } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { instant } from '../db/mssql/instant.js';
@@ -97,7 +98,7 @@ export class SessionsStore {
       email: row.email,
       userStatus: row.user_status,
       memberStatus: row.member_status,
-      rolePermissions: JSON.parse(row.role_permissions) as Record<string, unknown>,
+      rolePermissions: readJson<Record<string, unknown>>(row.role_permissions),
       grants: grants.map((g) => ({ role: g.role, projectId: lower(g.project_id) })),
       closedProjects: closed.map((p) => ({ id: p.id.toLowerCase(), closedAt: p.closed_at })),
       draftProjects: shut.filter((p) => p.status === 'draft').map((p) => p.id.toLowerCase()),

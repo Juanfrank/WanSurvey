@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readJson } from '../db/mssql/json.js';
 import { sql, type Selectable } from 'kysely';
 import { contactSeal } from '../common/keys.js';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -68,7 +69,7 @@ const toRow = (tenantId: string, r: RawNoContact): NoContactRow => ({
   id: r.id,
   kind: r.kind,
   value: contactSeal.open('no_contact.value', tenantId, r.value),
-  channels: r.channels ? (JSON.parse(r.channels) as string[]) : null,
+  channels: readJson<string[]>(r.channels),
   reason: r.reason,
   source: r.source,
   note: r.note,
