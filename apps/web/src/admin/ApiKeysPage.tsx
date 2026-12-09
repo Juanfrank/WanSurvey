@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_KEY_MAX_DAYS, API_KEY_SCOPES } from '@wansurvey/schema';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,6 +20,7 @@ import {
   type DataColumn,
 } from '../routes/ui.js';
 import { wordsLocale } from '../format.js';
+import { useSaveMutation } from '../queries.js';
 
 interface Key {
   id: string;
@@ -64,12 +65,12 @@ export function ApiKeysPage() {
   const [created, setCreated] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<Key | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['api-keys'] });
-  const revoke = useMutation({
+  const revoke = useSaveMutation({
     mutationFn: (k: Key) => api(`/api-keys/${k.id}`, { method: 'DELETE' }),
     onSuccess: async () => {
       setRevoking(null);
-      await refresh();
     },
+    invalidate: [['api-keys']],
   });
   const when = new Intl.DateTimeFormat(wordsLocale(i18n.language), {
     dateStyle: 'medium',
@@ -289,7 +290,7 @@ function NewKeyDialog({
   const [projectId, setProjectId] = useState('');
   const [expires, setExpires] = useState(day(new Date(Date.now() + 90 * 86_400_000)));
   const [ips, setIps] = useState('');
-  const create = useMutation({
+  const create = useSaveMutation({
     mutationFn: () =>
       api<{ key: string }>('/api-keys', {
         method: 'POST',

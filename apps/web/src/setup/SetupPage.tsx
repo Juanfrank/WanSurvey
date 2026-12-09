@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +8,7 @@ import { localiseError } from '../i18n-messages.js';
 import { CheckField, Hint } from '../ui/fields.js';
 import { LogoMark, LogoName } from '../routes/Logo.js';
 import { Button, Card, ErrorText, Field } from '../routes/ui.js';
+import { useSaveMutation } from '../queries.js';
 
 interface Step {
   id: 'server' | 'migrations' | 'login' | 'tables';
@@ -99,7 +100,7 @@ export function SetupPage() {
     refetchInterval: (q) => (q.state.data?.mode === 'not-ready' ? 8_000 : false),
   });
   const qc = useQueryClient();
-  const recheck = useMutation({
+  const recheck = useSaveMutation({
     mutationFn: () => api<{ diagnosis: Diagnosis | null }>('/setup/check', { method: 'POST' }),
     // What this check found shows at once (and its time), before the status is read again.
     onSuccess: (r) => {
@@ -147,7 +148,7 @@ export function SetupPage() {
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
     setF({ ...f, [k]: e.target.value });
-  const make = useMutation({
+  const make = useSaveMutation({
     mutationFn: (form: typeof f) =>
       api<Plan>('/setup/scripts', {
         method: 'POST',

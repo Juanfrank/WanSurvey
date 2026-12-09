@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { FeedbackItem } from '@wansurvey/schema/feedback';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +7,7 @@ import { clipboard } from '../browser.js';
 import { Field } from '../routes/ui.js';
 import { EMOJI, Face } from './Faces.js';
 import { useNote } from '../i18n-messages.js';
+import { useSaveMutation } from '../queries.js';
 
 export interface FeedbackPoint {
   id: string;
@@ -248,21 +249,22 @@ export function FeedbackLinks({ point }: { point: FeedbackPoint }) {
 /** Counts per face and channel, the latest comments, and keying of paper slips. */
 export function FeedbackResults({ projectId, point }: { projectId: string; point: FeedbackPoint }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const [status, setStatus] = useNote();
   const results = useQuery({
     queryKey: ['feedback-results', point.id],
     queryFn: () => api<Results>(`/projects/${projectId}/feedback/${point.id}/results`),
   });
   const labels = t(`feedback.labels${point.faces}`, { returnObjects: true }) as string[];
-  const key = useMutation({
+  const key = useSaveMutation({
     mutationFn: (score: number) =>
       api(`/projects/${projectId}/feedback/${point.id}/paper`, { method: 'POST', body: { score } }),
     onSuccess: async (_r, score) => {
       setStatus({ key: 'feedback.keyed', vars: { label: labels[score - 1] } });
-      await qc.invalidateQueries({ queryKey: ['feedback-results', point.id] });
-      await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
     },
+    invalidate: [
+      ['feedback-results', point.id],
+      ['feedback', projectId],
+    ],
   });
   const data = results.data;
   const total = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0;

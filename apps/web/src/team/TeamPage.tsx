@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ROLE_RANK, ROLES } from '@wansurvey/schema';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
@@ -28,6 +28,7 @@ import {
 } from './members/model.js';
 import { NoticeBar } from './members/NoticeBar.js';
 import { RolesDialog } from './members/RolesDialog.js';
+import { useSaveMutation } from '../queries.js';
 
 /**
  * The organisation's people and their roles (H5): invite, change roles per project, send an
@@ -103,7 +104,7 @@ export function TeamPage() {
             ? t('team.projectPeople.reasonRequired')
             : t('team.errors.generic');
   const refresh = () => qc.invalidateQueries({ queryKey: ['team'] });
-  const act = useMutation({
+  const act = useSaveMutation({
     mutationFn: async ({ m, action }: { m: Member; action: string }) => {
       const res = await api<{ invitationLink?: string } | undefined>(`/users/${m.id}/${action}`, {
         method: 'POST',
@@ -122,8 +123,8 @@ export function TeamPage() {
               ? { key: 'team.done.deactivated', vars: { name: m.name }, undo: m }
               : { key: 'team.done.reactivated', vars: { name: m.name } },
       );
-      await refresh();
     },
+    invalidate: [['team']],
     onError: (e) => {
       setLeaving(null);
       setNotice(null);

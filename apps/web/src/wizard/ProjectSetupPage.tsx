@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import {
   CONFIRMABLE_STEPS,
@@ -683,7 +683,7 @@ function Basics({ project }: { project: Project }) {
   const codesOk =
     codes.length > 0 && codes.every((c) => /^[a-zA-Z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c));
   const zones = useZones();
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api<Project>(`/projects/${project.id}`, {
         method: 'PATCH',
@@ -704,8 +704,8 @@ function Basics({ project }: { project: Project }) {
       );
       setError(null);
       setMessage({ key: 'wizard.basics.saved' });
-      await qc.invalidateQueries({ queryKey: ['projects'] });
     },
+    invalidate: [['projects']],
     onError: (e) => {
       setMessage(null);
       setError({ error: e });

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
@@ -8,7 +8,7 @@ import { useNote } from '../i18n-messages.js';
 import { Button, ErrorText, QueryState } from '../routes/ui.js';
 import { wordsLocale } from '../format.js';
 import { setupKey, stepsLeft, useSetupStatus } from '../wizard/hooks.js';
-import { queryKeys } from '../queries.js';
+import { queryKeys, useSaveMutation } from '../queries.js';
 import { useConfirm } from '../ui/confirm.js';
 
 type Status = 'draft' | 'active' | 'closed' | 'archived';
@@ -63,7 +63,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
   // From a draft: the setup steps not done yet (ADR 0003), named before activating anyway.
   const setup = useSetupStatus(project.id, status === 'draft');
   const left = status === 'draft' ? stepsLeft(setup.data) : [];
-  const move = useMutation({
+  const move = useSaveMutation({
     mutationFn: ({ to, force }: { to: Status; force?: boolean }) =>
       api<Project>(`/projects/${project.id}`, {
         method: 'PATCH',
@@ -76,10 +76,8 @@ export function ProjectStatusSection({ project }: { project: Project }) {
         key: 'analysis.lifecycle.changed',
         vars: { status: { key: `app.projectStatus.${p.status}` } },
       });
-      await qc.invalidateQueries({ queryKey: ['projects'] });
-      await qc.invalidateQueries({ queryKey: ['closeout', project.id] });
-      await qc.invalidateQueries({ queryKey: setupKey(project.id) });
     },
+    invalidate: [['projects'], ['closeout', project.id], setupKey(project.id)],
     onError: (e) => {
       setMessage(null);
       setError({ error: e });

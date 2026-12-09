@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { AuthShell, Button, ErrorText, Field } from './ui.js';
 import { useNote } from '../i18n-messages.js';
 import { useAuthMethods } from '../auth-methods.js';
+import { useSaveMutation } from '../queries.js';
 
 function CodeForm({
   submitLabel,
@@ -85,7 +86,7 @@ export function TwoFactorSetupPage() {
     // Only where password sign-in is on (the server refuses otherwise).
     enabled: on,
   });
-  const enable = useMutation({
+  const enable = useSaveMutation({
     mutationFn: (code: string) => api('/auth/2fa/enable', { method: 'POST', body: { code } }),
   });
   if (off) return <Navigate to="/" />;

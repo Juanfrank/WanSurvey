@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
@@ -19,6 +19,7 @@ import {
 } from '../routes/ui.js';
 import { locale } from '../format.js';
 import { useConfirm } from '../ui/confirm.js';
+import { useSaveMutation } from '../queries.js';
 
 export const WEBHOOK_EVENTS = [
   'interview.submitted',
@@ -68,13 +69,13 @@ export function WebhooksPage() {
   const [secret, setSecret] = useState<string | null>(null);
   const [log, setLog] = useState<Endpoint | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['webhooks'] });
-  const act = useMutation({
+  const act = useSaveMutation({
     mutationFn: (a: { path: string; method: 'POST' | 'PATCH' | 'DELETE'; body?: unknown }) =>
       api<{ secret?: string } | null>(a.path, { method: a.method, body: a.body }),
     onSuccess: async (r) => {
       if (r?.secret) setSecret(r.secret);
-      await refresh();
     },
+    invalidate: [['webhooks']],
   });
   const projectName = (id: string | null) =>
     id
@@ -306,7 +307,7 @@ function NewDialog({
   const [url, setUrl] = useState('https://');
   const [events, setEvents] = useState<string[]>(['interview.submitted']);
   const [projectId, setProjectId] = useState('');
-  const create = useMutation({
+  const create = useSaveMutation({
     mutationFn: () =>
       api<{ secret: string }>('/webhooks', {
         method: 'POST',
@@ -393,14 +394,13 @@ function LogDialog({
   onClose(): void;
 }) {
   const { t, i18n } = useTranslation();
-  const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['webhook-deliveries', endpoint.id],
     queryFn: () => api<Delivery[]>(`/webhooks/${endpoint.id}/deliveries`),
   });
-  const again = useMutation({
+  const again = useSaveMutation({
     mutationFn: (id: string) => api(`/webhooks/deliveries/${id}/redeliver`, { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['webhook-deliveries'] }),
+    invalidate: [['webhook-deliveries']],
   });
   const when = new Intl.DateTimeFormat(locale(i18n.language), {
     dateStyle: 'short',

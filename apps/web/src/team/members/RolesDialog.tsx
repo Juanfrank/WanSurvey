@@ -1,4 +1,3 @@
-import { useMutation } from '@tanstack/react-query';
 import { type Role } from '@wansurvey/schema';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +7,7 @@ import { Button, ErrorText } from '../../routes/ui.js';
 import { ExternalReason } from '../ExternalReason.js';
 import type { Grant, Member, ProjectRow } from './model.js';
 import { RolesEditor, useExternalOpens } from './RolesEditor.js';
+import { useSaveMutation } from '../../queries.js';
 export function RolesDialog({
   member,
   grantable,
@@ -27,7 +27,7 @@ export function RolesDialog({
   const [grants, setGrants] = useState<Grant[]>(member.memberships);
   const [reason, setReason] = useState('');
   const opens = useExternalOpens(member.memberships, grants);
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api(`/users/${member.id}/memberships`, {
         method: 'PUT',

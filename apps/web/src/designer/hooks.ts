@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BreakingChange, Diagnostic, MappingProblem, ScenarioCheck } from '@wansurvey/logic';
 import { Scenario } from '@wansurvey/schema';
 import { api } from '../api.js';
 import type { ScenarioStore } from '../preview/panels.js';
+import { useSaveMutation } from '../queries.js';
 
 export interface PublishCheckResult {
   ok: boolean;
@@ -47,11 +48,10 @@ export function useVersions(projectId: string, qid: string) {
 }
 
 export function useRetire(projectId: string, qid: string) {
-  const qc = useQueryClient();
-  return useMutation({
+  return useSaveMutation({
     mutationFn: (version: number) =>
       api(`${base(projectId, qid)}/versions/${version}/retire`, { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['versions', qid] }),
+    invalidate: [['versions', qid]],
   });
 }
 

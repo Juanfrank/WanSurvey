@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
@@ -18,6 +18,7 @@ import {
   PageHeader,
   type DataColumn,
 } from '../routes/ui.js';
+import { useSaveMutation } from '../queries.js';
 
 interface Team {
   id: string;
@@ -55,12 +56,12 @@ export function TeamsPage() {
   // Kept as a key, so the message follows a change of language.
   const [notice, setNotice] = useState<{ key: string; name: string } | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['teams'] });
-  const remove = useMutation({
+  const remove = useSaveMutation({
     mutationFn: (team: Team) => api(`/teams/${team.id}`, { method: 'DELETE' }),
     onSuccess: async (_r, team) => {
       setNotice({ key: 'admin.teamsPage.removed', name: team.name });
-      await refresh();
     },
+    invalidate: [['teams']],
   });
 
   // On a phone a card each: the name, then the leader, the size and who is in it.
@@ -203,7 +204,7 @@ function TeamDialog({
     const q = filter.trim().toLowerCase();
     return q ? people.filter((p) => `${p.name} ${p.email}`.toLowerCase().includes(q)) : people;
   }, [people, filter]);
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () => {
       const body = { name: name.trim(), leaderId: leaderId || null, memberIds: [...members] };
       return team

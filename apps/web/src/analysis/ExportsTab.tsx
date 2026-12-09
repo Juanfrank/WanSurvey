@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api.js';
@@ -10,6 +10,7 @@ import { DataTable, type DataColumn } from '../routes/DataTable.js';
 import { DataFilterFields, type DataFilters } from './ResultsTab.js';
 import { dateTime, dayPlain, fileSize, locale } from '../format.js';
 import { useCan } from '../ui/useCan.js';
+import { useSaveMutation } from '../queries.js';
 
 const FORMATS = ['csv', 'xlsx', 'sav', 'dta', 'codebook', 'sql'] as const;
 
@@ -59,7 +60,6 @@ const TAG = 'whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-xs text-s
 /** Data exports (M6): request a file, watch it being built, download it. */
 export function ExportsTab({ projectId }: { projectId: string }) {
   const { t, i18n } = useTranslation();
-  const qc = useQueryClient();
   const pii = useCan('pii.view', projectId);
   const [format, setFormat] = useState<(typeof FORMATS)[number]>('csv');
   const [labels, setLabels] = useState<'codes' | 'labels'>('codes');
@@ -88,15 +88,15 @@ export function ExportsTab({ projectId }: { projectId: string }) {
         `/projects/${projectId}/data/questionnaires`,
       ),
   });
-  const request = useMutation({
+  const request = useSaveMutation({
     mutationFn: (body: ExportOptions) =>
       api(`/projects/${projectId}/exports`, { method: 'POST', body, idempotent: true }),
     onSuccess: async () => {
       setError(null);
       setCreating(false);
       setMessage({ key: 'analysis.exports.requested' });
-      await qc.invalidateQueries({ queryKey: ['exports', projectId] });
     },
+    invalidate: [['exports', projectId]],
     // The rate limit of export requests answers 429 without a code of its own.
     onError: (e) =>
       setError(
