@@ -3,7 +3,6 @@ import {
   Controller,
   ForbiddenException,
   Get,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Query,
@@ -20,6 +19,7 @@ import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { idOrder } from '../db/mssql/order.js';
 import { instant } from '../db/mssql/instant.js';
+import { notFound, orNotFound } from '../common/errors.js';
 
 const Page = z.object({
   /** The `next` of the previous page. */
@@ -87,18 +87,15 @@ export class ExtController {
   /** A key restricted to a project sees only that project. */
   private assertProject(ctx: AuthContext, projectId: string) {
     const only = keyProject(ctx);
-    if (only && only !== projectId)
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+    if (only && only !== projectId) throw notFound('Project not found');
   }
 
   private async project(tx: MssqlTx, ctx: AuthContext, projectId: string) {
     this.assertProject(ctx, projectId);
-    const p = await tx
-      .selectFrom('projects')
-      .select('id')
-      .where('id', '=', projectId)
-      .executeTakeFirst();
-    if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+    orNotFound(
+      await tx.selectFrom('projects').select('id').where('id', '=', projectId).executeTakeFirst(),
+      'Project not found',
+    );
   }
 
   @Get('projects')

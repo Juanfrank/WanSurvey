@@ -12,16 +12,15 @@ import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import {
   AfterClose,
-  FieldWork,
   Auth,
-  RequirePermission,
   type AuthContext,
+  FieldWork,
+  PERM,
+  RequirePermission,
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { INTERVIEWS_REPO, type InterviewsRepo } from '../interviews/interviews-repo.js';
 import { CapiService, CheckinBody, CheckoutBody, DeviceBody } from './capi.service.js';
-
-const PERM = { projectParam: 'projectId' } as const;
 
 /** Devices for face-to-face interviewing: download cases, give them back. */
 @ApiTags('capi')

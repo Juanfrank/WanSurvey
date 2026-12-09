@@ -1,10 +1,7 @@
 import {
-  HttpException,
-  HttpStatus,
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   type BeforeApplicationShutdown,
   type MessageEvent,
 } from '@nestjs/common';
@@ -21,6 +18,8 @@ import { LIVE_REPO, type LiveRepo, type LiveTx } from './live-repo.js';
 import { loadConfig } from '../config.js';
 import { BUS, projectChannel, type Bus } from '../jobs/bus.js';
 import { localDay } from '../stats/zoned-day.js';
+import { orNotFound } from '../common/errors.js';
+import { limitOrThrow } from '../common/errors.js';
 
 /** Minutes without activity after which an interviewer no longer shows as working. */
 const ACTIVE_MINUTES = 5;
@@ -246,8 +245,7 @@ export class LiveService implements BeforeApplicationShutdown {
    */
   risks(tenantId: string, projectId: string) {
     return this.repo.inTenant(tenantId, async (t) => {
-      const p = await t.project(projectId);
-      if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+      const p = orNotFound(await t.project(projectId), 'Project not found');
       const rule = caseExpiryOf(projectSettings(p.settings).fieldwork);
       if (rule) await t.refreshDue(projectId, 'rule');
       const interviewers = (await t.flaggedByInterviewer(projectId)).filter(
@@ -302,14 +300,13 @@ export class LiveService implements BeforeApplicationShutdown {
     userId: string,
   ): Observable<MessageEvent> {
     const { LIVE_STREAMS_PER_USER, LIVE_STREAMS_MAX } = loadConfig();
-    if (this.taken >= LIVE_STREAMS_MAX || (this.perUser.get(userId) ?? 0) >= LIVE_STREAMS_PER_USER)
-      throw new HttpException(
-        {
-          code: 'TOO_MANY_STREAMS',
-          message: 'Too many live dashboards are open; close some of them and try again',
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+    limitOrThrow(
+      this.taken >= LIVE_STREAMS_MAX || (this.perUser.get(userId) ?? 0) >= LIVE_STREAMS_PER_USER,
+      {
+        code: 'TOO_MANY_STREAMS',
+        message: 'Too many live dashboards are open; close some of them and try again',
+      },
+    );
     this.taken++;
     this.perUser.set(userId, (this.perUser.get(userId) ?? 0) + 1);
     let held = true;

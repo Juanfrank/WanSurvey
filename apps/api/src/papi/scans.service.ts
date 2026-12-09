@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { keysOf } from '../common/keys.js';
 import { readFile } from 'node:fs/promises';
@@ -35,6 +35,7 @@ import { fill, findCode, locate, scanPages, type Affine } from './omr/read.js';
 import { PAPI_REPO, type BatchView, type PapiRepo, type PapiTx } from './papi-repo.js';
 import { PapiService, type FormsQuery } from './papi.service.js';
 import type { z } from 'zod';
+import { notFound, orNotFound } from '../common/errors.js';
 
 const JOB = 'papi.scan';
 
@@ -184,14 +185,12 @@ export class ScansService implements OnModuleInit {
             pdf: await readFile(f.path),
           }),
         );
-      await tx.audit(
-        this.audit.fromContext(ctx, {
-          action: 'papi.scans_uploaded',
-          targetType: 'project',
-          targetId: projectId,
-          details: { files: files.map((f) => f.originalname), batches: out },
-        }),
-      );
+      await this.audit.audited(tx, ctx, {
+        action: 'papi.scans_uploaded',
+        targetType: 'project',
+        targetId: projectId,
+        details: { files: files.map((f) => f.originalname), batches: out },
+      });
       return out;
     });
     // A batch not queued now (Redis away) is taken by the sweeper.
@@ -602,8 +601,7 @@ export class ScansService implements OnModuleInit {
    * and where it is on the scanned page (as fractions of the page), and the pages.
    */
   async forInterview(tx: PapiTx, interviewId: string) {
-    const form = await tx.formOfInterview(interviewId);
-    if (!form) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not read from a scan' });
+    const form = orNotFound(await tx.formOfInterview(interviewId), 'Not read from a scan');
     const v = must(
       await tx.versionRow(form.questionnaireVersionId),
       `version ${form.questionnaireVersionId} of the form`,
@@ -668,8 +666,10 @@ export class ScansService implements OnModuleInit {
     const any =
       can(ctx.memberships, 'cases.read_all', projectId) ||
       can(ctx.memberships, 'interviews.review', projectId);
-    const image = await tx.pageImage(projectId, pageId, any ? null : ctx.userId);
-    if (!image) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Page not found' });
+    const image = orNotFound(
+      await tx.pageImage(projectId, pageId, any ? null : ctx.userId),
+      'Page not found',
+    );
     return image;
   }
 
@@ -687,13 +687,9 @@ export class ScansService implements OnModuleInit {
       !form?.interviewId ||
       !(can(ctx.memberships, 'cases.read_all', projectId) || (await mine(form.caseId)))
     )
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Form not found' });
+      throw notFound('Form not found');
     const id = await tx.claimInterview(form.interviewId, ctx.userId);
-    if (!id)
-      throw new NotFoundException({
-        code: 'FORM_FINISHED',
-        message: 'This form is already finished',
-      });
+    if (!id) throw notFound('This form is already finished', 'FORM_FINISHED');
     await tx.assignCase(form.caseId, ctx.userId);
     return { interviewId: id };
   }

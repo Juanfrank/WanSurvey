@@ -3,6 +3,7 @@ import { sql, type Selectable } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { refreshDue } from './due.js';
+import { chunks } from '../common/chunks.js';
 
 /**
  * The writes of cases that the repositories share (`cases-repo.ts` and the ones built on it):
@@ -16,8 +17,6 @@ import { refreshDue } from './due.js';
 
 /** Ids per statement when they travel as parameters (the limit is 2100). */
 const ID_CHUNK = 1000;
-const chunks = <T>(xs: T[], n: number): T[][] =>
-  Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
 
 export class CasesStore {
   // History (append-only)

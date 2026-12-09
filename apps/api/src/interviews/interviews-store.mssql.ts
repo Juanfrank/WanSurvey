@@ -3,6 +3,7 @@ import { sql, type Selectable, type UpdateObject } from 'kysely';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { readJson } from '../db/mssql/json.js';
+import { chunks } from '../common/chunks.js';
 
 /**
  * Interviews on SQL Server (Kysely): numbered changes from a device, the snapshot and submission,
@@ -28,8 +29,6 @@ const toRow = (r: Selectable<MssqlSchema['interviews']>): InterviewRow => ({
   answers: readJson(r.answers),
   flags: readJson(r.flags),
 });
-const chunks = <T>(xs: T[], n: number): T[][] =>
-  Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));
 
 /** A stable text of a JSON value, to compare two values whatever their key order. */
 const canon = (v: unknown): string =>

@@ -4,6 +4,7 @@ import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
+import { low } from '../common/text.js';
 
 /** Counts per project for the home page, read in one transaction of the organisation. */
 export interface HomeTx {
@@ -46,7 +47,6 @@ export interface HomeRepo {
   inTenant<T>(tenantId: string, fn: (t: HomeTx) => Promise<T>): Promise<T>;
 }
 
-const low = (s: string) => s.toLowerCase();
 const OPEN = sql`('fresh', 'assigned', 'in_progress')`;
 /** The callbacks a person is served (the rail of the Calls tab, without the shared pool). */
 const myCallback = (userId: string) => sql`c.disposition = 'CALLBACK' AND c.status IN ${OPEN}

@@ -10,6 +10,7 @@ import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { localDay } from '../stats/zoned-day.js';
+import { low, lowOrNull } from '../common/text.js';
 
 /**
  * The reads behind the live dashboard, whichever engine runs (the pattern of
@@ -94,8 +95,6 @@ export interface LiveRepo {
 type Interview = Selectable<MssqlSchema['interviews']>;
 type Version = Selectable<MssqlSchema['questionnaire_versions']>;
 
-const low = (s: string) => s.toLowerCase();
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 const pick = (obj: unknown, keys: string[]) => {
   if (!obj || typeof obj !== 'object') return null;
   const out: Record<string, unknown> = {};

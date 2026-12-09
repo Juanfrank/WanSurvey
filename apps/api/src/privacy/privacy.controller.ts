@@ -12,12 +12,11 @@ import {
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { Auth, can, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, can, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { PRIVACY_REPO, type PrivacyRepo } from './privacy-repo.js';
 import { PrivacyService } from './privacy.service.js';
 
-const PERM = { projectParam: 'projectId' } as const;
 const EraseBody = z.object({
   /** Why: the request reference, kept in the audit log. */
   note: z.string().trim().min(3).max(500),

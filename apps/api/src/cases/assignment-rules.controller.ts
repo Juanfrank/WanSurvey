@@ -1,12 +1,10 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -16,13 +14,18 @@ import {
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
-import { FieldWork, Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import {
+  Auth,
+  type AuthContext,
+  FieldWork,
+  PERM,
+  RequirePermission,
+} from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { CASES_REPO, type CasesRepo } from './cases-repo.js';
 import { compileRule, ruleError, ruleSummary } from './case-logic.js';
 import { boundedScan, CasesService, scanFits } from './cases.service.js';
-
-const PERM = { projectParam: 'projectId' } as const;
+import { badFilter, notFound, orNotFound } from '../common/errors.js';
 
 const RuleBody = z.object({
   userId: z.uuid(),
@@ -98,7 +101,7 @@ export class AssignmentRulesController {
     body: { filter: string; questionnaireId?: string },
   ) {
     const err = body.filter.trim() ? ruleError(body.filter) : null;
-    if (err) throw new BadRequestException({ code: 'BAD_FILTER', message: err });
+    if (err) throw badFilter(err);
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const match = compileRule(body.filter);
       // The same bound as assigning by a filter, so the preview never promises what it refuses.
@@ -127,7 +130,7 @@ export class AssignmentRulesController {
     @Body(new ZodPipe(RuleBody)) body: z.infer<typeof RuleBody>,
   ) {
     const err = ruleError(body.filter);
-    if (err) throw new BadRequestException({ code: 'BAD_FILTER', message: err });
+    if (err) throw badFilter(err);
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.svc.project(t, projectId);
       await this.svc.assertAssignee(t, projectId, body.userId);
@@ -144,21 +147,19 @@ export class AssignmentRulesController {
         active: body.active ?? true,
         createdBy: ctx.userId,
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'assignment.created',
-          targetType: 'assignment',
-          targetId: row.id,
-          details: {
-            projectId,
-            userId: body.userId,
-            // The rule's fields and fingerprint, not its text: it may quote a person's data, and
-            // the audit log cannot be erased. The rule itself lives (and goes) with the project.
-            filter: ruleSummary(body.filter),
-            quota: body.quota ?? null,
-          },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'assignment.created',
+        targetType: 'assignment',
+        targetId: row.id,
+        details: {
+          projectId,
+          userId: body.userId,
+          // The rule's fields and fingerprint, not its text: it may quote a person's data, and
+          // the audit log cannot be erased. The rule itself lives (and goes) with the project.
+          filter: ruleSummary(body.filter),
+          quota: body.quota ?? null,
+        },
+      });
       return row;
     });
   }
@@ -174,20 +175,17 @@ export class AssignmentRulesController {
   ) {
     if (body.filter) {
       const err = ruleError(body.filter);
-      if (err) throw new BadRequestException({ code: 'BAD_FILTER', message: err });
+      if (err) throw badFilter(err);
     }
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       if (body.userId) await this.svc.assertAssignee(t, projectId, body.userId);
-      const row = await t.updateRule(projectId, ruleId, body);
-      if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Rule not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'assignment.updated',
-          targetType: 'assignment',
-          targetId: ruleId,
-          details: body.filter ? { ...body, filter: ruleSummary(body.filter) } : body,
-        }),
-      );
+      const row = orNotFound(await t.updateRule(projectId, ruleId, body), 'Rule not found');
+      await this.audit.audited(t, ctx, {
+        action: 'assignment.updated',
+        targetType: 'assignment',
+        targetId: ruleId,
+        details: body.filter ? { ...body, filter: ruleSummary(body.filter) } : body,
+      });
       return row;
     });
   }
@@ -201,16 +199,13 @@ export class AssignmentRulesController {
     @Param('ruleId', ParseUUIDPipe) ruleId: string,
   ): Promise<void> {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
-      if (!(await t.deleteRule(projectId, ruleId)))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Rule not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'assignment.deleted',
-          targetType: 'assignment',
-          targetId: ruleId,
-          details: { projectId },
-        }),
-      );
+      if (!(await t.deleteRule(projectId, ruleId))) throw notFound('Rule not found');
+      await this.audit.audited(t, ctx, {
+        action: 'assignment.deleted',
+        targetType: 'assignment',
+        targetId: ruleId,
+        details: { projectId },
+      });
     });
   }
 
@@ -232,14 +227,12 @@ export class AssignmentRulesController {
         ...(body.caseIds ? { onlyCaseIds: body.caseIds } : {}),
         ...(body.questionnaireId ? { questionnaireId: body.questionnaireId } : {}),
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'cases.assigned',
-          targetType: 'project',
-          targetId: projectId,
-          details: { via: 'rules', ruleId: body.ruleId ?? null, count: n },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'cases.assigned',
+        targetType: 'project',
+        targetId: projectId,
+        details: { via: 'rules', ruleId: body.ruleId ?? null, count: n },
+      });
       return { assigned: n };
     });
   }

@@ -6,7 +6,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -20,11 +19,12 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import {
   Auth,
-  FieldWork,
-  RequirePermission,
-  can,
-  isClosed,
   type AuthContext,
+  can,
+  FieldWork,
+  isClosed,
+  PERM,
+  RequirePermission,
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { pageParam } from '../common/paging.js';
@@ -35,6 +35,7 @@ import { daysBetween, windowsIn, type Frequency } from '../metrics/goal-periods.
 import { assertFieldOpen, boundedScan, CasesService } from './cases.service.js';
 import { words } from './pii.js';
 import { dayBounds, localDay } from '../stats/zoned-day.js';
+import { badFilter, notFound, orNotFound } from '../common/errors.js';
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
 /** Closed as a non-contact once its call attempts ran out. */
@@ -42,7 +43,6 @@ const exhausted = (
   c: { status: string; disposition: string | null; attempts: number },
   max: number,
 ) => c.status === 'finalised' && c.disposition === 'NON_CONTACT' && c.attempts >= max;
-const PERM = { projectParam: 'projectId' } as const;
 const READ = ['cases.read_all', 'cases.read_assigned'] as const;
 const WithdrawBody = z.strictObject({
   caseIds: z.array(z.uuid()).min(1).max(500),
@@ -208,7 +208,7 @@ export class CasesController {
       };
       if (q.filter) {
         const err = ruleError(q.filter);
-        if (err) throw new BadRequestException({ code: 'BAD_FILTER', message: err });
+        if (err) throw badFilter(err);
       }
       const order = { by: q.sort, dir: q.dir } as const;
 
@@ -294,14 +294,12 @@ export class CasesController {
       const show = revealed || auto;
       if (auto && !revealed) await this.svc.recordAutoViews(t, ctx, projectId, [c], 'detail');
       if (revealed) {
-        await t.audit(
-          this.audit.fromContext(ctx, {
-            action: 'case.pii_viewed',
-            targetType: 'case',
-            targetId: caseId,
-            details: { projectId, externalId: c.externalId },
-          }),
-        );
+        await this.audit.audited(t, ctx, {
+          action: 'case.pii_viewed',
+          targetType: 'case',
+          targetId: caseId,
+          details: { projectId, externalId: c.externalId },
+        });
       }
       const cs = await t.contacts(caseId);
       const history = await t.history(caseId);
@@ -382,14 +380,12 @@ export class CasesController {
           details: { reason: body.reason, bulk: ids.length },
         })),
       );
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'cases.withdrawn',
-          targetType: 'project',
-          targetId: projectId,
-          details: { count: done.length, requested: ids.length, reason: body.reason },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'cases.withdrawn',
+        targetType: 'project',
+        targetId: projectId,
+        details: { count: done.length, requested: ids.length, reason: body.reason },
+      });
       return { withdrawn: done.length, skipped: ids.length - done.length };
     });
   }
@@ -465,19 +461,17 @@ export class CasesController {
           },
         },
       ]);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'case.updated',
-          targetType: 'case',
-          targetId: caseId,
-          // Field names only: the audit log must not copy personal data.
-          details: {
-            projectId,
-            fields: changed,
-            ...(body.sample ? { sampleFields: Object.keys(body.sample) } : {}),
-          },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'case.updated',
+        targetType: 'case',
+        targetId: caseId,
+        // Field names only: the audit log must not copy personal data.
+        details: {
+          projectId,
+          fields: changed,
+          ...(body.sample ? { sampleFields: Object.keys(body.sample) } : {}),
+        },
+      });
       return row;
     });
   }
@@ -518,21 +512,19 @@ export class CasesController {
           },
         },
       ]);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'case.updated',
-          targetType: 'case',
-          targetId: caseId,
-          details: {
-            projectId,
-            fields: ['status', 'attempts'],
-            reopened: 'attempts',
-            previousAttempts: before.attempts,
-            maxAttempts: max,
-            status,
-          },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'case.updated',
+        targetType: 'case',
+        targetId: caseId,
+        details: {
+          projectId,
+          fields: ['status', 'attempts'],
+          reopened: 'attempts',
+          previousAttempts: before.attempts,
+          maxAttempts: max,
+          status,
+        },
+      });
       return { id: caseId, status, attempts: 0 };
     });
   }
@@ -553,14 +545,12 @@ export class CasesController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const row = await this.svc.claim(t, ctx, projectId, caseId);
       if (!row) return { claimed: true };
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'case.claimed',
-          targetType: 'case',
-          targetId: caseId,
-          details: { projectId, externalId: row.externalId },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'case.claimed',
+        targetType: 'case',
+        targetId: caseId,
+        details: { projectId, externalId: row.externalId },
+      });
       return { claimed: true };
     });
   }
@@ -577,14 +567,12 @@ export class CasesController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const out = await this.svc.release(t, ctx, projectId, caseId);
       if (out.released)
-        await t.audit(
-          this.audit.fromContext(ctx, {
-            action: 'case.released',
-            targetType: 'case',
-            targetId: caseId,
-            details: { projectId },
-          }),
-        );
+        await this.audit.audited(t, ctx, {
+          action: 'case.released',
+          targetType: 'case',
+          targetId: caseId,
+          details: { projectId },
+        });
       return out;
     });
   }
@@ -606,7 +594,7 @@ export class CasesController {
       let ids = body.caseIds;
       if (body.filter !== undefined) {
         const err = ruleError(body.filter || 'true');
-        if (body.filter && err) throw new BadRequestException({ code: 'BAD_FILTER', message: err });
+        if (body.filter && err) throw badFilter(err);
         const match = compileRule(body.filter);
         // Free cases only, when that is all that is wanted: fewer to read (and to count).
         const scope: CaseQuery = {
@@ -660,24 +648,22 @@ export class CasesController {
           : { statuses: ['fresh', 'assigned', 'in_progress'], unassigned: body.onlyUnassigned },
         from,
       );
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'cases.assigned',
-          targetType: 'project',
-          targetId: projectId,
-          details: {
-            to: body.userId,
-            count: n,
-            // The rule's fields and fingerprint, not its text: it may quote a person's data.
-            ...(body.filter !== undefined ? { filter: ruleSummary(body.filter) } : {}),
-            ...(body.fromUserId
-              ? { from: body.fromUserId }
-              : Object.keys(from).length
-                ? { from }
-                : {}),
-          },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'cases.assigned',
+        targetType: 'project',
+        targetId: projectId,
+        details: {
+          to: body.userId,
+          count: n,
+          // The rule's fields and fingerprint, not its text: it may quote a person's data.
+          ...(body.filter !== undefined ? { filter: ruleSummary(body.filter) } : {}),
+          ...(body.fromUserId
+            ? { from: body.fromUserId }
+            : Object.keys(from).length
+              ? { from }
+              : {}),
+        },
+      });
       return { changed: n, skipped: (ids?.length ?? 0) - workable.size };
     });
   }
@@ -737,23 +723,21 @@ export class CasesController {
             from,
           );
       }
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'cases.assigned',
-          targetType: 'project',
-          targetId: projectId,
-          details: {
-            distributed: true,
-            method: body.method,
-            balance: body.balance,
-            ...(body.cap ? { cap: body.cap } : {}),
-            weights: Object.fromEntries(rows.map((r) => [r.userId, round(r.weight)])),
-            perPerson,
-            ...(Object.keys(from).length ? { from } : {}),
-            count: changed,
-          },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'cases.assigned',
+        targetType: 'project',
+        targetId: projectId,
+        details: {
+          distributed: true,
+          method: body.method,
+          balance: body.balance,
+          ...(body.cap ? { cap: body.cap } : {}),
+          weights: Object.fromEntries(rows.map((r) => [r.userId, round(r.weight)])),
+          perPerson,
+          ...(Object.keys(from).length ? { from } : {}),
+          count: changed,
+        },
+      });
       return { changed, perPerson, free, skipped };
     });
   }
@@ -941,16 +925,13 @@ export class CasesController {
     @Body(new ZodPipe(FieldPatch)) body: z.infer<typeof FieldPatch>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const row = await t.updateField(projectId, name, body);
-      if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Field not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'sample_field.updated',
-          targetType: 'project',
-          targetId: projectId,
-          details: { field: name, ...body },
-        }),
-      );
+      const row = orNotFound(await t.updateField(projectId, name, body), 'Field not found');
+      await this.audit.audited(t, ctx, {
+        action: 'sample_field.updated',
+        targetType: 'project',
+        targetId: projectId,
+        details: { field: name, ...body },
+      });
       return row;
     });
   }
@@ -973,7 +954,7 @@ export class CasesController {
           : {}),
       }),
     );
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+    if (!c) throw notFound('Case not found');
     return c;
   }
 }

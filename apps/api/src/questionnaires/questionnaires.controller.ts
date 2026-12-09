@@ -8,7 +8,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseIntPipe,
   ParseUUIDPipe,
@@ -32,7 +31,7 @@ import {
 } from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
-import { Auth, RequirePermission, can, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, can, PERM, RequirePermission } from '../common/auth-context.js';
 import { DisplayName, ZodPipe } from '../common/zod.js';
 import {
   QUESTIONNAIRES_REPO,
@@ -44,6 +43,7 @@ import { checkDraft } from './publish-checks.js';
 import { questionsOf, rankSimilar, type QuestionSource } from './similar.js';
 import { QUESTIONNAIRE_STATES } from './state.js';
 import { trimUnderscores } from '../common/text.js';
+import { notFound, orNotFound } from '../common/errors.js';
 
 const Definition = z.record(z.string(), z.unknown());
 
@@ -107,7 +107,6 @@ const StateBody = z.object({
 const DRAFT_AUDIT_WINDOW_MS = 5 * 60_000;
 
 const BASE = 'projects/:projectId/questionnaires';
-const PERM = { projectParam: 'projectId' } as const;
 
 @ApiTags('questionnaires')
 @Controller(BASE)
@@ -160,15 +159,17 @@ export class QuestionnairesController {
       let definition: Record<string, unknown>;
       const src = body.source;
       if (src.kind === 'sample') {
-        const sample = SAMPLES.find((s) => s.id === src.id);
-        if (!sample)
-          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Sample not found' });
+        const sample = orNotFound(
+          SAMPLES.find((s) => s.id === src.id),
+          'Sample not found',
+        );
         definition = structuredClone(sample.questionnaire);
       } else if (src.kind === 'version') {
         // A copy of a version of any questionnaire in the same project.
-        const found = await t.versionDefinition(projectId, src.questionnaireId, src.version);
-        if (!found)
-          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Version not found' });
+        const found = orNotFound(
+          await t.versionDefinition(projectId, src.questionnaireId, src.version),
+          'Version not found',
+        );
         definition = found;
       } else if (src.kind === 'json') {
         definition = src.definition;
@@ -183,14 +184,12 @@ export class QuestionnairesController {
         draft: definition,
         userId: ctx.userId,
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'questionnaire.created',
-          targetType: 'questionnaire',
-          targetId: id,
-          details: { projectId, name: body.name, source: src.kind },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'questionnaire.created',
+        targetType: 'questionnaire',
+        targetId: id,
+        details: { projectId, name: body.name, source: src.kind },
+      });
       return this.load(t, projectId, id);
     });
   }
@@ -216,17 +215,16 @@ export class QuestionnairesController {
     @Body(new ZodPipe(RenameBody)) body: z.infer<typeof RenameBody>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const row = await t.rename(projectId, qid, body.name, ctx.userId);
-      if (!row)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'questionnaire.renamed',
-          targetType: 'questionnaire',
-          targetId: qid,
-          details: { name: body.name },
-        }),
+      const row = orNotFound(
+        await t.rename(projectId, qid, body.name, ctx.userId),
+        'Questionnaire not found',
       );
+      await this.audit.audited(t, ctx, {
+        action: 'questionnaire.renamed',
+        targetType: 'questionnaire',
+        targetId: qid,
+        details: { name: body.name },
+      });
       return row;
     });
   }
@@ -251,14 +249,12 @@ export class QuestionnairesController {
           message: 'The questionnaire has been published or used for web surveys',
         });
       await t.remove(qid);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'questionnaire.deleted',
-          targetType: 'questionnaire',
-          targetId: qid,
-          details: { projectId, name: current.name },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'questionnaire.deleted',
+        targetType: 'questionnaire',
+        targetId: qid,
+        details: { projectId, name: current.name },
+      });
     });
   }
 
@@ -290,17 +286,15 @@ export class QuestionnairesController {
         new Date(Date.now() - DRAFT_AUDIT_WINDOW_MS),
       );
       if (!recent || (body.name && body.name !== current.name)) {
-        await t.audit(
-          this.audit.fromContext(ctx, {
-            action: 'questionnaire.draft_saved',
-            targetType: 'questionnaire',
-            targetId: qid,
-            details: {
-              revision: row.draftRevision,
-              ...(body.name && body.name !== current.name ? { name: body.name } : {}),
-            },
-          }),
-        );
+        await this.audit.audited(t, ctx, {
+          action: 'questionnaire.draft_saved',
+          targetType: 'questionnaire',
+          targetId: qid,
+          details: {
+            revision: row.draftRevision,
+            ...(body.name && body.name !== current.name ? { name: body.name } : {}),
+          },
+        });
       }
       return { ...row, diagnostics: diagnosticsOf(body.definition) };
     });
@@ -329,8 +323,7 @@ export class QuestionnairesController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.questionnaire(t, projectId, qid);
-      const v = await t.version(qid, version);
-      if (!v) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Version not found' });
+      const v = orNotFound(await t.version(qid, version), 'Version not found');
       return v;
     });
   }
@@ -456,20 +449,18 @@ export class QuestionnairesController {
         mapping: check.breaking.length ? (body.mapping ?? null) : null,
         userId: ctx.userId,
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'questionnaire.published',
-          targetType: 'questionnaire',
-          targetId: qid,
-          details: {
-            version,
-            hash: compiled.hash,
-            breakingChanges: check.breaking.map((b) => b.id),
-            scenarios: check.scenarios.length,
-            ...(approved ? { approvedBy: approved.decidedBy } : {}),
-          },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'questionnaire.published',
+        targetType: 'questionnaire',
+        targetId: qid,
+        details: {
+          version,
+          hash: compiled.hash,
+          breakingChanges: check.breaking.map((b) => b.id),
+          scenarios: check.scenarios.length,
+          ...(approved ? { approvedBy: approved.decidedBy } : {}),
+        },
+      });
       if (approved) await t.consumeApproval(approved.id);
       return row;
     });
@@ -567,14 +558,12 @@ export class QuestionnairesController {
         note: body.note ?? null,
         userId: ctx.userId,
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'questionnaire.approval_requested',
-          targetType: 'questionnaire',
-          targetId: qid,
-          details: { draftRevision: q.draftRevision },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'questionnaire.approval_requested',
+        targetType: 'questionnaire',
+        targetId: qid,
+        details: { draftRevision: q.draftRevision },
+      });
       return row;
     });
   }
@@ -594,8 +583,7 @@ export class QuestionnairesController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const q = await this.lockDraft(t, projectId, qid);
       const r = await t.approval(id);
-      if (!r || r.questionnaireId !== qid)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Request not found' });
+      if (!r || r.questionnaireId !== qid) throw notFound('Request not found');
       if (r.status !== 'pending')
         throw new ConflictException({ code: 'NOT_PENDING', message: `The request is ${r.status}` });
       if (r.requestedBy === ctx.userId)
@@ -618,14 +606,12 @@ export class QuestionnairesController {
         userId: ctx.userId,
         note: body.note?.trim() || null,
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'questionnaire.approval_decided',
-          targetType: 'questionnaire',
-          targetId: qid,
-          details: { draftRevision: r.draftRevision, approved: body.approve },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'questionnaire.approval_decided',
+        targetType: 'questionnaire',
+        targetId: qid,
+        details: { draftRevision: r.draftRevision, approved: body.approve },
+      });
       return must(await t.approval(id), 'the publish request just decided');
     });
   }
@@ -641,20 +627,13 @@ export class QuestionnairesController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.questionnaire(t, projectId, qid);
-      const row = await t.retire(qid, version);
-      if (!row)
-        throw new NotFoundException({
-          code: 'NOT_FOUND',
-          message: 'No published version with that number',
-        });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'questionnaire.version_retired',
-          targetType: 'questionnaire',
-          targetId: qid,
-          details: { version },
-        }),
-      );
+      const row = orNotFound(await t.retire(qid, version), 'No published version with that number');
+      await this.audit.audited(t, ctx, {
+        action: 'questionnaire.version_retired',
+        targetType: 'questionnaire',
+        targetId: qid,
+        details: { version },
+      });
       return row;
     });
   }
@@ -688,19 +667,17 @@ export class QuestionnairesController {
       const row = await t.setState(qid, body.state, successorId);
       // Completing closes what is still pending; what is being interviewed is left to finish.
       const closed = body.state === 'completed' ? await t.closePendingCases(qid, ctx.userId) : 0;
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action:
-            body.state === 'disabled'
-              ? 'questionnaire.disabled'
-              : body.state === 'completed'
-                ? 'questionnaire.completed'
-                : 'questionnaire.enabled',
-          targetType: 'questionnaire',
-          targetId: qid,
-          details: { from: before.state, successorId, casesClosed: closed },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action:
+          body.state === 'disabled'
+            ? 'questionnaire.disabled'
+            : body.state === 'completed'
+              ? 'questionnaire.completed'
+              : 'questionnaire.enabled',
+        targetType: 'questionnaire',
+        targetId: qid,
+        details: { from: before.state, successorId, casesClosed: closed },
+      });
       return { ...row, casesClosed: closed };
     });
   }
@@ -736,14 +713,12 @@ export class QuestionnairesController {
         scenario: body.scenario,
         userId: ctx.userId,
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'questionnaire.scenario_saved',
-          targetType: 'questionnaire',
-          targetId: qid,
-          details: { scenario: body.scenario.name },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'questionnaire.scenario_saved',
+        targetType: 'questionnaire',
+        targetId: qid,
+        details: { scenario: body.scenario.name },
+      });
       return row;
     });
   }
@@ -760,36 +735,30 @@ export class QuestionnairesController {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.questionnaire(t, projectId, qid);
       const name = await t.deleteScenario(qid, sid);
-      if (name === null)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Scenario not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'questionnaire.scenario_deleted',
-          targetType: 'questionnaire',
-          targetId: qid,
-          details: { scenario: name },
-        }),
-      );
+      if (name === null) throw notFound('Scenario not found');
+      await this.audit.audited(t, ctx, {
+        action: 'questionnaire.scenario_deleted',
+        targetType: 'questionnaire',
+        targetId: qid,
+        details: { scenario: name },
+      });
     });
   }
 
   // -------------------------------------------------------------------------
 
   private async project(t: QuestionnairesTx, projectId: string) {
-    const p = await t.project(projectId);
-    if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+    const p = orNotFound(await t.project(projectId), 'Project not found');
     return p;
   }
 
   private async questionnaire(t: QuestionnairesTx, projectId: string, qid: string) {
-    const q = await t.get(projectId, qid);
-    if (!q) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
+    const q = orNotFound(await t.get(projectId, qid), 'Questionnaire not found');
     return q;
   }
 
   private async lockDraft(t: QuestionnairesTx, projectId: string, qid: string) {
-    const q = await t.lock(projectId, qid);
-    if (!q) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
+    const q = orNotFound(await t.lock(projectId, qid), 'Questionnaire not found');
     return q;
   }
 

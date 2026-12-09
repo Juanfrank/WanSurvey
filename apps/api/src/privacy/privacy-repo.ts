@@ -11,6 +11,7 @@ import type { MssqlSchema } from '../db/mssql/schema.js';
 import { toCase, type CaseFull } from '../interviews/interviews-repo.js';
 import type { RecordingFile } from '../audio/audio.service.js';
 import { readJson } from '../db/mssql/json.js';
+import { low, lowOrNull } from '../common/text.js';
 
 /**
  * The database side of personal-data handling (sealing, retention, erasure and access requests),
@@ -106,9 +107,6 @@ export interface PrivacyRepo {
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
-
-const low = (s: string) => s.toLowerCase();
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
 export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   constructor(

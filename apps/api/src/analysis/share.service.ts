@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../common/auth-context.js';
@@ -6,6 +6,7 @@ import { decryptField, encryptField, randomToken, sha256Hex } from '../common/cr
 import { keysOf, SEALED } from '../common/keys.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import type { AnalysisTx } from './analysis-repo.js';
+import { notFound, orNotFound } from '../common/errors.js';
 
 export const ShareBody = z.object({
   /** Days the link works: at most 90, and always an end (a link that never ends stays open for good). */
@@ -65,34 +66,28 @@ export class ShareService {
       expiresAt,
       approvedOnly: body.approvedOnly,
     });
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'share_link.created',
-        targetType: 'share_link',
-        targetId: id,
-        details: { projectId, expiresAt, approvedOnly: body.approvedOnly },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'share_link.created',
+      targetType: 'share_link',
+      targetId: id,
+      details: { projectId, expiresAt, approvedOnly: body.approvedOnly },
+    });
     return { id, url: this.url(token), expiresAt, approvedOnly: body.approvedOnly };
   }
 
   async revoke(t: AnalysisTx, ctx: AuthContext, projectId: string, id: string) {
-    if (!(await t.revokeShareLink(projectId, id)))
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'share_link.revoked',
-        targetType: 'share_link',
-        targetId: id,
-        details: { projectId },
-      }),
-    );
+    if (!(await t.revokeShareLink(projectId, id))) throw notFound('Link not found');
+    await this.audit.audited(t, ctx, {
+      action: 'share_link.revoked',
+      targetType: 'share_link',
+      targetId: id,
+      details: { projectId },
+    });
   }
 
   /** The project a live link opens (inside the link's organisation), and what it shows. */
   async linkOf(t: AnalysisTx, id: string) {
-    const link = await t.shareLinkInfo(id);
-    if (!link) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
+    const link = orNotFound(await t.shareLinkInfo(id), 'Link not found');
     return link;
   }
 }

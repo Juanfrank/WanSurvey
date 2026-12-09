@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import {
   baseWeight,
   planChecks,
@@ -28,9 +22,11 @@ import {
   type UnitView,
 } from './sampling-repo.js';
 import { compileRule, ruleError } from '../cases/case-logic.js';
-import { chunks, CasesService } from '../cases/cases.service.js';
+import { CasesService } from '../cases/cases.service.js';
+import { chunks } from '../common/chunks.js';
 import { CrossChecker } from './cross-check.js';
 import { byCode } from '../common/sort.js';
+import { notFound, orNotFound } from '../common/errors.js';
 
 export const ReleaseBody = z.object({
   count: z.number().int().min(1).max(10_000),
@@ -328,8 +324,7 @@ export class SamplingService {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const q = await this.casesService.questionnaireFor(t, projectId, questionnaireId);
       const plan = await this.plan(t, projectId, q, true);
-      if (!plan)
-        throw new NotFoundException({ code: 'PLAN_NOT_SAVED', message: 'Save the plan first' });
+      if (!plan) throw notFound('Save the plan first', 'PLAN_NOT_SAVED');
       if (plan.status === 'selected')
         throw new ConflictException({ code: 'SAMPLE_SELECTED', message: 'Already selected' });
       const input = this.input(plan);
@@ -374,20 +369,18 @@ export class SamplingService {
       );
       const result = { ...run.summary, created: created.length };
       await t.updatePlan(plan.id, { result, selectedBy: ctx.userId });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'sampling.selected',
-          targetType: 'project',
-          targetId: projectId,
-          details: {
-            questionnaireId: q,
-            design: input.design.method,
-            selected: run.result.main.length,
-            reserves: run.result.reserve.length,
-            seed: plan.seed,
-          },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'sampling.selected',
+        targetType: 'project',
+        targetId: projectId,
+        details: {
+          questionnaireId: q,
+          design: input.design.method,
+          selected: run.result.main.length,
+          reserves: run.result.reserve.length,
+          seed: plan.seed,
+        },
+      });
       return result;
     });
   }
@@ -631,14 +624,12 @@ export class SamplingService {
         batches: [...previous, entry],
       },
     });
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'sampling.batch_added',
-        targetType: 'project',
-        targetId: projectId,
-        details: { questionnaireId: q, ...entry },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'sampling.batch_added',
+      targetType: 'project',
+      targetId: projectId,
+      details: { questionnaireId: q, ...entry },
+    });
     return {
       added: created.length,
       withdrawn: withdrawn.length,
@@ -681,14 +672,12 @@ export class SamplingService {
       await this.reweigh(t, projectId, q, this.input(plan), [
         ...new Set(next.map((u) => u.stratum)),
       ]);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'sampling.reserves_released',
-          targetType: 'project',
-          targetId: projectId,
-          details: { count: created.length, stratum: body.stratum ?? null, reason: body.reason },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'sampling.reserves_released',
+        targetType: 'project',
+        targetId: projectId,
+        details: { count: created.length, stratum: body.stratum ?? null, reason: body.reason },
+      });
       return { released: created.length };
     });
   }
@@ -741,8 +730,7 @@ export class SamplingService {
    */
   substitute(ctx: AuthContext, projectId: string, caseId: string, reason: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const original = await t.lockCase(projectId, caseId);
-      if (!original) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+      const original = orNotFound(await t.lockCase(projectId, caseId), 'Case not found');
       // The substitute comes from the plan of the case's own questionnaire.
       const q = original.questionnaireId;
       const plan = await this.plan(t, projectId, q);
@@ -780,14 +768,12 @@ export class SamplingService {
       await this.casesService.events(t, ctx.userId, [
         { caseId, type: 'substituted', details: { by: created, reason } },
       ]);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'sampling.substituted',
-          targetType: 'case',
-          targetId: caseId,
-          details: { substitute: created, reason },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'sampling.substituted',
+        targetType: 'case',
+        targetId: caseId,
+        details: { substitute: created, reason },
+      });
       return { substitute: created };
     });
   }

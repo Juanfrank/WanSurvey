@@ -1,5 +1,4 @@
 import {
-  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -41,6 +40,7 @@ import { CONFIG, type AppConfig } from '../config.js';
 import { AUTH_REPO, grantsOf, heldGrantsOf, type AuthRepo } from './auth-repo.js';
 import { isUuid } from '../db/common.js';
 import { Tenancy } from '../tenants/tenancy.js';
+import { projectClosed } from '../common/errors.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const TOUCH_INTERVAL_MS = 60_000;
@@ -146,11 +146,7 @@ export class AuthGuard implements CanActivate {
         FIELDWORK,
         targets,
       );
-      if (projectId && fieldwork && isClosed(auth, projectId))
-        throw new ConflictException({
-          code: 'PROJECT_CLOSED',
-          message: 'This project is closed: fieldwork is over',
-        });
+      if (projectId && fieldwork && isClosed(auth, projectId)) throw projectClosed();
       // A draft is set up, not worked (ADR 0003).
       if (projectId && fieldwork && !fieldwork.inDraft && isDraft(auth, projectId)) throw notOpen();
     }

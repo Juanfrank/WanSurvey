@@ -10,6 +10,7 @@ import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { dayStart, nextDay } from '../stats/zoned-day.js';
+import { low, lowOrNull } from '../common/text.js';
 
 /**
  * The database side of goals and interviewer metrics, whichever engine runs (the pattern of
@@ -110,9 +111,6 @@ export interface MetricsRepo {
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
-
-const low = (s: string) => s.toLowerCase();
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
 /** The UTC bounds of a range of local days: from the start of `from` to the end of `to`. */
 function bounds(f: MetricsFilter) {

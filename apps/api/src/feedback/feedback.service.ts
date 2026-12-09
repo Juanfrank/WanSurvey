@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import { LocalizedText, must } from '@wansurvey/schema';
 import {
   FeedbackItems,
@@ -22,6 +16,7 @@ import {
   type FeedbackTx,
   type PointView,
 } from './feedback-repo.js';
+import { notFound, orNotFound } from '../common/errors.js';
 
 export const PointBody = z.object({
   name: DisplayName,
@@ -175,9 +170,10 @@ export class FeedbackService {
       // A change to what is asked is a new version of the point.
       const asked =
         body.question !== undefined || body.faces !== undefined || body.items !== undefined;
-      const p = await t.updatePoint(projectId, id, body, asked);
-      if (!p)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Feedback point not found' });
+      const p = orNotFound(
+        await t.updatePoint(projectId, id, body, asked),
+        'Feedback point not found',
+      );
       return this.shape(p);
     });
   }
@@ -185,8 +181,7 @@ export class FeedbackService {
   /** Deletes a point nobody answered (409 IN_USE otherwise: switch it off instead). */
   remove(tenantId: string, projectId: string, id: string) {
     return this.repo.inTenant(tenantId, async (t) => {
-      if (!(await t.point(projectId, id, true)))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Feedback point not found' });
+      if (!(await t.point(projectId, id, true))) throw notFound('Feedback point not found');
       if (await t.hasResponses(id))
         throw new ConflictException({
           code: 'IN_USE',
@@ -199,9 +194,7 @@ export class FeedbackService {
   /** Counts per face and the latest comments. */
   results(tenantId: string, projectId: string, id: string) {
     return this.repo.inTenant(tenantId, async (t) => {
-      const p = await t.point(projectId, id);
-      if (!p)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Feedback point not found' });
+      const p = orNotFound(await t.point(projectId, id), 'Feedback point not found');
       const counts = (await this.counts(t, [id])).get(id) ?? {};
       const byChannel = await t.channels(id);
       const comments = await t.comments(id, 50);
@@ -240,11 +233,8 @@ export class FeedbackService {
   /** A slip answered on paper, keyed in the office. */
   paper(tenantId: string, projectId: string, id: string, score: number) {
     return this.repo.inTenant(tenantId, async (t) => {
-      const p = await t.point(projectId, id);
-      if (!p)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Feedback point not found' });
-      if (score > p.faces)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'No such face' });
+      const p = orNotFound(await t.point(projectId, id), 'Feedback point not found');
+      if (score > p.faces) throw notFound('No such face');
       await t.insertResponse({ pointId: id, score, channel: 'paper' });
       return { ok: true };
     });
@@ -255,9 +245,9 @@ export class FeedbackService {
     slug: string,
     fn: (t: FeedbackTx, found: { id: string; tenantId: string }) => Promise<T>,
   ): Promise<T> {
-    if (!SLUG.test(slug)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+    if (!SLUG.test(slug)) throw notFound('Not found');
     return this.repo.ofSlug(slug, (t, found) => {
-      if (!found) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+      if (!found) throw notFound('Not found');
       return fn(t, found);
     });
   }
@@ -280,8 +270,7 @@ export class FeedbackService {
   async answer(slug: string, body: z.infer<typeof AnswerBody>) {
     return this.inPoint(slug, async (t, found) => {
       const p = must(await t.pointById(found.id), 'the feedback point found by its slug');
-      if (body.score > p.faces)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'No such face' });
+      if (body.score > p.faces) throw notFound('No such face');
       const items = p.items as FeedbackItem[];
       // Questions a link parameter answers are recorded now and never shown.
       const preset: Record<string, unknown> = {};
@@ -310,8 +299,7 @@ export class FeedbackService {
     return this.inPoint(slug, async (t, found) => {
       const p = must(await t.pointById(found.id), 'the feedback point found by its slug');
       const r = await t.lockResponse(found.id, body.id);
-      if (!r?.editHash || !safeEqual(r.editHash, sha256Hex(body.key)))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+      if (!r?.editHash || !safeEqual(r.editHash, sha256Hex(body.key))) throw notFound('Not found');
       const before = (r.answers ?? {}) as Record<string, unknown>;
       const answers: Record<string, unknown> = { ...before };
       const problems: Record<string, string> = {};
@@ -343,8 +331,7 @@ export class FeedbackService {
   async comment(slug: string, body: z.infer<typeof CommentBody>) {
     return this.inPoint(slug, async (t, found) => {
       const r = await t.lockResponse(found.id, body.id);
-      if (!r?.editHash || !safeEqual(r.editHash, sha256Hex(body.key)))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found' });
+      if (!r?.editHash || !safeEqual(r.editHash, sha256Hex(body.key))) throw notFound('Not found');
       // One comment per answer: the key is spent.
       await t.updateResponse(r.id, { comment: body.comment, editHash: null });
       return { ok: true };

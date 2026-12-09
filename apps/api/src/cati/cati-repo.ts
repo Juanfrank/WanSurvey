@@ -19,6 +19,7 @@ import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
 import { hasNoContact } from '../registry/registry-store.mssql.js';
 import { CatiStore } from './cati-store.mssql.js';
 import { idOrder } from '../db/mssql/order.js';
+import { low, lowOrNull } from '../common/text.js';
 
 /**
  * The database side of telephone interviewing, whichever engine runs (the pattern of
@@ -154,10 +155,8 @@ export interface CatiRepo {
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
-const low = (s: string) => s.toLowerCase();
 /** Outcomes on which someone answered the phone (a contact, in AAPOR terms). */
 const CONTACT_OUTCOMES = ['answered', 'refusal', 'callback', 'appointment', 'do_not_contact'];
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
 function toAttempt(r: Selectable<MssqlSchema['call_attempts']>): AttemptRow {
   return {

@@ -2,7 +2,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   ServiceUnavailableException,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
@@ -10,6 +9,7 @@ import { must } from '@wansurvey/schema';
 import { CONFIG, type AppConfig } from '../config.js';
 import { isUuid } from '../db/common.js';
 import { Engine } from '../db/engine.js';
+import { notFound } from '../common/errors.js';
 
 /** Single-tenant mode cannot tell which organisation to serve: the process does not start. */
 export class SingleTenantError extends Error {
@@ -64,10 +64,7 @@ const isUnresolvable = (e: unknown) =>
 
 /** Said by every route that exists only because there may be several organisations. */
 export const notInSingleTenant = () =>
-  new NotFoundException({
-    code: 'SINGLE_TENANT',
-    message: 'Not available: this installation serves a single organisation',
-  });
+  notFound('Not available: this installation serves a single organisation', 'SINGLE_TENANT');
 
 /**
  * Whether the installation serves one organisation (SINGLE_TENANT) and which. It is found at the

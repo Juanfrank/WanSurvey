@@ -5,7 +5,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
 import { createInterview } from '@wansurvey/logic';
@@ -20,7 +19,7 @@ import { AuditService, type AuditAction } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
 import { can, isClosed, type AuthContext } from '../common/auth-context.js';
 import { pageParam } from '../common/paging.js';
-import { MASK, maskContact, maskSample } from '../cases/case-logic.js';
+import { hide, maskContact, maskSample } from '../cases/case-logic.js';
 import type { InterviewRow } from '../interviews/interviews-repo.js';
 import { InterviewsService } from '../interviews/interviews.service.js';
 import { personalVariables } from '../privacy/personal-variables.js';
@@ -39,6 +38,8 @@ import {
   shortPages,
   type Point,
 } from './risk.js';
+import { baseName } from '../common/text.js';
+import { notFound, orNotFound, projectClosed } from '../common/errors.js';
 
 export const QueueQuery = z.object({
   status: z
@@ -153,7 +154,6 @@ const REVIEW_DEVICE = 'review';
 const REVIEWABLE = ['submitted', 'in_review'];
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 // The last dotted part, without row numbers: `HH[1].AGE` is `AGE`.
-const baseName = (key: string) => key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
 
 /**
  * Answer review (spec §10.1; decisions R1–R6): quality flags and a random sample at every
@@ -350,8 +350,7 @@ export class ReviewService implements OnModuleInit {
   }
 
   private async load(t: ReviewTx, id: string, lock = false) {
-    const row = await t.interview(id, lock);
-    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+    const row = orNotFound(await t.interview(id, lock), 'Interview not found');
     return row;
   }
 
@@ -375,8 +374,7 @@ export class ReviewService implements OnModuleInit {
       row.interviewerId === ctx.userId &&
       (can(ctx.memberships, 'interviews.conduct', row.projectId) ||
         can(ctx.memberships, 'dataentry.key', row.projectId));
-    if (!reviewer && !manager && !own)
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+    if (!reviewer && !manager && !own) throw notFound('Interview not found');
     return { row, reviewer, manager };
   }
 
@@ -413,7 +411,6 @@ export class ReviewService implements OnModuleInit {
     const personal = canSee ? new Set<string>() : personalVariables(compiled);
     const piiFields = canSee ? new Set<string>() : await this.cases.piiFields(t, row.projectId);
     const isPersonal = (key: string) => personal.has(baseName(key));
-    const hide = (v: unknown) => (v === null || v === undefined ? v : MASK);
     const maskValues = (values: unknown) =>
       values && typeof values === 'object'
         ? Object.fromEntries(
@@ -508,8 +505,7 @@ export class ReviewService implements OnModuleInit {
   }
 
   async resolveComment(t: ReviewTx, ctx: AuthContext, commentId: string) {
-    const c = await t.comment(commentId);
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Comment not found' });
+    const c = orNotFound(await t.comment(commentId), 'Comment not found');
     await this.access(t, ctx, c.interviewId);
     await t.setResolved(commentId, c.resolvedAt ? null : new Date());
     return this.comments(t, c.interviewId);
@@ -543,10 +539,7 @@ export class ReviewService implements OnModuleInit {
       });
     // Reopening an approved interview sends it back to reviewers: not once the project closed.
     if (row.status === 'approved' && isClosed(ctx, row.projectId))
-      throw new ConflictException({
-        code: 'PROJECT_CLOSED',
-        message: 'This project is closed: reopen the project first',
-      });
+      throw projectClosed('This project is closed: reopen the project first');
     if (body.to === 'approved' && row.entryPass === 1 && (await t.openDifferences(id)))
       throw new ConflictException({
         code: 'ENTRIES_DIFFER',
@@ -585,23 +578,21 @@ export class ReviewService implements OnModuleInit {
         },
       ]);
     }
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: AUDIT[body.to],
-        targetType: 'interview',
-        targetId: id,
-        // The project and case too, so the activity log can be filtered by them.
-        details: {
-          from: row.status,
-          to: body.to,
-          projectId: row.projectId,
-          caseId: row.caseId,
-          externalId: row.caseId ? await t.externalIdOf(row.caseId) : null,
-          // The manager decided on an interview they conducted themselves.
-          ...(own === 'manager' ? { ownInterview: true } : {}),
-        },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: AUDIT[body.to],
+      targetType: 'interview',
+      targetId: id,
+      // The project and case too, so the activity log can be filtered by them.
+      details: {
+        from: row.status,
+        to: body.to,
+        projectId: row.projectId,
+        caseId: row.caseId,
+        externalId: row.caseId ? await t.externalIdOf(row.caseId) : null,
+        // The manager decided on an interview they conducted themselves.
+        ...(own === 'manager' ? { ownInterview: true } : {}),
+      },
+    });
     if (row.submittedAt) await this.stats.touched(t, row.tenantId, row.projectId, row.submittedAt);
     return { status: body.to };
   }
@@ -619,8 +610,7 @@ export class ReviewService implements OnModuleInit {
     caseId: string,
     note: string,
   ) {
-    const c = await t.caseState(projectId, caseId);
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+    const c = orNotFound(await t.caseState(projectId, caseId), 'Case not found');
     if (c.disposition === 'MISIDENTIFIED') return { disposition: c.disposition, rejected: [] };
     const interviews = await t.openInterviewsOfCase(caseId);
     if (interviews.length && !can(ctx.memberships, 'interviews.approve', projectId))
@@ -651,14 +641,12 @@ export class ReviewService implements OnModuleInit {
         },
       },
     ]);
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'case.misidentified',
-        targetType: 'case',
-        targetId: caseId,
-        details: { projectId, interviews: interviews.length },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'case.misidentified',
+      targetType: 'case',
+      targetId: caseId,
+      details: { projectId, interviews: interviews.length },
+    });
     return { disposition: 'MISIDENTIFIED', rejected: interviews.map((i) => i.id) };
   }
 
@@ -758,23 +746,21 @@ export class ReviewService implements OnModuleInit {
     });
     if (row.caseId && disposition !== row.disposition)
       await t.setCaseDisposition(row.caseId, disposition, now);
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'interview.corrected',
-        targetType: 'interview',
-        targetId: id,
-        details: {
-          variable: body.variable,
-          reason: body.reason,
-          cleared: r.cleared.length,
-          // The project and case too, so the activity log can answer "who changed X in case Y".
-          projectId: row.projectId,
-          caseId: row.caseId,
-          externalId: row.caseId ? await t.externalIdOf(row.caseId) : null,
-          ...(own === 'manager' ? { ownInterview: true } : {}),
-        },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'interview.corrected',
+      targetType: 'interview',
+      targetId: id,
+      details: {
+        variable: body.variable,
+        reason: body.reason,
+        cleared: r.cleared.length,
+        // The project and case too, so the activity log can answer "who changed X in case Y".
+        projectId: row.projectId,
+        caseId: row.caseId,
+        externalId: row.caseId ? await t.externalIdOf(row.caseId) : null,
+        ...(own === 'manager' ? { ownInterview: true } : {}),
+      },
+    });
     return {
       cleared: r.cleared.map((c) => c.key),
       restored: r.restored.map((c) => c.key),

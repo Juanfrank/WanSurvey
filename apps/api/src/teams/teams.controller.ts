@@ -6,7 +6,6 @@ import {
   Delete,
   Get,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -18,6 +17,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { TEAMS_REPO, type TeamsRepo, type TeamsTx } from './teams-repo.js';
+import { notFound, orNotFound } from '../common/errors.js';
 
 const TeamBody = z.object({
   name: z.string().trim().min(1).max(100),
@@ -76,14 +76,12 @@ export class TeamsController {
       await this.checkPeople(t, memberIds);
       await this.unique(t, body.name);
       const id = await t.create({ name: body.name, leaderId: body.leaderId, memberIds });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'team.created',
-          targetType: 'team',
-          targetId: id,
-          details: { name: body.name, leaderId: body.leaderId, members: memberIds.length },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'team.created',
+        targetType: 'team',
+        targetId: id,
+        details: { name: body.name, leaderId: body.leaderId, members: memberIds.length },
+      });
       return { id };
     });
   }
@@ -97,8 +95,7 @@ export class TeamsController {
     @Body(new ZodPipe(TeamPatch)) body: z.infer<typeof TeamPatch>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const team = await t.current(id);
-      if (!team) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Team not found' });
+      const team = orNotFound(await t.current(id), 'Team not found');
       if (body.name) await this.unique(t, body.name, id);
       const leaderId = body.leaderId !== undefined ? body.leaderId : team.leaderId;
       let memberIds: string[] | undefined;
@@ -108,14 +105,12 @@ export class TeamsController {
         await this.checkPeople(t, memberIds);
       }
       await t.update(id, { name: body.name, leaderId, memberIds });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'team.updated',
-          targetType: 'team',
-          targetId: id,
-          details: { ...body, memberIds: body.memberIds?.length },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'team.updated',
+        targetType: 'team',
+        targetId: id,
+        details: { ...body, memberIds: body.memberIds?.length },
+      });
       return { ok: true };
     });
   }
@@ -125,16 +120,13 @@ export class TeamsController {
   remove(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const name = await t.remove(id);
-      if (name === null)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Team not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'team.deleted',
-          targetType: 'team',
-          targetId: id,
-          details: { name },
-        }),
-      );
+      if (name === null) throw notFound('Team not found');
+      await this.audit.audited(t, ctx, {
+        action: 'team.deleted',
+        targetType: 'team',
+        targetId: id,
+        details: { name },
+      });
       return { ok: true };
     });
   }

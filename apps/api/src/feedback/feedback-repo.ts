@@ -6,6 +6,7 @@ import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { readJson } from '../db/mssql/json.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
+import { low } from '../common/text.js';
 
 /**
  * The database side of quick feedback, whichever engine runs (the pattern of
@@ -106,8 +107,6 @@ export interface FeedbackRepo {
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
-
-const low = (s: string) => s.toLowerCase();
 
 type PointRow = Selectable<MssqlSchema['feedback_points']>;
 type ResponseRow = Selectable<MssqlSchema['feedback_responses']>;

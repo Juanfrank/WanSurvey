@@ -1,6 +1,7 @@
 import { isAnswered, isSpecial, type CompiledQuestionnaire } from '@wansurvey/logic';
 import { must, type Question, type ReviewSettings } from '@wansurvey/schema';
 import { createHash } from 'node:crypto';
+import { baseName } from '../common/text.js';
 
 /** Quality flags on a submitted interview (R3). Absent keys are not flagged. */
 export interface Flags {
@@ -45,7 +46,6 @@ function questionVars(compiled: CompiledQuestionnaire) {
 }
 
 // The last dotted part, without row numbers: `HH[1].AGE` is `AGE`.
-const baseName = (key: string) => key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
 
 export function computeFlags(input: {
   compiled: CompiledQuestionnaire;

@@ -6,7 +6,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
 import { projectSettings, type AudioSettings } from '@wansurvey/schema';
@@ -23,6 +22,7 @@ import { JobsService } from '../jobs/jobs.service.js';
 import { inSample } from '../review/flags.js';
 import type { AppConfig } from '../config.js';
 import { join } from 'node:path';
+import { notFound, orNotFound } from '../common/errors.js';
 
 export const AUDIO_STORAGE = Symbol('AUDIO_STORAGE');
 
@@ -128,13 +128,14 @@ export class AudioService implements OnModuleInit {
       // taken off the project sends nothing more), or, once it is closed, have started the
       // interview before the close (as for the interview itself).
       if (!iv || iv.interviewer_id?.toLowerCase() !== ctx.userId.toLowerCase())
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+        throw notFound('Interview not found');
       const projectId = iv.project_id.toLowerCase();
-      const allowed = isClosed(ctx, projectId)
-        ? lateUploadAllowed(ctx, projectId, new Date(iv.started_at), ['interviews.conduct'])
-        : can(ctx.memberships, 'interviews.conduct', projectId);
-      if (!allowed)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+      orNotFound(
+        isClosed(ctx, projectId)
+          ? lateUploadAllowed(ctx, projectId, new Date(iv.started_at), ['interviews.conduct'])
+          : can(ctx.memberships, 'interviews.conduct', projectId),
+        'Interview not found',
+      );
       await this.stillTaking(tx, interviewId);
       const project = await tx
         .selectFrom('projects')
@@ -231,8 +232,7 @@ export class AudioService implements OnModuleInit {
       FROM interviews i LEFT JOIN cases c ON c.id = i.case_id
       WHERE i.id = ${interviewId}`.execute(tx);
     const iv = r.rows[0];
-    if (!iv || iv.erased)
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+    if (!iv || iv.erased) throw notFound('Interview not found');
     if (iv.status === 'approved' || iv.status === 'rejected')
       throw new ConflictException({
         code: 'INTERVIEW_DECIDED',
@@ -297,17 +297,19 @@ export class AudioService implements OnModuleInit {
     end: number;
     partial: boolean;
   }> {
-    const row = await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
-      const r = await tx
-        .selectFrom('interview_audio')
-        .select(['storage_key', 'content_type', 'bytes'])
-        .where('interview_id', '=', interviewId)
-        .where('project_id', '=', projectId)
-        .where('segment', '=', segment)
-        .executeTakeFirst();
-      return r;
-    });
-    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Recording not found' });
+    const row = orNotFound(
+      await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
+        const r = await tx
+          .selectFrom('interview_audio')
+          .select(['storage_key', 'content_type', 'bytes'])
+          .where('interview_id', '=', interviewId)
+          .where('project_id', '=', projectId)
+          .where('segment', '=', segment)
+          .executeTakeFirst();
+        return r;
+      }),
+      'Recording not found',
+    );
     const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range) : null;
     let start = 0;
     let end = row.bytes - 1;

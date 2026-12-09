@@ -4,7 +4,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -18,7 +17,14 @@ import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Observable } from 'rxjs';
 import { z } from 'zod';
-import { Auth, can, Public, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import {
+  Auth,
+  type AuthContext,
+  can,
+  PERM,
+  Public,
+  RequirePermission,
+} from '../common/auth-context.js';
 import { sha256Hex } from '../common/crypto.js';
 import { sessionOrIp } from '../common/throttle.js';
 import { ZodPipe } from '../common/zod.js';
@@ -39,8 +45,7 @@ import {
 import { DatasetService } from './dataset.service.js';
 import { ShareBody, ShareService } from './share.service.js';
 import { Idempotent } from '../common/idempotency.js';
-
-const PERM = { projectParam: 'projectId' } as const;
+import { notFound } from '../common/errors.js';
 
 /**
  * Toplines, crosstabs and the summary may read a project's whole data: 30 a minute per
@@ -268,11 +273,9 @@ export class PublicShareController {
     @Query(new ZodPipe(AnalysisQuery.pick({ mode: true, lang: true })))
     q: z.infer<typeof AnalysisQuery>,
   ) {
-    if (!Token.safeParse(token).success)
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Link not found' });
+    if (!Token.safeParse(token).success) throw notFound('Link not found');
     const link = await this.engine.shareLinkByHash(sha256Hex(token));
-    if (!link)
-      throw new NotFoundException({ code: 'LINK_EXPIRED', message: 'This link is not valid' });
+    if (!link) throw notFound('This link is not valid', 'LINK_EXPIRED');
     const { projectId, approvedOnly, summary } = await this.repo.inTenant(
       link.tenantId,
       async (t) => {
