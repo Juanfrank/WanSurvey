@@ -285,9 +285,19 @@ export class CawiRespondents implements OnModuleInit {
     if (stored + incoming + state > RESPONDENT_MAX_STORED) throw quotaExceeded();
   }
 
-  async respondentSubmit(token: string, body: SubmitBody) {
+  async respondentSubmit(
+    token: string,
+    body: SubmitBody,
+    from: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null },
+  ) {
     return this.access.surveyByToken(token, body.deviceId, async (tx, inv, row, lastSeq) =>
-      this.runtime.submit(tx, row, body, this.writer(inv), { lastSeq: lastSeq ?? 0 }),
+      this.runtime.submit(
+        tx,
+        row,
+        body,
+        { ...this.writer(inv), respondent: from },
+        { lastSeq: lastSeq ?? 0 },
+      ),
     );
   }
 }

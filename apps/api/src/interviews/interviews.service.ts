@@ -74,6 +74,8 @@ export interface Writer {
   tenantId: string;
   userId: string | null;
   ctx: AuthContext | null;
+  /** A respondent answering a web survey (no session): where the request came from, for the log. */
+  respondent?: { ip: string | null; userAgent: string | null };
 }
 
 /** Runs inside the submitting transaction, after the interview is marked submitted. */
@@ -422,12 +424,21 @@ export class InterviewsService {
       });
     }
     for (const hook of this.hooks) await hook(t, done, disposition, writer);
-    if (writer.ctx)
-      await this.audit.audited(t, writer.ctx, {
-        action: 'interview.submitted',
-        targetType: 'interview',
-        targetId: row.id,
-        details: { caseId: row.caseId, disposition },
+    const entry = {
+      action: 'interview.submitted' as const,
+      targetType: 'interview',
+      targetId: row.id,
+      details: { caseId: row.caseId, disposition },
+    };
+    if (writer.ctx) await this.audit.audited(t, writer.ctx, entry);
+    else if (writer.respondent)
+      // No person signed in: the respondent of a web survey, known by their address.
+      await t.audit({
+        ...entry,
+        details: { ...entry.details, by: 'respondent' },
+        actorUserId: null,
+        ip: writer.respondent.ip,
+        userAgent: writer.respondent.userAgent,
       });
     return { status: done.status, disposition };
   }

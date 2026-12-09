@@ -50,6 +50,16 @@ describe('audit log in words', () => {
     expect(reviewer?.value).toMatch(/− /);
   });
 
+  it('leaves who sent a web survey to the author column, out of the details', () => {
+    const rows = describeDetails(
+      'interview.submitted',
+      { caseId: null, disposition: 'COMPLETE', by: 'respondent' },
+      c,
+    );
+    expect(rows.map((r) => r.label)).not.toContain('by');
+    expect(rows.length).toBe(2);
+  });
+
   it('names what a role opened to an external client, and whose cases were moved', () => {
     const rows = describeDetails(
       'user.role_changed',

@@ -306,6 +306,7 @@ describe.skipIf(!configured)('SQL Server: races in the field over HTTP', () => {
   it('takes a respondent’s web survey submitted twenty times at once exactly once', async () => {
     const p = await project([{ role: 'project_manager', n: 1 }]);
     const pm = p.people.project_manager![0]!;
+    const hook = await webhook(pm.user.id);
     const link = await put(pm.session, `/projects/${p.id}/open-link`, {
       active: true,
       questionnaireId: p.qid,
@@ -341,6 +342,8 @@ describe.skipIf(!configured)('SQL Server: races in the field over HTTP', () => {
       Array.from({ length: 20 }, () =>
         api()
           .post(`/api/v1/public/s/${token}/submit`)
+          .set('x-forwarded-for', '203.0.113.7')
+          .set('user-agent', 'RaceBrowser/1.0')
           .send({ deviceId: device, seq: ops.length, path: s.pathKeys() }),
       ),
     );
@@ -354,6 +357,19 @@ describe.skipIf(!configured)('SQL Server: races in the field over HTTP', () => {
       await q`SELECT status, completed_at FROM invitations WHERE interview_id = ${b.interview.id}`;
     expect(invs).toEqual([expect.objectContaining({ status: 'completed' })]);
     expect(invs[0]!.completed_at).toBeTruthy();
+    // One entry in the activity log, by the respondent (no person), and one webhook delivery.
+    await submittedOnce(b.interview.id, hook);
+    const [entry] = await q`SELECT actor_user_id, ip, user_agent, details FROM audit_log
+              WHERE action = 'interview.submitted' AND target_id = ${b.interview.id}`;
+    expect(entry).toMatchObject({
+      actor_user_id: null,
+      ip: '203.0.113.7',
+      user_agent: 'RaceBrowser/1.0',
+    });
+    expect(entry!.details).toMatchObject({
+      by: 'respondent',
+      disposition: 'COMPLETE',
+    });
   });
 
   it('takes the web surveys of many respondents submitted at the same moment, with no deadlock', async () => {

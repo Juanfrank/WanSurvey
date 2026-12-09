@@ -542,6 +542,7 @@ export const adminEs: typeof adminEn = {
     target: 'Sobre',
     details: 'Detalles',
     system: 'Sistema',
+    respondent: 'Encuestado',
     none: 'Nada registrado con estos filtros.',
     emptyFiltered: 'Ninguna entrada coincide. Quite un filtro o amplíe las fechas para ver más.',
     emptyAll: 'Todavía no hay nada registrado.',

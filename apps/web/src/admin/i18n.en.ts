@@ -542,6 +542,7 @@ export const adminEn = {
     target: 'On',
     details: 'Details',
     system: 'System',
+    respondent: 'Respondent',
     none: 'Nothing recorded for these filters.',
     emptyFiltered: 'No entries match. Remove a filter or widen the dates to see more.',
     emptyAll: 'Nothing has been recorded yet.',

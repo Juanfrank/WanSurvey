@@ -105,7 +105,8 @@ export function describeDetails(
 ): DetailRow[] {
   const d = details ?? {};
   const rows: DetailRow[] = [];
-  const skip = new Set<string>();
+  // Who acted (a web respondent) is shown as the entry's author, not as a detail.
+  const skip = new Set<string>(['by']);
   const arrow = (a: unknown, b: unknown, key?: string) =>
     `${formatValue(a, c, key)} → ${formatValue(b, c, key)}`;
 

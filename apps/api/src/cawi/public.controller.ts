@@ -7,13 +7,14 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
   UnauthorizedException,
   Headers,
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { Public } from '../common/auth-context.js';
 import { safeEqual } from '../common/crypto.js';
@@ -82,8 +83,15 @@ export class PublicSurveyController {
   @Post('public/s/:token/submit')
   @HttpCode(200)
   @ApiBody({ schema: z.toJSONSchema(SubmitBody) as object })
-  submit(@Param('token') token: string, @Body(new ZodPipe(SubmitBody)) body: SubmitBody) {
-    return this.respondents.respondentSubmit(token, body);
+  submit(
+    @Param('token') token: string,
+    @Body(new ZodPipe(SubmitBody)) body: SubmitBody,
+    @Req() req: Request,
+  ) {
+    return this.respondents.respondentSubmit(token, body, {
+      ip: req.ip ?? null,
+      userAgent: req.headers['user-agent'] ?? null,
+    });
   }
 
   /** The project logo on the respondent's page (cached; the address changes with the logo). */

@@ -1312,6 +1312,9 @@ PERSONAL_DATA_FORBIDDEN` instead of being quietly answered with less than it ask
 
 ### Fixed
 
+- **A web survey sent by its respondent is in the activity log**: submitting from the survey link
+  left no entry, unlike interviews sent from the app, and so no `interview.submitted` webhook
+  either. It now writes one, by "Respondent", with the address and browser it came from.
 - **Web respondents submitting at the same moment**: marking each one's invitation completed read
   the invitations by a scan, with an update lock on every row it passed, so respondents who
   submitted together deadlocked on each other's rows and some saw an error with their answers

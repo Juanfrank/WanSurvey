@@ -149,7 +149,9 @@ export function AuditPage() {
   const who = (e: Entry) =>
     e.actorUserId
       ? (names.get(e.actorUserId.toLowerCase()) ?? e.actorUserId.slice(0, 8))
-      : t('admin.log.system');
+      : e.details.by === 'respondent'
+        ? t('admin.log.respondent')
+        : t('admin.log.system');
   const toggle = (id: string) =>
     setOpen((s) => {
       const n = new Set(s);
