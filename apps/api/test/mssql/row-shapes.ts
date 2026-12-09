@@ -4,8 +4,12 @@ import type { FieldShape } from '../sql-rows.js';
 
 /** The test database's name, so runs against different databases at once keep apart. */
 function databaseName(): string {
-  const url = process.env['MSSQL_URL'];
-  const name = url ? new URL(url).pathname.slice(1) : '';
+  let name = '';
+  try {
+    name = decodeURIComponent(new URL(process.env['MSSQL_URL'] ?? '').pathname.slice(1));
+  } catch {
+    // No or unreadable URL: the tests do not run, or fail on the connection with a clearer message.
+  }
   return name.replace(/[^A-Za-z0-9_-]/g, '') || 'default';
 }
 
