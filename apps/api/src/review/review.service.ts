@@ -4,16 +4,10 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
-  Logger,
   type OnModuleInit,
 } from '@nestjs/common';
 import { createInterview } from '@wansurvey/logic';
-import {
-  Disposition,
-  MANAGE_PROJECT,
-  type Permission,
-  type ReviewSettings,
-} from '@wansurvey/schema';
+import { Disposition, MANAGE_PROJECT, type Permission } from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService, type AuditAction } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
@@ -25,19 +19,10 @@ import { InterviewsService } from '../interviews/interviews.service.js';
 import { personalVariables } from '../privacy/personal-variables.js';
 import { REVIEW_REPO, type ReviewRepo, type ReviewTx } from './review-repo.js';
 import { COUNTED } from './review-store.mssql.js';
-import { Engine } from '../db/engine.js';
-import { JobsService } from '../jobs/jobs.service.js';
 import { StatsService } from '../stats/stats.service.js';
-import { FLAG_KINDS, computeFlags, inSample, type Flags } from './flags.js';
-import {
-  farFromAddress,
-  median as medianOf,
-  medianDwell,
-  positionCluster,
-  riskOf,
-  shortPages,
-  type Point,
-} from './risk.js';
+import { ReviewRisk } from './review-risk.service.js';
+import { FLAG_KINDS, computeFlags, inSample } from './flags.js';
+import { median as medianOf } from './risk.js';
 import { baseName } from '../common/text.js';
 import { notFound, orNotFound, projectClosed } from '../common/errors.js';
 
@@ -83,22 +68,6 @@ export const CorrectBody = z.strictObject({
 export const CommentBody = z.strictObject({
   variable: z.string().min(1).max(200).nullable().optional(),
   body: z.string().min(1).max(4000),
-});
-
-export const CodesBody = z.strictObject({
-  codes: z
-    .array(
-      z.strictObject({
-        code: z.number().int().min(1).max(99_999),
-        label: z.string().min(1).max(200),
-      }),
-    )
-    .max(500),
-});
-
-export const AssignBody = z.strictObject({
-  texts: z.array(z.string().min(1).max(2000)).min(1).max(1000),
-  code: z.number().int().min(1).max(99_999).nullable(),
 });
 
 type To = z.infer<typeof TransitionBody>['to'];
@@ -152,8 +121,6 @@ export function keepCodes(
 /** The device under which reviewers' changes are numbered. */
 const REVIEW_DEVICE = 'review';
 const REVIEWABLE = ['submitted', 'in_review'];
-const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-// The last dotted part, without row numbers: `HH[1].AGE` is `AGE`.
 
 /**
  * Answer review (spec §10.1; decisions R1–R6): quality flags and a random sample at every
@@ -167,124 +134,13 @@ export class ReviewService implements OnModuleInit {
     private readonly runtime: InterviewsService,
     private readonly audit: AuditService,
     private readonly stats: StatsService,
-    private readonly engine: Engine,
-    private readonly jobs: JobsService,
+    private readonly risk: ReviewRisk,
     @Inject(REVIEW_REPO) private readonly repo: ReviewRepo,
   ) {}
 
   onModuleInit() {
     // The flags are written by the submission's own update.
     this.runtime.onSubmitting((t, row) => this.flags(this.repo.extend(t), row));
-    this.jobs.register('review.risk', () => this.riskAll());
-    this.jobs.schedule('review.risk', { cron: '45 3 * * *' });
-  }
-
-  private readonly logger = new Logger(ReviewService.name);
-
-  /**
-   * Fraud signals (ADR 0001) added to the flags: questions answered far faster than the
-   * project's median, interviews started close together, and distance to the case's address.
-   * They only point a reviewer at an interview; nothing is decided here. A failure to read
-   * them never stops a submission.
-   */
-  async riskSignals(
-    t: ReviewTx,
-    row: {
-      id: string;
-      projectId: string;
-      interviewerId: string | null;
-      caseId: string | null;
-      versionId: string;
-    },
-    risk: ReviewSettings['risk'],
-    flags: Flags,
-  ): Promise<Flags> {
-    const out: Flags = { ...flags };
-    delete out.shortPages;
-    delete out.positionCluster;
-    delete out.farFromAddress;
-    delete out.risk;
-    try {
-      const own = (await t.paradataOf(row.id, ['leave_question']))
-        // Paradata come from the devices: the payload may be any JSON, `null` included.
-        .map((p) => p.payload as { key?: unknown; ms?: unknown } | null)
-        .flatMap((p) =>
-          typeof p?.key === 'string' && typeof p.ms === 'number' ? [{ key: p.key, ms: p.ms }] : [],
-        );
-      const sp = shortPages(
-        own,
-        medianDwell(await t.dwellSample(row.versionId, row.id, 200)),
-        risk,
-      );
-      if (sp) out.shortPages = sp;
-
-      const gps = (await t.paradataOf(row.id, ['gps']))
-        .map((p) => p.payload as { when?: string; lat?: number; lng?: number })
-        .find(
-          (p): p is Point & { when: string } =>
-            p.when === 'start' && typeof p.lat === 'number' && typeof p.lng === 'number',
-        );
-      if (gps) {
-        const mine: Point = { lat: gps.lat, lng: gps.lng };
-        if (row.interviewerId) {
-          const others = await t.interviewerPositions(
-            row.projectId,
-            row.interviewerId,
-            row.id,
-            new Date(Date.now() - 30 * 86_400_000),
-          );
-          const pc = positionCluster(mine, others, risk);
-          if (pc) out.positionCluster = pc;
-        }
-        const far = farFromAddress(mine, row.caseId ? await t.caseAddress(row.caseId) : null, risk);
-        if (far) out.farFromAddress = far;
-      }
-    } catch (e) {
-      this.logger.warn(`Risk signals of ${row.id} not computed: ${(e as Error).message}`);
-    }
-    const score = riskOf(out, risk.weights);
-    if (score > 0) out.risk = score;
-    return out;
-  }
-
-  /** Nightly: the cluster signal needs the other interviews, so the last 30 days are redone. */
-  async riskAll(now = new Date()): Promise<number> {
-    let n = 0;
-    for (const tenantId of await this.engine.allTenantIds()) {
-      try {
-        n += await this.repo.inTenant(tenantId, async (t) => {
-          let m = 0;
-          for (const projectId of await t.projectIds()) {
-            const risk = (await this.cases.settings(t, projectId)).review.risk;
-            for (const c of await t.riskCandidates(
-              projectId,
-              new Date(now.getTime() - 30 * 86_400_000),
-            )) {
-              const next = await this.riskSignals(
-                t,
-                {
-                  id: c.id,
-                  projectId,
-                  interviewerId: c.interviewerId,
-                  caseId: c.caseId,
-                  versionId: c.versionId,
-                },
-                risk,
-                c.flags,
-              );
-              if (JSON.stringify(next) !== JSON.stringify(c.flags)) {
-                await t.setFlags(c.id, next as Record<string, unknown>);
-                m++;
-              }
-            }
-          }
-          return m;
-        });
-      } catch (e) {
-        this.logger.error(`Risk recompute failed for ${tenantId}: ${(e as Error).message}`);
-      }
-    }
-    return n;
   }
 
   /** Flags and the sample, computed at each submission (R2, R3). */
@@ -305,7 +161,7 @@ export class ReviewService implements OnModuleInit {
       doubleEntryDifferences: c.differences,
       settings,
     });
-    const withRisk = await this.riskSignals(
+    const withRisk = await this.risk.riskSignals(
       t,
       {
         id: row.id,
@@ -799,87 +655,5 @@ export class ReviewService implements OnModuleInit {
       medianMs: median,
       teamMedianMs,
     };
-  }
-
-  // -------------------------------------------------------------------------
-  // Coding of "other" texts (R6)
-  // -------------------------------------------------------------------------
-
-  /** Variables with "other" texts, and how many are still without a code. */
-  async codingOverview(t: ReviewTx, projectId: string) {
-    const texts = await t.otherTexts(projectId);
-    const coded = await t.codedTexts(projectId);
-    const done = new Set(coded.map((c) => `${c.variable}\u0000${c.text}`));
-    const by = new Map<string, { total: number; uncoded: number }>();
-    for (const x of texts) {
-      const v = baseName(x.key);
-      const e = by.get(v) ?? { total: 0, uncoded: 0 };
-      e.total++;
-      if (!done.has(`${v}\u0000${norm(x.value)}`)) e.uncoded++;
-      by.set(v, e);
-    }
-    return [...by]
-      .map(([variable, n]) => ({ variable, ...n }))
-      .sort((a, b) => a.variable.localeCompare(b.variable));
-  }
-
-  async codingDetail(t: ReviewTx, projectId: string, variable: string) {
-    const texts = await t.otherTexts(projectId, variable);
-    const codes = await t.codesOf(projectId, variable);
-    const coded = new Map((await t.codedTexts(projectId, variable)).map((c) => [c.text, c.code]));
-    const grouped = new Map<string, { text: string; count: number }>();
-    for (const x of texts) {
-      const k = norm(x.value);
-      const g = grouped.get(k) ?? { text: x.value.trim(), count: 0 };
-      g.count++;
-      grouped.set(k, g);
-    }
-    return {
-      variable,
-      codes,
-      texts: [...grouped]
-        .map(([k, g]) => ({ ...g, key: k, code: coded.get(k) ?? null }))
-        .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text)),
-    };
-  }
-
-  async saveCodes(
-    t: ReviewTx,
-    _ctx: AuthContext,
-    projectId: string,
-    variable: string,
-    body: z.infer<typeof CodesBody>,
-  ) {
-    const { inUse } = await t.saveCodeList(projectId, variable, body.codes);
-    if (inUse.length)
-      throw new ConflictException({
-        code: 'CODE_IN_USE',
-        message: `Codes in use cannot be removed: ${inUse.join(', ')}`,
-      });
-    return this.codingDetail(t, projectId, variable);
-  }
-
-  /**
-   * Gives texts a code (or removes it): the code is stored per distinct text and written to
-   * every interview with that text as `<VARIABLE>_CODE`, recorded as a reviewer's change.
-   */
-  async assign(
-    t: ReviewTx,
-    ctx: AuthContext,
-    projectId: string,
-    variable: string,
-    body: z.infer<typeof AssignBody>,
-  ) {
-    if (body.code !== null && !(await t.codeExists(projectId, variable, body.code)))
-      throw new BadRequestException({ code: 'UNKNOWN_CODE', message: 'Unknown code' });
-    const keys = [...new Set(body.texts.map(norm))];
-    const changed = await t.assignCode({
-      projectId,
-      variable,
-      keys,
-      code: body.code,
-      userId: ctx.userId,
-    });
-    return { ...(await this.codingDetail(t, projectId, variable)), changed };
   }
 }

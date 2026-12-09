@@ -15,10 +15,9 @@ import { MANAGE_PROJECT } from '@wansurvey/schema';
 import { z } from 'zod';
 import { Auth, type AuthContext, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
+import { AssignBody, CodesBody, ReviewCoding } from './review-coding.service.js';
 import { REVIEW_REPO, type ReviewRepo } from './review-repo.js';
 import {
-  AssignBody,
-  CodesBody,
   CommentBody,
   CorrectBody,
   MisidentifiedBody,
@@ -52,6 +51,7 @@ export class ReviewController {
   constructor(
     @Inject(REVIEW_REPO) private readonly repo: ReviewRepo,
     private readonly review: ReviewService,
+    private readonly codingService: ReviewCoding,
   ) {}
 
   @Get('projects/:projectId/review/queue')
@@ -147,7 +147,7 @@ export class ReviewController {
   @Get('projects/:projectId/coding')
   @RequirePermission(CODING, PERM)
   coding(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
-    return this.repo.inTenant(ctx.tenantId, (t) => this.review.codingOverview(t, projectId));
+    return this.repo.inTenant(ctx.tenantId, (t) => this.codingService.codingOverview(t, projectId));
   }
 
   @Get('projects/:projectId/coding/:variable')
@@ -158,7 +158,7 @@ export class ReviewController {
     @Param('variable', new ZodPipe(Variable)) variable: string,
   ) {
     return this.repo.inTenant(ctx.tenantId, (t) =>
-      this.review.codingDetail(t, projectId, variable),
+      this.codingService.codingDetail(t, projectId, variable),
     );
   }
 
@@ -172,7 +172,7 @@ export class ReviewController {
     @Body(new ZodPipe(CodesBody)) body: z.infer<typeof CodesBody>,
   ) {
     return this.repo.inTenant(ctx.tenantId, (t) =>
-      this.review.saveCodes(t, ctx, projectId, variable, body),
+      this.codingService.saveCodes(t, ctx, projectId, variable, body),
     );
   }
 
@@ -187,7 +187,7 @@ export class ReviewController {
     @Body(new ZodPipe(AssignBody)) body: z.infer<typeof AssignBody>,
   ) {
     return this.repo.inTenant(ctx.tenantId, (t) =>
-      this.review.assign(t, ctx, projectId, variable, body),
+      this.codingService.assign(t, ctx, projectId, variable, body),
     );
   }
 }

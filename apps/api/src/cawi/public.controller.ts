@@ -22,7 +22,9 @@ import { sendLogo } from '../tenants/org-logo.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Inject } from '@nestjs/common';
 import { DeviceId, SubmitBody } from '../interviews/schemas.js';
-import { CawiService, RespondentSync, WebhookBody } from './cawi.service.js';
+import { CawiOpenLinks } from './cawi-open-links.service.js';
+import { CawiRespondents, RespondentSync } from './cawi-respondents.service.js';
+import { CawiTracking, WebhookBody } from './cawi-tracking.service.js';
 
 /** Respondents act through their link; each address gets a fair share of requests. */
 const respondentLimit = { default: { limit: 120, ttl: 60_000 } };
@@ -47,7 +49,9 @@ const DeviceQuery = z.object({ device: DeviceId, params: z.string().max(2000).op
 @Controller()
 export class PublicSurveyController {
   constructor(
-    private readonly cawi: CawiService,
+    private readonly respondents: CawiRespondents,
+    private readonly openLinks: CawiOpenLinks,
+    private readonly tracking: CawiTracking,
     @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -58,7 +62,7 @@ export class PublicSurveyController {
     @Param('token') token: string,
     @Query(new ZodPipe(DeviceQuery)) q: z.infer<typeof DeviceQuery>,
   ) {
-    return this.cawi.respondent(token, q.device, q.params);
+    return this.respondents.respondent(token, q.device, q.params);
   }
 
   @Public()
@@ -70,7 +74,7 @@ export class PublicSurveyController {
     @Param('token') token: string,
     @Body(new ZodPipe(RespondentSync)) body: z.infer<typeof RespondentSync>,
   ) {
-    return this.cawi.respondentSync(token, body);
+    return this.respondents.respondentSync(token, body);
   }
 
   @Public()
@@ -79,7 +83,7 @@ export class PublicSurveyController {
   @HttpCode(200)
   @ApiBody({ schema: z.toJSONSchema(SubmitBody) as object })
   submit(@Param('token') token: string, @Body(new ZodPipe(SubmitBody)) body: SubmitBody) {
-    return this.cawi.respondentSubmit(token, body);
+    return this.respondents.respondentSubmit(token, body);
   }
 
   /** The project logo on the respondent's page (cached; the address changes with the logo). */
@@ -87,7 +91,7 @@ export class PublicSurveyController {
   @Throttle(respondentLimit)
   @Get('public/s/:token/logo')
   async logo(@Param('token') token: string, @Res() res: Response) {
-    const logo = await this.cawi.respondentLogo(token);
+    const logo = await this.respondents.respondentLogo(token);
     sendLogo(res, logo, 'private');
   }
 
@@ -97,7 +101,7 @@ export class PublicSurveyController {
   @Post('public/o/:slug/start')
   @HttpCode(200)
   openLink(@Param('slug') slug: string) {
-    return this.cawi.openLinkStart(slug);
+    return this.openLinks.openLinkStart(slug);
   }
 
   /** Open pixel (approximate, W2). Answers with the image, or 429 past its limit. */
@@ -107,7 +111,7 @@ export class PublicSurveyController {
   @Header('Content-Type', 'image/gif')
   @Header('Cache-Control', 'no-store')
   async open(@Param('file') file: string, @Res() res: Response) {
-    await this.cawi.trackOpen(file.replace(/\.gif$/, ''));
+    await this.tracking.trackOpen(file.replace(/\.gif$/, ''));
     res.end(PIXEL);
   }
 
@@ -116,14 +120,14 @@ export class PublicSurveyController {
   @Throttle(respondentLimit)
   @Get('t/c/:token')
   async click(@Param('token') token: string, @Res() res: Response) {
-    res.redirect(302, await this.cawi.track(token));
+    res.redirect(302, await this.tracking.track(token));
   }
 
   @Public()
   @Throttle(respondentLimit)
   @Get('public/u/:token')
   unsubscribeInfo(@Param('token') token: string) {
-    return this.cawi.unsubscribeInfo(token);
+    return this.tracking.unsubscribeInfo(token);
   }
 
   @Public()
@@ -131,7 +135,7 @@ export class PublicSurveyController {
   @Post('public/u/:token')
   @HttpCode(200)
   unsubscribe(@Param('token') token: string) {
-    return this.cawi.unsubscribe(token);
+    return this.tracking.unsubscribe(token);
   }
 
   /** Delivery events from the mail provider, authenticated by a shared secret (W3). */
@@ -147,7 +151,7 @@ export class PublicSurveyController {
     const expected = this.config.MAIL_WEBHOOK_SECRET;
     if (!expected || !secret || !safeEqual(secret, expected))
       throw new UnauthorizedException({ code: 'BAD_SECRET', message: 'Invalid webhook secret' });
-    return this.cawi.webhook(body);
+    return this.tracking.webhook(body);
   }
 
   /** Replies to SMS invitations, from the SMS provider, authenticated by a shared secret. */
@@ -162,6 +166,6 @@ export class PublicSurveyController {
     const expected = this.config.SMS_WEBHOOK_SECRET;
     if (!expected || !secret || !safeEqual(secret, expected))
       throw new UnauthorizedException({ code: 'BAD_SECRET', message: 'Invalid webhook secret' });
-    return this.cawi.smsInbound(body);
+    return this.tracking.smsInbound(body);
   }
 }

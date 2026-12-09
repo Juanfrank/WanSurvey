@@ -5,7 +5,8 @@ import { isSealed } from '../../src/common/crypto.js';
 import { contactSeal } from '../../src/common/keys.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CawiService, LINK_DEFAULT_DAYS } from '../../src/cawi/cawi.service.js';
+import { CawiDispatch } from '../../src/cawi/cawi-dispatch.service.js';
+import { LINK_DEFAULT_DAYS } from '../../src/cawi/cawi-waves.service.js';
 import { WaveDispatcher } from '../../src/cawi/dispatcher.js';
 import { resetConfigCache } from '../../src/config.js';
 import { createQuestionnaire, get, patch, post, put } from './fixtures.js';
@@ -685,7 +686,7 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
       const wave = await lot('RACE', 6);
       const mail = stubMailer(() => new Promise((ok) => setTimeout(ok, 20)));
       try {
-        const cawi = t.app.get(CawiService);
+        const cawi = t.app.get(CawiDispatch);
         await Promise.all([cawi.dispatch(tenant.id), cawi.dispatch(tenant.id)]);
         const mine = mail.sent.filter((to) => to.startsWith('race'));
         expect(mine).toHaveLength(6);
@@ -708,7 +709,7 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
         return gate;
       });
       try {
-        const cawi = t.app.get(CawiService);
+        const cawi = t.app.get(CawiDispatch);
         const now = new Date();
         // A takes the batch, and its first send hangs.
         const a = cawi.dispatch(tenant.id, now);
@@ -743,7 +744,7 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
         return gate;
       });
       try {
-        const sending = t.app.get(CawiService).dispatch(tenant.id);
+        const sending = t.app.get(CawiDispatch).dispatch(tenant.id);
         await until(() => held);
         const r = await api()
           .post('/api/v1/webhooks/mail')
@@ -775,8 +776,8 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
         return original.call(t.mailer, m);
       };
       try {
-        await t.app.get(CawiService).dispatch(tenant.id);
-        await t.app.get(CawiService).dispatch(tenant.id);
+        await t.app.get(CawiDispatch).dispatch(tenant.id);
+        await t.app.get(CawiDispatch).dispatch(tenant.id);
       } finally {
         t.mailer.send = original;
       }

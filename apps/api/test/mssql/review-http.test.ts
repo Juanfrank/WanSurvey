@@ -6,7 +6,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ReviewService } from '../../src/review/review.service.js';
+import { ReviewRisk } from '../../src/review/review-risk.service.js';
 import { createQuestionnaire, newCase as mkCase } from './fixtures.js';
 import {
   bootstrap,
@@ -738,7 +738,7 @@ describe.skipIf(!configured)('SQL Server: fraud-risk score', () => {
       clustered.push(await submitted({ lat: spot.lat + i * 0.00005, lng: spot.lng }, 10 - i));
     const alone = await submitted({ lat: -13.5, lng: -71.97 }, 1);
 
-    const n = await t.app.get(ReviewService).riskAll();
+    const n = await t.app.get(ReviewRisk).riskAll();
     // Every organisation in the shared database is recomputed, not only this one.
     expect(n).toBeGreaterThanOrEqual(4);
     for (const id of clustered) {
@@ -748,7 +748,7 @@ describe.skipIf(!configured)('SQL Server: fraud-risk score', () => {
     }
     expect((await flagsOf(alone)).risk).toBeUndefined();
     // A second pass changes nothing.
-    expect(await t.app.get(ReviewService).riskAll()).toBe(0);
+    expect(await t.app.get(ReviewRisk).riskAll()).toBe(0);
 
     const byRisk = await reviewer.agent
       .get(`/api/v1/projects/${project}/review/queue`)
@@ -782,7 +782,7 @@ describe.skipIf(!configured)('SQL Server: fraud-risk score', () => {
     const far = await submitted({ lat: -12.1, lng: -77.0428 }, 1);
     await exec(sql`UPDATE interviews SET case_id = ${caseId} WHERE id = ${far}`);
 
-    await t.app.get(ReviewService).riskAll();
+    await t.app.get(ReviewRisk).riskAll();
     const f = await flagsOf(far);
     // About 5.9 km south of the address.
     expect(f.farFromAddress.metres).toBeGreaterThan(5000);

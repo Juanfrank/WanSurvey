@@ -3,7 +3,7 @@ import { MAX_TEXT_ANSWER } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { RESPONDENT_MAX_STORED } from '../../src/cawi/cawi.service.js';
+import { RESPONDENT_MAX_STORED } from '../../src/cawi/cawi-respondents.service.js';
 import { resetConfigCache } from '../../src/config.js';
 import {
   RESPONDENT_MAX_OPS,

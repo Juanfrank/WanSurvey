@@ -1,46 +1,30 @@
 import { must, orgTheme, TERMS_VERSION } from '@wansurvey/schema';
 import {
-  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
-  Logger,
   UnauthorizedException,
-  type OnModuleInit,
 } from '@nestjs/common';
-import { ThrottlerStorage } from '@nestjs/throttler';
-import { hash, verify } from '@node-rs/argon2';
-import { createHmac, randomUUID } from 'node:crypto';
 import { ROLE_PERMISSIONS, twoStepRequired, type Permission } from '@wansurvey/schema';
 import { AuditService, type AuditEntry } from '../audit/audit.service.js';
 import type { AuthContext, MfaMethod } from '../common/auth-context.js';
-import {
-  decryptField,
-  encryptField,
-  generateTotpSecret,
-  otpauthUrl,
-  randomToken,
-  sha256Hex,
-  totpStep,
-} from '../common/crypto.js';
-import { keysOf, limitKey, SEALED } from '../common/keys.js';
+import { randomToken, sha256Hex } from '../common/crypto.js';
 import { CONFIG, type AppConfig } from '../config.js';
-import { AUTH_REPO, type AuthRepo, type AuthTx, type TokenPurpose } from './auth-repo.js';
+import { AUTH_REPO, type AuthRepo, type AuthTx } from './auth-repo.js';
+import { AuthAccounts } from './auth-accounts.service.js';
+import {
+  hashPassword,
+  invalidCredentials,
+  linkInvalid,
+  verifyPassword,
+} from './auth-credentials.js';
+import { AuthLockout } from './auth-lockout.service.js';
 import { SsoConfigs } from './sso-config.js';
 import { logoUrl } from '../tenants/org-logo.js';
-import { MAILER, type Mailer } from '../mail/mailer.js';
-import { isUuid, type UserTenant } from '../db/common.js';
+import type { UserTenant } from '../db/common.js';
 import { byCode } from '../common/sort.js';
 import { Tenancy } from '../tenants/tenancy.js';
-import { JobsService } from '../jobs/jobs.service.js';
-import { Once } from '../common/throttle.js';
-import { limitOrThrow, tooManyRequests } from '../common/errors.js';
-
-/** The background job that sends a password reset link (see `forgotPassword`). */
-const RESET_JOB = 'auth.password_reset_mail';
-/** Reset links one address can ask for in an hour (L8); the ones past it are dropped quietly. */
-const FORGOT_PER_HOUR = 3;
 
 export const MIN_PASSWORD_LENGTH = 10;
 
@@ -63,75 +47,19 @@ export interface LoginResult {
   tenants: TenantSummary[];
 }
 
-// A real Argon2id hash, verified when the e-mail is unknown so timing does not reveal accounts.
-let dummyHash: Promise<string> | null = null;
-
-export function hashPassword(password: string): Promise<string> {
-  return hash(password, { algorithm: 2 /* Argon2id */ });
-}
-
-async function verifyPassword(hashed: string | null | undefined, password: string) {
-  const target = hashed ?? (await (dummyHash ??= hashPassword('not-a-real-password')));
-  const ok = await verify(target, password).catch(() => false);
-  return ok && !!hashed;
-}
-
 const summary = (t: UserTenant): TenantSummary => ({ id: t.id, slug: t.slug, name: t.name });
 
-const invalidCredentials = () =>
-  new UnauthorizedException({
-    code: 'INVALID_CREDENTIALS',
-    message: 'Invalid e-mail or password',
-  });
-
-/**
- * The account is locked after too many failed passwords or codes (from any address). Said only
- * after the password was right (at the code step): at sign-in it would tell that an address
- * has an account.
- */
-const accountLocked = (until: Date) =>
-  tooManyRequests({
-    statusCode: 429,
-    code: 'ACCOUNT_LOCKED',
-    message: 'Too many failed attempts. Try again later.',
-    retryAfter: Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000)),
-  });
-
-const linkInvalid = () =>
-  new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
-
 @Injectable()
-export class AuthService implements OnModuleInit {
-  private readonly logger = new Logger('Auth');
-
+export class AuthService {
   constructor(
     @Inject(AUTH_REPO) private readonly repo: AuthRepo,
     private readonly audit: AuditService,
     @Inject(CONFIG) private readonly config: AppConfig,
-    @Inject(MAILER) private readonly mailer: Mailer,
     private readonly ssoConfigs: SsoConfigs,
     private readonly tenancy: Tenancy,
-    private readonly jobs: JobsService,
-    @Inject(ThrottlerStorage) private readonly throttle: ThrottlerStorage,
-  ) {
-    this.notices = new Once(throttle);
-  }
-
-  /** Lock notices sent lately, one a day per account (`notifyLocked`). */
-  private readonly notices: Once;
-
-  onModuleInit() {
-    this.jobs.register(RESET_JOB, (d) =>
-      this.sendResetLink(
-        String(d.email),
-        {
-          ip: typeof d.ip === 'string' ? d.ip : null,
-          userAgent: typeof d.userAgent === 'string' ? d.userAgent : null,
-        },
-        typeof d.request === 'string' ? d.request : null,
-      ),
-    );
-  }
+    private readonly accounts: AuthAccounts,
+    private readonly lockout: AuthLockout,
+  ) {}
 
   /** The person's organisations that can be opened here: only the one in single-tenant mode. */
   private async openable(userId: string): Promise<UserTenant[]> {
@@ -139,17 +67,6 @@ export class AuthService implements OnModuleInit {
     if (!this.tenancy.single) return all;
     const only = await this.tenancy.tenantId();
     return all.filter((t) => t.id === only);
-  }
-
-  /**
-   * Single-tenant mode: an account with no membership (of any status) in the served organisation
-   * is, here, no account at all: no sign-in, no lock or its notice, no reset e-mail. Accounts are
-   * global, but one only of closed organisations must not be reached through this installation.
-   */
-  private async reachable(userId: string): Promise<boolean> {
-    if (!this.tenancy.single) return true;
-    // Fenced: lists only the served organisation.
-    return (await this.repo.userTenants(userId, true)).length > 0;
   }
 
   /**
@@ -161,7 +78,7 @@ export class AuthService implements OnModuleInit {
     client: ClientInfo,
   ): Promise<LoginResult> {
     const found = await this.repo.userByEmail(input.email);
-    const user = found && (await this.reachable(found.id)) ? found : null;
+    const user = found && (await this.accounts.reachable(found.id)) ? found : null;
     // A locked account is not tried, so guesses during the lock tell nothing; it answers as a
     // wrong password would, after the same work (an address without an account never locks,
     // so any other answer would tell that one has). Its owner hears of the lock by e-mail.
@@ -169,8 +86,8 @@ export class AuthService implements OnModuleInit {
     const ok = await verifyPassword(lockedUntil ? null : user?.passwordHash, input.password);
     if (!user || !ok || user.status !== 'active') {
       if (user) {
-        if (!ok && !lockedUntil) await this.countFailure(user.id);
-        await this.auditEverywhere(user.id, {
+        if (!ok && !lockedUntil) await this.lockout.countFailure(user.id);
+        await this.accounts.auditEverywhere(user.id, {
           action: 'auth.login_failed',
           actorUserId: user.id,
           details: {
@@ -390,13 +307,6 @@ export class AuthService implements OnModuleInit {
     });
   }
 
-  /** Records an account-level event in every organisation the user belongs to. */
-  private async auditEverywhere(userId: string, entry: AuditEntry) {
-    for (const t of await this.repo.userTenants(userId, true)) {
-      await this.repo.inTenant(t.id, (x) => x.audit(entry));
-    }
-  }
-
   async logout(ctx: AuthContext): Promise<void> {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await t.revokeSession(ctx.sessionId);
@@ -507,183 +417,14 @@ export class AuthService implements OnModuleInit {
     return { version, accepted: true };
   }
 
-  async setupTotp(ctx: AuthContext) {
-    return this.repo.inTenant(
-      ctx.tenantId,
-      async (t) => {
-        const user = must(await t.credentials(ctx.userId), "the signed-in user's credentials");
-        if (user.totpEnabled)
-          throw new ConflictException({
-            code: 'TWOFA_ENABLED',
-            message: 'Two-factor authentication is already enabled',
-          });
-        const secret = generateTotpSecret();
-        await t.setTotpSecret(
-          ctx.userId,
-          encryptField(secret, keysOf(this.config), SEALED.totp(ctx.userId)),
-        );
-        return { secret, otpauthUrl: otpauthUrl(secret, user.email) };
-      },
-      ctx.userId,
-    );
-  }
-
-  async enableTotp(ctx: AuthContext, code: string) {
-    await this.repo.inTenant(
-      ctx.tenantId,
-      async (t) => {
-        const user = must(await t.credentials(ctx.userId), "the signed-in user's credentials");
-        if (user.totpEnabled)
-          throw new ConflictException({
-            code: 'TWOFA_ENABLED',
-            message: 'Two-factor authentication is already enabled',
-          });
-        if (!user.totpSecretEnc)
-          throw new BadRequestException({
-            code: 'SETUP_NOT_STARTED',
-            message: 'Start the setup first',
-          });
-        const secret = decryptField(
-          user.totpSecretEnc,
-          keysOf(this.config),
-          SEALED.totp(ctx.userId),
-        );
-        const step = totpStep(secret, code);
-        if (step === null)
-          throw new UnauthorizedException({ code: 'INVALID_CODE', message: 'Invalid code' });
-        await t.enableTotp(ctx.userId, step);
-        await t.setMfa(ctx.sessionId, 'ok', 'totp');
-        await this.audit.audited(t, ctx, {
-          action: 'auth.mfa_enabled',
-          targetType: 'user',
-          targetId: ctx.userId,
-        });
-      },
-      ctx.userId,
-    );
-  }
-
-  async verifyTotp(ctx: AuthContext, code: string) {
-    if (ctx.mfaState !== 'pending')
-      throw new BadRequestException({
-        code: 'NO_CODE_EXPECTED',
-        message: 'No code is expected for this session',
-      });
-    // Per account, not only per session: someone who knows the password can open as many
-    // sessions as they like, each with its own quota of codes.
-    const hits = await this.throttle.increment(
-      `2fa:${ctx.userId}`,
-      60_000,
-      this.config.LOGIN_RATE_LIMIT,
-      0,
-      'account',
-    );
-    limitOrThrow(hits.totalHits > this.config.LOGIN_RATE_LIMIT, {
-      statusCode: 429,
-      code: 'TOO_MANY_ATTEMPTS',
-      message: 'Too many codes in a short time. Wait a minute and try again.',
-    });
-    // Counted before the code is checked, in one statement: codes sent at the same moment cannot
-    // all be checked before the lock (see `attempt`).
-    const attempt = await this.attempt(ctx.userId);
-    const ok = await this.repo.inTenant(
-      ctx.tenantId,
-      async (t) => {
-        const valid = await t.acceptTotp(ctx.userId, (secretEnc) =>
-          totpStep(decryptField(secretEnc, keysOf(this.config), SEALED.totp(ctx.userId)), code),
-        );
-        if (valid) await t.setMfa(ctx.sessionId, 'ok', 'totp');
-        await this.audit.audited(t, ctx, {
-          action: valid ? 'auth.mfa_verified' : 'auth.mfa_failed',
-        });
-        return valid;
-      },
-      ctx.userId,
-    );
-    if (!ok) {
-      await this.lockedBy(ctx.userId, attempt);
-      throw new UnauthorizedException({ code: 'INVALID_CODE', message: 'Invalid code' });
-    }
-    await this.repo.succeeded(ctx.userId);
-  }
-
-  /**
-   * Counts an attempt (a code, or the password of an invitation to an existing account) BEFORE
-   * it is checked, atomically in the database; refuses it without checking when the account is
-   * already locked. The count is cleared by `succeeded` when the answer is right.
-   */
-  private async attempt(userId: string): Promise<{ locksAt: Date | null }> {
-    if (!this.config.LOGIN_LOCK_AFTER) return { locksAt: null };
-    const r = await this.repo.attempt(
-      userId,
-      this.config.LOGIN_LOCK_AFTER,
-      this.config.LOGIN_LOCK_MINUTES * 60,
-    );
-    if (r.lockedUntil) throw accountLocked(r.lockedUntil);
-    return { locksAt: r.locksAt };
-  }
-
-  /** A wrong answer that was the last one allowed: the owner hears of the lock. */
-  private async lockedBy(userId: string, attempt: { locksAt: Date | null }) {
-    if (attempt.locksAt)
-      await this.notifyLocked(userId, attempt.locksAt).catch((e: unknown) =>
-        this.logger.error(`Could not send the lock notice of ${userId}: ${String(e)}`),
-      );
-  }
-
-  /**
-   * A failed password or code; enough in a row lock the account (LOGIN_LOCK_AFTER), and its
-   * owner is told: sign-in then refuses even the right password without saying why.
-   */
-  private async countFailure(userId: string) {
-    if (!this.config.LOGIN_LOCK_AFTER) return;
-    const until = await this.repo.failed(
-      userId,
-      this.config.LOGIN_LOCK_AFTER,
-      this.config.LOGIN_LOCK_MINUTES * 60,
-    );
-    if (until)
-      await this.notifyLocked(userId, until).catch((e: unknown) =>
-        this.logger.error(`Could not send the lock notice of ${userId}: ${String(e)}`),
-      );
-  }
-
-  private async notifyLocked(userId: string, until: Date) {
-    // At most one notice a day per account (L8): anyone who knows the address can lock it again
-    // every LOGIN_LOCK_MINUTES. Claimed where the rate limits are (Redis when configured), and
-    // given back when the notice could not be sent, so a later lock that day still tells.
-    const key = `lock-notice:${userId}`;
-    if (!(await this.notices.claim(key, 86_400_000))) return;
-    try {
-      const row = await this.repo.contactOf(userId);
-      if (!row) return;
-      await this.mailer.send({
-        to: row.email,
-        subject: 'Your WanSurvey account is locked for a while',
-        text: `Hello ${row.name},\n\nThere were ${this.config.LOGIN_LOCK_AFTER} failed attempts in a row to sign in to your WanSurvey account, so it is locked until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC. Until then even the right password is refused.\n\nIf it was not you, someone may be guessing your password: choose a new one once the lock ends, and tell your administrator.`,
-        idempotencyKey: `locked:${userId}:${until.getTime()}`,
-      });
-    } catch (e) {
-      await this.notices.release(key);
-      throw e;
-    }
-  }
-
   // --- invitations and password reset -------------------------------------------
-
-  /** Looks a token up without using it, to learn whose and which organisation's it is. */
-  private async peekToken(raw: string, purpose: TokenPurpose) {
-    const row = await this.repo.peekToken(raw, purpose);
-    if (!row || !isUuid(row.userId)) throw linkInvalid();
-    return row;
-  }
 
   /**
    * New people choose their password here. Someone who already has an account confirms with
    * their existing password instead, which links their account to the organisation.
    */
   async acceptInvitation(input: { token: string; password: string }, client: ClientInfo) {
-    const token = await this.peekToken(input.token, 'invitation');
+    const token = await this.accounts.peekToken(input.token, 'invitation');
     if (!token.tenantId) throw linkInvalid();
     const tenantId = token.tenantId;
     const user = await this.repo.inUser(token.userId, (t) => t.credentials(token.userId));
@@ -707,7 +448,7 @@ export class AuthService implements OnModuleInit {
     } else {
       // An existing account's password: counted as a sign-in attempt (the account's lock applies),
       // and a wrong one uses the link up, so the link cannot be used to keep guessing.
-      const attempt = await this.attempt(token.userId);
+      const attempt = await this.lockout.attempt(token.userId);
       if (!(await verifyPassword(user.passwordHash, input.password))) {
         await this.repo.inTenant(
           tenantId,
@@ -724,7 +465,7 @@ export class AuthService implements OnModuleInit {
           },
           token.userId,
         );
-        await this.lockedBy(token.userId, attempt);
+        await this.lockout.lockedBy(token.userId, attempt);
         throw new UnauthorizedException({
           code: 'INVALID_CREDENTIALS',
           message:
@@ -752,114 +493,5 @@ export class AuthService implements OnModuleInit {
       },
       token.userId,
     );
-  }
-
-  /**
-   * Always the same quick answer: whether the address has an account, and the work and e-mail
-   * that follow when it has, happen in a background job (`sendResetLink`), so neither the answer
-   * nor its timing tells which addresses have accounts. (The job carries the address only until
-   * it runs.)
-   */
-  async forgotPassword(input: { email: string }, client: ClientInfo) {
-    // At most FORGOT_PER_HOUR a hour per address, whoever asks from wherever (L8): more would
-    // fill a mailbox. The ones past it are dropped without a word, with the same answer.
-    const hits = await this.throttle.increment(
-      `forgot:${limitKey(input.email, keysOf(this.config))}`,
-      3_600_000,
-      FORGOT_PER_HOUR,
-      0,
-      'forgot',
-    );
-    if (hits.totalHits > FORGOT_PER_HOUR) return;
-    await this.jobs.offer(RESET_JOB, {
-      email: input.email,
-      ip: client.ip,
-      userAgent: client.userAgent,
-      // The request's identity: the job's link is derived from it (see `resetTokenOf`).
-      request: randomUUID(),
-    });
-  }
-
-  /**
-   * The reset token of one request: a keyed hash of the request's id, so a retry of its job
-   * (the mail server failed after the token was stored) sends the same link instead of a new one
-   * that voids the first e-mail's (I3). Only the server can make it; the job carries the id only.
-   */
-  private resetTokenOf(request: string) {
-    const key = (this.resetKey ??= Buffer.from(
-      keysOf(this.config).derive('wansurvey-password-reset'),
-    ));
-    return createHmac('sha256', key).update(request).digest('base64url');
-  }
-  private resetKey: Buffer | null = null;
-
-  /**
-   * The reset link, for an active account (or one still pending, which chooses its first
-   * password this way when an invitation link cannot be trusted with it). A new link replaces
-   * any earlier one still unused. A retry of the same request sends the link it made already,
-   * and nothing if that link has been used (or has expired) since.
-   */
-  private async sendResetLink(email: string, client: ClientInfo, request: string | null = null) {
-    const user = await this.repo.userByEmail(email);
-    if (!user || !['active', 'pending'].includes(user.status) || !(await this.reachable(user.id)))
-      return;
-    const derived = request ? this.resetTokenOf(request) : undefined;
-    const token = await this.repo.inUser(user.id, async (t) => {
-      const state = derived ? await t.tokenState(derived) : null;
-      if (state === 'spent') return null;
-      const row = must(await t.credentials(user.id), 'the row of the user asking for a reset link');
-      if (state === 'live' && derived) return { raw: derived, email: row.email, issued: false };
-      await t.voidTokens(user.id, 'password_reset');
-      const raw = await t.issueToken({
-        tenantId: null,
-        userId: user.id,
-        purpose: 'password_reset',
-        ttlHours: 2,
-        ...(derived ? { raw: derived } : {}),
-      });
-      return { raw, email: row.email, issued: true };
-    });
-    if (!token) return;
-    if (token.issued)
-      await this.auditEverywhere(user.id, {
-        action: 'auth.password_reset_requested',
-        targetType: 'user',
-        targetId: user.id,
-        ...client,
-      });
-    await this.mailer.send({
-      to: token.email,
-      subject: 'Reset your WanSurvey password',
-      text: `Use this link within 2 hours to choose a new password:\n${this.config.PUBLIC_URL}/reset-password?token=${encodeURIComponent(token.raw)}`,
-      idempotencyKey: `reset:${sha256Hex(token.raw)}`,
-    });
-  }
-
-  /** A new password ends every session of the account, in every organisation. */
-  async resetPassword(input: { token: string; password: string }, client: ClientInfo) {
-    const token = await this.peekToken(input.token, 'password_reset');
-    if (!(await this.reachable(token.userId))) throw linkInvalid();
-    const passwordHash = await hashPassword(input.password);
-    await this.repo.inUser(token.userId, async (t) => {
-      if (!(await t.useToken(input.token))) throw linkInvalid();
-      const user = await t.credentials(token.userId);
-      if (!user || !['active', 'pending'].includes(user.status))
-        throw new ForbiddenException({
-          code: 'ACCOUNT_INACTIVE',
-          message: 'Account is not active',
-        });
-      // A pending account (invited, never signed in) becomes active with its first password.
-      await t.setPassword(token.userId, passwordHash, user.status === 'pending');
-      // Any other reset link still out there stops working with this one.
-      await t.voidTokens(token.userId, 'password_reset');
-    });
-    await this.repo.revokeEverywhere(token.userId);
-    await this.auditEverywhere(token.userId, {
-      action: 'auth.password_reset',
-      actorUserId: token.userId,
-      targetType: 'user',
-      targetId: token.userId,
-      ...client,
-    });
   }
 }
