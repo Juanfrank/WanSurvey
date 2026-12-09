@@ -5,7 +5,7 @@ import { sql } from 'kysely';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import type { AppModuleOptions } from '../../src/app.module.js';
-import { hashPassword } from '../../src/auth/auth.service.js';
+import { hashPassword } from '../../src/auth/auth-credentials.js';
 import { encryptField, generateTotpSecret, totp } from '../../src/common/crypto.js';
 import { SEALED } from '../../src/common/keys.js';
 import { createOwnerDb } from '../../src/db/mssql/owner-schema.js';

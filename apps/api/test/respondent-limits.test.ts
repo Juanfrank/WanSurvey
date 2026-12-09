@@ -1,6 +1,6 @@
 import { MAX_TEXT_ANSWER } from '@wansurvey/schema';
 import { describe, expect, it } from 'vitest';
-import { RespondentSync } from '../src/cawi/cawi.service.js';
+import { RespondentSync } from '../src/cawi/cawi-respondents.service.js';
 import {
   RESPONDENT_MAX_OPS,
   RESPONDENT_MAX_PAYLOAD_BYTES,

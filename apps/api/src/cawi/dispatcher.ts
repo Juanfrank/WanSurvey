@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import { JobsService } from '../jobs/jobs.service.js';
-import { CawiService } from './cawi.service.js';
+import { CawiDispatch } from './cawi-dispatch.service.js';
 
 /**
  * Sends invitations and reminders in the background (W5): every few seconds the worker runs
@@ -16,7 +16,7 @@ export class WaveDispatcher implements OnModuleInit {
 
   constructor(
     private readonly engine: Engine,
-    private readonly cawi: CawiService,
+    private readonly mail: CawiDispatch,
     private readonly jobs: JobsService,
     @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
@@ -45,7 +45,7 @@ export class WaveDispatcher implements OnModuleInit {
         try {
           // The time now, not the run's start: each organisation's batch may take minutes, and
           // its leases are counted from this.
-          sent += await this.cawi.dispatch(
+          sent += await this.mail.dispatch(
             tenantId,
             new Date(now.getTime() + Date.now() - started),
           );

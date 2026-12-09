@@ -19,6 +19,8 @@ import { clearSessionCookies, setSessionCookies } from '../common/cookies.js';
 import { ZodPipe } from '../common/zod.js';
 import { CONFIG, loadConfig, type AppConfig } from '../config.js';
 import { Tenancy } from '../tenants/tenancy.js';
+import { AuthPasswordReset } from './auth-password-reset.service.js';
+import { AuthTotp } from './auth-totp.service.js';
 import { AuthService, MIN_PASSWORD_LENGTH, type ClientInfo } from './auth.service.js';
 
 const LoginBody = z.object({
@@ -63,6 +65,8 @@ function client(req: Request): ClientInfo {
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
+    private readonly totp: AuthTotp,
+    private readonly passwordReset: AuthPasswordReset,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly tenancy: Tenancy,
   ) {}
@@ -170,7 +174,7 @@ export class AuthController {
   @HttpCode(200)
   setup2fa(@Auth() ctx: AuthContext) {
     this.passwordsOff();
-    return this.auth.setupTotp(ctx);
+    return this.totp.setupTotp(ctx);
   }
 
   @AllowPendingMfa()
@@ -182,7 +186,7 @@ export class AuthController {
     @Body(new ZodPipe(CodeBody)) body: z.infer<typeof CodeBody>,
   ) {
     this.passwordsOff();
-    await this.auth.enableTotp(ctx, body.code);
+    await this.totp.enableTotp(ctx, body.code);
   }
 
   @AllowPendingMfa()
@@ -193,7 +197,7 @@ export class AuthController {
     @Auth() ctx: AuthContext,
     @Body(new ZodPipe(CodeBody)) body: z.infer<typeof CodeBody>,
   ) {
-    await this.auth.verifyTotp(ctx, body.code);
+    await this.totp.verifyTotp(ctx, body.code);
   }
 
   @Public()
@@ -219,7 +223,7 @@ export class AuthController {
   ) {
     jsonOnly(req);
     this.passwordsOff();
-    await this.auth.forgotPassword(body, client(req));
+    await this.passwordReset.forgotPassword(body, client(req));
   }
 
   @Public()
@@ -232,6 +236,6 @@ export class AuthController {
   ) {
     jsonOnly(req);
     this.passwordsOff();
-    await this.auth.resetPassword(body, client(req));
+    await this.passwordReset.resetPassword(body, client(req));
   }
 }

@@ -35,11 +35,23 @@ import { AuditController } from './audit/audit.controller.js';
 import { AuditService } from './audit/audit.service.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthGuard } from './auth/auth.guard.js';
+import { AuthAccounts } from './auth/auth-accounts.service.js';
+import { AuthLockout } from './auth/auth-lockout.service.js';
+import { AuthPasswordReset } from './auth/auth-password-reset.service.js';
+import { AuthTotp } from './auth/auth-totp.service.js';
 import { AuthService } from './auth/auth.service.js';
 import { CapiController } from './capi/capi.controller.js';
 import { CapiService } from './capi/capi.service.js';
 import { CawiController } from './cawi/cawi.controller.js';
-import { CawiService } from './cawi/cawi.service.js';
+import { CawiAccess } from './cawi/cawi-access.js';
+import { CawiDispatch } from './cawi/cawi-dispatch.service.js';
+import { CawiLinks } from './cawi/cawi-links.js';
+import { CawiOpenLinks } from './cawi/cawi-open-links.service.js';
+import { CawiRespondents } from './cawi/cawi-respondents.service.js';
+import { CawiTargets } from './cawi/cawi-targets.service.js';
+import { CawiTemplates } from './cawi/cawi-templates.service.js';
+import { CawiTracking } from './cawi/cawi-tracking.service.js';
+import { CawiWaves } from './cawi/cawi-waves.service.js';
 import { WaveDispatcher } from './cawi/dispatcher.js';
 import { PublicSurveyController } from './cawi/public.controller.js';
 import { PapiController } from './papi/papi.controller.js';
@@ -92,6 +104,8 @@ import { PrivacyController, RetentionController } from './privacy/privacy.contro
 import { ExpiryService } from './cases/expiry.service.js';
 import { PrivacyService } from './privacy/privacy.service.js';
 import { ReviewController } from './review/review.controller.js';
+import { ReviewCoding } from './review/review-coding.service.js';
+import { ReviewRisk } from './review/review-risk.service.js';
 import { ReviewService } from './review/review.service.js';
 import { CatiController } from './cati/cati.controller.js';
 import { CatiService } from './cati/cati.service.js';
@@ -329,6 +343,10 @@ export class AppModule {
         AudioService,
         PushService,
         { provide: AUDIO_STORAGE, useValue: opts.audioStorage ?? audioStorage(config) },
+        AuthAccounts,
+        AuthLockout,
+        AuthTotp,
+        AuthPasswordReset,
         AuthService,
         SsoService,
         SsoConfigs,
@@ -338,10 +356,20 @@ export class AppModule {
         InterviewsService,
         CatiService,
         CapiService,
-        CawiService,
+        CawiLinks,
+        CawiAccess,
+        CawiTemplates,
+        CawiTargets,
+        CawiRespondents,
+        CawiWaves,
+        CawiOpenLinks,
+        CawiTracking,
+        CawiDispatch,
         WaveDispatcher,
         PapiService,
         ScansService,
+        ReviewRisk,
+        ReviewCoding,
         ReviewService,
         { provide: PROCESS_ROLE, useValue: opts.role ?? 'api' },
         {

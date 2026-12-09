@@ -23,14 +23,9 @@ import {
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { CAWI_REPO, type CawiRepo } from './cawi-repo.js';
-import {
-  CawiService,
-  LinkExpiryBody,
-  OpenLinkBody,
-  PrefilledLinkBody,
-  TemplateBody,
-  WaveBody,
-} from './cawi.service.js';
+import { CawiOpenLinks, OpenLinkBody, PrefilledLinkBody } from './cawi-open-links.service.js';
+import { CawiTemplates, TemplateBody } from './cawi-templates.service.js';
+import { CawiWaves, LinkExpiryBody, WaveBody } from './cawi-waves.service.js';
 import { Idempotent } from '../common/idempotency.js';
 
 const TEMPLATES = ['email.templates', 'cawi.waves'] as const;
@@ -62,14 +57,16 @@ const SendBody = z.object({ confirm: z.boolean().default(false) }).default({ con
 export class CawiController {
   constructor(
     @Inject(CAWI_REPO) private readonly repo: CawiRepo,
-    private readonly cawi: CawiService,
+    private readonly templateService: CawiTemplates,
+    private readonly waveService: CawiWaves,
+    private readonly openLinkService: CawiOpenLinks,
     private readonly audit: AuditService,
   ) {}
 
   @Get('email-templates')
   @RequirePermission(TEMPLATES, PERM)
   templates(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
-    return this.repo.inTenant(ctx.tenantId, (t) => this.cawi.templates(t, projectId));
+    return this.repo.inTenant(ctx.tenantId, (t) => this.templateService.templates(t, projectId));
   }
 
   @Put('email-templates')
@@ -80,13 +77,15 @@ export class CawiController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body(new ZodPipe(TemplateBody)) body: z.infer<typeof TemplateBody>,
   ) {
-    return this.repo.inTenant(ctx.tenantId, (t) => this.cawi.saveTemplate(t, ctx, projectId, body));
+    return this.repo.inTenant(ctx.tenantId, (t) =>
+      this.templateService.saveTemplate(t, ctx, projectId, body),
+    );
   }
 
   @Get('waves')
   @RequirePermission('cawi.waves', PERM)
   waves(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
-    return this.repo.inTenant(ctx.tenantId, (t) => this.cawi.listWaves(t, projectId));
+    return this.repo.inTenant(ctx.tenantId, (t) => this.waveService.listWaves(t, projectId));
   }
 
   @Post('waves')
@@ -98,7 +97,9 @@ export class CawiController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body(new ZodPipe(WaveBody)) body: z.infer<typeof WaveBody>,
   ) {
-    return this.repo.inTenant(ctx.tenantId, (t) => this.cawi.createWave(t, ctx, projectId, body));
+    return this.repo.inTenant(ctx.tenantId, (t) =>
+      this.waveService.createWave(t, ctx, projectId, body),
+    );
   }
 
   /** Queues the wave's invitations; the dispatcher sends them. */
@@ -113,7 +114,7 @@ export class CawiController {
     @Body(new ZodPipe(SendBody)) body: z.infer<typeof SendBody>,
   ) {
     return this.repo.inTenant(ctx.tenantId, (t) =>
-      this.cawi.sendWave(t, ctx, projectId, waveId, body.confirm),
+      this.waveService.sendWave(t, ctx, projectId, waveId, body.confirm),
     );
   }
 
@@ -125,7 +126,9 @@ export class CawiController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Param('waveId', ParseUUIDPipe) waveId: string,
   ) {
-    return this.repo.inTenant(ctx.tenantId, (t) => this.cawi.previewSmsWave(t, projectId, waveId));
+    return this.repo.inTenant(ctx.tenantId, (t) =>
+      this.waveService.previewSmsWave(t, projectId, waveId),
+    );
   }
 
   /**
@@ -146,7 +149,7 @@ export class CawiController {
         query.afterExternalId !== undefined && query.afterId
           ? { externalId: query.afterExternalId, id: query.afterId }
           : undefined;
-      const links = await this.cawi.waveLinks(t, projectId, waveId, {
+      const links = await this.waveService.waveLinks(t, projectId, waveId, {
         limit: query.limit,
         after,
       });
@@ -174,7 +177,7 @@ export class CawiController {
     @Body(new ZodPipe(LinkExpiryBody)) body: z.infer<typeof LinkExpiryBody>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      await this.cawi.setLinkExpiry(t, projectId, waveId, linkId, body.expiresAt);
+      await this.waveService.setLinkExpiry(t, projectId, waveId, linkId, body.expiresAt);
       await this.audit.audited(t, ctx, {
         action: 'cawi.link_expiry_set',
         targetType: 'invitation',
@@ -196,7 +199,7 @@ export class CawiController {
     @Param('linkId', ParseUUIDPipe) linkId: string,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      await this.cawi.revokeLink(t, ctx, projectId, waveId, linkId);
+      await this.waveService.revokeLink(t, ctx, projectId, waveId, linkId);
       await this.audit.audited(t, ctx, {
         action: 'cawi.link_revoked',
         targetType: 'invitation',
@@ -210,14 +213,14 @@ export class CawiController {
   @Get('suppressions')
   @RequirePermission('cawi.waves', PERM)
   suppressions(@Auth() ctx: AuthContext) {
-    return this.repo.inTenant(ctx.tenantId, (t) => this.cawi.suppressionList(t));
+    return this.repo.inTenant(ctx.tenantId, (t) => this.waveService.suppressionList(t));
   }
 
   @Get('open-link')
   @RequirePermission('cawi.waves', PERM)
   openLink(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => ({
-      link: await this.cawi.openLink(t, projectId),
+      link: await this.openLinkService.openLink(t, projectId),
     }));
   }
 
@@ -230,7 +233,7 @@ export class CawiController {
     @Body(new ZodPipe(OpenLinkBody)) body: z.infer<typeof OpenLinkBody>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => ({
-      link: await this.cawi.setOpenLink(t, projectId, body),
+      link: await this.openLinkService.setOpenLink(t, projectId, body),
     }));
   }
 
@@ -247,6 +250,8 @@ export class CawiController {
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body(new ZodPipe(PrefilledLinkBody)) body: z.infer<typeof PrefilledLinkBody>,
   ) {
-    return this.repo.inTenant(ctx.tenantId, (t) => this.cawi.prefilledLink(t, projectId, body));
+    return this.repo.inTenant(ctx.tenantId, (t) =>
+      this.openLinkService.prefilledLink(t, projectId, body),
+    );
   }
 }

@@ -19,3 +19,6 @@ export const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCas
 
 /** A form answer's key without its roster positions or section path: `a.b[2].c` is `c`. */
 export const baseName = (key: string) => key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
+
+/** An e-mail address as kept: trimmed and lower-cased. */
+export const trimLower = (e: string) => e.trim().toLowerCase();

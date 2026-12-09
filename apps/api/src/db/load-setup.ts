@@ -5,7 +5,7 @@ import { compile } from '@wansurvey/logic';
 import { Questionnaire } from '@wansurvey/schema';
 import { sql, type Transaction } from 'kysely';
 import { uuidv7 } from 'uuidv7';
-import { hashPassword } from '../auth/auth.service.js';
+import { hashPassword } from '../auth/auth-credentials.js';
 import { createOwnerDb } from './mssql/owner-schema.js';
 
 type Tx = Transaction<Record<string, never>>;

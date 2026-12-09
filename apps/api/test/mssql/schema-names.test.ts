@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
-import { hashPassword } from '../../src/auth/auth.service.js';
+import { hashPassword } from '../../src/auth/auth-credentials.js';
 import { resetConfigCache } from '../../src/config.js';
 import { createMssqlDb } from '../../src/db/mssql/connection.js';
 import { runMssqlMigrations, sqlName, withNames } from '../../src/db/mssql/migrate.js';

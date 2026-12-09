@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import { contactSeal } from '../../src/common/keys.js';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { hashPassword } from '../../src/auth/auth.service.js';
+import { hashPassword } from '../../src/auth/auth-credentials.js';
 import { WaveDispatcher } from '../../src/cawi/dispatcher.js';
 import { createApp } from '../../src/app.js';
 import { resetConfigCache } from '../../src/config.js';

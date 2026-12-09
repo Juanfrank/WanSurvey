@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { htmlBody } from '../src/cawi/cawi.service.js';
+import { htmlBody } from '../src/cawi/cawi-dispatch.service.js';
 
 describe('the HTML of an invitation', () => {
   it('carries the open pixel only when the project measures opens', () => {

@@ -3,7 +3,7 @@ import { type CompiledQuestionnaire } from '@wansurvey/logic';
 import { must } from '@wansurvey/schema';
 import { sql, type Selectable, type Transaction } from 'kysely';
 import { uuidv7 } from 'uuidv7';
-import { hashPassword } from '../auth/auth.service.js';
+import { hashPassword } from '../auth/auth-credentials.js';
 import { PiiCipher } from '../cases/pii.js';
 import { FieldKeys } from '../common/crypto.js';
 import { localDay } from '../stats/zoned-day.js';
