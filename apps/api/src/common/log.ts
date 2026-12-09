@@ -1,6 +1,7 @@
 import { Writable } from 'node:stream';
 import { performance } from 'node:perf_hooks';
 import pino, { type Logger } from 'pino';
+import { webWorkerIndex } from '../cluster/worker.js';
 import { scrub } from './scrub.js';
 
 /**
@@ -102,6 +103,7 @@ function readable(out: NodeJS.WritableStream): Writable {
             time,
             msg,
             context,
+            worker,
             pid: _p,
             hostname: _h,
             ...rest
@@ -112,7 +114,7 @@ function readable(out: NodeJS.WritableStream): Writable {
             .map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
             .join(' ');
           out.write(
-            `${t} ${String(level).toUpperCase().padEnd(5)} ${context ? `[${String(context)}] ` : ''}${String(msg ?? '')}${extra ? `  ${extra}` : ''}\n`,
+            `${t} ${String(level).toUpperCase().padEnd(5)} ${worker !== undefined ? `w${String(worker)} ` : ''}${context ? `[${String(context)}] ` : ''}${String(msg ?? '')}${extra ? `  ${extra}` : ''}\n`,
           );
         } catch {
           out.write(`${line}\n`);
@@ -132,13 +134,15 @@ export function createLogger(
   level: LogLevel,
   production: boolean,
   out: { stdout: NodeJS.WritableStream; stderr: NodeJS.WritableStream } = process,
+  /** Fields on every line: `worker` for the HTTP workers of one instance (WEB_CONCURRENCY). */
+  base?: Record<string, unknown>,
 ): Logger {
   const stdout = production ? out.stdout : readable(out.stdout);
   const stderr = production ? out.stderr : readable(out.stderr);
   return pino(
     {
       level,
-      base: undefined,
+      base: base ?? undefined,
       timestamp: pino.stdTimeFunctions.isoTime,
       formatters: { level: (label) => ({ level: label }) },
       // Every message is written cleaned, whoever writes it: e-mail addresses masked, and the
@@ -194,10 +198,16 @@ let root: Logger | null = null;
  * LOG_LEVEL is refused by the configuration (loadConfig); here it counts as `info`.
  */
 export function log(): Logger {
-  root ??= createLogger(
-    parseLogLevel(process.env.LOG_LEVEL) ?? 'info',
-    process.env.NODE_ENV === 'production',
-  );
+  if (!root) {
+    // Which HTTP worker wrote the line, when an instance runs several (WEB_CONCURRENCY).
+    const worker = webWorkerIndex();
+    root = createLogger(
+      parseLogLevel(process.env.LOG_LEVEL) ?? 'info',
+      process.env.NODE_ENV === 'production',
+      process,
+      worker === null ? undefined : { worker, pid: process.pid },
+    );
+  }
   return root;
 }
 

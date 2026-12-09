@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule, type AppModuleOptions } from './app.module.js';
 import { bodyParsers } from './common/body-limits.js';
+import { webWorkerIndex } from './cluster/worker.js';
 import { bareClientIp, healthAccess } from './common/health-access.js';
 import { ipRateLimit } from './common/ip-limit.js';
 import { loadShedding } from './common/load-shed.js';
@@ -130,7 +131,9 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   // Microsoft's callback has the same address in every app (outside /api/v1).
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'api/auth/entra/callback'] });
   // Exits once the shutdown is done (Pino flushes on exit); see common/shutdown.ts for the order.
-  app.enableShutdownHooks([], { useProcessExit: true });
+  // An HTTP worker of the multi-process mode stops on SIGTERM only: its primary sends it, and
+  // turns a Ctrl-C (which reaches every process of the terminal) into it.
+  app.enableShutdownHooks(webWorkerIndex() === null ? [] : ['SIGTERM'], { useProcessExit: true });
 
   // The API's map (Swagger UI and the OpenAPI file) is for development: in production it would show
   // every route to anyone (the paths simply do not exist there).

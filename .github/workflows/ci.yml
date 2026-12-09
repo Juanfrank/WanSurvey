@@ -72,8 +72,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24.22.2, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      # The application starts whole in these tests, so the workspace packages it imports are built.
-      - run: pnpm --filter '@wansurvey/api^...' build
+      # The application starts whole in these tests, so the workspace packages it imports are built;
+      # the API too, as cluster-http.test.ts starts the built `dist/main.js`.
+      - run: pnpm --filter '@wansurvey/api...' build
       - name: Isolation tests on SQL Server
         run: pnpm --filter @wansurvey/api test:mssql
         env:

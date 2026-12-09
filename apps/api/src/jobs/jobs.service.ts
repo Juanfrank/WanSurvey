@@ -4,6 +4,7 @@ import { must } from '@wansurvey/schema';
 import { Queue, Worker, type Job } from 'bullmq';
 import { CronExpressionParser } from 'cron-parser';
 import { Redis } from 'ioredis';
+import { runsSchedules, webWorkerIndex } from '../cluster/worker.js';
 import { within } from '../common/shutdown.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
@@ -202,14 +203,14 @@ export class JobsService implements OnApplicationBootstrap {
   /**
    * A job to run once when the background work starts, after `delayMs`: on the worker with
    * Redis, or in this process without Redis (under the job's application lock, as a scheduled
-   * run). Never in tests.
+   * run; of the HTTP workers of one instance only in worker 1). Never in tests.
    */
   async atStart(name: string, delayMs: number): Promise<void> {
     if (!this.inline) {
       if (this.role === 'worker') await this.offer(name, {}, { delayMs });
       return;
     }
-    if (this.config.NODE_ENV === 'test') return;
+    if (this.config.NODE_ENV === 'test' || !runsSchedules()) return;
     this.later(delayMs, () => this.tick(name));
   }
 
@@ -396,9 +397,16 @@ export class JobsService implements OnApplicationBootstrap {
       }
       return;
     }
-    // Inline: schedules run on timers, except in tests (which call `run` directly).
+    // Inline: schedules run on timers, except in tests (which call `run` directly), and of the
+    // HTTP workers of one instance (WEB_CONCURRENCY) only in worker 1.
     if (this.config.NODE_ENV === 'test') return;
+    if (!runsSchedules()) {
+      this.logger.log('Schedules and start runs: in worker 1 of this instance, not here');
+      return;
+    }
     this.startSchedules();
+    if (webWorkerIndex() !== null)
+      this.logger.log(`Schedules and start runs of this instance: here (${this.schedules.length})`);
   }
 
   /** Inline mode: arms every schedule, once (also called by tests, which skip the bootstrap). */

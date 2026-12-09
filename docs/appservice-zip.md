@@ -142,7 +142,8 @@ removed), so a client cannot pass as another by sending that header. A refused c
   files in Blob Storage (account and container come together), reached with the managed identity
   whose client id this is. Without Blob Storage, `DATA_DIR` is a local directory.
 - `NODE_OPTIONS`, `DB_POOL_MAX`, `JOB_CONCURRENCY`, `HEAVY_JOB_CONCURRENCY`,
-  `MAX_CONCURRENT_REQUESTS`: memory and concurrency of the one process. The jobs have a database
+  `MAX_CONCURRENT_REQUESTS`: memory and concurrency of each process (`WEB_CONCURRENCY`, 1 by
+  default: the HTTP processes of the instance, below). The jobs have a database
   pool of their own (2 × (`JOB_CONCURRENCY` + `HEAVY_JOB_CONCURRENCY`) connections, statements up
   to `DB_WORKER_STATEMENT_TIMEOUT_MS`), so `DB_POOL_MAX` is all for requests.
 - `SHUTDOWN_TIMEOUT_MS` (25 000) and `WEBSITES_CONTAINER_STOP_TIME_LIMIT` (60, in seconds): on a
@@ -189,8 +190,15 @@ a profile secret.
 
 ## Limits of one process on one instance
 
-- **CPU**: one vCPU for requests and jobs. Heavy jobs run one at a time and yield between pages, but
-  a large export or a batch of scanned forms still takes CPU from requests while it runs.
+- **CPU**: one process uses one vCPU for requests and jobs. Heavy jobs run one at a time and yield
+  between pages, but a large export or a batch of scanned forms still takes CPU from requests while
+  it runs. On a plan with more vCPUs (P1v3: 2), `WEB_CONCURRENCY=auto` (or a number) runs one HTTP
+  process per vCPU on the same port: the first process migrates and watches the others, the
+  schedules run in worker 1 only, and live notices pass between the processes. Each process has
+  its own pools (the log says the total at start: keep it within the database's limit), its own
+  `MAX_CONCURRENT_REQUESTS` and its own memory (`NODE_OPTIONS` applies to each), and without Redis
+  its own rate limits, so they are up to that many times looser (`docs/concurrency.md`, "Several
+  processes on one instance").
 - **Schedules** run in this process on timers, the same as on the worker (the table in
   `docs/operations.md`, "Background jobs"; cron patterns in UTC): the sweeper, the nightly recompute,
   retention, sealing and re-sealing of personal data, case expiry and the analysis model.
@@ -207,7 +215,8 @@ a profile secret.
   graceful shutdown above, within `SHUTDOWN_TIMEOUT_MS`), then drops jobs still waiting in memory: the sweeper requeues
   exports and scanned batches every 5 minutes and the nightly recompute rebuilds the figures; e-mail
   dispatch picks up where it was.
-- **Rate limits** are counted in memory: correct with one instance, and reset on restart.
+- **Rate limits** are counted in memory: correct with one process, and reset on restart; with
+  `WEB_CONCURRENCY` above 1, counted by each process.
 - **No slots swap without care**: a staging slot is a second process on the same database; it may
   run (the application lock keeps its scheduled jobs from running twice), but do not start two
   production instances (scale-out needs Redis and the worker again).

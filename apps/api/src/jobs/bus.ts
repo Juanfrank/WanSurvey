@@ -5,7 +5,9 @@ import { Redis } from 'ioredis';
 
 /**
  * Notifications between processes (M2): the worker (or the API itself) announces that a
- * project's figures changed, and every API process with a live dashboard open reacts.
+ * project's figures changed, and every API process with a live dashboard open reacts. Through
+ * Redis when it is configured (every instance and every process); without it, in this process
+ * only (`LocalBus`), or among the HTTP workers of one instance (`ClusterBus`).
  */
 export interface Bus {
   publish(channel: string, message: Record<string, unknown>): Promise<void>;
@@ -38,6 +40,74 @@ export class LocalBus implements Bus {
 
   async close() {
     this.emitter.removeAllListeners();
+  }
+}
+
+/** A notice between the HTTP workers of one instance, through their primary (`ClusterBus`). */
+export interface ClusterBusMessage {
+  type: 'wansurvey:bus';
+  channel: string;
+  message: Record<string, unknown>;
+}
+
+export const isClusterBusMessage = (m: unknown): m is ClusterBusMessage =>
+  !!m &&
+  typeof m === 'object' &&
+  (m as { type?: unknown }).type === 'wansurvey:bus' &&
+  typeof (m as { channel?: unknown }).channel === 'string' &&
+  !!(m as { message?: unknown }).message &&
+  typeof (m as { message?: unknown }).message === 'object';
+
+/** The IPC channel to the primary, as a worker of `node:cluster` has it (`process`). */
+export interface ClusterPort {
+  send?: (
+    message: unknown,
+    sendHandle?: undefined,
+    options?: object,
+    cb?: (e: Error | null) => void,
+  ) => boolean;
+  readonly connected?: boolean;
+  on(event: 'message', fn: (message: unknown) => void): unknown;
+  off(event: 'message', fn: (message: unknown) => void): unknown;
+}
+
+/**
+ * The HTTP workers of one instance without Redis (WEB_CONCURRENCY > 1): what one worker publishes
+ * reaches its own subscribers at once, and the other workers' through the primary, which passes
+ * it on (`cluster/primary.ts`). Best effort, as with Redis: a notice lost while a worker restarts
+ * is made up by the dashboards' own refresh and the configuration caches' minute.
+ */
+export class ClusterBus implements Bus {
+  private readonly local = new LocalBus();
+  private readonly logger = new Logger('Bus');
+  private readonly onMessage = (m: unknown) => {
+    if (isClusterBusMessage(m)) void this.local.publish(m.channel, m.message);
+  };
+
+  constructor(private readonly port: ClusterPort = process) {
+    port.on('message', this.onMessage);
+  }
+
+  async publish(channel: string, message: Record<string, unknown>) {
+    await this.local.publish(channel, message);
+    if (!this.port.send || this.port.connected === false) return;
+    const out: ClusterBusMessage = { type: 'wansurvey:bus', channel, message };
+    try {
+      this.port.send(out, undefined, {}, (e) => {
+        if (e) this.logger.warn(`Not passed to the other workers on ${channel}: ${e.message}`);
+      });
+    } catch (e) {
+      this.logger.warn(`Not passed to the other workers on ${channel}: ${(e as Error).message}`);
+    }
+  }
+
+  subscribe(channel: string, fn: (message: Record<string, unknown>) => void) {
+    return this.local.subscribe(channel, fn);
+  }
+
+  async close() {
+    this.port.off('message', this.onMessage);
+    await this.local.close();
   }
 }
 

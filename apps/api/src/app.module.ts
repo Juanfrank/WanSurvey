@@ -89,7 +89,8 @@ import { ShareService } from './analysis/share.service.js';
 import { LiveService } from './dashboard/live.service.js';
 import { ExportsService } from './exports/exports.service.js';
 import { EXPORT_STORAGE, exportStorage, type ExportStorage } from './exports/storage.js';
-import { BUS, LocalBus, RedisBus, type Bus } from './jobs/bus.js';
+import { BUS, ClusterBus, LocalBus, RedisBus, type Bus } from './jobs/bus.js';
+import { webWorkerIndex } from './cluster/worker.js';
 import { JobsService, PROCESS_ROLE, type ProcessRole } from './jobs/jobs.service.js';
 import { MetricsService } from './metrics/metrics.service.js';
 import { BiService } from './stats/bi.service.js';
@@ -383,7 +384,13 @@ export class AppModule {
         {
           provide: BUS,
           useFactory: () =>
-            opts.bus ?? (config.REDIS_URL ? new RedisBus(config.REDIS_URL) : new LocalBus()),
+            opts.bus ??
+            (config.REDIS_URL
+              ? new RedisBus(config.REDIS_URL)
+              : // The HTTP workers of one instance (WEB_CONCURRENCY) hear each other's notices.
+                webWorkerIndex() !== null
+                ? new ClusterBus()
+                : new LocalBus()),
         },
         // The bus this module made is closed with it (its Redis connections), a given one is not.
         { provide: BUS_OWNED, useValue: !opts.bus },
@@ -416,6 +423,9 @@ export class AppModule {
                 ? new NominatimGeocoder(
                     config.GEOCODER_URL,
                     must(config.GEOCODER_EMAIL, 'GEOCODER_EMAIL (checked when GEOCODER=nominatim)'),
+                    // One request a second from the instance: each of its HTTP workers
+                    // (WEB_CONCURRENCY) takes its share.
+                    1000 * (webWorkerIndex() === null ? 1 : config.WEB_CONCURRENCY),
                   )
                 : null,
         },

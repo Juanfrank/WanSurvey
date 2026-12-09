@@ -138,7 +138,9 @@ app created without Bicep; keep it between 30 and 60 s and above `SHUTDOWN_TIMEO
 One process on one instance: the limits (CPU, restarts, rate limits in memory, slots) are in
 [`docs/appservice-zip.md`](appservice-zip.md#limits-of-one-process-on-one-instance), and pool sizes
 and timeouts against the database's limits in [`docs/concurrency.md`](concurrency.md). For large
-waves, move to `sku=P1v3` (2 vCPU, 8 GB) and a larger `sqlDatabaseSku` before adding instances:
+waves, move to `sku=P1v3` (2 vCPU, 8 GB) with `WEB_CONCURRENCY=auto` (one HTTP process per vCPU;
+lower `DB_POOL_MAX` so that their connections together fit the database) and a larger
+`sqlDatabaseSku` before adding instances:
 more than one instance needs Redis and the separate worker again (the container images in
 `apps/*/Dockerfile`, used today only by `docker-compose.yml` for development).
 

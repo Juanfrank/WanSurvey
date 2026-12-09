@@ -1,5 +1,7 @@
 import { isIP } from 'node:net';
+import { availableParallelism } from 'node:os';
 import { z } from 'zod';
+import { parseWebConcurrency, WEB_CONCURRENCY_MAX } from './cluster/policy.js';
 import { parseLogLevel } from './common/log.js';
 import { UUID_RE } from './common/uuid.js';
 
@@ -173,6 +175,25 @@ const Env = z.object({
     .int()
     .min(0)
     .default(REQUESTS_PER_CONNECTION * 10),
+  /**
+   * HTTP processes of one API instance (`node:cluster`), sharing its port: a whole number, or
+   * `auto` for one per core the process may use. Default 1: one process, as before. With more,
+   * the first process migrates and then only watches the others, which serve; every setting
+   * "per process" (the pools, MAX_CONCURRENT_REQUESTS, the live stream limits, and without Redis
+   * the rate limits) counts per worker (docs/concurrency.md, "Several processes on one instance").
+   */
+  WEB_CONCURRENCY: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      const n = parseWebConcurrency(v, availableParallelism());
+      if (n !== null) return n;
+      ctx.addIssue({
+        code: 'custom',
+        message: `a whole number from 1 to ${WEB_CONCURRENCY_MAX}, or auto (one per core)`,
+      });
+      return z.NEVER;
+    }),
   /**
    * HTTP keep-alive (ms): longer than the load balancer's idle timeout in front of the API, so
    * the balancer never reuses a connection the API has just closed (sporadic 502s).

@@ -1,7 +1,7 @@
 import { must } from '@wansurvey/schema';
+import { webWorkerIndex } from './cluster/worker.js';
 import { log, maskEmail } from './common/log.js';
 import { setupRequired } from './setup/setup.js';
-import type * as AppModule from './app.js';
 import type * as ConfigModule from './config.js';
 import type * as InitialAdminModule from './db/initial-admin.js';
 import type * as MigrateModule from './db/mssql/migrate.js';
@@ -13,10 +13,18 @@ class ConfigError extends Error {}
 // starts the application by itself when it is: without DATABASE_URL (it needs no other setting);
 // with one that does not work yet and nobody to migrate (no DATABASE_ADMIN_URL); and with an owner
 // whose migrations fail (the server cannot be reached, the owner is refused, a migration fails).
+// With WEB_CONCURRENCY above 1 all of that happens in the first process (the primary), which then
+// forks the HTTP workers (`serve`); each worker only listens (`cluster/primary.ts`).
 async function boot(): Promise<void> {
   // First, before the wizard too: without NODE_ENV the process would not know it is in production
   // (cookies not marked Secure, no HSTS, the production refusals off).
   (await import('./config.js')).requireNodeEnv();
+  if (webWorkerIndex() !== null) {
+    // Ctrl-C reaches every process of the terminal: the primary passes it on as SIGTERM, once.
+    process.on('SIGINT', () => undefined);
+    await listen({ worker: true });
+    return;
+  }
   if (setupRequired()) {
     const { startSetup } = await import('./setup/setup-app.js');
     await startSetup();
@@ -29,7 +37,7 @@ async function boot(): Promise<void> {
       try {
         await checkOwner(adminUrl);
         await prepare();
-        await listen();
+        await serve();
       } catch (e) {
         if (e instanceof ConfigError) throw e;
         log().error(
@@ -52,15 +60,15 @@ async function boot(): Promise<void> {
             }
             return diagnose(url);
           },
-          onReady: listen,
+          onReady: serve,
         });
       }
     } else {
       const first = await diagnose(url).catch(() => null);
-      if (first?.ready) await listen();
+      if (first?.ready) await serve();
       else {
         const { startSetup } = await import('./setup/setup-app.js');
-        await startSetup(process.env, { probe: () => diagnose(url), onReady: listen });
+        await startSetup(process.env, { probe: () => diagnose(url), onReady: serve });
       }
     }
   }
@@ -70,7 +78,6 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Loaded only now: some modules read the configuration when they are imported. */
 let loaded: Promise<{
-  createApp: typeof AppModule.createApp;
   loadConfig: typeof ConfigModule.loadConfig;
   forgetOwnerConnection: typeof ConfigModule.forgetOwnerConnection;
   ensureInitialAdmin: typeof InitialAdminModule.ensureInitialAdmin;
@@ -79,20 +86,14 @@ let loaded: Promise<{
 }> | null = null;
 function modules() {
   loaded ??= (async () => {
-    const [
-      { createApp },
-      { loadConfig, forgetOwnerConnection },
-      { ensureInitialAdmin },
-      { runMssqlMigrations },
-    ] = await Promise.all([
-      import('./app.js'),
-      import('./config.js'),
-      import('./db/initial-admin.js'),
-      import('./db/mssql/migrate.js'),
-    ]);
+    const [{ loadConfig, forgetOwnerConnection }, { ensureInitialAdmin }, { runMssqlMigrations }] =
+      await Promise.all([
+        import('./config.js'),
+        import('./db/initial-admin.js'),
+        import('./db/mssql/migrate.js'),
+      ]);
     const { VERSION } = await import('./version.js');
     return {
-      createApp,
       loadConfig,
       forgetOwnerConnection,
       ensureInitialAdmin,
@@ -165,7 +166,8 @@ async function prepare(): Promise<void> {
   }
 }
 
-async function listen(): Promise<void> {
+/** The configuration, read once the start's checks are done; a wrong one stops the process. */
+async function readConfig() {
   const m = await modules();
   let config;
   try {
@@ -177,13 +179,56 @@ async function listen(): Promise<void> {
     observed = true;
     (await import('./observability.js')).initObservability(config);
   }
-  await refuseOwnerAsAppUser(config.DATABASE_URL, config.NODE_ENV === 'production');
-  const app = await m.createApp();
+  return config;
+}
+
+/**
+ * Once the database is ready: this process serves (WEB_CONCURRENCY 1), or it forks the HTTP
+ * workers and watches them, after checking the application's user here, once for all of them.
+ */
+async function serve(): Promise<void> {
+  const c = await readConfig();
+  if (c.WEB_CONCURRENCY <= 1) return listen();
+  await refuseOwnerAsAppUser(c.DATABASE_URL, c.NODE_ENV === 'production');
+  const { connectionBudget } = await import('./cluster/policy.js');
+  const budget = connectionBudget(c, c.WEB_CONCURRENCY);
+  log().info(
+    { context: 'Start' },
+    `${c.WEB_CONCURRENCY} HTTP workers: at most ${budget.total} database connections from this instance (${budget.perProcess} per worker: DB_POOL_MAX ${c.DB_POOL_MAX}${budget.jobs ? `, jobs ${budget.jobs}` : ''}, health 1); MAX_CONCURRENT_REQUESTS ${c.MAX_CONCURRENT_REQUESTS} and LIVE_STREAMS_MAX ${c.LIVE_STREAMS_MAX} per worker`,
+  );
+  if (!c.REDIS_URL)
+    log().info(
+      { context: 'Start' },
+      'Without Redis the rate limits are counted in each worker (up to WEB_CONCURRENCY times looser); live notices pass between the workers, and the schedules run in worker 1',
+    );
+  const { runPrimary } = await import('./cluster/primary.js');
+  runPrimary({
+    workers: c.WEB_CONCURRENCY,
+    shutdownTimeoutMs: c.SHUTDOWN_TIMEOUT_MS,
+    port: c.PORT,
+  });
+}
+
+/**
+ * Serves HTTP in this process. An HTTP worker of the multi-process mode (`worker`) skips the
+ * check of the application's user, which its primary made; it stops on SIGTERM only (the primary
+ * turns SIGINT into it).
+ */
+async function listen({ worker = false } = {}): Promise<void> {
+  const m = await modules();
+  const config = await readConfig();
+  if (!worker) await refuseOwnerAsAppUser(config.DATABASE_URL, config.NODE_ENV === 'production');
+  const { createApp } = await import('./app.js');
+  const app = await createApp();
   // SIGTERM (restart, deploy, slot swap): the shutdown in common/shutdown.ts, cut short at the
   // timeout so the process never waits for the platform to kill it.
   if (!watched) {
     watched = true;
-    (await import('./common/shutdown.js')).armShutdownWatchdog(config.SHUTDOWN_TIMEOUT_MS);
+    (await import('./common/shutdown.js')).armShutdownWatchdog(
+      config.SHUTDOWN_TIMEOUT_MS,
+      undefined,
+      worker ? ['SIGTERM'] : undefined,
+    );
   }
   try {
     await app.listen(config.PORT);

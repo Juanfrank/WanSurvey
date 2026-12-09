@@ -45,6 +45,11 @@
     "slotSetting": false
   },
   {
+    "name": "WEB_CONCURRENCY",
+    "value": "1",
+    "slotSetting": false
+  },
+  {
     "name": "MAX_CONCURRENT_REQUESTS",
     "value": "30",
     "slotSetting": false
