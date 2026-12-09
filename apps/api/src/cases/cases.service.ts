@@ -1,11 +1,15 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  caseExpiryHours,
+  caseExpiryOf,
+  MANAGE_PROJECT,
   projectSettings,
   roleHasPermission,
   roleMatrix,
@@ -15,18 +19,32 @@ import {
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../common/auth-context.js';
 import { can, isClosed } from '../common/auth-context.js';
+import { dayBounds, localDay } from '../stats/zoned-day.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { keysOf } from '../common/keys.js';
 import type { ProjectView } from '../projects/org-repo.js';
-import { maskSample } from './case-logic.js';
-import { type CaseQuery, type CasesTx } from './cases-repo.js';
-import { PiiCipher } from './pii.js';
+import { compileRule, maskContact, maskSample, ruleError, ruleSummary } from './case-logic.js';
+import { CASES_REPO, type CaseQuery, type CasesRepo, type CasesTx } from './cases-repo.js';
+import type {
+  AssignInput,
+  CaseListInput,
+  CasePatchInput,
+  FieldPatchInput,
+  WithdrawInput,
+} from './cases.dto.js';
+import { PiiCipher, words } from './pii.js';
 import { STRATEGIES } from './strategies.js';
 
 export type { Assignee } from './cases-repo.js';
 import type { Assignee } from './cases-repo.js';
 import { chunks } from '../common/chunks.js';
-import { notFound, orNotFound, projectClosed } from '../common/errors.js';
+import { badFilter, notFound, orNotFound, projectClosed } from '../common/errors.js';
+
+/** Closed as a non-contact once its call attempts ran out. */
+const exhausted = (
+  c: { status: string; disposition: string | null; attempts: number },
+  max: number,
+) => c.status === 'finalised' && c.disposition === 'NON_CONTACT' && c.attempts >= max;
 
 /** Cases are neither handed out nor taken in a closed project: fieldwork is over (409). */
 export function assertFieldOpen(ctx: AuthContext, projectId: string) {
@@ -61,6 +79,7 @@ export class CasesService {
   readonly pii: PiiCipher;
 
   constructor(
+    @Inject(CASES_REPO) private readonly repo: CasesRepo,
     private readonly audit: AuditService,
     @Inject(CONFIG) config: AppConfig,
   ) {
@@ -444,5 +463,535 @@ export class CasesService {
       { caseId, type: 'released', details: { from: c.assignedTo } },
     ]);
     return { released: true };
+  }
+
+  /**
+   * Paged list with counts per status. Interviewers and clerks only see cases assigned to them
+   * and, in pool mode, the unassigned fresh cases they may claim. Personal fields are masked,
+   * except an interviewer's own cases when the project shows them automatically (C4b).
+   */
+  list(ctx: AuthContext, projectId: string, q: CaseListInput) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      const settings = await this.settings(t, projectId);
+      // Cases written without a deadline (or before a new rule) get theirs before they are read.
+      await t.refreshDue(projectId, 'rule');
+      const own = this.restrictedToOwn(ctx, projectId);
+      const base: CaseQuery = {
+        projectId,
+        questionnaireId: q.questionnaireId,
+        ...(own
+          ? { visibleTo: { userId: ctx.userId, pool: settings.assignmentMode === 'pool' } }
+          : {}),
+      };
+      const pii = await this.piiFields(t, projectId);
+      const canSee = this.canSeePii(ctx, projectId);
+      const expiry = caseExpiryOf(settings.fieldwork);
+      const conds: CaseQuery = {
+        ...base,
+        status: q.status,
+        assignedTo: q.assignedTo === 'me' ? ctx.userId : q.assignedTo,
+        ...(q.team && !own ? { teamId: q.team } : {}),
+        ...(q.quick === 'no_attempt' ? { noAttempt: true } : {}),
+        ...(q.quick === 'due_soon' || q.quick === 'overdue'
+          ? expiry
+            ? {
+                deadline: {
+                  kind: q.quick === 'overdue' ? ('overdue' as const) : ('soon' as const),
+                  now: new Date(),
+                },
+              }
+            : // Without a deadline in the project no case is due: an empty list of ids.
+              { ids: [] }
+          : {}),
+        // Personal fields are searchable only by people allowed to see them: sealed ones by
+        // whole words, through their keyed hashes (H1).
+        search: q.q
+          ? {
+              term: q.q,
+              hiddenFields: canSee ? [] : [...pii],
+              tokens: canSee ? words(q.q).map((w) => this.pii.token(w)) : [],
+            }
+          : undefined,
+      };
+      if (q.filter) {
+        const err = ruleError(q.filter);
+        if (err) throw badFilter(err);
+      }
+      const order = { by: q.sort, dir: q.dir } as const;
+
+      let rows;
+      let total: number;
+      if (q.filter) {
+        // Rule filters run in the engine, over the already narrowed set (bounded).
+        await boundedScan(t, conds);
+        const match = compileRule(q.filter);
+        const all = this.forRules(
+          ctx,
+          projectId,
+          pii,
+          this.openRows(await t.cases(conds, order)),
+        ).filter(match);
+        total = all.length;
+        rows = all.slice((q.page - 1) * q.limit, q.page * q.limit);
+      } else {
+        total = await t.countCases(conds);
+        rows = this.openRows(
+          await t.cases(conds, order, { limit: q.limit, offset: (q.page - 1) * q.limit }),
+        );
+      }
+      const { byStatus, completed, held, returned, due } = await t.caseCounts(base);
+      const fields = await t.fields(projectId);
+      // Lists mask personal fields; clear values come from an audited reveal per case, or,
+      // for an interviewer's own cases, automatically with the first view recorded.
+      const auto = this.autoReveal(ctx, projectId, settings);
+      const clear = (r: { assignedTo: string | null }) => auto && r.assignedTo === ctx.userId;
+      if (pii.size) await this.recordAutoViews(t, ctx, projectId, rows.filter(clear), 'list');
+      return {
+        total,
+        page: q.page,
+        limit: q.limit,
+        counts: byStatus,
+        // Completed: finished with a complete interview (finalised also covers refusals…).
+        completed,
+        // Assigned: held by someone, whatever their state.
+        held,
+        // Open cases with an interview sent back for corrections, and with a callback or
+        // appointment due within a day.
+        returned,
+        due,
+        fields,
+        assignmentMode: settings.assignmentMode,
+        // The deadline rule (null: cases do not expire); each row has its `dueAt`.
+        caseExpiry: expiry,
+        caseExpiryDays: settings.fieldwork.caseExpiryDays,
+        caseExpiryHours: caseExpiryHours(settings.fieldwork),
+        piiMasked: pii.size > 0,
+        /** The caller's own cases are listed with personal data shown. */
+        autoReveal: auto && pii.size > 0,
+        canReveal: canSee,
+        rows: rows.map((r) => ({
+          ...r,
+          sample: maskSample(r.sample, pii, clear(r)),
+        })),
+      };
+    });
+  }
+
+  /** One case with its contacts, history and what the caller may do with it. */
+  detail(ctx: AuthContext, projectId: string, caseId: string, reveal?: string) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      const settings = await this.settings(t, projectId);
+      const pool = settings.assignmentMode === 'pool';
+      await t.refreshDue(projectId, 'rule');
+      const c = await this.loadCase(t, ctx, projectId, caseId, pool);
+      const canSee = this.canSeePii(ctx, projectId);
+      const pii = await this.piiFields(t, projectId);
+      const revealed = reveal === 'pii' && canSee;
+      if (reveal === 'pii' && !canSee)
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'You may not see personal data',
+        });
+      // Clear values are sent on an explicit, audited reveal, or automatically to the
+      // interviewer holding the case when the project allows it (recorded once).
+      const auto = this.autoReveal(ctx, projectId, settings) && c.assignedTo === ctx.userId;
+      const show = revealed || auto;
+      if (auto && !revealed) await this.recordAutoViews(t, ctx, projectId, [c], 'detail');
+      if (revealed) {
+        await this.audit.audited(t, ctx, {
+          action: 'case.pii_viewed',
+          targetType: 'case',
+          targetId: caseId,
+          details: { projectId, externalId: c.externalId },
+        });
+      }
+      const cs = await t.contacts(caseId);
+      const history = await t.history(caseId);
+      const hasPii = pii.size > 0 || cs.length > 0;
+      // The same phone or e-mail in other projects, for people who see all cases: named only
+      // where they also see all cases, otherwise just «in a project you cannot see».
+      const elsewhere = can(ctx.memberships, 'cases.read_all', projectId)
+        ? await this.elsewhere(
+            t,
+            ctx,
+            projectId,
+            cs.filter((x) => x.type !== 'address'),
+          )
+        : { projects: [], hidden: false };
+      const free = !c.assignedTo && c.status === 'fresh';
+      const manager = can(ctx.memberships, MANAGE_PROJECT, projectId);
+      // The sample keeps its history: the case this one substitutes, and its own substitute.
+      const original = c.substituteFor ? await t.caseRef(c.substituteFor) : null;
+      const substitute = await t.substituteOf(projectId, caseId);
+      return {
+        ...c,
+        substitutes: original ?? null,
+        substitutedBy: substitute ?? null,
+        canSubstitute:
+          can(ctx.memberships, 'cases.import', projectId) &&
+          c.status === 'finalised' &&
+          !!c.selectionRole &&
+          !substitute,
+        sample: maskSample(c.sample, pii, show),
+        contacts: cs.map((x) => maskContact(x, show)),
+        history,
+        pii: { masked: hasPii && !show, canReveal: canSee && hasPii && !show, auto },
+        assignmentMode: settings.assignmentMode,
+        caseExpiry: caseExpiryOf(settings.fieldwork),
+        caseExpiryDays: settings.fieldwork.caseExpiryDays,
+        caseExpiryHours: caseExpiryHours(settings.fieldwork),
+        elsewhere: elsewhere.projects,
+        elsewhereHidden: elsewhere.hidden,
+        canClaim: pool && free && can(ctx.memberships, 'cases.read_assigned', projectId),
+        canRelease:
+          c.status === 'assigned' &&
+          (c.assignedTo === ctx.userId || can(ctx.memberships, 'cases.assign', projectId)),
+        canForceRelease: !!c.checkedOutAt && can(ctx.memberships, 'cases.assign', projectId),
+        // Phone attempts: how many the project allows, and whether a case closed after the last
+        // one may be given a new round (by whoever runs the project, while fieldwork goes on).
+        maxAttempts: settings.cati.maxAttempts,
+        canReopenAttempts:
+          exhausted(c, settings.cati.maxAttempts) && manager && !isClosed(ctx, projectId),
+        // An expired case (or one closed with its questionnaire) reopened as a fresh one: the same.
+        canReopen:
+          c.status === 'finalised' &&
+          (c.disposition === 'EXPIRED' || c.disposition === 'FIELDWORK_CLOSED') &&
+          manager &&
+          !isClosed(ctx, projectId),
+      };
+    });
+  }
+
+  /** Withdraws several cases at once, with one reason for all (those being worked are skipped). */
+  withdraw(ctx: AuthContext, projectId: string, body: WithdrawInput) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      const ids = [...new Set(body.caseIds)];
+      const done = await t.withdrawMany(projectId, ids);
+      await this.events(
+        t,
+        ctx.userId,
+        done.map((caseId) => ({
+          caseId,
+          type: 'withdrawn',
+          details: { reason: body.reason, bulk: ids.length },
+        })),
+      );
+      await this.audit.audited(t, ctx, {
+        action: 'cases.withdrawn',
+        targetType: 'project',
+        targetId: projectId,
+        details: { count: done.length, requested: ids.length, reason: body.reason },
+      });
+      return { withdrawn: done.length, skipped: ids.length - done.length };
+    });
+  }
+
+  /** Edits a case: priority, mode preference, status (reopening included) and sample fields. */
+  update(ctx: AuthContext, projectId: string, caseId: string, body: CasePatchInput) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      // Locked first (I7): two edits of the sample, or an edit and an interview starting, take
+      // turns, so neither writes over what the other did from a stale read.
+      await t.lockSample(projectId, caseId);
+      const before = await this.loadCase(t, ctx, projectId, caseId);
+      // An expired case, or one closed with its questionnaire, is reopened as a fresh one.
+      const reopen =
+        body.status === 'fresh' &&
+        before.status === 'finalised' &&
+        (before.disposition === 'EXPIRED' || before.disposition === 'FIELDWORK_CLOSED');
+      // Reopening a case is for whoever runs the project, and only while fieldwork goes on.
+      if (reopen && !can(ctx.memberships, MANAGE_PROJECT, projectId))
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'Only whoever runs the project reopens a case',
+        });
+      if (reopen) assertFieldOpen(ctx, projectId);
+      if (
+        body.status &&
+        !reopen &&
+        before.status !== 'fresh' &&
+        before.status !== 'assigned' &&
+        before.status !== 'withdrawn'
+      ) {
+        throw new BadRequestException({
+          code: 'STATUS_LOCKED',
+          message: 'Cases with interviews in progress or finished cannot change status here',
+        });
+      }
+      const status = reopen
+        ? 'fresh'
+        : body.status === 'fresh'
+          ? before.assignedTo
+            ? 'assigned'
+            : 'fresh'
+          : body.status;
+      const sealed = body.sample
+        ? this.pii.seal({ ...before.sample, ...body.sample }, await this.piiFields(t, projectId))
+        : null;
+      const row = await t.updateCase(caseId, {
+        priority: body.priority,
+        modePreference: body.modePreference,
+        status,
+        reopen,
+        sample: sealed
+          ? { sample: sealed.sample, samplePii: sealed.samplePii, index: sealed.samplePiiIndex }
+          : undefined,
+      });
+      const changed = Object.keys(body);
+      await this.events(t, ctx.userId, [
+        {
+          caseId,
+          type: status && status !== before.status ? 'status_changed' : 'edited',
+          details: {
+            fields: changed,
+            ...(status && status !== before.status ? { from: before.status, to: status } : {}),
+          },
+        },
+      ]);
+      await this.audit.audited(t, ctx, {
+        action: 'case.updated',
+        targetType: 'case',
+        targetId: caseId,
+        // Field names only: the audit log must not copy personal data.
+        details: {
+          projectId,
+          fields: changed,
+          ...(body.sample ? { sampleFields: Object.keys(body.sample) } : {}),
+        },
+      });
+      return row;
+    });
+  }
+
+  /**
+   * A case closed as a non-contact after its last allowed call attempt goes back to the queue
+   * with a new round of attempts (held by the same person, if any). The calls made stay in its
+   * history; the event and the audit entry keep how many there were.
+   */
+  reopenAttempts(ctx: AuthContext, projectId: string, caseId: string) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      const settings = await this.settings(t, projectId);
+      const before = await this.loadCase(t, ctx, projectId, caseId);
+      const max = settings.cati.maxAttempts;
+      if (!exhausted(before, max) || !(await t.reopenExhausted(caseId)))
+        throw new BadRequestException({
+          code: 'NOT_EXHAUSTED',
+          message: 'Only a case closed after its last call attempt can be reopened this way',
+        });
+      const status = before.assignedTo ? 'assigned' : 'fresh';
+      await this.events(t, ctx.userId, [
+        {
+          caseId,
+          type: 'status_changed',
+          details: {
+            from: before.status,
+            to: status,
+            reopened: 'attempts',
+            attempts: before.attempts,
+          },
+        },
+      ]);
+      await this.audit.audited(t, ctx, {
+        action: 'case.updated',
+        targetType: 'case',
+        targetId: caseId,
+        details: {
+          projectId,
+          fields: ['status', 'attempts'],
+          reopened: 'attempts',
+          previousAttempts: before.attempts,
+          maxAttempts: max,
+          status,
+        },
+      });
+      return { id: caseId, status, attempts: 0 };
+    });
+  }
+
+  /**
+   * Pool mode: take an unassigned case. 409 `ALREADY_TAKEN` when someone was quicker; a case the
+   * caller already holds answers as claimed (a retry).
+   */
+  claimCase(ctx: AuthContext, projectId: string, caseId: string) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      const row = await this.claim(t, ctx, projectId, caseId);
+      if (!row) return { claimed: true };
+      await this.audit.audited(t, ctx, {
+        action: 'case.claimed',
+        targetType: 'case',
+        targetId: caseId,
+        details: { projectId, externalId: row.externalId },
+      });
+      return { claimed: true };
+    });
+  }
+
+  /** Give a case back: its holder, or someone who assigns cases. Only before it is started. */
+  releaseCase(ctx: AuthContext, projectId: string, caseId: string) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      const out = await this.release(t, ctx, projectId, caseId);
+      if (out.released)
+        await this.audit.audited(t, ctx, {
+          action: 'case.released',
+          targetType: 'case',
+          targetId: caseId,
+          details: { projectId },
+        });
+      return out;
+    });
+  }
+
+  /** Assigns or unassigns a list of cases, or every case matching a filter. */
+  assignMany(ctx: AuthContext, projectId: string, body: AssignInput) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      await this.project(t, projectId);
+      let ids = body.caseIds;
+      if (body.filter !== undefined) {
+        const err = ruleError(body.filter || 'true');
+        if (body.filter && err) throw badFilter(err);
+        const match = compileRule(body.filter);
+        // Free cases only, when that is all that is wanted: fewer to read (and to count).
+        const scope: CaseQuery = {
+          projectId,
+          questionnaireId: body.questionnaireId,
+          ...(body.onlyUnassigned ? { assignedTo: 'none' } : {}),
+        };
+        await boundedScan(t, scope);
+        const all = this.forRules(
+          ctx,
+          projectId,
+          await this.piiFields(t, projectId),
+          this.openRows(await t.cases(scope)),
+        );
+        ids = all.filter(match).map((c) => c.id);
+      }
+      if (body.fromUserId) {
+        if (body.fromUserId.toLowerCase() === body.userId?.toLowerCase())
+          throw new BadRequestException({
+            code: 'SAME_PERSON',
+            message: 'The cases already belong to this person',
+          });
+        ids = await t.heldCaseIds(projectId, body.fromUserId, ['assigned'], body.questionnaireId);
+      }
+      if (body.onlyUnassigned && ids?.length) {
+        const free = new Set(
+          (await t.among(projectId, ids, { unassigned: true })).map((r) => r.id),
+        );
+        ids = ids.filter((id) => free.has(id));
+      }
+      // Finished or withdrawn cases are not handed out again.
+      const workable = new Set(
+        (
+          await t.among(projectId, ids ?? [], {
+            statuses: ['fresh', 'assigned', 'in_progress'],
+          })
+        ).map((r) => r.id),
+      );
+      // Whose cases they were, per person (the log answers "who had them before").
+      const from: Record<string, number> = {};
+      const n = await this.assign(
+        t,
+        ctx,
+        projectId,
+        [...workable],
+        body.userId,
+        body.fromUserId ? 'moved' : 'manual',
+        // Moving someone's cases: only those still theirs and not started meanwhile.
+        body.fromUserId
+          ? { statuses: ['assigned'], holder: body.fromUserId }
+          : { statuses: ['fresh', 'assigned', 'in_progress'], unassigned: body.onlyUnassigned },
+        from,
+      );
+      await this.audit.audited(t, ctx, {
+        action: 'cases.assigned',
+        targetType: 'project',
+        targetId: projectId,
+        details: {
+          to: body.userId,
+          count: n,
+          // The rule's fields and fingerprint, not its text: it may quote a person's data.
+          ...(body.filter !== undefined ? { filter: ruleSummary(body.filter) } : {}),
+          ...(body.fromUserId
+            ? { from: body.fromUserId }
+            : Object.keys(from).length
+              ? { from }
+              : {}),
+        },
+      });
+      return { changed: n, skipped: (ids?.length ?? 0) - workable.size };
+    });
+  }
+
+  /** People cases can be assigned to, with their workload. */
+  assigneesWithLoad(ctx: AuthContext, projectId: string) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      const project = await this.project(t, projectId);
+      const settings = await this.settings(t, projectId);
+      const people = await this.assignees(t, projectId);
+      const load = await t.workload(projectId);
+      const teams = await t.teamsOf(people.map((p) => p.userId));
+      await t.refreshDue(projectId, 'rule');
+      // Overdue by the project's case deadline, today by its time zone.
+      const now = new Date();
+      const expiry = caseExpiryOf(settings.fieldwork);
+      const day = dayBounds(localDay(now, project.timezone), project.timezone);
+      const field = await t.fieldLoad(projectId, {
+        overdueAt: expiry ? now : null,
+        todayFrom: day.from,
+        todayTo: day.to,
+      });
+      return people.map((p) => {
+        const f = field.find((x) => x.userId === p.userId);
+        return {
+          ...p,
+          teams: teams.filter((m) => m.userId === p.userId).map(({ id, name }) => ({ id, name })),
+          workload: Object.fromEntries(
+            load.filter((l) => l.userId === p.userId).map((l) => [l.status, l.n]),
+          ),
+          // Null when the project sets no deadline.
+          overdue: expiry ? (f?.overdue ?? 0) : null,
+          callbacks: f?.callbacks ?? 0,
+          completesToday: f?.completesToday ?? 0,
+          lastContactAt: f?.lastContactAt ?? null,
+        };
+      });
+    });
+  }
+
+  /** Fields of the project's sample (`case.*`), for the case list and the designer. */
+  sampleFields(ctx: AuthContext, projectId: string) {
+    return this.repo.inTenant(ctx.tenantId, (t) => t.fields(projectId));
+  }
+
+  updateField(ctx: AuthContext, projectId: string, name: string, body: FieldPatchInput) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      const row = orNotFound(await t.updateField(projectId, name, body), 'Field not found');
+      await this.audit.audited(t, ctx, {
+        action: 'sample_field.updated',
+        targetType: 'project',
+        targetId: projectId,
+        details: { field: name, ...body },
+      });
+      return row;
+    });
+  }
+
+  private async loadCase(
+    t: CasesTx,
+    ctx: AuthContext,
+    projectId: string,
+    caseId: string,
+    pool = false,
+  ) {
+    const [c] = this.openRows(
+      await t.cases({
+        projectId,
+        ids: [caseId],
+        ...(this.restrictedToOwn(ctx, projectId)
+          ? { visibleTo: { userId: ctx.userId, pool } }
+          : {}),
+      }),
+    );
+    if (!c) throw notFound('Case not found');
+    return c;
   }
 }
