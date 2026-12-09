@@ -5,7 +5,6 @@ export const designerEs: typeof designerEn = {
   loadFailed: 'No se pudo cargar el cuestionario.',
   projects: 'Proyectos',
   project: 'Proyecto',
-  breadcrumb: 'Ruta de navegación',
   questionnaires: 'Cuestionarios',
   noQuestionnaires: 'Aún no hay cuestionarios.',
   name: 'Nombre del cuestionario',
@@ -32,13 +31,11 @@ export const designerEs: typeof designerEn = {
   newProject: {
     open: 'Nuevo proyecto',
     title: 'Nuevo proyecto',
-    name: 'Nombre',
     code: 'Código',
     codeHelp: 'Corto y único en la organización: letras, números, - y _ (p. ej., HH2026).',
     modes: 'Modos que usará',
     zone: 'Zona horaria: {{zone}} (puede cambiarse en la configuración mientras el proyecto es un borrador).',
     create: 'Crear proyecto',
-    cancel: 'Cancelar',
     duplicate: 'Ya existe un proyecto con este código.',
     failed: 'No se pudo crear el proyecto. Inténtelo de nuevo.',
   },
@@ -50,7 +47,6 @@ export const designerEs: typeof designerEn = {
     PAPI: 'Papel',
     LIKERT: 'Escala Likert: enlace, widget u hojita',
   },
-  tabs: 'Secciones del diseñador',
   top: {
     label: 'Secciones del cuestionario',
     design: 'Diseño',
@@ -65,9 +61,7 @@ export const designerEs: typeof designerEn = {
   pickItem: 'Elija un ítem del esquema para editarlo.',
   tab: {
     form: 'Formulario',
-    design: 'Diseño',
     routing: 'Flujo',
-    check: 'Revisión de lógica',
     preview: 'Vista previa',
     scenarios: 'Escenarios',
     versions: 'Versiones',
@@ -85,8 +79,6 @@ export const designerEs: typeof designerEn = {
   redo: 'Rehacer',
   barMore: 'Herramientas del cuestionario',
   add: 'Agregar',
-  remove: 'Quitar',
-  cancel: 'Cancelar',
   status: {
     saved: 'Todos los cambios guardados',
     dirty: 'Cambios sin guardar',
@@ -109,7 +101,6 @@ export const designerEs: typeof designerEn = {
   sourceEmpty: 'vacío',
   outline: {
     title: 'Esquema',
-    add: 'Agregar ítem',
     addQuestion: 'Pregunta',
     addQuestionLabel: 'Agregar una pregunta',
     addStructure: 'Estructura',
@@ -122,18 +113,15 @@ export const designerEs: typeof designerEn = {
     addNoticeLabel: 'Agregar el aviso informativo al inicio del cuestionario',
     noticeAdded:
       'Aviso informativo agregado al inicio: complete la organización, la finalidad y el contacto.',
-    pickType: 'Elija qué agregar',
     menu: 'Acciones de {{name}}',
     menuAddQuestion: 'Agregar pregunta debajo…',
     menuAddStructure: 'Agregar estructura debajo…',
-    menuBack: 'Volver',
     menuRename: 'Renombrar',
     menuDuplicate: 'Duplicar',
     menuUp: 'Subir',
     menuDown: 'Bajar',
     menuIndent: 'Aumentar sangría',
     menuOutdent: 'Reducir sangría',
-    menuDelete: 'Eliminar',
     keyDelete: 'Supr',
     menuEdit: 'Editar',
     menuSaveLibrary: 'Guardar en la biblioteca…',
@@ -164,9 +152,7 @@ export const designerEs: typeof designerEn = {
   scriptsItemHelp:
     'Lo lee el entrevistador en esta pregunta (CATI, CAPI) o se imprime antes de ella (papel). Se mueve y se renombra con la pregunta.',
   scriptsSectionHelp: 'Se lee cuando la entrevista llega a esta sección.',
-  statusCol: 'Estado',
   qActions: {
-    label: 'Acciones',
     menu: 'Acciones de {{name}}',
     open: 'Abrir en el diseñador',
     openFor: 'Abrir {{name}} en el diseñador',
@@ -185,7 +171,6 @@ export const designerEs: typeof designerEn = {
     disable: 'Deshabilitar',
     enable: 'Volver a habilitar',
     complete: 'Cerrar trabajo de campo…',
-    reopen: 'Reabrir',
     confirmDisable:
       '¿Deshabilitar «{{name}}»? Nadie podrá empezar a llenarlo, en ningún formato; lo ya empezado aún se puede enviar.',
     disabled: 'Se deshabilitó {{name}}.',
@@ -210,7 +195,6 @@ export const designerEs: typeof designerEn = {
       completed:
         'El trabajo de campo de este cuestionario está cerrado: no acepta nuevas respuestas.',
     },
-    cancel: 'Cancelar',
   },
   textFormat: 'Formato',
   textFormats: { plain: 'Texto libre', phone: 'Teléfono', email: 'Correo electrónico' },
@@ -585,8 +569,6 @@ export const designerEs: typeof designerEn = {
     reply: 'Responder',
     replyTo: 'Responder a {{who}}',
     resolve: 'Resolver',
-    reopen: 'Reabrir',
-    delete: 'Eliminar',
     confirmDelete: '¿Eliminar este comentario?',
     resolved: 'Resuelto por {{who}}',
     showResolved: 'Mostrar hilos resueltos',
@@ -601,7 +583,6 @@ export const designerEs: typeof designerEn = {
   library: {
     save: 'Guardar en la biblioteca',
     saveTitle: 'Guardar {{id}} en la biblioteca de preguntas',
-    name: 'Nombre',
     description: 'Descripción',
     tags: 'Etiquetas (separadas por comas)',
     saved: 'Guardado en la biblioteca.',
@@ -626,7 +607,6 @@ export const designerEs: typeof designerEn = {
     confirmRemove:
       '¿Quitar «{{name}}» de la biblioteca? Los cuestionarios que ya la usan conservan su copia.',
     removed: 'Se quitó {{name}} de la biblioteca.',
-    cancel: 'Cancelar',
   },
   collab: {
     others: 'También aquí:',
@@ -642,7 +622,6 @@ export const designerEs: typeof designerEn = {
     from: 'Comparar',
     to: 'con',
     draft: 'Borrador actual',
-    loading: 'Cargando…',
     same: 'Sin diferencias.',
     summary:
       '{{added}} agregados · {{removed}} eliminados · {{changed}} editados · {{moved}} movidos',
@@ -686,7 +665,6 @@ export const designerEs: typeof designerEn = {
     apply_other: 'Aplicar {{count}} cambios',
     applied_one: 'Se actualizó {{count}} texto. Ctrl+Z deshace la importación.',
     applied_other: 'Se actualizaron {{count}} textos. Ctrl+Z deshace la importación.',
-    cancel: 'Cancelar',
   },
   settings: {
     modesHelp:
@@ -791,7 +769,6 @@ export const designerEs: typeof designerEn = {
     allGood: 'Todo está bien: sin errores ni advertencias.',
     highlight: 'Resaltar los ítems con problemas',
     unhighlight: 'Dejar de resaltar',
-    close: 'Cerrar',
   },
   badge: {
     conditional: 'Condicional: {{text}}',

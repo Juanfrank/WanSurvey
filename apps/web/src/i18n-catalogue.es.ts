@@ -18,8 +18,24 @@ import { homeEs } from './routes/home-i18n.es.js';
 import { uiEs } from './routes/ui-i18n.es.js';
 
 export const catalogueEs: Catalogue = {
+  /** Words used in the same sense on many screens. */
+  common: {
+    cancel: 'Cancelar',
+    status: 'Estado',
+    remove: 'Quitar',
+    save: 'Guardar',
+    close: 'Cerrar',
+    delete: 'Eliminar',
+    name: 'Nombre',
+    reopen: 'Reabrir',
+    continue: 'Continuar',
+    copy: 'Copiar',
+    confirm: 'Confirmar',
+    loading: 'Cargando…',
+    download: 'Descargar',
+    actions: 'Acciones',
+  },
   app: {
-    name: 'WanSurvey',
     language: 'Idioma',
     signOut: 'Cerrar sesión',
     notifications: {
@@ -35,14 +51,11 @@ export const catalogueEs: Catalogue = {
       },
     },
     organisation: 'Organización',
-    about: 'Acerca de',
-    privacy: 'Política de privacidad',
     home: 'Inicio',
     admin: 'Administración',
     allProjects: 'Todos los proyectos',
     projects: 'Proyectos',
     skip: 'Ir al contenido',
-    loading: 'Cargando…',
     retry: 'Reintentar',
     mainNav: 'Principal',
     openNav: 'Abrir la navegación',
@@ -57,7 +70,6 @@ export const catalogueEs: Catalogue = {
     expandPanel: 'Mantener abierto el panel lateral',
     pin: 'Mantener fijo',
     unpin: 'Desfijar',
-    close: 'Cerrar',
     projectStatus: {
       draft: 'borrador',
       active: 'activo',
@@ -216,9 +228,7 @@ export const catalogueEs: Catalogue = {
     saveScenario: 'Guardar ejecución actual',
     runAll: 'Ejecutar todos',
     run: 'Ejecutar',
-    download: 'Descargar',
     upload: 'Cargar archivo de escenario',
-    remove: 'Eliminar',
     passed: 'aprobado',
     failed: 'fallido',
     noScenarios: 'No hay escenarios guardados para este cuestionario.',

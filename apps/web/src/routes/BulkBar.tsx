@@ -198,7 +198,7 @@ export function BulkBar({
               <span aria-hidden="true">⋯</span>
             ) : (
               <>
-                {t('ui.bulkActions')}
+                {t('common.actions')}
                 <span aria-hidden="true" className="text-xs">
                   {open ? '▾' : '▴'}
                 </span>

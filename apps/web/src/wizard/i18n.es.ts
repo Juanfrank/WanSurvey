@@ -2,11 +2,8 @@ import type { wizardEn } from './i18n.en.js';
 
 export const wizardEs: typeof wizardEn = {
   title: 'Configuración',
-  intro:
-    'Siga los pasos en el orden en que se hace el trabajo. Cada paso usa el mismo editor que las pestañas del proyecto; puede salir y volver cuando quiera.',
   stepsLabel: 'Pasos de la configuración',
   stepOf: 'Paso {{n}} de {{total}}',
-  showSteps: 'Mostrar los pasos',
   steps: {
     settings: 'Ajustes',
     members: 'Miembros',
@@ -71,8 +68,6 @@ export const wizardEs: typeof wizardEn = {
     other: 'Aún falta algo',
   },
   back: 'Atrás',
-  continue: 'Continuar',
-  confirm: 'Confirmar',
   skip: 'Omitir este paso',
   undoConfirm: 'Deshacer la confirmación',
   undoSkip: 'Deshacer la omisión',
@@ -110,7 +105,6 @@ export const wizardEs: typeof wizardEn = {
     languagesInvalid: 'Escriba códigos de idioma como es o en, separados por comas.',
     modes: 'Modos',
     modesRequired: 'Elija al menos un modo.',
-    save: 'Guardar',
     saved: 'Guardado.',
     fixed: 'Zona horaria {{timezone}} · idiomas {{languages}} · modos {{modes}}.',
     fixedHelp: 'El trabajo de campo ya se abrió: estos datos quedan como están.',

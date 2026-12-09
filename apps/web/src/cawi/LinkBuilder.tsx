@@ -297,7 +297,7 @@ export function LinkBuilder({
                     className={smallBtn}
                     onClick={() => setRows(rows.filter((x) => x.key !== r.key))}
                   >
-                    {t('cawi.builder.remove')}
+                    {t('common.remove')}
                   </button>
                   {q?.type === 'text' ? (
                     <p className="basis-full text-xs text-slate-600">
@@ -340,7 +340,7 @@ export function LinkBuilder({
               </code>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className={smallBtn} onClick={() => void copy(url, 'url')}>
-                  {t('cawi.builder.copy')}
+                  {t('common.copy')}
                 </button>
                 <a className={smallBtn} href={url} target="_blank" rel="noopener noreferrer">
                   {t('cawi.builder.test')}
@@ -390,7 +390,7 @@ export function LinkBuilder({
                       className={smallBtn}
                       onClick={() => void copy(short.data.url, 'short')}
                     >
-                      {t('cawi.builder.copy')}
+                      {t('common.copy')}
                     </button>
                     <span role="status" className="text-xs text-emerald-ink-800">
                       {copied === 'short' ? t('cawi.builder.copied') : ''}
@@ -455,7 +455,7 @@ export function LinkBuilder({
                           </th>
                           <th scope="col">{t('cawi.links.url')}</th>
                           <th scope="col">
-                            <span className="sr-only">{t('cawi.builder.copy')}</span>
+                            <span className="sr-only">{t('common.copy')}</span>
                           </th>
                         </tr>
                       </thead>
@@ -471,9 +471,7 @@ export function LinkBuilder({
                                 aria-label={t('cawi.builder.copyOf', { name: l.label })}
                                 onClick={() => void copy(l.url, l.value)}
                               >
-                                {copied === l.value
-                                  ? t('cawi.builder.copied')
-                                  : t('cawi.builder.copy')}
+                                {copied === l.value ? t('cawi.builder.copied') : t('common.copy')}
                               </button>
                             </td>
                           </tr>

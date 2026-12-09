@@ -196,7 +196,7 @@ export function SettingsEditor({
                           change(removeLanguage(draft, l));
                       }}
                     >
-                      {t('designer.remove')}
+                      {t('common.remove')}
                     </button>
                   )}
                 </li>

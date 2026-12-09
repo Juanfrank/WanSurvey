@@ -4,7 +4,6 @@ export const reviewEn = {
     title: 'Interviews to review',
     search: 'Search by case',
     noMatch: 'No interview of a case with “{{term}}” under these filters.',
-    status: 'Status',
     statuses: {
       'submitted,in_review': 'Waiting for review',
       submitted: 'Submitted',
@@ -93,9 +92,7 @@ export const reviewEn = {
     commentText: 'Comment',
     send: 'Send',
     resolve: 'Mark as dealt with',
-    reopen: 'Reopen',
     resolved: 'dealt with',
-    history: 'Every change',
     paper: 'From the paper form: {{date}}, {{minutes}} min',
     actions: {
       in_review: 'Start review',
@@ -109,8 +106,6 @@ export const reviewEn = {
     returnHelp: 'Say what to fix; the interviewer sees this beside the interview.',
     rejectTitle: 'Reject the interview',
     rejectHelp: 'It is kept for the audit trail but left out of the data. Say why.',
-    confirm: 'Confirm',
-    cancel: 'Cancel',
     done: 'Status changed to {{status}}.',
     correctTitle: 'Correct {{key}}',
     value: 'New value',

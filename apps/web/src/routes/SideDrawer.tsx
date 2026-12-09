@@ -277,8 +277,8 @@ export function SideDrawer({
   const closeButton = (
     <button
       type="button"
-      aria-label={`${t('app.close')}: ${label}`}
-      title={t('app.close')}
+      aria-label={`${t('common.close')}: ${label}`}
+      title={t('common.close')}
       onClick={() => {
         drawer.setOpen(false);
         button.current?.focus();

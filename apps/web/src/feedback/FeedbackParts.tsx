@@ -148,7 +148,7 @@ function CopyBox({ label, value, id }: { label: string; value: string; id: strin
               })
           }
         >
-          {t('feedback.copy')}
+          {t('common.copy')}
         </button>
       </div>
       <span role="status" className="text-xs text-emerald-ink-800">

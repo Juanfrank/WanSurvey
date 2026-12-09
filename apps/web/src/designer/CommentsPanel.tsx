@@ -158,7 +158,7 @@ export function CommentsPanel({
                       })
                     }
                   >
-                    {c.resolvedAt ? t('designer.comments.reopen') : t('designer.comments.resolve')}
+                    {c.resolvedAt ? t('common.reopen') : t('designer.comments.resolve')}
                   </button>
                   {c.mine && !replies(c.id).length ? (
                     <button
@@ -174,7 +174,7 @@ export function CommentsPanel({
                           act.mutate({ method: 'DELETE', path: `/${c.id}` });
                       }}
                     >
-                      {t('designer.comments.delete')}
+                      {t('common.delete')}
                     </button>
                   ) : null}
                 </div>
@@ -212,7 +212,7 @@ export function CommentsPanel({
                       {t('designer.comments.reply')}
                     </button>
                     <button type="button" className={smallBtn} onClick={() => setReplyTo(null)}>
-                      {t('designer.library.cancel')}
+                      {t('common.cancel')}
                     </button>
                   </div>
                 </form>

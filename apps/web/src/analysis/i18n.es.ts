@@ -1,7 +1,6 @@
 import type { analysisEn } from './i18n.en.js';
 
 export const analysisEs: typeof analysisEn = {
-  tabs: { dashboard: 'Tablero', metrics: 'Métricas', results: 'Resultados', exports: 'Exportar' },
   settings: {
     title: 'Trabajo de campo',
     target: 'Meta de entrevistas completas de todo el proyecto (en el tablero)',
@@ -70,7 +69,6 @@ export const analysisEs: typeof analysisEn = {
     noneActive: 'Nadie ha trabajado en los últimos 5 minutos.',
     activeCase: 'caso {{id}}',
     day: 'Día',
-    count: 'Cantidad',
     table: 'Ver como tabla',
     plan: 'Campo del {{from}} al {{to}}',
     planDay: 'día {{day}} de {{total}}',
@@ -161,8 +159,6 @@ export const analysisEs: typeof analysisEn = {
       missed: 'No cumplida',
       rest: 'Día no hábil',
     },
-    actions: 'Acciones',
-    remove: 'Quitar',
     confirmRemove: '¿Quitar la meta de {{name}}?',
     none: 'Aún no hay metas.',
     new: 'Nueva meta',
@@ -170,7 +166,6 @@ export const analysisEs: typeof analysisEn = {
     to: 'Hasta',
     target: 'Completas',
     add: 'Agregar meta',
-    cancel: 'Cancelar',
   },
   retention: {
     title: 'Conservación de datos personales',
@@ -399,7 +394,6 @@ export const analysisEs: typeof analysisEn = {
     lastDays: 'Completas por día (últimos días con entrevistas)',
   },
   exports: {
-    title: 'Exportar datos',
     format: 'Formato',
     formats: {
       csv: 'CSV (UTF-8)',
@@ -432,7 +426,6 @@ export const analysisEs: typeof analysisEn = {
     downloaded_one: 'Descargada {{count}} vez; la última por {{by}}, {{date}}',
     downloaded_other: 'Descargada {{count}} veces; la última por {{by}}, {{date}}',
     repeat: 'Repetir esta exportación',
-    approvedOnly: 'Solo entrevistas aprobadas',
     request: 'Exportar',
     requested: 'Exportación solicitada. Aparecerá en la lista cuando esté lista.',
     tooOften:
@@ -444,7 +437,6 @@ export const analysisEs: typeof analysisEn = {
     personal: 'Tiene datos personales: solo la descargan quienes pueden ver datos personales.',
     rows: 'Filas',
     size: 'Tamaño',
-    status: 'Estado',
     statuses: {
       queued: 'En cola',
       running: 'Generando…',
@@ -452,7 +444,6 @@ export const analysisEs: typeof analysisEn = {
       failed: 'Falló',
       expired: 'Vencida (exporte de nuevo)',
     },
-    download: 'Descargar',
     audited: 'Cada exportación y descarga queda registrada en la auditoría.',
     new: 'Nueva exportación',
     copyLink: 'Copiar el enlace de descarga',

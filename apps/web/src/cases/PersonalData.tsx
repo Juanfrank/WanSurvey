@@ -114,7 +114,7 @@ export function PersonalData({
               {t('cases.privacy.confirm')}
             </button>
             <button type="button" className={smallBtn} onClick={() => setConfirming(false)}>
-              {t('cases.privacy.cancel')}
+              {t('common.cancel')}
             </button>
           </div>
         </form>

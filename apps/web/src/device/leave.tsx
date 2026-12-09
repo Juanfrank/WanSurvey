@@ -74,7 +74,7 @@ function LeaveDialog({ held, onDone }: { held: Held; onDone(go: boolean): void }
       footer={
         <>
           <Button type="button" variant="secondary" disabled={busy} onClick={() => onDone(false)}>
-            {t('device.leave.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button type="button" variant="secondary" disabled={busy} onClick={() => onDone(true)}>
             {waiting ? t('device.leave.signOutAnyway') : t('device.leave.keep')}

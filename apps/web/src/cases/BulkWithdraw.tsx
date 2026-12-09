@@ -60,7 +60,7 @@ export function BulkWithdraw({
           footer={
             <>
               <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
-                {t('cases.detail.close')}
+                {t('common.close')}
               </Button>
               <Button
                 type="submit"

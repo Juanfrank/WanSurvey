@@ -481,10 +481,10 @@ function OtherValue({
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onCancel}>
-            {t('papi.mismatches.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button type="submit" form={formId} disabled={busy || parsed === undefined}>
-            {t('papi.mismatches.save')}
+            {t('common.save')}
           </Button>
         </div>
       }

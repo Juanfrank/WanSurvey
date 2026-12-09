@@ -1,6 +1,5 @@
 /** Strings for web surveys (namespace `app`, key `cawi`). */
 export const cawiEn = {
-  title: 'Web survey',
   settings: {
     title: 'Sending',
     lawfulBasis: 'Lawful basis for e-mailing this sample',
@@ -36,7 +35,6 @@ export const cawiEn = {
     completionMessage: 'Message when a respondent finishes',
     completionHelp: 'Leave empty for the default thank-you message in the survey’s language.',
     redirectUrl: 'Then go to (optional)',
-    save: 'Save',
     saved: 'Saved.',
   },
   templates: {
@@ -83,7 +81,6 @@ export const cawiEn = {
     download: 'Download (CSV)',
     case: 'Case',
     url: 'Link',
-    status: 'Status',
     statuses: {
       notStarted: 'Not started',
       started: 'Started',
@@ -99,7 +96,6 @@ export const cawiEn = {
     expiresOne: 'Expiry date of the link of {{id}}',
     expirySet: 'The link of {{id}} expires on {{day}}.',
     expiryCleared: 'The link of {{id}} no longer expires.',
-    revoke: 'Revoke',
     revokeOne: 'Revoke the link of {{id}}',
     revokeConfirm:
       'Revoke the link of {{id}}? It will no longer open the survey; its answers so far are kept.',
@@ -107,12 +103,8 @@ export const cawiEn = {
     secretShort: 'Treat these links like passwords.',
     secret:
       'Whoever has one opens that person’s survey, with their data. Hand each one only to its person; opening this list and downloading it are logged.',
-    actions: 'Actions',
-    reveal: 'Show',
-    hide: 'Hide',
     showOne: 'Show the link of {{id}}',
     hideOne: 'Hide the link of {{id}}',
-    copy: 'Copy',
     copyOne: 'Copy the link of {{id}}',
     copyFailed: 'The link could not be copied: show it and copy it by hand.',
     copiedOne: 'The link of {{id}} was copied.',
@@ -124,16 +116,12 @@ export const cawiEn = {
     expiryTitle: 'Expiry date of the link of {{id}}',
     expiryEmpty: 'Leave it empty so the link does not expire.',
     noExpiry: 'Never',
-    save: 'Save',
-    cancel: 'Cancel',
     showMore: 'Show 20 more ({{count}} left)',
     shown: '{{shown}} of {{total}} links',
   },
   waves: {
     title: 'Outreach',
     new: 'New outreach',
-    name: 'Name',
-    questionnaire: 'Questionnaire',
     filter: 'Only cases where (optional)',
     filterHelp: 'e.g. case.region == 2',
     reminders: 'Reminders after (days)',
@@ -180,9 +168,7 @@ export const cawiEn = {
     pending: 'Filled in by another system (the address ends ?{{param}}=<{{param}}>)',
     pendingNote:
       'The part between < > is a placeholder: the system that hands out the link replaces it with each value (already URL-encoded) before sending the person to it.',
-    remove: 'Remove',
     result: 'Link',
-    copy: 'Copy',
     copyOf: 'Copy the link of {{name}}',
     shortTitle: 'Short link, nothing in the address',
     shortHelp:

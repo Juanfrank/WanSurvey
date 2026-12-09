@@ -177,8 +177,8 @@ export function Notice({
             <button
               type="button"
               onClick={onClose}
-              aria-label={t('app.close')}
-              title={t('app.close')}
+              aria-label={t('common.close')}
+              title={t('common.close')}
               className="-my-0.5 -mr-1 grid h-6 w-6 flex-none place-items-center rounded-full hover:bg-current/10"
             >
               <CloseIcon className="h-3.5 w-3.5" />
@@ -247,7 +247,7 @@ export function QueryState({
   if (query.isPending)
     return (
       <p role="status" aria-busy="true" className="text-slate-600">
-        {t('app.loading')}
+        {t('common.loading')}
       </p>
     );
   if (isEmpty && empty) return <p className="text-slate-600">{empty}</p>;

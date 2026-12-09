@@ -8,7 +8,6 @@ export const designerEn = {
   loadFailed: 'The questionnaire could not be loaded.',
   projects: 'Projects',
   project: 'Project',
-  breadcrumb: 'Breadcrumb',
   questionnaires: 'Questionnaires',
   noQuestionnaires: 'No questionnaires yet.',
   name: 'Questionnaire name',
@@ -35,13 +34,11 @@ export const designerEn = {
   newProject: {
     open: 'New project',
     title: 'New project',
-    name: 'Name',
     code: 'Code',
     codeHelp: 'Short and unique in the organisation: letters, digits, - and _ (e.g. HH2026).',
     modes: 'Modes it will use',
     zone: 'Time zone: {{zone}} (it can be changed in the setup while the project is a draft).',
     create: 'Create project',
-    cancel: 'Cancel',
     duplicate: 'There is already a project with this code.',
     failed: 'The project could not be created. Try again.',
   },
@@ -53,7 +50,6 @@ export const designerEn = {
     PAPI: 'Paper',
     LIKERT: 'Likert scale: link, widget or slip',
   },
-  tabs: 'Designer sections',
   top: {
     label: 'Questionnaire sections',
     design: 'Design',
@@ -68,9 +64,7 @@ export const designerEn = {
   pickItem: 'Choose an item in the outline to edit it.',
   tab: {
     form: 'Form',
-    design: 'Design',
     routing: 'Routing',
-    check: 'Logic check',
     preview: 'Preview',
     scenarios: 'Scenarios',
     versions: 'Versions',
@@ -88,8 +82,6 @@ export const designerEn = {
   redo: 'Redo',
   barMore: 'Questionnaire tools',
   add: 'Add',
-  remove: 'Remove',
-  cancel: 'Cancel',
   status: {
     saved: 'All changes saved',
     dirty: 'Unsaved changes',
@@ -112,7 +104,6 @@ export const designerEn = {
   sourceEmpty: 'empty',
   outline: {
     title: 'Outline',
-    add: 'Add item',
     addQuestion: 'Question',
     addQuestionLabel: 'Add a question',
     addStructure: 'Structure',
@@ -124,18 +115,15 @@ export const designerEn = {
     addNoticeLabel: 'Add the information notice at the start of the questionnaire',
     noticeAdded:
       'Information notice added at the start: complete the organisation, the purpose and the contact.',
-    pickType: 'Choose what to add',
     menu: 'Actions for {{name}}',
     menuAddQuestion: 'Add question below…',
     menuAddStructure: 'Add structure below…',
-    menuBack: 'Back',
     menuRename: 'Rename',
     menuDuplicate: 'Duplicate',
     menuUp: 'Move up',
     menuDown: 'Move down',
     menuIndent: 'Indent',
     menuOutdent: 'Outdent',
-    menuDelete: 'Delete',
     keyDelete: 'Delete',
     menuEdit: 'Edit',
     menuSaveLibrary: 'Save to library…',
@@ -166,9 +154,7 @@ export const designerEn = {
   scriptsItemHelp:
     'Read by the interviewer on this question (CATI, CAPI) or printed before it (paper). It moves and is renamed with the question.',
   scriptsSectionHelp: 'Read when the interview reaches this section.',
-  statusCol: 'Status',
   qActions: {
-    label: 'Actions',
     menu: 'Actions for {{name}}',
     open: 'Open in the designer',
     openFor: 'Open {{name}} in the designer',
@@ -187,7 +173,6 @@ export const designerEn = {
     disable: 'Disable',
     enable: 'Enable again',
     complete: 'Close fieldwork…',
-    reopen: 'Reopen',
     confirmDisable:
       'Disable “{{name}}”? Nobody can start filling it, in any mode; what was already started can still be sent.',
     disabled: '{{name}} was disabled.',
@@ -209,7 +194,6 @@ export const designerEn = {
       disabled: 'This questionnaire is disabled: nobody can start filling it, in any mode.',
       completed: 'Fieldwork for this questionnaire is closed: it takes no new answers.',
     },
-    cancel: 'Cancel',
   },
   textFormat: 'Format',
   textFormats: { plain: 'Free text', phone: 'Telephone', email: 'E-mail' },
@@ -580,8 +564,6 @@ export const designerEn = {
     reply: 'Reply',
     replyTo: 'Reply to {{who}}',
     resolve: 'Resolve',
-    reopen: 'Reopen',
-    delete: 'Delete',
     confirmDelete: 'Delete this comment?',
     resolved: 'Resolved by {{who}}',
     showResolved: 'Show resolved threads',
@@ -596,7 +578,6 @@ export const designerEn = {
   library: {
     save: 'Save to library',
     saveTitle: 'Save {{id}} to the question library',
-    name: 'Name',
     description: 'Description',
     tags: 'Tags (comma separated)',
     saved: 'Saved to the library.',
@@ -621,7 +602,6 @@ export const designerEn = {
     confirmRemove:
       'Remove “{{name}}” from the library? Questionnaires that already use it keep their copy.',
     removed: 'Removed {{name}} from the library.',
-    cancel: 'Cancel',
   },
   collab: {
     others: 'Also here:',
@@ -637,7 +617,6 @@ export const designerEn = {
     from: 'Compare',
     to: 'with',
     draft: 'Current draft',
-    loading: 'Loading…',
     same: 'No differences.',
     summary: '{{added}} added · {{removed}} removed · {{changed}} edited · {{moved}} moved',
     questionnaire: 'Questionnaire settings and texts',
@@ -680,7 +659,6 @@ export const designerEn = {
     apply_other: 'Apply {{count}} changes',
     applied_one: '{{count}} text updated. Ctrl+Z undoes the import.',
     applied_other: '{{count}} texts updated. Ctrl+Z undoes the import.',
-    cancel: 'Cancel',
   },
   settings: {
     modesHelp:
@@ -785,7 +763,6 @@ export const designerEn = {
     allGood: 'All good: no errors or warnings.',
     highlight: 'Highlight the items with problems',
     unhighlight: 'Stop highlighting',
-    close: 'Close',
   },
   badge: {
     conditional: 'Conditional: {{text}}',

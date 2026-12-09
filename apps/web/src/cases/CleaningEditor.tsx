@@ -86,7 +86,7 @@ export function CleaningEditor({
                     onChange({ ...value, rules: value.rules.filter((_, j) => j !== i) })
                   }
                 >
-                  {t('cases.cleaning.remove')}
+                  {t('common.remove')}
                 </button>
               </div>
               <Suggest

@@ -459,7 +459,7 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
             footer={
               <>
                 <Button type="button" variant="secondary" onClick={closeAdding}>
-                  {t('cases.rules.cancel')}
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"

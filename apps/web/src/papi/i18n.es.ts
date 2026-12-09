@@ -5,7 +5,6 @@ export const papiEs: typeof papiEn = {
     title: 'Digitar un formulario',
     caseId: 'Id del caso en el formulario (escríbalo o escanee el código QR)',
     start: 'Digitar formulario',
-    second: 'Segunda digitación del caso {{id}}: dígitela tal como está escrita en el formulario.',
     done: 'Formulario digitado. Escanee o escriba el siguiente.',
   },
   print: {
@@ -46,8 +45,6 @@ export const papiEs: typeof papiEn = {
     otherValue: 'Valor en el formulario',
     notNumber: 'Escriba un número.',
     note: 'Motivo (opcional, queda en la auditoría)',
-    save: 'Guardar',
-    cancel: 'Cancelar',
     agreement_one:
       '{{count}} formulario digitado dos veces; {{differ}} con diferencias ({{agree}} sin ninguna).',
     agreement_other:

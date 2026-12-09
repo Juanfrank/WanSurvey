@@ -221,7 +221,7 @@ function SendingSettings({ project }: { project: Project }) {
       </label>
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={save.isPending}>
-          {t('cawi.settings.save')}
+          {t('common.save')}
         </Button>
         <p role="status" aria-live="polite">
           {message}
@@ -580,7 +580,7 @@ function WavesSection({
           footer={
             <>
               <Button type="button" variant="secondary" onClick={() => setCreating(false)}>
-                {t('cawi.links.cancel')}
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -606,7 +606,7 @@ function WavesSection({
             </p>
             <div className="flex flex-col gap-4">
               <label className="flex flex-col gap-1">
-                <span className="font-medium">{t('cawi.waves.name')}</span>
+                <span className="font-medium">{t('common.name')}</span>
                 <input
                   className={controlCls}
                   value={name}
@@ -918,7 +918,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
     },
     {
       id: 'status',
-      header: t('cawi.links.status'),
+      header: t('common.status'),
       card: 'status',
       className: 'whitespace-nowrap',
       cell: (l) => t(`cawi.links.statuses.${l.status}`),
@@ -1010,7 +1010,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
               aria-label={t('cawi.links.copyOne', { id: l.externalId })}
               onClick={() => void copy(l)}
             >
-              {t('cawi.links.copy')}
+              {t('common.copy')}
             </Button>
           )
         }
@@ -1057,18 +1057,18 @@ function ExpiryDialog({
     <Dialog
       title={t('cawi.links.expiryTitle', { id: link.externalId })}
       onClose={onClose}
-      closeLabel={t('app.close')}
+      closeLabel={t('common.close')}
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>
-            {t('cawi.links.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
             form={formId}
             disabled={pending || day === localDay(link.expiresAt)}
           >
-            {t('cawi.links.save')}
+            {t('common.save')}
           </Button>
         </>
       }

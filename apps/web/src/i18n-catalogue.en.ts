@@ -17,8 +17,24 @@ import { homeEn } from './routes/home-i18n.en.js';
 import { uiEn } from './routes/ui-i18n.en.js';
 
 export const catalogueEn = {
+  /** Words used in the same sense on many screens. */
+  common: {
+    cancel: 'Cancel',
+    status: 'Status',
+    remove: 'Remove',
+    save: 'Save',
+    close: 'Close',
+    delete: 'Delete',
+    name: 'Name',
+    reopen: 'Reopen',
+    continue: 'Continue',
+    copy: 'Copy',
+    confirm: 'Confirm',
+    loading: 'Loading…',
+    download: 'Download',
+    actions: 'Actions',
+  },
   app: {
-    name: 'WanSurvey',
     language: 'Language',
     signOut: 'Sign out',
     notifications: {
@@ -33,14 +49,11 @@ export const catalogueEn = {
       },
     },
     organisation: 'Organisation',
-    about: 'About',
-    privacy: 'Privacy policy',
     home: 'Home',
     admin: 'Administration',
     allProjects: 'All projects',
     projects: 'Projects',
     skip: 'Skip to content',
-    loading: 'Loading…',
     retry: 'Try again',
     mainNav: 'Main',
     openNav: 'Open the navigation',
@@ -55,7 +68,6 @@ export const catalogueEn = {
     expandPanel: 'Keep the side panel open',
     pin: 'Keep open',
     unpin: 'Unpin',
-    close: 'Close',
     projectStatus: { draft: 'draft', active: 'active', closed: 'closed', archived: 'archived' },
     theme: 'Theme',
     themes: { system: 'As the device', light: 'Light', dark: 'Dark' },
@@ -206,9 +218,7 @@ export const catalogueEn = {
     saveScenario: 'Save current run',
     runAll: 'Run all',
     run: 'Run',
-    download: 'Download',
     upload: 'Load scenario file',
-    remove: 'Delete',
     passed: 'passed',
     failed: 'failed',
     noScenarios: 'No saved scenarios for this questionnaire.',

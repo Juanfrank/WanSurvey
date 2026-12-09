@@ -223,14 +223,14 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
           footer={
             <>
               <Button type="button" variant="secondary" onClick={() => setRemoving(null)}>
-                {t('team.projectPeople.cancel')}
+                {t('common.cancel')}
               </Button>
               <Button
                 type="button"
                 disabled={save.isPending}
                 onClick={() => save.mutate({ userId: removing.userId, role: null })}
               >
-                {t('team.projectPeople.removeShort')}
+                {t('common.remove')}
               </Button>
             </>
           }
@@ -311,14 +311,14 @@ function PersonDialog({
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>
-            {t('team.projectPeople.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
             form={formId}
             disabled={!userId || pending || (needsReason && reason.trim().length < 3)}
           >
-            {t('team.projectPeople.save')}
+            {t('common.save')}
           </Button>
         </>
       }

@@ -13,7 +13,6 @@ export const uiEn = {
   breadcrumb: 'Breadcrumb',
   /** DataTable: the actions column, tick boxes and the row of hidden columns. */
   table: {
-    actions: 'Actions',
     actionsFor: 'Actions for {{name}}',
     select: 'Select {{name}}',
     selectAll: 'Select all shown',
@@ -24,13 +23,11 @@ export const uiEn = {
   closeFilters: 'Close the filters',
   clearFiltersShort: 'Clear',
   done: 'Done',
-  /** The BulkBar on a phone or tablet: the button that shows the actions. */
-  bulkActions: 'Actions',
   moreBulkActions: 'More actions',
   /** The phone's way back in the breadcrumb ("‹"). */
   backTo: 'Back to {{place}}',
   /** The phone's «⋯» with the page's actions, in the top bar. */
   pageActions: 'Actions of the page',
   /** The in-app confirmation (`useConfirm`) that replaces the browser's. */
-  confirm: { title: 'Please confirm', ok: 'Confirm', cancel: 'Cancel' },
+  confirm: { title: 'Please confirm' },
 };

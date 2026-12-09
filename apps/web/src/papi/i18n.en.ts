@@ -4,7 +4,6 @@ export const papiEn = {
     title: 'Key a paper form',
     caseId: 'Case id on the form (type it or scan the QR code)',
     start: 'Key form',
-    second: 'Second entry of case {{id}}: key it exactly as written on the form.',
     done: 'Form keyed. Scan or type the next one.',
   },
   print: {
@@ -45,8 +44,6 @@ export const papiEn = {
     otherValue: 'Value on the form',
     notNumber: 'Type a number.',
     note: 'Reason (optional, kept in the log)',
-    save: 'Save',
-    cancel: 'Cancel',
     agreement_one: '{{count}} form keyed twice; {{differ}} with differences ({{agree}} with none).',
     agreement_other:
       '{{count}} forms keyed twice; {{differ}} with differences ({{agree}} with none).',

@@ -2,7 +2,6 @@
 export const catiEn = {
   title: 'Phone calls',
   next: 'Next case',
-  nextKey: 'N',
   loading: 'Finding the next case…',
   reason: {
     empty: 'No case can be called now.',
@@ -36,7 +35,6 @@ export const catiEn = {
   dialShort: 'Call',
   phoneKind: { phone: 'Phone', mobile: 'Mobile', landline: 'Landline', work: 'Work' },
   sample: 'Case data',
-  intro: 'Introduction',
   outcome: 'What happened?',
   outcomeGroup: {
     reached: 'Reached',

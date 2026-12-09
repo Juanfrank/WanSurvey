@@ -183,7 +183,7 @@ export function CaseMap({
                 <thead className="text-left text-xs text-slate-600">
                   <tr>
                     <th scope="col">{t('cases.list.col.externalId')}</th>
-                    <th scope="col">{t('cases.list.col.status')}</th>
+                    <th scope="col">{t('common.status')}</th>
                     <th scope="col">{t('cases.map.coordinates')}</th>
                   </tr>
                 </thead>

@@ -203,7 +203,7 @@ export function TranslationsPanel({ draft, change }: { draft: Draft; change(next
               {t('designer.translations.apply', { count: result.changes.length })}
             </button>
             <button type="button" className={smallBtn} onClick={() => setResult(null)}>
-              {t('designer.translations.cancel')}
+              {t('common.cancel')}
             </button>
           </div>
         </section>

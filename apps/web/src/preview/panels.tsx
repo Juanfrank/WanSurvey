@@ -432,14 +432,14 @@ export function ScenariosPanel({
                     className="rounded border border-slate-300 px-2 hover:bg-slate-50"
                     onClick={() => download(`${s.name}.scenario.json`, s)}
                   >
-                    {t('preview.download')}
+                    {t('common.download')}
                   </button>
                   <button
                     type="button"
                     className="rounded border border-slate-300 px-2 hover:bg-slate-50"
                     onClick={() => void store.remove(s)}
                   >
-                    {t('preview.remove')}
+                    {t('common.delete')}
                   </button>
                 </span>
               </div>

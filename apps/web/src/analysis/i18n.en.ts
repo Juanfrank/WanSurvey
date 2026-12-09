@@ -1,6 +1,5 @@
 /** Strings for dashboards, metrics, results, summaries and exports (key `analysis`). */
 export const analysisEn = {
-  tabs: { dashboard: 'Dashboard', metrics: 'Metrics', results: 'Results', exports: 'Exports' },
   settings: {
     title: 'Fieldwork',
     target: 'Target completes for the whole project (on the dashboard)',
@@ -69,7 +68,6 @@ export const analysisEn = {
     noneActive: 'Nobody has worked in the last 5 minutes.',
     activeCase: 'case {{id}}',
     day: 'Day',
-    count: 'Count',
     table: 'Show as a table',
     plan: 'Fieldwork {{from}} – {{to}}',
     planDay: 'day {{day}} of {{total}}',
@@ -160,8 +158,6 @@ export const analysisEn = {
       missed: 'Not met',
       rest: 'Day off',
     },
-    actions: 'Actions',
-    remove: 'Remove',
     confirmRemove: 'Remove the goal of {{name}}?',
     none: 'No goals yet.',
     new: 'New goal',
@@ -169,7 +165,6 @@ export const analysisEn = {
     to: 'To',
     target: 'Completes',
     add: 'Add goal',
-    cancel: 'Cancel',
   },
   retention: {
     title: 'Personal data retention',
@@ -394,7 +389,6 @@ export const analysisEn = {
     lastDays: 'Completes per day (latest days with interviews)',
   },
   exports: {
-    title: 'Export data',
     format: 'Format',
     formats: {
       csv: 'CSV (UTF-8)',
@@ -426,7 +420,6 @@ export const analysisEn = {
     downloaded_one: 'Downloaded {{count}} time; last by {{by}}, {{date}}',
     downloaded_other: 'Downloaded {{count}} times; last by {{by}}, {{date}}',
     repeat: 'Export again',
-    approvedOnly: 'Approved interviews only',
     request: 'Export',
     requested: 'Export requested. It appears in the list when ready.',
     tooOften:
@@ -438,7 +431,6 @@ export const analysisEn = {
     personal: 'Has personal data: only people allowed to see personal data may download it.',
     rows: 'Rows',
     size: 'Size',
-    status: 'Status',
     statuses: {
       queued: 'Queued',
       running: 'Building…',
@@ -446,7 +438,6 @@ export const analysisEn = {
       failed: 'Failed',
       expired: 'Expired (export again)',
     },
-    download: 'Download',
     audited: 'Every export and download is recorded in the audit log.',
     new: 'New export',
     copyLink: 'Copy the download link',

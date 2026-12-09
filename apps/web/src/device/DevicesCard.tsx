@@ -188,7 +188,7 @@ function PersonDevices({
               disabled={busy}
               onClick={() => setAsking(null)}
             >
-              {t('device.team.revokeCancel')}
+              {t('common.cancel')}
             </Button>
             <Button type="button" disabled={busy} onClick={() => void revoke(asking)}>
               {t('device.team.revokeConfirm')}

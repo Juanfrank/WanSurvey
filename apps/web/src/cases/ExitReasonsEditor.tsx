@@ -56,7 +56,7 @@ export function ExitReasonsEditor({
                 onChange({ ...value, reasons: value.reasons.filter((_, j) => j !== i) })
               }
             >
-              {t('cases.exitReasons.remove')}
+              {t('common.remove')}
             </button>
           </li>
         ))}

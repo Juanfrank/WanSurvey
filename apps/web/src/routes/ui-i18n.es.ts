@@ -12,7 +12,6 @@ export const uiEs: typeof uiEn = {
   clearSelection: 'Quitar la selección',
   breadcrumb: 'Ruta de navegación',
   table: {
-    actions: 'Acciones',
     actionsFor: 'Acciones de {{name}}',
     select: 'Seleccionar {{name}}',
     selectAll: 'Seleccionar todos los mostrados',
@@ -22,9 +21,8 @@ export const uiEs: typeof uiEn = {
   closeFilters: 'Cerrar los filtros',
   clearFiltersShort: 'Limpiar',
   done: 'Hecho',
-  bulkActions: 'Acciones',
   moreBulkActions: 'Más acciones',
   backTo: 'Volver a {{place}}',
   pageActions: 'Acciones de la página',
-  confirm: { title: 'Confirme', ok: 'Confirmar', cancel: 'Cancelar' },
+  confirm: { title: 'Confirme' },
 };

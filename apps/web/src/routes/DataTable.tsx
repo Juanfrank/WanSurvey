@@ -562,7 +562,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
             ))}
             {hasActions ? (
               <th scope="col" className={`${thBase} ${stickyCls} right-0 ${endShadow}`}>
-                <span className="sr-only">{t('ui.table.actions')}</span>
+                <span className="sr-only">{t('common.actions')}</span>
               </th>
             ) : null}
           </tr>

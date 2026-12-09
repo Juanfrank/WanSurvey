@@ -114,7 +114,7 @@ export function OutlinePane({
         <Dialog
           side
           title={label}
-          closeLabel={t('app.close')}
+          closeLabel={t('common.close')}
           onClose={() => drawer.setOpen(false)}
         >
           <div id="designer-outline">{children}</div>

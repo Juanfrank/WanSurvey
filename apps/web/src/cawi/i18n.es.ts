@@ -1,7 +1,6 @@
 import type { cawiEn } from './i18n.en.js';
 
 export const cawiEs: typeof cawiEn = {
-  title: 'Encuesta web',
   settings: {
     title: 'Envío',
     lawfulBasis: 'Base legal para escribir por correo a esta muestra',
@@ -37,7 +36,6 @@ export const cawiEs: typeof cawiEn = {
     completionMessage: 'Mensaje al terminar',
     completionHelp: 'Déjelo vacío para el agradecimiento por defecto en el idioma de la encuesta.',
     redirectUrl: 'Luego ir a (opcional)',
-    save: 'Guardar',
     saved: 'Guardado.',
   },
   templates: {
@@ -84,7 +82,6 @@ export const cawiEs: typeof cawiEn = {
     download: 'Descargar (CSV)',
     case: 'Caso',
     url: 'Enlace',
-    status: 'Estado',
     statuses: {
       notStarted: 'Sin iniciar',
       started: 'Iniciada',
@@ -100,7 +97,6 @@ export const cawiEs: typeof cawiEn = {
     expiresOne: 'Fecha de vencimiento del enlace de {{id}}',
     expirySet: 'El enlace de {{id}} vence el {{day}}.',
     expiryCleared: 'El enlace de {{id}} ya no vence.',
-    revoke: 'Revocar',
     revokeOne: 'Revocar el enlace de {{id}}',
     revokeConfirm:
       '¿Revocar el enlace de {{id}}? Ya no abrirá la encuesta; se conservan las respuestas que tenga.',
@@ -108,12 +104,8 @@ export const cawiEs: typeof cawiEn = {
     secretShort: 'Trate estos enlaces como contraseñas.',
     secret:
       'Quien tenga uno abre la encuesta de esa persona, con sus datos. Entregue cada uno solo a su persona; abrir esta lista y descargarla queda en la auditoría.',
-    actions: 'Acciones',
-    reveal: 'Mostrar',
-    hide: 'Ocultar',
     showOne: 'Mostrar el enlace de {{id}}',
     hideOne: 'Ocultar el enlace de {{id}}',
-    copy: 'Copiar',
     copyOne: 'Copiar el enlace de {{id}}',
     copyFailed: 'No se pudo copiar el enlace: muéstrelo y cópielo a mano.',
     copiedOne: 'Se copió el enlace de {{id}}.',
@@ -124,16 +116,12 @@ export const cawiEs: typeof cawiEn = {
     expiryTitle: 'Vencimiento del enlace de {{id}}',
     expiryEmpty: 'Déjelo vacío para que el enlace no venza.',
     noExpiry: 'Nunca',
-    save: 'Guardar',
-    cancel: 'Cancelar',
     showMore: 'Mostrar 20 más (quedan {{count}})',
     shown: '{{shown}} de {{total}} enlaces',
   },
   waves: {
     title: 'Difusión',
     new: 'Nueva difusión',
-    name: 'Nombre',
-    questionnaire: 'Cuestionario',
     filter: 'Solo casos donde (opcional)',
     filterHelp: 'p. ej. case.region == 2',
     reminders: 'Recordatorios a los (días)',
@@ -181,9 +169,7 @@ export const cawiEs: typeof cawiEn = {
     pending: 'Lo completa otro sistema (la dirección termina en ?{{param}}=<{{param}}>)',
     pendingNote:
       'Lo que va entre < > es un marcador: el sistema que reparte el enlace lo cambia por cada valor (ya codificado para URL) antes de enviar a la persona.',
-    remove: 'Quitar',
     result: 'Enlace',
-    copy: 'Copiar',
     copyOf: 'Copiar el enlace de {{name}}',
     shortTitle: 'Enlace corto, sin datos en la dirección',
     shortHelp:

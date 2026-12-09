@@ -1244,7 +1244,7 @@ function LogicCheck({
           )}
           <div className="mt-3 flex justify-end">
             <button type="button" className={smallBtn} onClick={() => setOpen(false)}>
-              {t('designer.routing.close')}
+              {t('common.close')}
             </button>
           </div>
         </div>

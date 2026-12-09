@@ -1,11 +1,8 @@
 /** The project setup wizard (key `wizard`, ADR 0003). */
 export const wizardEn = {
   title: 'Setup',
-  intro:
-    'Follow the steps in the order the work happens. Each step uses the same editor as the project’s tabs; you can leave and come back at any time.',
   stepsLabel: 'Setup steps',
   stepOf: 'Step {{n}} of {{total}}',
-  showSteps: 'Show the steps',
   steps: {
     settings: 'Settings',
     members: 'Members',
@@ -71,8 +68,6 @@ export const wizardEn = {
     other: 'Something is still missing',
   },
   back: 'Back',
-  continue: 'Continue',
-  confirm: 'Confirm',
   skip: 'Skip this step',
   undoConfirm: 'Undo the confirmation',
   undoSkip: 'Undo the skip',
@@ -109,7 +104,6 @@ export const wizardEn = {
     languagesInvalid: 'Write language codes such as es or en, separated by commas.',
     modes: 'Modes',
     modesRequired: 'Choose at least one mode.',
-    save: 'Save',
     saved: 'Saved.',
     fixed: 'Time zone {{timezone}} · languages {{languages}} · modes {{modes}}.',
     fixedHelp: 'Fieldwork has opened: these stay as they are.',

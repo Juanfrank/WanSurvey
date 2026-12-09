@@ -5,7 +5,6 @@ export const reviewEs: typeof reviewEn = {
     title: 'Entrevistas por revisar',
     search: 'Buscar por caso',
     noMatch: 'Ninguna entrevista de un caso con «{{term}}» con estos filtros.',
-    status: 'Estado',
     statuses: {
       'submitted,in_review': 'Por revisar',
       submitted: 'Enviadas',
@@ -94,9 +93,7 @@ export const reviewEs: typeof reviewEn = {
     commentText: 'Comentario',
     send: 'Enviar',
     resolve: 'Marcar como atendido',
-    reopen: 'Reabrir',
     resolved: 'atendido',
-    history: 'Todos los cambios',
     paper: 'Del formulario en papel: {{date}}, {{minutes}} min',
     actions: {
       in_review: 'Iniciar revisión',
@@ -110,8 +107,6 @@ export const reviewEs: typeof reviewEn = {
     returnHelp: 'Indique qué corregir; el entrevistador lo verá junto a la entrevista.',
     rejectTitle: 'Rechazar la entrevista',
     rejectHelp: 'Se conserva para la auditoría pero no entra en los datos. Indique el motivo.',
-    confirm: 'Confirmar',
-    cancel: 'Cancelar',
     done: 'Estado cambiado a {{status}}.',
     correctTitle: 'Corregir {{key}}',
     value: 'Nuevo valor',

@@ -72,7 +72,7 @@ export function Misidentified({ projectId, caseId }: { projectId: string; caseId
           {t('cases.misidentified.confirm')}
         </button>
         <button type="button" className={smallBtn} onClick={() => setOpen(false)}>
-          {t('cases.misidentified.cancel')}
+          {t('common.cancel')}
         </button>
       </div>
     </form>

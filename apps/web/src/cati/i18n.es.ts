@@ -3,7 +3,6 @@ import type { catiEn } from './i18n.en.js';
 export const catiEs: typeof catiEn = {
   title: 'Llamadas',
   next: 'Siguiente caso',
-  nextKey: 'N',
   loading: 'Buscando el siguiente caso…',
   reason: {
     empty: 'Ahora no hay casos para llamar.',
@@ -37,7 +36,6 @@ export const catiEs: typeof catiEn = {
   dialShort: 'Llamar',
   phoneKind: { phone: 'Teléfono', mobile: 'Móvil', landline: 'Fijo', work: 'Trabajo' },
   sample: 'Datos del caso',
-  intro: 'Presentación',
   outcome: '¿Qué pasó?',
   outcomeGroup: {
     reached: 'Contacto',
