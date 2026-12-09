@@ -120,18 +120,6 @@ export function Badge({
   );
 }
 
-/**
- * Table styles shared by the administration lists, so they all read the same: a white table
- * with a border, small semibold column headings, rows about 44 px high, figures on the right.
- */
-export const tableCls =
-  'w-full border-collapse overflow-hidden rounded-xl border border-slate-200 bg-white text-sm';
-export const thCls =
-  'border-b border-slate-200 px-3 py-2 text-left text-xs font-semibold text-slate-600';
-export const tdCls = 'h-11 border-b border-slate-200 px-3 py-2 align-middle';
-/** Add to a heading or cell holding figures. */
-export const numCls = 'text-right tabular-nums';
-
 export type NoticeTone = 'success' | 'info' | 'warning' | 'error';
 
 const noticeTones: Record<NoticeTone, { box: string; mark: string }> = {
@@ -177,8 +165,8 @@ export function Notice({
             <button
               type="button"
               onClick={onClose}
-              aria-label={t('app.close')}
-              title={t('app.close')}
+              aria-label={t('common.close')}
+              title={t('common.close')}
               className="-my-0.5 -mr-1 grid h-6 w-6 flex-none place-items-center rounded-full hover:bg-current/10"
             >
               <CloseIcon className="h-3.5 w-3.5" />
@@ -247,7 +235,7 @@ export function QueryState({
   if (query.isPending)
     return (
       <p role="status" aria-busy="true" className="text-slate-600">
-        {t('app.loading')}
+        {t('common.loading')}
       </p>
     );
   if (isEmpty && empty) return <p className="text-slate-600">{empty}</p>;

@@ -422,14 +422,14 @@ export function ReviewPage() {
           footer={
             <>
               <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
-                {t('review.screen.cancel')}
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
                 form={moveFormId}
                 disabled={move.isPending || (dialog === 'returned' && !text.trim())}
               >
-                {t('review.screen.confirm')}
+                {t('common.confirm')}
               </Button>
             </>
           }
@@ -519,7 +519,7 @@ export function CommentList({
                 void api(`/review/comments/${c.id}/resolve`, { method: 'POST' }).then(onChange)
               }
             >
-              {c.resolvedAt ? t('review.screen.reopen') : t('review.screen.resolve')}
+              {c.resolvedAt ? t('common.reopen') : t('review.screen.resolve')}
             </button>
           ) : null}
         </li>
@@ -552,7 +552,7 @@ export function CommentDialog({
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>
-            {t('review.screen.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button type="submit" form={formId} disabled={!body.trim()}>
             {t('review.screen.send')}
@@ -636,7 +636,7 @@ function CorrectDialog({
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>
-            {t('review.screen.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button type="submit" form={formId} disabled={reason.trim().length < 3}>
             {t('review.screen.correct')}

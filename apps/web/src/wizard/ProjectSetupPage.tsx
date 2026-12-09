@@ -210,7 +210,7 @@ export function ProjectSetupPage() {
           <ErrorText>{localiseError(t, project.error)}</ErrorText>
         ) : (
           <p role="status" aria-busy="true" className="text-slate-600">
-            {t('app.loading')}
+            {t('common.loading')}
           </p>
         )
       ) : (
@@ -361,7 +361,7 @@ export function ProjectSetupPage() {
                     }
                     onClick={() => go(nextStep)}
                   >
-                    {t('wizard.continue')}
+                    {t('common.continue')}
                     <span aria-hidden="true"> →</span>
                   </Button>
                 ) : (
@@ -478,7 +478,7 @@ function StepActions({
   if (status.state === 'todo' && confirmable)
     buttons.push(
       <Button key="confirm" type="button" busy={busy} onClick={() => onAct('confirm')}>
-        {t('wizard.confirm')}
+        {t('common.confirm')}
       </Button>,
     );
   return <>{buttons}</>;
@@ -521,7 +521,7 @@ function StepBody({
   if (needsFirst && list.isPending)
     return (
       <p role="status" aria-busy="true" className="text-slate-600">
-        {t('app.loading')}
+        {t('common.loading')}
       </p>
     );
   if (needsFirst && !first)
@@ -801,7 +801,7 @@ function Basics({ project }: { project: Project }) {
         </fieldset>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" busy={save.isPending}>
-            {t('wizard.basics.save')}
+            {t('common.save')}
           </Button>
           <p role="status" aria-live="polite">
             {message}

@@ -265,7 +265,7 @@ export function ExportsTab({ projectId }: { projectId: string }) {
     },
     {
       id: 'status',
-      header: t('analysis.exports.status'),
+      header: t('common.status'),
       card: 'status',
       title: (e) => e.error ?? undefined,
       cell: (e) => (
@@ -454,10 +454,10 @@ export function ExportsTab({ projectId }: { projectId: string }) {
                   className="inline-flex items-center whitespace-nowrap rounded-md border border-indigo-600 bg-indigo-600 px-3 py-1 text-sm font-semibold text-on-fill hover:bg-indigo-500"
                   href={fileUrl(e)}
                   download={e.fileName ?? undefined}
-                  aria-label={`${t('analysis.exports.download')} ${kind(e)}${e.fileName ? ` (${e.fileName})` : ''}`}
+                  aria-label={`${t('common.download')} ${kind(e)}${e.fileName ? ` (${e.fileName})` : ''}`}
                   title={e.fileName ?? undefined}
                 >
-                  {t('analysis.exports.download')} {kind(e)}
+                  {t('common.download')} {kind(e)}
                 </a>
               ) : null
             }

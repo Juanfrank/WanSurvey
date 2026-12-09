@@ -17,44 +17,6 @@ export const tabCls =
 export const subTabCls =
   '[@media(pointer:coarse)]:min-h-11 rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 data-[state=active]:bg-indigo-50 data-[state=active]:font-semibold data-[state=active]:text-indigo-ink-700';
 
-/** The list of a first-level tab set. */
-export function TabBar({
-  label,
-  items,
-}: {
-  label: string;
-  items: { value: string; label: ReactNode }[];
-}) {
-  return (
-    <Tabs.List aria-label={label} className="flex flex-wrap gap-1 border-b border-slate-200">
-      {items.map((x) => (
-        <Tabs.Trigger key={x.value} value={x.value} className={tabCls}>
-          {x.label}
-        </Tabs.Trigger>
-      ))}
-    </Tabs.List>
-  );
-}
-
-/** The list of a second-level tab set. */
-export function SubTabBar({
-  label,
-  items,
-}: {
-  label: string;
-  items: { value: string; label: ReactNode }[];
-}) {
-  return (
-    <Tabs.List aria-label={label} className="flex flex-wrap gap-1">
-      {items.map((x) => (
-        <Tabs.Trigger key={x.value} value={x.value} className={subTabCls}>
-          {x.label}
-        </Tabs.Trigger>
-      ))}
-    </Tabs.List>
-  );
-}
-
 export interface OverflowTab {
   value: string;
   label: string;

@@ -286,7 +286,7 @@ function Queue({ projectId }: { projectId: string }) {
     { id: 'mode', header: t('review.queue.mode'), priority: 2, cell: (r) => modeLabel(t, r.mode) },
     {
       id: 'status',
-      header: t('review.queue.status'),
+      header: t('common.status'),
       card: 'status',
       cell: (r) =>
         `${t(`interview.status.${r.status}`, { defaultValue: r.status })}${r.disposition ? ` · ${dispositionLabel(t, r.disposition)}` : ''}`,
@@ -322,7 +322,7 @@ function Queue({ projectId }: { projectId: string }) {
       ? [
           {
             id: 'status',
-            label: t('review.queue.status'),
+            label: t('common.status'),
             value: t(`review.queue.statuses.${status}`),
             onRemove: () => setStatus(STATUSES[0]),
           },
@@ -409,7 +409,7 @@ function Queue({ projectId }: { projectId: string }) {
           count={t('review.queue.total', { count: q.data?.total ?? 0 })}
         >
           <label className="flex flex-col gap-1">
-            <span className="font-medium">{t('review.queue.status')}</span>
+            <span className="font-medium">{t('common.status')}</span>
             <select
               className={selectCls}
               value={status}

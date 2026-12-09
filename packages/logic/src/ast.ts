@@ -21,8 +21,6 @@ export type Node =
   | { type: 'in'; value: Node; list: Node[]; negated: boolean; span: Span }
   | { type: 'between'; value: Node; low: Node; high: Node; span: Span };
 
-export type NodeOf<T extends Node['type']> = Extract<Node, { type: T }>;
-
 /** Namespaces addressable with dotted access, e.g. `case.region`. */
 export const NAMESPACES = ['case', 'interviewer', 'project', 'respondent'] as const;
 export type Namespace = (typeof NAMESPACES)[number];

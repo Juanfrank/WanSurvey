@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { RENDERER_NS } from './i18n.js';
 
 /** Script bodies are a small HTML subset; the interviewer reads them as plain text. */
-export const scriptText = (html: string) =>
+const scriptText = (html: string) =>
   html
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n')

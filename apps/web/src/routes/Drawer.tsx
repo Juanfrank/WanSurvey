@@ -50,7 +50,7 @@ export function Drawer({
       wide={wide}
       title={title}
       onClose={onClose}
-      closeLabel={t('app.close')}
+      closeLabel={t('common.close')}
       footer={footer}
       header={header}
     >

@@ -366,7 +366,7 @@ export function Outline({
               {
                 type: 'item',
                 id: 'delete',
-                label: t('designer.outline.menuDelete'),
+                label: t('common.delete'),
                 shortcut: t('designer.outline.keyDelete'),
                 onSelect: () => del(selectedNode),
               },

@@ -22,7 +22,7 @@ export type Segment =
   | { type: 'expr'; src: string; expr: Node; filters: PipeFilter[] }
   | { type: 'if'; src: string; cond: Node; then: Segment[]; else: Segment[] };
 
-export const PIPE_FILTERS = ['label', 'date', 'default'] as const;
+const PIPE_FILTERS = ['label', 'date', 'default'] as const;
 export const DATE_STYLES = ['full', 'long', 'medium', 'short', 'iso'] as const;
 type DateStyle = (typeof DATE_STYLES)[number];
 

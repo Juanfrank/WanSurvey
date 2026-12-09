@@ -36,7 +36,7 @@ export function sampleRows(n = 50): SampleRow[] {
   });
 }
 
-export const SAMPLE_HEADERS = [
+const SAMPLE_HEADERS = [
   'id',
   'first_name',
   'last_name',

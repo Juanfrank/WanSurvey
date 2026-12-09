@@ -1,7 +1,7 @@
 export * from './ast.js';
 export { childNodes, walkAst, collectIdentifiers } from './astWalk.js';
 export { tokenize, LogicSyntaxError } from './lexer.js';
-export { parse, tryParse, MAX_NESTING } from './parser.js';
+export { parse, tryParse } from './parser.js';
 export { renameInExpression, renameInTemplate } from './rename.js';
 export { evaluate, evaluateCondition, type Scope } from './evaluator.js';
 export { FUNCTIONS, type FunctionDef, type TypeTag } from './functions.js';
@@ -20,7 +20,6 @@ export {
   templateExpressions,
   templateBlankableFields,
   TemplateError,
-  PIPE_FILTERS,
   type Segment,
   type RenderOptions,
 } from './piping.js';
@@ -34,13 +33,7 @@ export {
   type VariableInfo,
 } from './model.js';
 export { analyze, type Diagnostic, type AnalysisResult } from './analyzer.js';
-export {
-  compile,
-  CompileError,
-  questionnaireHash,
-  COMPILED_FORMAT_VERSION,
-  type CompiledQuestionnaire,
-} from './compile.js';
+export { compile, CompileError, questionnaireHash, type CompiledQuestionnaire } from './compile.js';
 export * from './engine.js';
 export { caseFieldsUsed, type CaseFieldsUsed } from './context-fields.js';
 export { sha256, stableStringify, seededRandom } from './hash.js';
@@ -55,9 +48,7 @@ export { printExpr } from './print.js';
 export {
   toRows,
   fromRows,
-  rowComplete,
   opArity,
-  CONDITION_OPS,
   type ConditionOp,
   type ConditionRow,
   type ConditionRows,
@@ -73,9 +64,6 @@ export {
 export {
   toTree,
   fromTree,
-  treeVariables,
-  condRowComplete,
-  operandComplete,
   emptyGroup,
   BUILDER_FUNCTIONS,
   type BuilderFunction,
@@ -110,7 +98,6 @@ export {
   type FieldChange,
 } from './compareVersions.js';
 export {
-  normalQuantile,
   zFor,
   requiredSize,
   operationalSize,
@@ -131,5 +118,5 @@ export {
   type Selected,
   type SelectionResult,
 } from './sampling.js';
-export { EMAIL_PATTERN, PHONE_PATTERN, matchesTextFormat } from './textFormats.js';
+export { EMAIL_PATTERN, matchesTextFormat } from './textFormats.js';
 export { matchesPattern, regexProblem, regexTest, RegexError } from './safeRegex.js';

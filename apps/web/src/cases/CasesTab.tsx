@@ -253,7 +253,7 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
     },
     {
       id: 'status',
-      header: t('cases.list.col.status'),
+      header: t('common.status'),
       card: 'status',
       // One line per case, as before: the table scrolls sideways with the id in view.
       className: 'whitespace-nowrap',
@@ -356,7 +356,7 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
       ? [
           {
             id: 'status',
-            label: t('cases.list.status'),
+            label: t('common.status'),
             value: t(`cases.status.${status}`),
             onRemove: () => setStatus(''),
           },
@@ -496,7 +496,7 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
         }
       >
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{t('cases.list.status')}</span>
+          <span className="font-medium">{t('common.status')}</span>
           <select
             className={`${controlCls} w-auto`}
             value={status}
@@ -652,7 +652,7 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
           wide
           footer={
             <Button type="button" variant="secondary" onClick={() => setRulesOpen(false)}>
-              {t('cases.detail.close')}
+              {t('common.close')}
             </Button>
           }
         >
@@ -853,7 +853,7 @@ function RowAction({
     <StartInterviewButton
       projectId={projectId}
       target={{ caseId: r.id, externalId: r.externalId, resume }}
-      label={t(resume ? 'cases.list.continue' : 'cases.list.start')}
+      label={t(resume ? 'common.continue' : 'cases.list.start')}
       ariaLabel={t(resume ? 'cases.list.continueCase' : 'cases.list.startCase', {
         id: r.externalId,
       })}
@@ -1308,7 +1308,7 @@ function CaseDrawer({
       // Kept in view under a long history (R5), as every dialog's actions.
       footer={
         <Button type="button" variant="secondary" onClick={onClose}>
-          {t('cases.detail.close')}
+          {t('common.close')}
         </Button>
       }
     >
@@ -1424,7 +1424,7 @@ function CaseDrawer({
                 disabled={!/^-?\d+$/.test(priority)}
                 onClick={() => patch.mutate({ priority: Number(priority) })}
               >
-                {t('cases.detail.save')}
+                {t('common.save')}
               </button>
               {c.canReopen ? (
                 <button

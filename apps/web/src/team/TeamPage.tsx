@@ -267,7 +267,7 @@ export function TeamPage() {
       ? [
           {
             id: 'status',
-            label: t('team.statusFilter'),
+            label: t('common.status'),
             value: t(`team.status.${status}`),
             onRemove: () => setFilter('status', ''),
           },
@@ -374,7 +374,7 @@ export function TeamPage() {
     },
     {
       id: 'status',
-      header: t('team.columns.status'),
+      header: t('common.status'),
       card: 'status',
       maxWidth: '10rem',
       cell: (m) => (
@@ -465,7 +465,7 @@ export function TeamPage() {
           count={t('team.count', { count: shown.length })}
         >
           <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm">
-            <span className="font-medium text-slate-700">{t('team.statusFilter')}</span>
+            <span className="font-medium text-slate-700">{t('common.status')}</span>
             <select
               className={inputCls}
               value={status}
@@ -641,7 +641,7 @@ function DeactivateDialog({
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onCancel}>
-            {t('team.invite.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button type="button" disabled={pending} onClick={onConfirm}>
             {t('team.deactivateDialog.confirm')}
@@ -933,7 +933,7 @@ function InviteForm({
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onCancel}>
-            {t('team.invite.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button type="submit" form={formId} disabled={!ok || invite.isPending}>
             {t('team.invite.send')}
@@ -1051,7 +1051,7 @@ function RolesDialog({
             </div>
           ) : null}
           <Button type="button" variant="secondary" onClick={onClose}>
-            {t('team.invite.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button
             type="button"

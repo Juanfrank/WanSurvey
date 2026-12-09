@@ -98,7 +98,7 @@ export function Dialog({
       row,
     );
   });
-  const name = closeLabel ?? t('app.close');
+  const name = closeLabel ?? t('common.close');
   const heading = (
     <div className="flex items-start justify-between gap-3">
       <h2

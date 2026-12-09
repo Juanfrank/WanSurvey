@@ -70,7 +70,7 @@ export function ConfirmHost() {
   if (!current) return null;
   const no = () => answer(false);
   const yes = () => answer(true);
-  const label = current.confirmLabel ?? t('ui.confirm.ok');
+  const label = current.confirmLabel ?? t('common.confirm');
   return (
     // Keyed by the request, so a queued one starts a fresh dialog (focus included).
     <Dialog
@@ -81,7 +81,7 @@ export function ConfirmHost() {
       footer={
         <>
           <Button type="button" variant="secondary" onClick={no}>
-            {t('ui.confirm.cancel')}
+            {t('common.cancel')}
           </Button>
           {current.danger ? (
             <button

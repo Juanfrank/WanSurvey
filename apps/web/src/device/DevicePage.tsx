@@ -460,7 +460,7 @@ export function DevicePage() {
                 primaryAction={(c) =>
                   c.status === 'ready' || c.status === 'started' ? (
                     <Button type="button" size="sm" onClick={() => void open(c)}>
-                      {c.status === 'ready' ? t('device.start') : t('device.continue')}
+                      {c.status === 'ready' ? t('device.start') : t('common.continue')}
                       <span className="sr-only"> {c.externalId}</span>
                     </Button>
                   ) : null

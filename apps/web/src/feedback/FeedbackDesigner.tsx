@@ -329,7 +329,7 @@ function ItemEditor({
                 disabled={options.length <= 2}
                 onClick={() => onChange({ options: options.filter((_, j) => j !== k) })}
               >
-                {t('feedback.design.removeOption')}
+                {t('common.remove')}
               </button>
             </div>
           ))}

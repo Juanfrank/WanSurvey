@@ -169,7 +169,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onCancel}>
-            {t('designer.newProject.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
@@ -194,7 +194,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
         <div className="grid gap-4">
           <Field
             id="new-project-name"
-            label={t('designer.newProject.name')}
+            label={t('common.name')}
             value={name}
             required
             maxLength={200}
@@ -519,10 +519,7 @@ export function QuestionnairesSection({
             : {
                 type: 'item' as const,
                 id: q.state === 'completed' ? 'reopen' : 'enable',
-                label:
-                  q.state === 'completed'
-                    ? t('designer.qActions.reopen')
-                    : t('designer.qActions.enable'),
+                label: q.state === 'completed' ? t('common.reopen') : t('designer.qActions.enable'),
                 onSelect: () => changeState.mutate({ q, state: 'active' }),
               },
           ...(q.state !== 'completed'
@@ -799,7 +796,7 @@ export function QuestionnairesSection({
             },
             {
               id: 'state',
-              header: t('designer.statusCol'),
+              header: t('common.status'),
               card: 'status',
               className: 'min-w-[12rem]',
               cell: (r) => {
@@ -1673,7 +1670,7 @@ function CompleteDialog({
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>
-            {t('designer.qActions.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button type="submit" form={formId} disabled={pending}>
             {t('designer.qActions.completeConfirm')}

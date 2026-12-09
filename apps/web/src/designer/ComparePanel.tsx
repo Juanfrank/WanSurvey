@@ -164,7 +164,7 @@ export function ComparePanel({
       </div>
       {!result ? (
         <p aria-busy="true" className="text-sm text-slate-600">
-          {t('designer.compare.loading')}
+          {t('common.loading')}
         </p>
       ) : (
         <>

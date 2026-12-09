@@ -40,19 +40,6 @@ export const isFinalOutcome = (o: CallOutcome) => {
 /** Outcomes that need a time to call again. */
 export const needsCallbackTime = (o: CallOutcome) => o === 'callback' || o === 'appointment';
 
-/** The script anchor shown after an outcome (`callOutcome` scripts). */
-export const OUTCOME_SCRIPT: Partial<Record<CallOutcome, string>> = {
-  answered: 'answered',
-  no_answer: 'no_answer',
-  busy: 'busy',
-  voicemail: 'voicemail',
-  wrong_number: 'wrong_number',
-  refusal: 'refusal',
-  do_not_contact: 'refusal',
-  callback: 'callback',
-  appointment: 'callback',
-};
-
 const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 export const CatiSettings = z.object({

@@ -105,7 +105,7 @@ export function SaveToLibraryDialog({
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>
-            {t('designer.library.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
@@ -126,7 +126,7 @@ export function SaveToLibraryDialog({
         }}
       >
         <label className="flex flex-col gap-1">
-          <span className="font-medium">{t('designer.library.name')}</span>
+          <span className="font-medium">{t('common.name')}</span>
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1">
@@ -238,7 +238,7 @@ export function InsertFromLibraryDialog({
       wide
       footer={
         <button type="button" className={smallBtn} onClick={onClose}>
-          {t('designer.library.cancel')}
+          {t('common.cancel')}
         </button>
       }
     >

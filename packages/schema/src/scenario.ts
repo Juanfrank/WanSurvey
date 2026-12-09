@@ -51,4 +51,3 @@ export const Scenario = z.object({
     .default({}),
 });
 export type Scenario = z.infer<typeof Scenario>;
-export type ScenarioInput = z.input<typeof Scenario>;

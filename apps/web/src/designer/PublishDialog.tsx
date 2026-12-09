@@ -120,7 +120,7 @@ export function PublishDialog({
       footer={
         <>
           <Button variant="secondary" type="button" onClick={onClose}>
-            {t('designer.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button
             type="button"

@@ -164,7 +164,6 @@ export const SENSITIVE_CATEGORIES = [
   'biometric',
   'judicial',
 ] as const;
-export type SensitiveCategory = (typeof SENSITIVE_CATEGORIES)[number];
 
 export const Question = z.strictObject({
   ...itemCommon,

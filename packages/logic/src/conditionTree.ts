@@ -194,7 +194,7 @@ function operandNode(o: Operand): Node {
   }
 }
 
-export function operandComplete(o: Operand | undefined): boolean {
+function operandComplete(o: Operand | undefined): boolean {
   if (!o) return false;
   if (o.kind === 'value')
     return o.value !== '' && !(typeof o.value === 'number' && Number.isNaN(o.value));
@@ -203,7 +203,7 @@ export function operandComplete(o: Operand | undefined): boolean {
 }
 
 /** True when a row has everything its operator needs. */
-export function condRowComplete(r: CondRow): boolean {
+function condRowComplete(r: CondRow): boolean {
   if (!operandComplete(r.left)) return false;
   switch (opArity(r.op)) {
     case 'none':
@@ -270,22 +270,4 @@ function itemNode(i: CondItem): Node | null {
 export function fromTree(g: CondGroup): string {
   const n = itemNode(g);
   return n ? printExpr(n) : '';
-}
-
-/** Variable names (and `case.x` fields) a tree reads, in order of appearance. */
-export function treeVariables(g: CondGroup): string[] {
-  const out: string[] = [];
-  const op = (o: Operand) => {
-    if (o.kind === 'var' && !out.includes(o.name)) out.push(o.name);
-    if (o.kind === 'call') o.args.forEach(op);
-  };
-  const walk = (i: CondItem) => {
-    if (i.type === 'group') i.items.forEach(walk);
-    else {
-      op(i.left);
-      i.right.forEach(op);
-    }
-  };
-  walk(g);
-  return out;
 }

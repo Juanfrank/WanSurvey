@@ -12,7 +12,7 @@ import {
 } from './table.js';
 
 /** Stata's widest fixed string (longer texts are cut). */
-export const DTA_MAX_STRING = 2045;
+const DTA_MAX_STRING = 2045;
 const DOUBLE = 65526;
 /** Stata's system missing value `.` for doubles. */
 const MISSING = 0x7fe0000000000000n;

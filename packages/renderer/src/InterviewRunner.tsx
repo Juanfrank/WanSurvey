@@ -48,7 +48,7 @@ export interface SpecialKeys {
   DK: string;
   RF: string;
 }
-export const DEFAULT_SPECIAL_KEYS: SpecialKeys = { DK: 'F7', RF: 'F8' };
+const DEFAULT_SPECIAL_KEYS: SpecialKeys = { DK: 'F7', RF: 'F8' };
 
 function useNarrow(force?: boolean): boolean {
   const query = '(max-width: 640px)';

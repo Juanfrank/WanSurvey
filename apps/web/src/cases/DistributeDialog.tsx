@@ -149,7 +149,7 @@ export function DistributeDialog({
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>
-            {t('cases.distribute.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button type="submit" form={formId} disabled={!chosen.size || run.isPending}>
             {t('cases.distribute.run')}

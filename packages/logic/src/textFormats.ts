@@ -6,7 +6,7 @@
 /** Linear: the labels of the domain cannot hold dots, so they cannot overlap. */
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
-export const PHONE_PATTERN = /^\+?[\d\s\-().]{6,20}$/;
+const PHONE_PATTERN = /^\+?[\d\s\-().]{6,20}$/;
 
 /** Whether a text fits the given format (`email` or `phone`). */
 export function matchesTextFormat(format: 'email' | 'phone', text: string): boolean {

@@ -284,12 +284,12 @@ export function GoalsSection({
                   type="button"
                   // On a touch screen a 44 px square with a border, as the rows' other buttons.
                   className="grid h-7 w-7 place-items-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-red-ink-800 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:rounded-md pointer-coarse:border pointer-coarse:border-slate-300"
-                  title={t('analysis.goals.remove')}
+                  title={t('common.remove')}
                   onClick={() => askRemove(g)}
                 >
                   <CloseIcon className="h-4 w-4" />
                   <span className="sr-only">
-                    {t('analysis.goals.remove')} {who(g)}
+                    {t('common.remove')} {who(g)}
                   </span>
                 </button>
               )
@@ -301,7 +301,7 @@ export function GoalsSection({
                 {
                   type: 'item',
                   id: 'remove',
-                  label: t('analysis.goals.remove'),
+                  label: t('common.remove'),
                   onSelect: () => askRemove(g),
                 },
               ]
@@ -316,7 +316,7 @@ export function GoalsSection({
           footer={
             <>
               <Button type="button" variant="secondary" onClick={closeAdding}>
-                {t('analysis.goals.cancel')}
+                {t('common.cancel')}
               </Button>
               <Button type="submit" form={formId} busy={create.isPending} disabled={!form.userId}>
                 {t('analysis.goals.add')}

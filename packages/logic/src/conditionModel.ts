@@ -217,7 +217,7 @@ function rowNode(r: ConditionRow): Node {
 }
 
 /** True when every row has the values its operator needs. */
-export function rowComplete(r: ConditionRow): boolean {
+function rowComplete(r: ConditionRow): boolean {
   if (!r.left) return false;
   switch (opArity(r.op)) {
     case 'none':
