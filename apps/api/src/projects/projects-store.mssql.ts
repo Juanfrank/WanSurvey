@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readJson } from '../db/mssql/json.js';
 import { sql, type Selectable } from 'kysely';
 import { isClosedStatus, must } from '@wansurvey/schema';
 import type { MssqlTx } from '../db/mssql/database.js';
@@ -23,11 +24,12 @@ export type ProjectRow = Omit<
   'modes_enabled' | 'languages' | 'settings'
 > & { modes_enabled: string[]; languages: string[]; settings: Record<string, unknown> };
 
-const toProject = (r: Selectable<MssqlSchema['projects']>): ProjectRow => ({
+/** A project row with its JSON columns read. */
+export const parseProject = (r: Selectable<MssqlSchema['projects']>): ProjectRow => ({
   ...r,
-  modes_enabled: JSON.parse(r.modes_enabled) as string[],
-  languages: JSON.parse(r.languages) as string[],
-  settings: JSON.parse(r.settings) as Record<string, unknown>,
+  modes_enabled: readJson<string[]>(r.modes_enabled),
+  languages: readJson<string[]>(r.languages),
+  settings: readJson<Record<string, unknown>>(r.settings),
 });
 
 /** What is still open in a project (see `ProjectsStore.closeout`). */
@@ -74,9 +76,9 @@ export class ProjectsStore {
     return t
       ? {
           ...t,
-          settings: JSON.parse(t.settings) as Record<string, unknown>,
-          branding: JSON.parse(t.branding) as Record<string, unknown>,
-          role_permissions: JSON.parse(t.role_permissions) as Record<string, unknown>,
+          settings: readJson<Record<string, unknown>>(t.settings),
+          branding: readJson<Record<string, unknown>>(t.branding),
+          role_permissions: readJson<Record<string, unknown>>(t.role_permissions),
         }
       : null;
   }
@@ -134,12 +136,12 @@ export class ProjectsStore {
     if (only && !only.length) return [];
     let q = tx.selectFrom('projects').selectAll();
     if (only) q = q.where('id', 'in', only);
-    return (await q.orderBy('name').execute()).map(toProject);
+    return (await q.orderBy('name').execute()).map(parseProject);
   }
 
   async get(tx: MssqlTx, id: string): Promise<ProjectRow | null> {
     const p = await tx.selectFrom('projects').selectAll().where('id', '=', id).executeTakeFirst();
-    return p ? toProject(p) : null;
+    return p ? parseProject(p) : null;
   }
 
   async codeTaken(tx: MssqlTx, code: string): Promise<boolean> {
@@ -259,7 +261,7 @@ export class ProjectsStore {
     return {
       roles: roles.rows.map((r) => r.role),
       published: published.rows.map((r) => ({
-        modes: r.modes ? (JSON.parse(r.modes) as string[]) : null,
+        modes: readJson<string[]>(r.modes),
       })),
       cases: Number(c.cases),
       unassigned: Number(c.unassigned),
@@ -281,7 +283,7 @@ export class ProjectsStore {
       SELECT settings FROM projects WITH (UPDLOCK, ROWLOCK) WHERE id = ${projectId}`.execute(tx);
     const row = r.rows[0];
     if (!row) return false;
-    const settings = JSON.parse(row.settings) as Record<string, unknown>;
+    const settings = readJson<Record<string, unknown>>(row.settings);
     const setup = (settings.setup ?? {}) as Record<string, unknown>;
     await tx
       .updateTable('projects')

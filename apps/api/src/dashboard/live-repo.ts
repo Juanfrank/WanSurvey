@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { readJson } from '../db/mssql/json.js';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
@@ -6,7 +7,6 @@ import { MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { COUNTED } from '../common/statuses.js';
 import { Engine } from '../db/engine.js';
-import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { localDay } from '../stats/zoned-day.js';
@@ -103,16 +103,8 @@ const pick = (obj: unknown, keys: string[]) => {
 };
 
 export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
-  constructor(
-    private readonly xtx: MssqlTx,
-    tn: string,
-    cstore: CasesStore,
-  ) {
-    super(xtx, tn, cstore);
-  }
-
   async modeTotals(projectId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('stats_daily')
       .select(['mode', ksql<number>`SUM(completes)`.as('n')])
       .where('project_id', '=', projectId)
@@ -129,7 +121,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
     const res = await ksql<{ day: string; n: number }>`
       SELECT CONVERT(varchar(10), day, 23) AS day, SUM(completes) AS n FROM stats_daily
       WHERE project_id = ${projectId} AND day > ${since.toISOString().slice(0, 10)}
-      GROUP BY day ORDER BY day`.execute(this.xtx);
+      GROUP BY day ORDER BY day`.execute(this.tx);
     return res.rows;
   }
 
@@ -140,10 +132,10 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
           ROW_NUMBER() OVER (PARTITION BY v.questionnaire_id ORDER BY v.version DESC) AS rn
         FROM questionnaire_versions v JOIN questionnaires q ON q.id = v.questionnaire_id
         WHERE q.project_id = ${projectId}
-      ) t WHERE rn = 1`.execute(this.xtx);
+      ) t WHERE rn = 1`.execute(this.tx);
     return res.rows.map((r) => ({
       qid: low(r.qid),
-      compiled: JSON.parse(r.compiled) as CompiledQuestionnaire,
+      compiled: readJson<CompiledQuestionnaire>(r.compiled),
     }));
   }
 
@@ -155,17 +147,17 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
       SELECT v.questionnaire_id AS qid, i.answers, i.context, i.mode
       FROM interviews i JOIN questionnaire_versions v ON v.id = i.questionnaire_version_id
       WHERE i.project_id = ${projectId} AND i.entry_pass = 1 AND i.disposition = 'COMPLETE'
-        AND i.status IN (${counted})`.execute(this.xtx);
+        AND i.status IN (${counted})`.execute(this.tx);
     return res.rows.map((r) => ({
       qid: low(r.qid),
-      a: pick(JSON.parse(r.answers), refs),
-      c: pick((JSON.parse(r.context) as { case?: unknown }).case, fields),
+      a: pick(readJson(r.answers), refs),
+      c: pick(readJson<{ case?: unknown }>(r.context).case, fields),
       mode: r.mode,
     }));
   }
 
   async caseStatuses(projectId: string) {
-    const rows = await this.xtx
+    const rows = await this.tx
       .selectFrom('cases')
       .select(['status', 'disposition', ksql<number>`COUNT(*)`.as('n')])
       .where('project_id', '=', projectId)
@@ -175,7 +167,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
   }
 
   async callbacksDue(projectId: string) {
-    const r = await this.xtx
+    const r = await this.tx
       .selectFrom('cases')
       .select(ksql<number>`COUNT(*)`.as('n'))
       .where('project_id', '=', projectId)
@@ -194,7 +186,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
       SELECT COUNT(*) AS total, COUNT(sent_at) AS sent, COUNT(opened_at) AS opened,
              COUNT(started_at) AS started, COUNT(completed_at) AS completed,
              SUM(CASE WHEN bounce_type = 'hard' THEN 1 ELSE 0 END) AS bounced
-      FROM invitations WHERE project_id = ${projectId}`.execute(this.xtx);
+      FROM invitations WHERE project_id = ${projectId}`.execute(this.tx);
     const r = must(res.rows[0], 'the row of the invitation counts');
     return { ...r, bounced: r.bounced ?? 0 };
   }
@@ -218,7 +210,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
         LEFT JOIN cases c ON c.id = i.case_id
         WHERE i.project_id = ${projectId} AND i.interviewer_id IS NOT NULL
           AND i.updated_at > ${instant(since)}
-      ) t WHERE rn = 1 ORDER BY user_id`.execute(this.xtx);
+      ) t WHERE rn = 1 ORDER BY user_id`.execute(this.tx);
     return res.rows.map((r) => ({
       userId: low(r.user_id),
       name: r.name,
@@ -243,7 +235,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
       FROM interviews i JOIN users u ON u.id = i.interviewer_id
       OUTER APPLY (SELECT [key] FROM OPENJSON(i.flags) WHERE [key] IN (${kinds})) f
       WHERE i.project_id = ${projectId} AND i.status IN ('submitted', 'in_review', 'resubmitted')
-      GROUP BY i.interviewer_id, u.name, f.[key]`.execute(this.xtx);
+      GROUP BY i.interviewer_id, u.name, f.[key]`.execute(this.tx);
     const flaggedRes = await ksql<{ user_id: string; pending: number; flagged: number }>`
       SELECT i.interviewer_id AS user_id, COUNT(*) AS pending, SUM(f.n) AS flagged
       FROM interviews i
@@ -251,7 +243,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
         WHERE [key] IN (${kinds})) THEN 1 ELSE 0 END AS n) f
       WHERE i.project_id = ${projectId} AND i.status IN ('submitted', 'in_review', 'resubmitted')
         AND i.interviewer_id IS NOT NULL
-      GROUP BY i.interviewer_id`.execute(this.xtx);
+      GROUP BY i.interviewer_id`.execute(this.tx);
     const out = new Map<
       string,
       {
@@ -283,7 +275,7 @@ export class MssqlLiveTx extends MssqlCasesTx implements LiveTx {
     // Due from now to `within` hours ahead, among the cases the expiry job would close
     // (`expireDue`): open and not checked out to a device.
     const now = Date.now();
-    const r = await this.xtx
+    const r = await this.tx
       .selectFrom('cases')
       .select(ksql<number>`COUNT(*)`.as('n'))
       .where('project_id', '=', projectId)

@@ -6,12 +6,20 @@ import { contactSeal } from '../common/keys.js';
 import { CHUNK, MssqlCasesTx, type CasesTx } from '../cases/cases-repo.js';
 import { CasesStore } from '../cases/cases-store.mssql.js';
 import { Engine } from '../db/engine.js';
-import type { MssqlTx } from '../db/mssql/database.js';
 import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { refreshDue } from '../cases/due.js';
 import { readJson } from '../db/mssql/json.js';
+import {
+  toImportView,
+  toPlanView,
+  toUnitView,
+  type ImportView,
+  type PlanView,
+  type UnitView,
+} from './sampling-views.js';
 import { low, lowOrNull } from '../common/text.js';
+export type { ImportView, PlanView, UnitView };
 
 type Case = Selectable<MssqlSchema['cases']>;
 
@@ -20,23 +28,6 @@ type Case = Selectable<MssqlSchema['cases']>;
  * pattern of `auth/auth-repo.ts`). A transaction here is also a `CasesTx`: the rules in
  * `SamplingService` and `ImportsController` use both.
  */
-export interface PlanView {
-  id: string;
-  projectId: string;
-  questionnaireId: string | null;
-  source: unknown;
-  design: unknown;
-  size: unknown;
-  eligibility: string | null;
-  exclusions: string | null;
-  quotas: unknown;
-  substitution: unknown;
-  crossChecks: unknown;
-  seed: string;
-  status: string;
-  result: unknown;
-  selectedAt: Date | null;
-}
 
 export interface PlanChanges {
   source?: unknown;
@@ -52,45 +43,6 @@ export interface PlanChanges {
   result?: unknown;
   /** Marks it selected, by this person, now. */
   selectedBy?: string;
-}
-
-export interface UnitView {
-  id: string;
-  projectId: string;
-  questionnaireId: string | null;
-  externalId: string;
-  sourceLabel: string | null;
-  sample: Record<string, unknown>;
-  samplePii: string | null;
-  contacts: { type: string; value: string; label: string | null }[];
-  importId: string | null;
-  eligible: boolean | null;
-  exclusion: string | null;
-  role: string | null;
-  releaseOrder: number | null;
-  releasedAt: Date | null;
-  inclusionProb: number | null;
-  baseWeight: number | null;
-  stratum: string | null;
-  caseId: string | null;
-}
-
-export interface ImportView {
-  id: string;
-  projectId: string;
-  questionnaireId: string | null;
-  fileName: string;
-  size: number;
-  sha256: string;
-  headers: unknown;
-  mapping: unknown;
-  status: string;
-  report: unknown;
-  rows: number;
-  target: string;
-  sourceLabel: string | null;
-  createdAt: Date;
-  committedAt: Date | null;
 }
 
 export interface NewCaseRow {
@@ -287,50 +239,22 @@ export interface SampleRepo {
 const NONE = '00000000-0000-0000-0000-000000000000';
 
 export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
-  constructor(
-    private readonly mtx: MssqlTx,
-    private readonly tenant: string,
-    store: CasesStore,
-  ) {
-    super(mtx, tenant, store);
-  }
-
-  private planView(r: Selectable<MssqlSchema['sampling_plans']>): PlanView {
-    return {
-      id: low(r.id),
-      projectId: low(r.project_id),
-      questionnaireId: lowOrNull(r.questionnaire_id),
-      source: readJson(r.source),
-      design: readJson(r.design),
-      size: readJson(r.size),
-      eligibility: r.eligibility,
-      exclusions: r.exclusions,
-      quotas: readJson(r.quotas),
-      substitution: readJson(r.substitution),
-      crossChecks: readJson(r.cross_checks),
-      seed: r.seed,
-      status: r.status,
-      result: readJson(r.result),
-      selectedAt: r.selected_at,
-    };
-  }
-
   async plan(projectId: string, q: string | null, lock = false) {
     const hint = ksql.raw(lock ? 'WITH (UPDLOCK, ROWLOCK)' : '');
     const where = q === null ? ksql`questionnaire_id IS NULL` : ksql`questionnaire_id = ${q}`;
     const res = await ksql<Selectable<MssqlSchema['sampling_plans']>>`
       SELECT * FROM sampling_plans ${hint}
-      WHERE project_id = ${projectId} AND ${where}`.execute(this.mtx);
+      WHERE project_id = ${projectId} AND ${where}`.execute(this.tx);
     const r = res.rows[0];
-    return r ? this.planView(r) : null;
+    return r ? toPlanView(r) : null;
   }
 
   async insertPlan(v: Parameters<SampleTx['insertPlan']>[0]) {
-    await this.mtx
+    await this.tx
       .insertInto('sampling_plans')
       .values({
         id: randomUUID(),
-        tenant_id: this.tenant,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         questionnaire_id: v.questionnaireId,
         source: JSON.stringify(v.body.source),
@@ -352,7 +276,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
 
   async updatePlan(id: string, c: PlanChanges) {
     const j = (x: unknown) => JSON.stringify(x);
-    await this.mtx
+    await this.tx
       .updateTable('sampling_plans')
       .set({
         ...(c.source !== undefined ? { source: j(c.source) } : {}),
@@ -379,52 +303,10 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       .execute();
   }
 
-  private unitView(r: {
-    id: string;
-    project_id: string;
-    questionnaire_id: string | null;
-    external_id: string;
-    source_label: string | null;
-    sample: string;
-    sample_pii: string | null;
-    contacts: string;
-    import_id: string | null;
-    eligible: boolean;
-    exclusion: string | null;
-    role: string | null;
-    release_order: number | null;
-    released_at: Date | null;
-    inclusion_prob: number | null;
-    base_weight: number | null;
-    stratum: string | null;
-    case_id: string | null;
-  }): UnitView {
-    return {
-      id: low(r.id),
-      projectId: low(r.project_id),
-      questionnaireId: lowOrNull(r.questionnaire_id),
-      externalId: r.external_id,
-      sourceLabel: r.source_label,
-      sample: readJson(r.sample),
-      samplePii: r.sample_pii,
-      contacts: contactSeal.openJson('frame_units.contacts', this.tenant, r.contacts),
-      importId: lowOrNull(r.import_id),
-      eligible: !!r.eligible,
-      exclusion: r.exclusion,
-      role: r.role,
-      releaseOrder: r.release_order,
-      releasedAt: r.released_at,
-      inclusionProb: r.inclusion_prob,
-      baseWeight: r.base_weight,
-      stratum: r.stratum,
-      caseId: lowOrNull(r.case_id),
-    };
-  }
-
   async units(projectId: string, q: string | null) {
-    let b = this.mtx.selectFrom('frame_units').selectAll().where('project_id', '=', projectId);
+    let b = this.tx.selectFrom('frame_units').selectAll().where('project_id', '=', projectId);
     b = q === null ? b.where('questionnaire_id', 'is', null) : b.where('questionnaire_id', '=', q);
-    return (await b.orderBy('external_id').execute()).map((r) => this.unitView(r));
+    return (await b.orderBy('external_id').execute()).map((r) => toUnitView(r, this.tenantId));
   }
 
   async unitsByIds(ids: string[]) {
@@ -432,23 +314,23 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     for (let i = 0; i < ids.length; i += CHUNK)
       out.push(
         ...(
-          await this.mtx
+          await this.tx
             .selectFrom('frame_units')
             .selectAll()
             .where('id', 'in', ids.slice(i, i + CHUNK))
             .execute()
-        ).map((r) => this.unitView(r)),
+        ).map((r) => toUnitView(r, this.tenantId)),
       );
     return out;
   }
 
   async unit(id: string) {
-    const r = await this.mtx
+    const r = await this.tx
       .selectFrom('frame_units')
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirst();
-    return r ? this.unitView(r) : null;
+    return r ? toUnitView(r, this.tenantId) : null;
   }
 
   async withdrawUnworked(projectId: string, questionnaireId: string | null) {
@@ -467,13 +349,13 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
         AND c.attempts = 0
         AND c.checked_out_device IS NULL
         AND (c.call_lock_until IS NULL OR c.call_lock_until < SYSDATETIMEOFFSET())
-        AND NOT EXISTS (SELECT 1 FROM interviews iv WHERE iv.case_id = c.id)`.execute(this.mtx);
+        AND NOT EXISTS (SELECT 1 FROM interviews iv WHERE iv.case_id = c.id)`.execute(this.tx);
     return res.rows.map((r) => r.id.toLowerCase());
   }
 
   async markUnits(items: { id: string; eligible: boolean; exclusion: string }[]) {
     for (const i of items)
-      await this.mtx
+      await this.tx
         .updateTable('frame_units')
         .set({ eligible: i.eligible, exclusion: i.exclusion })
         .where('id', '=', i.id)
@@ -481,7 +363,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async setReserve(id: string, v: Parameters<SampleTx['setReserve']>[1]) {
-    await this.mtx
+    await this.tx
       .updateTable('frame_units')
       .set({
         role: 'reserve',
@@ -499,7 +381,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     q: string | null,
     opts: { limit: number; stratum?: { value: string | null } },
   ) {
-    let b = this.mtx
+    let b = this.tx
       .selectFrom('frame_units')
       .selectAll()
       .where('project_id', '=', projectId)
@@ -512,11 +394,11 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
           ? b.where('stratum', 'is', null)
           : b.where('stratum', '=', opts.stratum.value);
     const rows = await b.orderBy('release_order').orderBy('external_id').top(opts.limit).execute();
-    return rows.map((r) => this.unitView(r));
+    return rows.map((r) => toUnitView(r, this.tenantId));
   }
 
   async linkUnit(id: string, v: Parameters<SampleTx['linkUnit']>[1]) {
-    await this.mtx
+    await this.tx
       .updateTable('frame_units')
       .set({
         role: v.role,
@@ -535,7 +417,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     q: string | null,
     stratum: { value: string | null } | null,
   ) {
-    let b = this.mtx
+    let b = this.tx
       .selectFrom('frame_units')
       .select(['id', 'case_id'])
       .where('project_id', '=', projectId);
@@ -551,12 +433,12 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   async reweigh(projectId: string, unitIds: string[], prob: number, weight: number | null) {
     for (let i = 0; i < unitIds.length; i += CHUNK) {
       const part = unitIds.slice(i, i + CHUNK);
-      await this.mtx
+      await this.tx
         .updateTable('frame_units')
         .set({ inclusion_prob: prob, base_weight: weight })
         .where('id', 'in', part)
         .execute();
-      await this.mtx
+      await this.tx
         .updateTable('cases')
         .set({ inclusion_prob: prob, base_weight: weight })
         .where('project_id', '=', projectId)
@@ -566,13 +448,13 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async clearFrame(projectId: string, q: string | null) {
-    let b = this.mtx.deleteFrom('frame_units').where('project_id', '=', projectId);
+    let b = this.tx.deleteFrom('frame_units').where('project_id', '=', projectId);
     b = q === null ? b.where('questionnaire_id', 'is', null) : b.where('questionnaire_id', '=', q);
     return Number((await b.executeTakeFirst()).numDeletedRows);
   }
 
   async frameExternalIds(projectId: string, q: string | null) {
-    let b = this.mtx
+    let b = this.tx
       .selectFrom('frame_units')
       .select('external_id')
       .where('project_id', '=', projectId);
@@ -590,19 +472,19 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
         label: r.sourceLabel,
         sample: JSON.stringify(r.sample),
         pii: r.samplePii,
-        contacts: contactSeal.sealList('frame_units.contacts', this.tenant, r.contacts),
+        contacts: contactSeal.sealList('frame_units.contacts', this.tenantId, r.contacts),
         importId: r.importId,
       }));
       const first = must(rows[0], 'a unit to insert');
       await ksql`
         INSERT INTO frame_units (id, tenant_id, project_id, questionnaire_id, external_id,
           source_label, sample, sample_pii, contacts, import_id)
-        SELECT j.id, ${this.tenant}, ${first.projectId}, ${first.questionnaireId}, j.ext, j.label,
+        SELECT j.id, ${this.tenantId}, ${first.projectId}, ${first.questionnaireId}, j.ext, j.label,
           j.sample, j.pii, j.contacts, j.importId
         FROM OPENJSON(${JSON.stringify(part)}) WITH (
           id uniqueidentifier, ext nvarchar(450), label nvarchar(450), sample nvarchar(max),
           pii nvarchar(max), contacts nvarchar(max), importId uniqueidentifier
-        ) j`.execute(this.mtx);
+        ) j`.execute(this.tx);
       out.push(...part.map((p) => p.id));
     }
     return out;
@@ -614,12 +496,12 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     externalId: string,
     v: Parameters<SampleTx['updateUnit']>[3],
   ) {
-    let b = this.mtx
+    let b = this.tx
       .updateTable('frame_units')
       .set({
         sample: JSON.stringify(v.sample),
         sample_pii: v.samplePii,
-        contacts: contactSeal.sealList('frame_units.contacts', this.tenant, v.contacts),
+        contacts: contactSeal.sealList('frame_units.contacts', this.tenantId, v.contacts),
         source_label: v.sourceLabel,
       })
       .where('project_id', '=', projectId)
@@ -629,7 +511,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async selectionRoles(projectId: string, q: string | null) {
-    let b = this.mtx
+    let b = this.tx
       .selectFrom('cases')
       .select(['selection_role', ksql<number>`COUNT(*)`.as('n')])
       .where('project_id', '=', projectId);
@@ -648,7 +530,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       Pick<Case, 'id' | 'questionnaire_id' | 'disposition' | 'frame_unit_id'>
     >`SELECT id, questionnaire_id, disposition, frame_unit_id
        FROM cases WITH (UPDLOCK, ROWLOCK) WHERE id = ${id} AND project_id = ${projectId}`.execute(
-      this.mtx,
+      this.tx,
     );
     const r = res.rows[0];
     return r
@@ -662,7 +544,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async hasSubstitute(projectId: string, caseId: string) {
-    const r = await this.mtx
+    const r = await this.tx
       .selectFrom('cases')
       .select('id')
       .where('project_id', '=', projectId)
@@ -697,7 +579,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
           sample_pii, sample_pii_index, priority, mode_preference, import_id, frame_unit_id,
           selection_role, substitute_for, inclusion_prob, base_weight)
         OUTPUT inserted.id, inserted.external_id, inserted.frame_unit_id INTO @out
-        SELECT j.id, ${this.tenant}, ${projectId}, j.q, j.ext, j.sample, j.pii, j.piiIndex,
+        SELECT j.id, ${this.tenantId}, ${projectId}, j.q, j.ext, j.sample, j.pii, j.piiIndex,
           j.priority, j.mode, j.importId, j.unit, j.role, j.subst, j.prob, j.weight
         FROM OPENJSON(${JSON.stringify(part)}) WITH (
           id uniqueidentifier, ext nvarchar(450), q uniqueidentifier, sample nvarchar(max),
@@ -711,7 +593,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
             AND ISNULL(c.questionnaire_id, CAST(${NONE} AS uniqueidentifier)) = ISNULL(j.q, CAST(${NONE} AS uniqueidentifier))
             AND c.external_id = j.ext
         );
-        SELECT id, external_id, frame_unit_id FROM @out;`.execute(this.mtx);
+        SELECT id, external_id, frame_unit_id FROM @out;`.execute(this.tx);
       out.push(
         ...res.rows.map((r) => ({
           id: low(r.id),
@@ -722,7 +604,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     }
     // Their deadline, when the project counts it from their addition or a date.
     await refreshDue(
-      this.mtx,
+      this.tx,
       projectId,
       out.map((c) => c.id),
     );
@@ -733,21 +615,21 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     for (let i = 0; i < rows.length; i += 2000)
       await ksql`
         INSERT INTO contacts (id, tenant_id, case_id, type, value, value_hash, label)
-        SELECT NEWID(), ${this.tenant}, j.caseId, j.type, j.value, j.hash, j.label
+        SELECT NEWID(), ${this.tenantId}, j.caseId, j.type, j.value, j.hash, j.label
         FROM OPENJSON(${JSON.stringify(
           rows.slice(i, i + 2000).map((r) => ({
             ...r,
-            value: contactSeal.seal('contacts.value', this.tenant, r.value),
+            value: contactSeal.seal('contacts.value', this.tenantId, r.value),
             hash: contactSeal.hash(r.value),
           })),
         )}) WITH (
           caseId uniqueidentifier, type nvarchar(32), value nvarchar(2000), hash varchar(64),
           label nvarchar(450)
-        ) j`.execute(this.mtx);
+        ) j`.execute(this.tx);
   }
 
   async caseExternalIds(projectId: string, q: string | null) {
-    let b = this.mtx.selectFrom('cases').select('external_id').where('project_id', '=', projectId);
+    let b = this.tx.selectFrom('cases').select('external_id').where('project_id', '=', projectId);
     b = q === null ? b.where('questionnaire_id', 'is', null) : b.where('questionnaire_id', '=', q);
     return new Set((await b.execute()).map((r) => r.external_id));
   }
@@ -755,7 +637,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   async casesByExternal(projectId: string, q: string | null, externalIds: string[]) {
     const out: Awaited<ReturnType<SampleTx['casesByExternal']>> = [];
     for (let i = 0; i < externalIds.length; i += CHUNK) {
-      let b = this.mtx
+      let b = this.tx
         .selectFrom('cases')
         .select(['id', 'external_id', 'sample', 'sample_pii'])
         .where('project_id', '=', projectId)
@@ -775,7 +657,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async updateFromImport(id: string, v: Parameters<SampleTx['updateFromImport']>[1]) {
-    await this.mtx
+    await this.tx
       .updateTable('cases')
       .set({
         sample: JSON.stringify(v.sample),
@@ -790,7 +672,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async deleteContactsOf(caseId: string) {
-    await this.mtx.deleteFrom('contacts').where('case_id', '=', caseId).execute();
+    await this.tx.deleteFrom('contacts').where('case_id', '=', caseId).execute();
   }
 
   async recentCases(
@@ -808,7 +690,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
                 AND i.status NOT IN ('in_progress', 'rejected')
                 AND i.submitted_at >= ${instant(since)})
              OR (c.status = 'finalised' AND c.disposition IN (${list})
-                AND c.updated_at >= ${instant(since)}))`.execute(this.mtx);
+                AND c.updated_at >= ${instant(since)}))`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       sample: readJson(r.sample),
@@ -821,7 +703,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     for (let i = 0; i < caseIds.length; i += CHUNK)
       out.push(
         ...(
-          await this.mtx
+          await this.tx
             .selectFrom('contacts')
             .select(['case_id', 'type', 'value'])
             .where('case_id', 'in', caseIds.slice(i, i + CHUNK))
@@ -829,42 +711,22 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
         ).map((r) => ({
           caseId: low(r.case_id),
           type: r.type,
-          value: contactSeal.open('contacts.value', this.tenant, r.value),
+          value: contactSeal.open('contacts.value', this.tenantId, r.value),
         })),
       );
     return out;
   }
 
-  private importView(r: Selectable<MssqlSchema['sample_imports']>): ImportView {
-    return {
-      id: low(r.id),
-      projectId: low(r.project_id),
-      questionnaireId: lowOrNull(r.questionnaire_id),
-      fileName: r.file_name,
-      size: r.size,
-      sha256: r.sha256,
-      headers: readJson(r.headers),
-      mapping: readJson(r.mapping),
-      status: r.status,
-      report: readJson(r.report),
-      rows: r.rows,
-      target: r.target,
-      sourceLabel: r.source_label,
-      createdAt: r.created_at,
-      committedAt: r.committed_at,
-    };
-  }
-
   async importRow(projectId: string, id: string, lock = false) {
     const res = await ksql<Selectable<MssqlSchema['sample_imports']>>`
       SELECT * FROM sample_imports ${ksql.raw(lock ? 'WITH (UPDLOCK, ROWLOCK)' : '')}
-      WHERE id = ${id} AND project_id = ${projectId}`.execute(this.mtx);
+      WHERE id = ${id} AND project_id = ${projectId}`.execute(this.tx);
     const r = res.rows[0];
-    return r ? this.importView(r) : null;
+    return r ? toImportView(r) : null;
   }
 
   async committedImport(projectId: string, q: string | null, sha256: string) {
-    let b = this.mtx
+    let b = this.tx
       .selectFrom('sample_imports')
       .select('id')
       .where('project_id', '=', projectId)
@@ -877,11 +739,11 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
 
   async createImport(v: Parameters<SampleTx['createImport']>[0]) {
     const id = randomUUID();
-    await this.mtx
+    await this.tx
       .insertInto('sample_imports')
       .values({
         id,
-        tenant_id: this.tenant,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         questionnaire_id: v.questionnaireId,
         file_name: v.fileName,
@@ -905,31 +767,31 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       const part = rows.slice(i, i + 2000).map((data, j) => ({
         no: i + j + 1,
         // The file's row, whole: it holds the phones and e-mails too (M11).
-        data: contactSeal.seal('sample_import_rows.data', this.tenant, JSON.stringify(data)),
+        data: contactSeal.seal('sample_import_rows.data', this.tenantId, JSON.stringify(data)),
       }));
       await ksql`
         INSERT INTO sample_import_rows (tenant_id, import_id, row_no, data)
-        SELECT ${this.tenant}, ${importId}, j.no, j.data
+        SELECT ${this.tenantId}, ${importId}, j.no, j.data
         FROM OPENJSON(${JSON.stringify(part)}) WITH (no int, data nvarchar(max)) j`.execute(
-        this.mtx,
+        this.tx,
       );
     }
   }
 
   async stagedRows(importId: string, limit?: number) {
-    let b = this.mtx
+    let b = this.tx
       .selectFrom('sample_import_rows')
       .select('data')
       .where('import_id', '=', importId)
       .orderBy('row_no');
     if (limit) b = b.top(limit);
     return (await b.execute()).map((r) =>
-      contactSeal.openJson<string[]>('sample_import_rows.data', this.tenant, r.data),
+      contactSeal.openJson<string[]>('sample_import_rows.data', this.tenantId, r.data),
     );
   }
 
   async listImports(projectId: string, q?: string) {
-    let b = this.mtx
+    let b = this.tx
       .selectFrom('sample_imports')
       .select(['id', 'file_name', 'rows', 'status', 'report', 'created_at', 'committed_at'])
       .where('project_id', '=', projectId);
@@ -946,7 +808,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async updateImport(id: string, v: Parameters<SampleTx['updateImport']>[1]) {
-    await this.mtx
+    await this.tx
       .updateTable('sample_imports')
       .set({
         ...(v.mapping !== undefined ? { mapping: JSON.stringify(v.mapping) } : {}),
@@ -959,11 +821,11 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async deleteStaged(importId: string) {
-    await this.mtx.deleteFrom('sample_import_rows').where('import_id', '=', importId).execute();
+    await this.tx.deleteFrom('sample_import_rows').where('import_id', '=', importId).execute();
   }
 
   async abandonStale(olderThan: Date) {
-    const stale = await this.mtx
+    const stale = await this.tx
       .selectFrom('sample_imports')
       .select('id')
       .where('status', '<>', 'committed')
@@ -971,8 +833,8 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
       .execute();
     if (!stale.length) return 0;
     const ids = stale.map((s) => s.id);
-    await this.mtx.deleteFrom('sample_import_rows').where('import_id', 'in', ids).execute();
-    await this.mtx
+    await this.tx.deleteFrom('sample_import_rows').where('import_id', 'in', ids).execute();
+    await this.tx
       .updateTable('sample_imports')
       .set({ status: 'failed' })
       .where('id', 'in', ids)
@@ -983,7 +845,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   async upsertFields(projectId: string, columns: { field: string; type: string; pii: boolean }[]) {
     let position = 0;
     for (const c of columns) {
-      const res = await this.mtx
+      const res = await this.tx
         .updateTable('sample_fields')
         .set({
           type: c.type,
@@ -993,11 +855,11 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
         .where('name', '=', c.field)
         .executeTakeFirst();
       if (Number(res.numUpdatedRows) === 0)
-        await this.mtx
+        await this.tx
           .insertInto('sample_fields')
           .values({
             id: randomUUID(),
-            tenant_id: this.tenant,
+            tenant_id: this.tenantId,
             project_id: projectId,
             name: c.field,
             label: null,

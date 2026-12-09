@@ -205,17 +205,17 @@ export interface ReviewRepo {
 
 export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   constructor(
-    private readonly mtx: MssqlTx,
-    private readonly tn: string,
+    tx: MssqlTx,
+    tenantId: string,
     cstore: CasesStore,
     istore: InterviewsStore,
     private readonly review: ReviewStore,
   ) {
-    super(mtx, tn, cstore, istore);
+    super(tx, tenantId, cstore, istore);
   }
 
   async queue(projectId: string, q: ReviewQuery) {
-    const r = await this.review.queue(this.mtx, { projectId, ...q });
+    const r = await this.review.queue(this.tx, { projectId, ...q });
     return {
       total: r.total,
       rows: r.rows.map((x) => ({
@@ -240,31 +240,31 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   openDifferences(interviewId: string) {
-    return this.review.openDifferences(this.mtx, interviewId);
+    return this.review.openDifferences(this.tx, interviewId);
   }
 
   ownQuality(projectId: string, userId: string) {
-    return this.review.ownQuality(this.mtx, projectId, userId);
+    return this.review.ownQuality(this.tx, projectId, userId);
   }
 
   dwellSample(versionId: string, excludeId: string, interviews: number) {
-    return this.review.dwellSample(this.mtx, versionId, excludeId, interviews);
+    return this.review.dwellSample(this.tx, versionId, excludeId, interviews);
   }
   interviewerPositions(projectId: string, interviewerId: string, excludeId: string, since: Date) {
-    return this.review.interviewerPositions(this.mtx, projectId, interviewerId, excludeId, since);
+    return this.review.interviewerPositions(this.tx, projectId, interviewerId, excludeId, since);
   }
   caseAddress(caseId: string) {
-    return this.review.caseAddress(this.mtx, caseId);
+    return this.review.caseAddress(this.tx, caseId);
   }
   riskCandidates(projectId: string, since: Date) {
-    return this.review.riskCandidates(this.mtx, projectId, since);
+    return this.review.riskCandidates(this.tx, projectId, since);
   }
   setFlags(id: string, flags: Record<string, unknown>) {
-    return this.review.setFlags(this.mtx, id, flags);
+    return this.review.setFlags(this.tx, id, flags);
   }
 
   async externalIdOf(caseId: string) {
-    const c = await this.mtx
+    const c = await this.tx
       .selectFrom('cases')
       .select('external_id')
       .where('id', '=', caseId)
@@ -273,7 +273,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async paradataOf(interviewId: string, types: string[]) {
-    const rows = await this.mtx
+    const rows = await this.tx
       .selectFrom('interview_paradata')
       .select(['type', 'payload', 'at'])
       .where('interview_id', '=', interviewId)
@@ -288,7 +288,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async comments(interviewId: string) {
-    const rows = await this.mtx
+    const rows = await this.tx
       .selectFrom('review_comments as c')
       .leftJoin('users as u', 'u.id', 'c.author_id')
       .select([
@@ -321,8 +321,8 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
     body: string;
     authorId: string;
   }) {
-    await this.review.addComment(this.mtx, {
-      tenantId: this.tn,
+    await this.review.addComment(this.tx, {
+      tenantId: this.tenantId,
       interviewId: v.interviewId,
       variable: v.variable,
       body: v.body,
@@ -331,7 +331,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async comment(id: string) {
-    const c = await this.mtx
+    const c = await this.tx
       .selectFrom('review_comments')
       .select(['id', 'interview_id', 'resolved_at'])
       .where('id', '=', id)
@@ -346,7 +346,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async setResolved(id: string, at: Date | null) {
-    await this.mtx
+    await this.tx
       .updateTable('review_comments')
       .set({ resolved_at: at ? instant(at) : null })
       .where('id', '=', id)
@@ -361,7 +361,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
         Pick<Selectable<MssqlSchema['cases']>, 'id' | 'external_id' | 'status' | 'disposition'>
       >`
         SELECT id, external_id, status, disposition FROM cases WITH (UPDLOCK, ROWLOCK)
-        WHERE id = ${caseId} AND project_id = ${projectId}`.execute(this.mtx)
+        WHERE id = ${caseId} AND project_id = ${projectId}`.execute(this.tx)
     ).rows[0];
     return r
       ? {
@@ -374,7 +374,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async openInterviewsOfCase(caseId: string) {
-    const rows = await this.mtx
+    const rows = await this.tx
       .selectFrom('interviews')
       .select(['id', 'status', 'submitted_at'])
       .where('case_id', '=', caseId)
@@ -384,7 +384,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async closeCase(caseId: string, disposition: string, now: Date) {
-    await this.mtx
+    await this.tx
       .updateTable('cases')
       .set({
         status: 'finalised',
@@ -401,7 +401,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async setReviewStatus(id: string, status: string, userId: string, now: Date) {
-    await this.mtx
+    await this.tx
       .updateTable('interviews')
       .set({
         status,
@@ -414,15 +414,15 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   caseInProgress(caseId: string) {
-    return this.review.caseInProgress(this.mtx, caseId);
+    return this.review.caseInProgress(this.tx, caseId);
   }
 
   reopenCase(caseId: string) {
-    return this.review.reopenCase(this.mtx, caseId);
+    return this.review.reopenCase(this.tx, caseId);
   }
 
   setCaseDisposition(caseId: string, disposition: string | null) {
-    return this.review.setCaseDisposition(this.mtx, caseId, disposition);
+    return this.review.setCaseDisposition(this.tx, caseId, disposition);
   }
 
   async submitCounts(interviewId: string) {
@@ -431,12 +431,12 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
         (SELECT COUNT(*) FROM interview_paradata
           WHERE interview_id = ${interviewId} AND type = 'warning_confirmed') AS warnings,
         (SELECT COUNT(*) FROM entry_mismatches
-          WHERE second_interview_id = ${interviewId}) AS differences`.execute(this.mtx);
+          WHERE second_interview_id = ${interviewId}) AS differences`.execute(this.tx);
     return { warnings: res.rows[0]?.warnings ?? 0, differences: res.rows[0]?.differences ?? 0 };
   }
 
   async nextReviewSeq(interviewId: string) {
-    const r = await this.mtx
+    const r = await this.tx
       .selectFrom('interview_answer_events')
       .select(ksql<number>`COALESCE(MAX(seq), 0)`.as('n'))
       .where('interview_id', '=', interviewId)
@@ -446,7 +446,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async saveCorrection(id: string, v: Parameters<ReviewTx['saveCorrection']>[1]) {
-    await this.mtx
+    await this.tx
       .updateTable('interviews')
       .set({
         state: JSON.stringify(v.state),
@@ -461,7 +461,7 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   async returnedTo(projectId: string, userId: string) {
-    const rows = await this.review.returnedTo(this.mtx, projectId, userId);
+    const rows = await this.review.returnedTo(this.tx, projectId, userId);
     return rows.map((r) => ({
       id: r.id,
       externalId: r.external_id,
@@ -474,23 +474,28 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   }
 
   otherTexts(projectId: string, variable?: string) {
-    return this.review.otherTexts(this.mtx, projectId, variable);
+    return this.review.otherTexts(this.tx, projectId, variable);
   }
 
   codedTexts(projectId: string, variable?: string) {
-    return this.review.codedTexts(this.mtx, projectId, variable);
+    return this.review.codedTexts(this.tx, projectId, variable);
   }
 
   codesOf(projectId: string, variable: string) {
-    return this.review.codes(this.mtx, projectId, variable);
+    return this.review.codes(this.tx, projectId, variable);
   }
 
   saveCodeList(projectId: string, variable: string, codes: { code: number; label: string }[]) {
-    return this.review.saveCodeList(this.mtx, { tenantId: this.tn, projectId, variable, codes });
+    return this.review.saveCodeList(this.tx, {
+      tenantId: this.tenantId,
+      projectId,
+      variable,
+      codes,
+    });
   }
 
   async codeExists(projectId: string, variable: string, code: number) {
-    const ok = await this.mtx
+    const ok = await this.tx
       .selectFrom('open_codes')
       .select('id')
       .where('project_id', '=', projectId)
@@ -507,8 +512,8 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
     code: number | null;
     userId: string;
   }) {
-    return this.review.assignCode(this.mtx, {
-      tenantId: this.tn,
+    return this.review.assignCode(this.tx, {
+      tenantId: this.tenantId,
       projectId: v.projectId,
       variable: v.variable,
       texts: v.keys,

@@ -14,7 +14,7 @@ import { CasesService } from '../cases/cases.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { isUuid } from '../db/common.js';
-import type { CaseFull } from '../interviews/interviews-repo.js';
+import type { CaseFull } from '../cases/cases-views.js';
 import { fieldedIn, InterviewsService, type Writer } from '../interviews/interviews.service.js';
 import { heartbeat, LostClaim } from '../jobs/claims.js';
 import { JobsService } from '../jobs/jobs.service.js';

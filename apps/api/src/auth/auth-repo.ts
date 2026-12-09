@@ -1,4 +1,5 @@
 import { sql } from 'kysely';
+import { readJson } from '../db/mssql/json.js';
 import { Injectable } from '@nestjs/common';
 import { roleMatrix, withoutClosedProjects, type Role } from '@wansurvey/schema';
 import type { AuditEntry } from '../audit/audit.service.js';
@@ -8,6 +9,7 @@ import { randomToken, sha256Hex } from '../common/crypto.js';
 import type { AuthContext } from '../common/auth-context.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import { MssqlTxBase } from '../db/mssql/tx-base.js';
 import { IdentityStore, type SsoRow, type SsoValues } from './identity-store.mssql.js';
 import { SessionsStore } from './sessions-store.mssql.js';
 import type { AuthUserRow, UserTenant } from '../db/common.js';
@@ -243,17 +245,19 @@ function ended(s: LoadedSession, now: Date, idleMs: number): boolean {
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
-class MssqlAuthTx implements AuthTx {
+class MssqlAuthTx extends MssqlTxBase implements AuthTx {
   constructor(
-    private readonly tx: MssqlTx,
-    private readonly tenantId: string,
+    tx: MssqlTx,
+    tenantId: string,
     private readonly stores: {
       sessions: SessionsStore;
       identity: IdentityStore;
       audit: AuditStore;
       people: PeopleStore;
     },
-  ) {}
+  ) {
+    super(tx, tenantId);
+  }
 
   async credentials(userId: string): Promise<Credentials | null> {
     const u = await this.tx
@@ -428,7 +432,7 @@ class MssqlAuthTx implements AuthTx {
   async branding(): Promise<unknown> {
     const r = await this.tx.selectFrom('tenants').select('branding').executeTakeFirst();
     try {
-      return r ? JSON.parse(r.branding) : null;
+      return r ? readJson(r.branding) : null;
     } catch {
       return null;
     }
@@ -468,7 +472,7 @@ class MssqlAuthTx implements AuthTx {
           email: r.email,
           name: r.name,
           firstName: r.first_name,
-          languages: JSON.parse(r.languages) as string[],
+          languages: readJson<string[]>(r.languages),
           totpEnabled: !!r.totp_enabled,
           idCode: r.id_code,
           phoneExtension: r.phone_extension,

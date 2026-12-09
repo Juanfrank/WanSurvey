@@ -3,6 +3,7 @@ import type { AuditEntry } from '../audit/audit.service.js';
 import { AuditStore } from '../audit/audit-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import { MssqlTxBase } from '../db/mssql/tx-base.js';
 import { TeamsStore, type Team } from './teams-store.mssql.js';
 
 /**
@@ -37,13 +38,15 @@ export interface TeamsRepo {
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
-class MssqlTeamsTx implements TeamsTx {
+class MssqlTeamsTx extends MssqlTxBase implements TeamsTx {
   constructor(
-    private readonly tx: MssqlTx,
-    private readonly tenantId: string,
+    tx: MssqlTx,
+    tenantId: string,
     private readonly store: TeamsStore,
     private readonly auditStore: AuditStore,
-  ) {}
+  ) {
+    super(tx, tenantId);
+  }
 
   list() {
     return this.store.list(this.tx);

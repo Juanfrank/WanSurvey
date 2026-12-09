@@ -7,54 +7,34 @@ import type { AuditEntry } from '../audit/audit.service.js';
 import { AuditStore } from '../audit/audit-store.mssql.js';
 import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
+import { MssqlTxBase } from '../db/mssql/tx-base.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { instant } from '../db/mssql/instant.js';
-import type { ProjectView } from '../projects/org-repo.js';
+import { parseProject } from '../projects/projects-store.mssql.js';
+import { toProjectView, type ProjectView } from '../projects/projects-views.js';
 import { CasesStore } from './cases-store.mssql.js';
 import { idOrder } from '../db/mssql/order.js';
 import { OPEN_STATUSES, refreshDue, refreshDueOf } from './due.js';
 import { readJson } from '../db/mssql/json.js';
+import {
+  toCaseRow,
+  toRuleView,
+  type Assignee,
+  type CaseRowView,
+  type ContactView,
+  type FieldLoad,
+  type FieldView,
+  type GoalView,
+  type RuleView,
+} from './cases-views.js';
 import { low, lowOrNull } from '../common/text.js';
+export type { Assignee, CaseRowView, ContactView, FieldLoad, FieldView, GoalView, RuleView };
 
 /**
  * The database side of cases (the pattern of `auth/auth-repo.ts`): the implementation uses
  * `CasesStore` and direct queries. The rules (who may see, assign, claim, what a share-out
  * does) stay in the services, written once. Rows come out camelCase with lower-case ids.
  */
-export interface CaseRowView {
-  id: string;
-  externalId: string;
-  sample: Record<string, unknown>;
-  samplePii: string | null;
-  questionnaireId: string | null;
-  status: string;
-  disposition: string | null;
-  attempts: number;
-  assignedAt: Date | null;
-  priority: number;
-  modePreference: string | null;
-  assignedTo: string | null;
-  assignedName: string | null;
-  checkedOutAt: Date | null;
-  anonymisedAt: Date | null;
-  updatedAt: Date;
-  selectionRole: string | null;
-  substituteFor: string | null;
-  inclusionProb: number | null;
-  baseWeight: number | null;
-  /** When the case expires by the project's deadline (`due.ts`); null: it has none. */
-  dueAt: Date | null;
-  /** When the case is due for a callback or appointment, if it is. */
-  nextContactAt: Date | null;
-  /** An interview of the case was sent back to its interviewer for corrections. */
-  returned: boolean;
-  /**
-   * Where the case's latest submitted interview stands in review: pending (submitted, in review
-   * or resubmitted), approved, returned or rejected; null without one.
-   */
-  review: 'pending' | 'approved' | 'returned' | 'rejected' | null;
-}
-
 /** Which cases: always one project; the rest narrows. */
 export interface CaseQuery {
   projectId: string;
@@ -78,19 +58,6 @@ export interface CaseQuery {
   noAttempt?: boolean;
 }
 
-/** Per person, the field figures of the workload table. */
-export interface FieldLoad {
-  userId: string;
-  /** Open cases past their deadline (0 when the project sets none). */
-  overdue: number;
-  /** Open cases with a callback or appointment booked, theirs or on cases they hold. */
-  callbacks: number;
-  /** Complete interviews submitted today (project time zone), rejected ones aside. */
-  completesToday: number;
-  /** Their latest call or interview in the project. */
-  lastContactAt: Date | null;
-}
-
 export interface CaseOrder {
   /**
    * `todo`: what an interviewer should do first — returned interviews, callbacks and
@@ -98,53 +65,6 @@ export interface CaseOrder {
    */
   by: 'externalId' | 'priority' | 'updatedAt' | 'todo';
   dir: 'asc' | 'desc';
-}
-
-export interface Assignee {
-  userId: string;
-  name: string;
-  email: string;
-  roles: string[];
-}
-
-export interface ContactView {
-  id: string;
-  type: string;
-  value: string;
-  label: string | null;
-  valid: boolean;
-  /** The consent record as stored (JSON, `{}` when none), not checked here. */
-  consent: unknown;
-  lat: number | null;
-  lng: number | null;
-  geocodeQuality: string | null;
-}
-
-export interface RuleView {
-  id: string;
-  userId: string;
-  questionnaireId: string | null;
-  name: string | null;
-  filter: string | null;
-  quota: number | null;
-  active: boolean;
-  kind: string;
-  createdAt: Date;
-}
-
-export interface GoalView {
-  userId: string | null;
-  frequency: string;
-  startsOn: string;
-  endsOn: string;
-  target: number;
-}
-
-export interface FieldView {
-  name: string;
-  label: string | null;
-  type: string;
-  pii: boolean;
 }
 
 export interface CasesTx {
@@ -405,12 +325,14 @@ const REVIEW = ksql<string | null>`(SELECT TOP 1 CASE
     ('submitted', 'in_review', 'resubmitted', 'approved', 'returned', 'rejected')
   ORDER BY COALESCE(rv.submitted_at, rv.started_at) DESC, rv.id)`;
 
-export class MssqlCasesTx implements CasesTx {
+export class MssqlCasesTx extends MssqlTxBase implements CasesTx {
   constructor(
-    private readonly tx: MssqlTx,
-    private readonly tenantId: string,
+    tx: MssqlTx,
+    tenantId: string,
     private readonly store: CasesStore,
-  ) {}
+  ) {
+    super(tx, tenantId);
+  }
 
   connection() {
     return { tx: this.tx, tenantId: this.tenantId };
@@ -422,21 +344,7 @@ export class MssqlCasesTx implements CasesTx {
       .selectAll()
       .where('id', '=', projectId)
       .executeTakeFirst();
-    return r
-      ? {
-          id: low(r.id),
-          tenantId: low(r.tenant_id),
-          name: r.name,
-          code: r.code,
-          status: r.status,
-          modesEnabled: readJson<string[]>(r.modes_enabled),
-          timezone: r.timezone,
-          languages: readJson<string[]>(r.languages),
-          settings: readJson(r.settings),
-          logoUpdatedAt: r.logo_updated_at,
-          createdAt: r.created_at,
-        }
-      : null;
+    return r ? toProjectView(parseProject(r)) : null;
   }
 
   async piiFields(projectId: string) {
@@ -657,32 +565,7 @@ export class MssqlCasesTx implements CasesTx {
       .orderBy('c.id');
     if (page) query = query.offset(page.offset).fetch(page.limit);
     const rows = await query.execute();
-    return rows.map((r) => ({
-      id: low(r.id),
-      externalId: r.external_id,
-      sample: readJson<Record<string, unknown>>(r.sample),
-      samplePii: r.sample_pii,
-      questionnaireId: lowOrNull(r.questionnaire_id),
-      status: r.status,
-      disposition: r.disposition,
-      attempts: r.attempts,
-      assignedAt: r.assigned_at,
-      priority: r.priority,
-      modePreference: r.mode_preference,
-      assignedTo: lowOrNull(r.assigned_to),
-      assignedName: r.assigned_name,
-      checkedOutAt: r.checked_out_at,
-      anonymisedAt: r.anonymised_at,
-      updatedAt: r.updated_at,
-      selectionRole: r.selection_role,
-      substituteFor: lowOrNull(r.substitute_for),
-      inclusionProb: r.inclusion_prob,
-      baseWeight: r.base_weight,
-      dueAt: r.due_at,
-      nextContactAt: r.next_contact_at,
-      returned: Boolean(r.returned),
-      review: (r.review ?? null) as CaseRowView['review'],
-    }));
+    return rows.map(toCaseRow);
   }
 
   async countCases(q: CaseQuery) {
@@ -1069,30 +952,6 @@ export class MssqlCasesTx implements CasesTx {
     return rows.map((r) => ({ userId: lowOrNull(r.assigned_to), n: r.n }));
   }
 
-  private rule(r: {
-    id: string;
-    user_id: string;
-    questionnaire_id: string | null;
-    name: string | null;
-    filter: string | null;
-    quota: number | null;
-    active: boolean;
-    kind: string;
-    created_at: Date;
-  }): RuleView {
-    return {
-      id: low(r.id),
-      userId: low(r.user_id),
-      questionnaireId: lowOrNull(r.questionnaire_id),
-      name: r.name,
-      filter: r.filter,
-      quota: r.quota,
-      active: !!r.active,
-      kind: r.kind,
-      createdAt: r.created_at,
-    };
-  }
-
   async rules(
     projectId: string,
     opts: { ruleId?: string; questionnaireId?: string; activeOnly?: boolean } = {},
@@ -1124,7 +983,7 @@ export class MssqlCasesTx implements CasesTx {
         ]),
       );
     const rows = await q.orderBy('a.created_at').orderBy('a.id').execute();
-    return rows.map((r) => ({ ...this.rule(r), userName: r.user_name }));
+    return rows.map((r) => ({ ...toRuleView(r), userName: r.user_name }));
   }
 
   async createRule(v: Parameters<CasesTx['createRule']>[0]) {
@@ -1150,7 +1009,7 @@ export class MssqlCasesTx implements CasesTx {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
-    return this.rule(r);
+    return toRuleView(r);
   }
 
   async updateRule(projectId: string, id: string, patch: Parameters<CasesTx['updateRule']>[2]) {
@@ -1176,7 +1035,7 @@ export class MssqlCasesTx implements CasesTx {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
-    return this.rule(r);
+    return toRuleView(r);
   }
 
   async deleteRule(projectId: string, id: string) {

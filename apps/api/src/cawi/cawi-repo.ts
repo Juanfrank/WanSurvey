@@ -15,6 +15,18 @@ import {
 } from '../interviews/interviews-repo.js';
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
 import { CawiStore, type InvitationRow } from './cawi-store.mssql.js';
+import {
+  toInvitation,
+  toOpenLink,
+  toWaveView,
+  type InvitationView,
+  type OpenLinkView,
+  type SuppressionView,
+  type TargetView,
+  type WaveCount,
+  type WaveView,
+} from './cawi-views.js';
+export type { InvitationView, OpenLinkView, SuppressionView, TargetView, WaveCount, WaveView };
 import { readJson } from '../db/mssql/json.js';
 import { low, lowOrNull } from '../common/text.js';
 
@@ -22,82 +34,6 @@ import { low, lowOrNull } from '../common/text.js';
 export interface LinkPage {
   limit: number;
   after?: { externalId: string; id: string };
-}
-
-/**
- * The database side of web surveys and their e-mail, whichever engine runs (the pattern of
- * `auth/auth-repo.ts`). A transaction here is also an `InterviewsTx`: the respondent runs the
- * interview runtime with the link's token instead of a sign-in.
- */
-export interface InvitationView {
-  id: string;
-  tenantId: string;
-  projectId: string;
-  questionnaireId: string;
-  waveId: string | null;
-  caseId: string | null;
-  contactId: string | null;
-  email: string | null;
-  tokenHash: string;
-  tokenEnc: string;
-  language: string;
-  status: string;
-  sendAttempts: number;
-  queuedAt: Date;
-  sentAt: Date | null;
-  deliveredAt: Date | null;
-  bouncedAt: Date | null;
-  bounceType: string | null;
-  openedAt: Date | null;
-  clickedAt: Date | null;
-  startedAt: Date | null;
-  completedAt: Date | null;
-  remindersSent: number;
-  lastReminderAt: Date | null;
-  leaseUntil: Date | null;
-  lastError: string | null;
-  interviewId: string | null;
-  /** After it the link no longer opens the survey; null: it does not expire. */
-  expiresAt: Date | null;
-  /** Withdrawn by project staff: the link no longer opens the survey. */
-  revokedAt: Date | null;
-  /** The project is closed or archived (read with the locked link): the survey no longer opens. */
-  projectClosed?: boolean;
-  /** The project is still a draft: the survey does not open yet (ADR 0003). */
-  projectDraft?: boolean;
-}
-export interface WaveView {
-  id: string;
-  tenantId: string;
-  projectId: string;
-  questionnaireId: string;
-  name: string;
-  status: string;
-  channel: string;
-  filter: string | null;
-  reminderDays: number[];
-  sendAt: Date | null;
-  bouncesToCati: boolean;
-  createdBy: string | null;
-  createdAt: Date;
-  sentAt: Date | null;
-  linksExpireAt: Date | null;
-}
-export interface SuppressionView {
-  id: string;
-  tenantId: string;
-  email: string;
-  reason: string;
-  createdAt: Date;
-}
-export interface OpenLinkView {
-  id: string;
-  tenantId: string;
-  projectId: string;
-  questionnaireId: string;
-  slug: string;
-  active: boolean;
-  createdAt: Date;
 }
 
 export type InvitationPatch = Partial<
@@ -132,29 +68,6 @@ export interface NewInvitationRow {
   tokenHash: string;
   tokenEnc: string;
   language: string;
-}
-
-export interface WaveCount {
-  waveId: string;
-  total: number;
-  queued: number;
-  sent: number;
-  delivered: number;
-  opened: number;
-  clicked: number;
-  started: number;
-  completed: number;
-  bounced: number;
-  suppressed: number;
-  failed: number;
-  reminders: number;
-}
-
-export interface TargetView {
-  state: string;
-  successorId: string | null;
-  versionId: string | null;
-  version: number | null;
 }
 
 export interface CawiTx extends InterviewsTx {
@@ -355,92 +268,19 @@ export interface CawiRepo {
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
-function toInvitation(r: InvitationRow & { project_status?: string }): InvitationView {
-  return {
-    id: low(r.id),
-    tenantId: low(r.tenant_id),
-    projectId: low(r.project_id),
-    questionnaireId: low(r.questionnaire_id),
-    waveId: lowOrNull(r.wave_id),
-    caseId: lowOrNull(r.case_id),
-    contactId: lowOrNull(r.contact_id),
-    // Sealed (M11); a row the store has opened already stays as it is.
-    email: contactSeal.openOrNull('invitations.email', r.tenant_id, r.email),
-    tokenHash: r.token_hash,
-    tokenEnc: r.token_enc,
-    language: r.language,
-    status: r.status,
-    sendAttempts: r.send_attempts,
-    queuedAt: r.queued_at,
-    sentAt: r.sent_at,
-    deliveredAt: r.delivered_at,
-    bouncedAt: r.bounced_at,
-    bounceType: r.bounce_type,
-    openedAt: r.opened_at,
-    clickedAt: r.clicked_at,
-    startedAt: r.started_at,
-    completedAt: r.completed_at,
-    remindersSent: r.reminders_sent,
-    lastReminderAt: r.last_reminder_at,
-    leaseUntil: r.lease_until,
-    lastError: r.last_error,
-    interviewId: lowOrNull(r.interview_id),
-    expiresAt: r.expires_at,
-    revokedAt: r.revoked_at,
-    ...(r.project_status !== undefined
-      ? {
-          projectClosed: isClosedStatus(r.project_status),
-          projectDraft: r.project_status === 'draft',
-        }
-      : {}),
-  };
-}
-
-function toWave(r: Record<string, unknown>): WaveView {
-  const g = (k: string) => r[k] as never;
-  return {
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    questionnaireId: low(r.questionnaire_id as string),
-    name: g('name'),
-    status: g('status'),
-    channel: g('channel'),
-    filter: g('filter'),
-    reminderDays: readJson<number[]>(r.reminder_days as string),
-    sendAt: g('send_at'),
-    bouncesToCati: !!r.bounces_to_cati,
-    createdBy: lowOrNull((r.created_by as string | null) ?? null),
-    createdAt: g('created_at'),
-    sentAt: g('sent_at'),
-    linksExpireAt: (r.links_expire_at as Date | null) ?? null,
-  };
-}
-
-const toOpenLink = (r: Record<string, unknown>): OpenLinkView =>
-  ({
-    id: low(r.id as string),
-    tenantId: low(r.tenant_id as string),
-    projectId: low(r.project_id as string),
-    questionnaireId: low(r.questionnaire_id as string),
-    slug: r.slug,
-    active: !!r.active,
-    createdAt: r.created_at,
-  }) as unknown as OpenLinkView;
-
 export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   constructor(
-    private readonly mctx: MssqlTx,
-    private readonly mten: string,
+    tx: MssqlTx,
+    tenantId: string,
     cstore: CasesStore,
     istore: InterviewsStore,
     private readonly cawi: CawiStore,
   ) {
-    super(mctx, mten, cstore, istore);
+    super(tx, tenantId, cstore, istore);
   }
 
   async projectLanguages(projectId: string) {
-    const p = await this.mctx
+    const p = await this.tx
       .selectFrom('projects')
       .select('languages')
       .where('id', '=', projectId)
@@ -449,7 +289,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async ownTemplates(projectId: string) {
-    const rows = await this.cawi.templates(this.mctx, projectId);
+    const rows = await this.cawi.templates(this.tx, projectId);
     return rows.map((r) => ({
       kind: r.kind,
       language: r.language,
@@ -463,11 +303,11 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     userId: string,
     v: { kind: string; language: string; subject: string; body: string },
   ) {
-    return this.cawi.saveTemplate(this.mctx, { tenantId: this.mten, projectId, userId, ...v });
+    return this.cawi.saveTemplate(this.tx, { tenantId: this.tenantId, projectId, userId, ...v });
   }
 
   async template(projectId: string, kind: string, language: string) {
-    const t = await this.mctx
+    const t = await this.tx
       .selectFrom('email_templates')
       .select(['subject', 'body'])
       .where('project_id', '=', projectId)
@@ -478,7 +318,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async hasQuestionnaire(projectId: string, questionnaireId: string) {
-    const q = await this.mctx
+    const q = await this.tx
       .selectFrom('questionnaires')
       .select('id')
       .where('id', '=', questionnaireId)
@@ -488,8 +328,8 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async insertWave(v: Parameters<CawiTx['insertWave']>[0]) {
-    const id = await this.cawi.createWave(this.mctx, {
-      tenantId: this.mten,
+    const id = await this.cawi.createWave(this.tx, {
+      tenantId: this.tenantId,
       projectId: v.projectId,
       questionnaireId: v.questionnaireId,
       name: v.name,
@@ -505,13 +345,13 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async waves(projectId: string) {
-    const rows = await this.mctx
+    const rows = await this.tx
       .selectFrom('waves')
       .selectAll()
       .where('project_id', '=', projectId)
       .orderBy('created_at', 'desc')
       .execute();
-    return rows.map((r) => toWave(r as never));
+    return rows.map((r) => toWaveView(r));
   }
 
   async waveCounts(projectId: string) {
@@ -541,7 +381,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
         COALESCE(SUM(reminders_sent), 0) AS reminders
       FROM invitations
       WHERE project_id = ${projectId} AND wave_id IS NOT NULL
-      GROUP BY wave_id`.execute(this.mctx);
+      GROUP BY wave_id`.execute(this.tx);
     return res.rows.map((r) => ({
       waveId: low(r.wave_id),
       total: Number(r.total),
@@ -560,7 +400,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async waveChannel(projectId: string, waveId: string) {
-    const w = await this.mctx
+    const w = await this.tx
       .selectFrom('waves')
       .select('channel')
       .where('id', '=', waveId)
@@ -570,22 +410,18 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async lockWave(projectId: string, waveId: string) {
-    const w = await this.cawi.lockWave(this.mctx, waveId);
+    const w = await this.cawi.lockWave(this.tx, waveId);
     if (!w || low(w.project_id) !== projectId) return null;
-    return toWave({ ...w, reminder_days: JSON.stringify(w.reminder_days) });
+    return toWaveView(w);
   }
 
   async wave(id: string) {
-    const w = await this.mctx
-      .selectFrom('waves')
-      .selectAll()
-      .where('id', '=', id)
-      .executeTakeFirst();
-    return w ? toWave(w) : null;
+    const w = await this.tx.selectFrom('waves').selectAll().where('id', '=', id).executeTakeFirst();
+    return w ? toWaveView(w) : null;
   }
 
   async setWaveStatus(id: string, status: 'sending' | 'sent') {
-    await this.mctx
+    await this.tx
       .updateTable('waves')
       .set({ status, sent_at: ksql<Date>`SYSDATETIMEOFFSET()` })
       .where('id', '=', id)
@@ -603,7 +439,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       WHERE project_id = ${projectId}
         AND (questionnaire_id IS NULL OR questionnaire_id = ${questionnaireId})
         AND status IN ('fresh', 'assigned')
-      ORDER BY external_id`.execute(this.mctx);
+      ORDER BY external_id`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       sample: readJson(r.sample),
@@ -618,7 +454,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     // A case's contacts are all in one chunk, oldest first.
     const out: { id: string; caseId: string; value: string; consent: unknown }[] = [];
     for (let i = 0; i < caseIds.length; i += 1000) {
-      const rows = await this.mctx
+      const rows = await this.tx
         .selectFrom('contacts')
         .select(['id', 'case_id', 'value', 'consent'])
         .where('case_id', 'in', caseIds.slice(i, i + 1000))
@@ -630,7 +466,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
         out.push({
           id: low(r.id),
           caseId: low(r.case_id),
-          value: contactSeal.open('contacts.value', this.mten, r.value),
+          value: contactSeal.open('contacts.value', this.tenantId, r.value),
           consent: readJson(r.consent),
         });
     }
@@ -640,7 +476,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   async phoneContacts(caseIds: string[]) {
     const out: { id: string; caseId: string; value: string; consent: unknown }[] = [];
     for (let i = 0; i < caseIds.length; i += 1000) {
-      const rows = await this.mctx
+      const rows = await this.tx
         .selectFrom('contacts')
         .select(['id', 'case_id', 'value', 'consent'])
         .where('case_id', 'in', caseIds.slice(i, i + 1000))
@@ -652,7 +488,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
         out.push({
           id: low(r.id),
           caseId: low(r.case_id),
-          value: contactSeal.open('contacts.value', this.mten, r.value),
+          value: contactSeal.open('contacts.value', this.tenantId, r.value),
           consent: readJson(r.consent),
         });
     }
@@ -661,10 +497,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
 
   async suppressedHashes() {
     // A row not sealed yet has no hash: it is made from its plain value.
-    const rows = await this.mctx
-      .selectFrom('suppressions')
-      .select(['email', 'email_hash'])
-      .execute();
+    const rows = await this.tx.selectFrom('suppressions').select(['email', 'email_hash']).execute();
     return new Set(rows.map((r) => r.email_hash ?? contactSeal.hash(r.email)));
   }
 
@@ -672,8 +505,8 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     // Rows of one wave share its questionnaire and project.
     const first = rows[0];
     if (!first) return;
-    await this.cawi.addInvitations(this.mctx, {
-      tenantId: this.mten,
+    await this.cawi.addInvitations(this.tx, {
+      tenantId: this.tenantId,
       projectId: first.projectId,
       questionnaireId: first.questionnaireId,
       waveId: first.waveId,
@@ -707,14 +540,14 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       SELECT TOP (${page.limit}) i.id, i.token_enc, i.case_external_id AS external_id,
         i.started_at, i.completed_at, i.expires_at, i.revoked_at
       FROM invitations i
-      WHERE i.tenant_id = ${this.mten} AND i.wave_id = ${waveId} AND i.project_id = ${projectId}
+      WHERE i.tenant_id = ${this.tenantId} AND i.wave_id = ${waveId} AND i.project_id = ${projectId}
         ${
           after
             ? ksql`AND i.case_external_id >= ${after.externalId}
                 AND (i.case_external_id > ${after.externalId} OR i.id > ${after.id})`
             : ksql``
         }
-      ORDER BY i.case_external_id, i.id`.execute(this.mctx);
+      ORDER BY i.case_external_id, i.id`.execute(this.tx);
     return res.rows.map((r) => ({
       id: low(r.id),
       tokenEnc: r.token_enc,
@@ -727,7 +560,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async setLinkExpiry(waveId: string, id: string, expiresAt: Date | null) {
-    const r = await this.mctx
+    const r = await this.tx
       .updateTable('invitations')
       .set({ expires_at: expiresAt ? instant(expiresAt) : null })
       .where('id', '=', id)
@@ -743,12 +576,12 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       SET revoked_at = COALESCE(revoked_at, SYSDATETIMEOFFSET()),
         revoked_by = COALESCE(revoked_by, ${userId}),
         status = CASE WHEN status = 'queued' THEN 'revoked' ELSE status END
-      WHERE id = ${id} AND wave_id = ${waveId}`.execute(this.mctx);
+      WHERE id = ${id} AND wave_id = ${waveId}`.execute(this.tx);
     return Number(r.numAffectedRows ?? 0) > 0;
   }
 
   async suppressionList() {
-    const rows = await this.mctx
+    const rows = await this.tx
       .selectFrom('suppressions')
       .selectAll()
       .orderBy('created_at', 'desc')
@@ -757,14 +590,14 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     return rows.map((r) => ({
       id: low(r.id),
       tenantId: low(r.tenant_id),
-      email: contactSeal.open('suppressions.email', this.mten, r.email),
+      email: contactSeal.open('suppressions.email', this.tenantId, r.email),
       reason: r.reason,
       createdAt: r.created_at,
     }));
   }
 
   async openLinkOf(projectId: string) {
-    const l = await this.mctx
+    const l = await this.tx
       .selectFrom('open_links')
       .selectAll()
       .where('project_id', '=', projectId)
@@ -773,7 +606,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async updateOpenLink(id: string, patch: { active: boolean; questionnaireId?: string }) {
-    await this.mctx
+    await this.tx
       .updateTable('open_links')
       .set({
         active: patch.active,
@@ -784,13 +617,13 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async insertOpenLink(v: Parameters<CawiTx['insertOpenLink']>[0]) {
-    const id = await this.cawi.createOpenLink(this.mctx, {
-      tenantId: this.mten,
+    const id = await this.cawi.createOpenLink(this.tx, {
+      tenantId: this.tenantId,
       projectId: v.projectId,
       questionnaireId: v.questionnaireId,
       slug: v.slug,
     });
-    if (!v.active) await this.cawi.setOpenLinkActive(this.mctx, id, false);
+    if (!v.active) await this.cawi.setOpenLinkActive(this.tx, id, false);
   }
 
   async openLinkTarget(id: string) {
@@ -812,7 +645,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
         SELECT TOP 1 id, version FROM questionnaire_versions
         WHERE questionnaire_id = q.id AND status = 'published' ORDER BY version DESC
       ) v
-      WHERE l.id = ${id}`.execute(this.mctx);
+      WHERE l.id = ${id}`.execute(this.tx);
     const r = res.rows[0];
     return r
       ? {
@@ -833,13 +666,13 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     await ksql`
       INSERT INTO invitations (id, tenant_id, project_id, questionnaire_id, token_hash,
         token_enc, language, status, sent_at)
-      VALUES (${id}, ${this.mten}, ${v.projectId}, ${v.questionnaireId}, ${v.tokenHash},
-        ${v.tokenEnc}, ${v.language}, 'sent', SYSDATETIMEOFFSET())`.execute(this.mctx);
+      VALUES (${id}, ${this.tenantId}, ${v.projectId}, ${v.questionnaireId}, ${v.tokenHash},
+        ${v.tokenEnc}, ${v.language}, 'sent', SYSDATETIMEOFFSET())`.execute(this.tx);
     return id;
   }
 
   async leaseBatch(now: Date, limit: number, leaseUntil: Date, owner: string) {
-    const taken = await this.cawi.lease(this.mctx, {
+    const taken = await this.cawi.lease(this.tx, {
       now,
       limit,
       leaseMs: leaseUntil.getTime() - now.getTime(),
@@ -858,7 +691,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     now: Date,
     leaseUntil: Date,
   ) {
-    return this.cawi.claimSend(this.mctx, {
+    return this.cawi.claimSend(this.tx, {
       id,
       owner,
       kind,
@@ -868,32 +701,32 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   markSent(id: string, owner: string, kind: 'invitation' | 'reminder', at: Date) {
-    return this.cawi.markSent(this.mctx, id, kind, { owner, at });
+    return this.cawi.markSent(this.tx, id, kind, { owner, at });
   }
 
   markFailed(id: string, owner: string, error: string, maxAttempts: number) {
-    return this.cawi.markFailed(this.mctx, id, error, maxAttempts, { owner });
+    return this.cawi.markFailed(this.tx, id, error, maxAttempts, { owner });
   }
 
   releaseLeases(ids: string[], owner: string, suppress = false) {
-    return this.cawi.releaseLeases(this.mctx, { ids, owner, suppress });
+    return this.cawi.releaseLeases(this.tx, { ids, owner, suppress });
   }
 
   async markWavesSent() {
     // An invitation whose link expired before it went out is not sent any more: it leaves the queue.
     await ksql`
       UPDATE invitations SET status = 'expired'
-      WHERE status = 'queued' AND expires_at <= SYSDATETIMEOFFSET()`.execute(this.mctx);
+      WHERE status = 'queued' AND expires_at <= SYSDATETIMEOFFSET()`.execute(this.tx);
     await ksql`
       UPDATE waves SET status = 'sent'
       WHERE status = 'sending' AND NOT EXISTS (
         SELECT 1 FROM invitations i WHERE i.wave_id = waves.id AND i.status = 'queued')`.execute(
-      this.mctx,
+      this.tx,
     );
   }
 
   async isSuppressed(email: string) {
-    const s = await this.mctx
+    const s = await this.tx
       .selectFrom('suppressions')
       .select('id')
       .where((eb) =>
@@ -933,27 +766,27 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
     // Nothing to change: a key can be present with undefined, which Object.values does not type.
     const given: unknown[] = Object.values(patch);
     if (given.every((v) => v === undefined)) return;
-    await this.mctx.updateTable('invitations').set(set).where('id', '=', id).execute();
+    await this.tx.updateTable('invitations').set(set).where('id', '=', id).execute();
   }
 
   async lockInvitation(id: string) {
     // A link's project always exists (foreign key), so its status is never NULL.
     const res = await ksql<InvitationRow & { project_status: string }>`
       SELECT i.*, (SELECT p.status FROM projects p WHERE p.id = i.project_id) AS project_status
-      FROM invitations i WITH (UPDLOCK, ROWLOCK) WHERE i.id = ${id}`.execute(this.mctx);
+      FROM invitations i WITH (UPDLOCK, ROWLOCK) WHERE i.id = ${id}`.execute(this.tx);
     return res.rows[0] ? toInvitation(res.rows[0]) : null;
   }
 
   suppress(email: string, reason: string) {
-    return this.cawi.suppress(this.mctx, {
-      tenantId: this.mten,
+    return this.cawi.suppress(this.tx, {
+      tenantId: this.tenantId,
       email,
       reason: reason as 'hard_bounce' | 'complaint' | 'unsubscribe',
     });
   }
 
   async hasCaseEvent(caseId: string, type: string) {
-    const r = await this.mctx
+    const r = await this.tx
       .selectFrom('case_events')
       .select('id')
       .where('case_id', '=', caseId)
@@ -963,13 +796,13 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async markBounced(caseId: string, toCati: boolean) {
-    const c = await this.mctx
+    const c = await this.tx
       .selectFrom('cases')
       .select('status')
       .where('id', '=', caseId)
       .executeTakeFirst();
     if (!c || c.status === 'finalised' || c.status === 'withdrawn') return false;
-    await this.mctx
+    await this.tx
       .updateTable('cases')
       .set({
         disposition: 'EMAIL_BOUNCED',
@@ -998,7 +831,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async caseStatusOf(caseId: string) {
-    const c = await this.mctx
+    const c = await this.tx
       .selectFrom('cases')
       .select('status')
       .where('id', '=', caseId)
@@ -1015,12 +848,12 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
             + ISNULL(DATALENGTH(new_value), 0)), 0)
           FROM interview_answer_events WHERE interview_id = ${interviewId})
         + (SELECT ISNULL(SUM(CAST(DATALENGTH(payload) AS bigint)), 0)
-          FROM interview_paradata WHERE interview_id = ${interviewId}) AS bytes`.execute(this.mctx);
+          FROM interview_paradata WHERE interview_id = ${interviewId}) AS bytes`.execute(this.tx);
     return Number(res.rows[0]?.bytes ?? 0) / 2;
   }
 
   async logo(projectId: string) {
-    const l = await this.mctx
+    const l = await this.tx
       .selectFrom('project_logos')
       .select(['content_type', 'image'])
       .where('project_id', '=', projectId)
@@ -1029,16 +862,16 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async formatLocale() {
-    const t = await this.mctx
+    const t = await this.tx
       .selectFrom('tenants')
       .select('format_locale')
-      .where('id', '=', this.mten)
+      .where('id', '=', this.tenantId)
       .executeTakeFirst();
     return t?.format_locale ?? null;
   }
 
   async setInterviewContext(id: string, context: unknown) {
-    await this.mctx
+    await this.tx
       .updateTable('interviews')
       .set({ context: JSON.stringify(context) })
       .where('id', '=', id)
@@ -1046,7 +879,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async casePiping(caseId: string) {
-    const c = await this.mctx
+    const c = await this.tx
       .selectFrom('cases')
       .select(['sample', 'sample_pii'])
       .where('id', '=', caseId)
@@ -1055,7 +888,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async startCase(caseId: string) {
-    await this.mctx
+    await this.tx
       .updateTable('cases')
       .set({ status: 'in_progress', updated_at: ksql<Date>`SYSDATETIMEOFFSET()` })
       .where('id', '=', caseId)
@@ -1064,7 +897,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async startInvitation(id: string, interviewId: string) {
-    await this.mctx
+    await this.tx
       .updateTable('invitations')
       .set({
         interview_id: interviewId,
@@ -1075,7 +908,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async completeInvitation(interviewId: string) {
-    await this.mctx
+    await this.tx
       .updateTable('invitations')
       .set({ status: 'completed', completed_at: ksql<Date>`SYSDATETIMEOFFSET()` })
       .where('interview_id', '=', interviewId)
@@ -1083,7 +916,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async questionnaireState(id: string) {
-    const q = await this.mctx
+    const q = await this.tx
       .selectFrom('questionnaires')
       .select(['state', 'successor_id'])
       .where('id', '=', id)
@@ -1105,7 +938,7 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
         SELECT TOP 1 id, version FROM questionnaire_versions
         WHERE questionnaire_id = q.id AND status = 'published' ORDER BY version DESC
       ) v
-      WHERE q.id = ${questionnaireId} AND q.project_id = ${projectId}`.execute(this.mctx);
+      WHERE q.id = ${questionnaireId} AND q.project_id = ${projectId}`.execute(this.tx);
     const r = res.rows[0];
     return r
       ? {

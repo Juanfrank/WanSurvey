@@ -3,7 +3,7 @@ import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import { Engine } from '../db/engine.js';
-import type { MssqlTx } from '../db/mssql/database.js';
+import { MssqlTxBase } from '../db/mssql/tx-base.js';
 import { readJson } from '../db/mssql/json.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { low } from '../common/text.js';
@@ -144,12 +144,7 @@ function toResponse(r: ResponseRow): ResponseView {
   };
 }
 
-export class MssqlFeedbackTx implements FeedbackTx {
-  constructor(
-    private readonly tx: MssqlTx,
-    private readonly tenant: string,
-  ) {}
-
+export class MssqlFeedbackTx extends MssqlTxBase implements FeedbackTx {
   async points(projectId: string) {
     const rows = await this.tx
       .selectFrom('feedback_points')
@@ -177,7 +172,7 @@ export class MssqlFeedbackTx implements FeedbackTx {
       .insertInto('feedback_points')
       .values({
         id,
-        tenant_id: this.tenant,
+        tenant_id: this.tenantId,
         project_id: v.projectId,
         name: v.name,
         question: JSON.stringify(v.question),
@@ -295,7 +290,7 @@ export class MssqlFeedbackTx implements FeedbackTx {
       .insertInto('feedback_responses')
       .values({
         id,
-        tenant_id: this.tenant,
+        tenant_id: this.tenantId,
         point_id: v.pointId,
         score: v.score,
         channel: v.channel,

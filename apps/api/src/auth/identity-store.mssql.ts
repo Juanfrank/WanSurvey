@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readJson } from '../db/mssql/json.js';
 import { must } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { instant } from '../db/mssql/instant.js';
@@ -115,7 +116,7 @@ export class IdentityStore {
           enabled: !!r.enabled,
           enforceSso: !!r.enforce_sso,
           autoProvision: !!r.auto_provision,
-          allowedDomains: JSON.parse(r.allowed_domains) as string[],
+          allowedDomains: readJson<string[]>(r.allowed_domains),
           updatedAt: r.updated_at,
         }
       : null;
