@@ -17,6 +17,7 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Three more load tests** (`load/`, k6): `smoke.js` runs one telephone interviewer, one tablet and one web respondent a few times and fails on any error, to check a deployment; `spike.js` plays an invitation mailing (web respondents from 5 to 150 a second in ten seconds) while every telephone interviewer signs in, then a minute of recovery; `field-day.js` runs CATI, CAPI and CAWI together in one run against the same database. What each person does now lives in `load/roles.js`, shared by every scenario.
 - Confirmations before removing, discarding or sending something now open as a dialog inside the page, in the interface language, instead of the browser's own box. Escape or Cancel keeps things as they were.
 - **Security:** the "Other, specify" text of a personal question is now masked in a case's answer history for people without the personal-data permission (`pii.view`), as the answer itself already was. One rule now decides which variables are personal for masking, review and erasure.
 - **Security:** the project logo and the respondent page's logo are sent with the same protective headers as the organisation logo (`Content-Security-Policy: default-src 'none'; sandbox` and an inline `Content-Disposition`).

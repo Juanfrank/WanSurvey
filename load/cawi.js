@@ -1,13 +1,10 @@
-/* global __ENV, __VU, __ITER */
+/* global __ENV */
 // CAWI: web respondents coming through the open link, each with an address of their own: open the
 // link, start, send the answers, submit. 50 completes a second by default (spec §11);
 // PROFILE=ramp raises the rate step by step to find where the deployment stops keeping up.
-import http from 'k6/http';
-import { Counter, Trend } from 'k6/metrics';
-import { cawiSubmit, cawiSync } from './flows.js';
-import { API, expect, ipFor, summaryTrendStats, thresholds } from './lib.js';
+import { summaryTrendStats, thresholds } from './lib.js';
+import { cawiStep, respondentNumber } from './roles.js';
 
-const SLUG = __ENV.SLUG ?? 'load-open';
 const RATE = Number(__ENV.RATE ?? 50);
 
 const scenarios = {
@@ -36,34 +33,6 @@ export const options = {
   thresholds: { ...thresholds, completes_failed: ['count<1'] },
 };
 
-const completeTime = new Trend('complete_duration', true);
-const completesFailed = new Counter('completes_failed');
-
 export default function () {
-  const n = __VU * 100000 + __ITER;
-  const headers = { 'content-type': 'application/json', 'x-forwarded-for': ipFor(n) };
-  const t0 = Date.now();
-  const open = http.post(`${API}/public/o/${SLUG}/start`, '{}', {
-    headers,
-    tags: { step: 'open' },
-  });
-  if (!expect(open, 'opened')) return completesFailed.add(1);
-  const token = open.json('token');
-  const device = `k6-browser-${__VU}-${__ITER}`;
-  const start = http.get(`${API}/public/s/${token}?device=${device}`, {
-    headers,
-    tags: { step: 'start' },
-  });
-  if (!expect(start, 'started')) return completesFailed.add(1);
-  const sync = http.post(`${API}/public/s/${token}/sync`, JSON.stringify(cawiSync(device, n)), {
-    headers,
-    tags: { step: 'sync' },
-  });
-  if (!expect(sync, 'synced')) return completesFailed.add(1);
-  const submit = http.post(`${API}/public/s/${token}/submit`, JSON.stringify(cawiSubmit(device)), {
-    headers,
-    tags: { step: 'submit' },
-  });
-  if (!expect(submit, 'submitted')) return completesFailed.add(1);
-  completeTime.add(Date.now() - t0);
+  cawiStep(respondentNumber());
 }
