@@ -1312,6 +1312,11 @@ PERSONAL_DATA_FORBIDDEN` instead of being quietly answered with less than it ask
 
 ### Fixed
 
+- **Web respondents submitting at the same moment**: marking each one's invitation completed read
+  the invitations by a scan, with an update lock on every row it passed, so respondents who
+  submitted together deadlocked on each other's rows and some saw an error with their answers
+  not taken (found by the concurrency benchmark with several API processes). The invitation is
+  now found by its index first and updated by its key.
 - **Publishing with a mapping**: just after choosing what happens to a variable's old answers,
   the dialog still showed the last check's "Choose what happens to A_WORK" until the server
   checked again. Problems of an older choice are now hidden, and "Publish" waits, until that

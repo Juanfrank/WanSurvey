@@ -908,10 +908,18 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
   }
 
   async completeInvitation(interviewId: string) {
+    // Found first, then updated by its key. Updated by interview_id, a small table is scanned
+    // instead (the plan SQL Server prefers), with an update lock on every invitation read, and
+    // respondents submitting at the same moment deadlock on each other's rows. FORCESEEK, which
+    // an UPDATE's target does not take, keeps the read on invitations_interview_idx.
+    const found = await ksql<{ id: string }>`SELECT id FROM invitations WITH (FORCESEEK)
+      WHERE interview_id = ${interviewId}`.execute(this.tx);
+    const ids = found.rows.map((r) => r.id);
+    if (!ids.length) return;
     await this.tx
       .updateTable('invitations')
       .set({ status: 'completed', completed_at: ksql<Date>`SYSDATETIMEOFFSET()` })
-      .where('interview_id', '=', interviewId)
+      .where('id', 'in', ids)
       .execute();
   }
 

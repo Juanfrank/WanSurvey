@@ -356,6 +356,74 @@ describe.skipIf(!configured)('SQL Server: races in the field over HTTP', () => {
     expect(invs[0]!.completed_at).toBeTruthy();
   });
 
+  it('takes the web surveys of many respondents submitted at the same moment, with no deadlock', async () => {
+    // Each submit marks its invitation completed. Read by a scan, those updates took update locks
+    // on each other's invitations and deadlocked (1205) when respondents submitted together.
+    const respondents: {
+      token: string;
+      device: string;
+      id: string;
+      ops: unknown[];
+      path: string[];
+    }[] = [];
+    for (let k = 0; k < 4; k++) {
+      const p = await project([{ role: 'project_manager', n: 1 }]);
+      const pm = p.people.project_manager![0]!;
+      const link = await put(pm.session, `/projects/${p.id}/open-link`, {
+        active: true,
+        questionnaireId: p.qid,
+      });
+      expect(link.status, JSON.stringify(link.body)).toBe(200);
+      for (let r = 0; r < OPEN_LINK_STARTS; r++) {
+        // Each respondent from their own address: the per-address start limit is not the subject.
+        const start = await api()
+          .post(`/api/v1/public/o/${link.body.link.slug}/start`)
+          .set('x-forwarded-for', `198.51.100.${10 + k * OPEN_LINK_STARTS + r}`);
+        expect(start.status, JSON.stringify(start.body)).toBe(200);
+        const token = start.body.token as string;
+        const device = `browser-many-${k}-${r}`;
+        const opened = await api().get(`/api/v1/public/s/${token}?device=${device}`);
+        expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+        const b = opened.body as {
+          interview: { id: string; startedAt: string };
+          compiled: CompiledQuestionnaire;
+          context: { case: Record<string, unknown> };
+        };
+        const s = createInterview(b.compiled, {
+          mode: 'CAWI',
+          language: 'es',
+          seed: b.interview.id,
+          now: () => new Date(b.interview.startedAt),
+          context: { case: b.context.case },
+        });
+        s.setAnswer('AGE', 20 + r, 'respondent');
+        s.next();
+        const ops = answerOps(s, new Date().toISOString());
+        const synced = await api()
+          .post(`/api/v1/public/s/${token}/sync`)
+          .send({ deviceId: device, ops, state: s.state() });
+        expect(synced.status, JSON.stringify(synced.body)).toBe(200);
+        respondents.push({ token, device, id: b.interview.id, ops, path: s.pathKeys() });
+      }
+    }
+    for (let round = 0; round < 3; round++) {
+      // Three rounds: the first submits all; the later ones repeat them (409), still at once.
+      const res = await Promise.all(
+        respondents.map((r) =>
+          api()
+            .post(`/api/v1/public/s/${r.token}/submit`)
+            .send({ deviceId: r.device, seq: r.ops.length, path: r.path }),
+        ),
+      );
+      noServerErrors(res);
+      expect(new Set(statuses(res))).toEqual(new Set([round ? 409 : 200]));
+    }
+    for (const r of respondents) {
+      const invs = await q`SELECT status FROM invitations WHERE interview_id = ${r.id}`;
+      expect(invs).toEqual([expect.objectContaining({ status: 'completed' })]);
+    }
+  });
+
   // ─── 3. Two devices downloading the same cases ───────────────────────────────────────────
 
   it('puts each case on one device when two devices download the same cases at once', async () => {
