@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -93,9 +93,9 @@ export function GoalsSection({
     },
     setNote: setError,
   });
-  const remove = useMutation({
+  const remove = useSaveMutation({
     mutationFn: (id: string) => api(`/projects/${projectId}/goals/${id}`, { method: 'DELETE' }),
-    onSuccess: refresh,
+    invalidate: [queryKeys.goals(projectId)],
   });
   const qName = (id: string | null) =>
     id ? (questionnaires.data?.find((q) => q.id === id)?.name ?? '…') : t('analysis.goals.anyQ');

@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
@@ -13,6 +13,7 @@ import {
   withQuery,
   type ParamQuestion,
 } from './linkParams.js';
+import { useSaveMutation } from '../queries.js';
 
 interface Row {
   key: number;
@@ -151,7 +152,7 @@ export function LinkBuilder({
   const [rows, setRows] = useState<Row[]>([]);
   const [next, setNext] = useState(1);
   const [copied, setCopied] = useState('');
-  const short = useMutation({
+  const short = useSaveMutation({
     mutationFn: (answers: Record<string, string>) =>
       api<{ url: string }>(`/projects/${projectId}/open-link/prefilled`, {
         method: 'POST',

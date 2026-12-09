@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SENSITIVE_PERMISSIONS, type Permission } from '@wansurvey/schema';
 import { Fragment, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { useMedia } from '../routes/SideDrawer.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { Button, Card, ErrorText, PageHeader } from '../routes/ui.js';
 import { PERMISSION_AREAS, permKey, type RolesView } from './permissions.js';
+import { useSaveMutation } from '../queries.js';
 
 const isSensitive = (p: string) => SENSITIVE_PERMISSIONS.includes(p as Permission);
 
@@ -76,7 +77,7 @@ export function RolesPage() {
         ),
       );
   }, [view.data, draft]);
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api<RolesView>('/tenant/roles', { method: 'PUT', body: { overrides: draft ?? {} } }),
     onSuccess: async (next) => {
@@ -89,8 +90,8 @@ export function RolesPage() {
       setSaved(true);
       setConfirming(false);
       // One's own permissions may have changed.
-      await qc.invalidateQueries({ queryKey: ['me'] });
     },
+    invalidate: [['me']],
   });
   const data = view.data;
   const changes = data && draft ? draftChanges(data.roles, draft) : [];

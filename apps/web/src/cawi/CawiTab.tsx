@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BasisGuide, BasisMeaning } from './LawfulBasis.js';
 import { LAWFUL_BASES, type CawiSettings, type LawfulBasis } from '@wansurvey/schema';
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -377,7 +377,6 @@ function WavesSection({
 }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
-  const qc = useQueryClient();
   const all = useQuery({
     queryKey: ['waves', projectId],
     queryFn: () => api<Wave[]>(`/projects/${projectId}/waves`),
@@ -404,7 +403,7 @@ function WavesSection({
   // "New outreach" opens its form in a side panel; it closes once the outreach is made.
   const [creating, setCreating] = useState(false);
   const formId = useId();
-  const create = useMutation({
+  const create = useSaveMutation({
     mutationFn: () =>
       api<Wave>(`/projects/${projectId}/waves`, {
         method: 'POST',
@@ -428,8 +427,8 @@ function WavesSection({
       setName('');
       setExpires('');
       setCreating(false);
-      await qc.invalidateQueries({ queryKey: ['waves', projectId] });
     },
+    invalidate: [['waves', projectId]],
     // Shown in the side panel, which stays open.
   });
   const send = useSaveMutation({
@@ -763,7 +762,7 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
     onSuccess: (_, l) => changed('cawi.links.revoked', { id: l.externalId }),
     setNote: setProblem,
   });
-  const expiry = useMutation({
+  const expiry = useSaveMutation({
     mutationFn: ({ l, day }: { l: WaveLink; day: string }) =>
       api(`/projects/${projectId}/waves/${wave.id}/links/${l.id}`, {
         method: 'PATCH',
@@ -1160,7 +1159,7 @@ function OpenLinkSection({
     () => qs.data?.find((q) => q.id === questionnaireId && q.publishedVersions > 0)?.id,
     [qs.data, questionnaireId],
   );
-  const toggle = useMutation({
+  const toggle = useSaveMutation({
     mutationFn: (active: boolean) =>
       api<{ link: { active: boolean; url: string } }>(`/projects/${projectId}/open-link`, {
         method: 'PUT',

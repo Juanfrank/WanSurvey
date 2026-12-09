@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useId, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, upload } from '../api.js';
@@ -18,6 +18,7 @@ import {
 } from '../routes/ui.js';
 import { parseTable, pick } from './registry-csv.js';
 import { dayPlain } from '../format.js';
+import { useSaveMutation } from '../queries.js';
 
 const REASONS = ['do_not_contact', 'not_interested', 'complaint', 'deceased', 'other'] as const;
 const CHANNELS = ['CATI', 'CAPI', 'CAWI', 'PAPI'] as const;
@@ -60,7 +61,6 @@ const PAGE = 20;
  */
 export function RegistryPage() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const me = useMe();
   const canManage = !!me.data?.permissions.includes('registry.manage');
   const [q, setQ0] = useState('');
@@ -87,7 +87,6 @@ export function RegistryPage() {
     // The table and its pages stay while the next page loads (the focus stays on "Next").
     placeholderData: keepPreviousData,
   });
-  const refresh = () => qc.invalidateQueries({ queryKey: ['registry-no-contact'] });
   const when = dayPlain;
   const channelsText = (c: string[] | null) => (c ? c.join(', ') : t('admin.registry.allChannels'));
 
@@ -98,7 +97,7 @@ export function RegistryPage() {
   const [days, setDays] = useState('');
   // The value just added, said in the panel (which stays open for the next one).
   const [added, setAdded] = useState<string | null>(null);
-  const add = useMutation({
+  const add = useSaveMutation({
     mutationFn: () =>
       api('/registry/no-contact', {
         method: 'POST',
@@ -113,13 +112,13 @@ export function RegistryPage() {
     onSuccess: async () => {
       setAdded(value.trim());
       setValue('');
-      await refresh();
     },
+    invalidate: [['registry-no-contact']],
     onError: () => setAdded(null),
   });
-  const lift = useMutation({
+  const lift = useSaveMutation({
     mutationFn: (id: string) => api(`/registry/no-contact/${id}`, { method: 'DELETE' }),
-    onSuccess: refresh,
+    invalidate: [['registry-no-contact']],
   });
 
   // Country code for national numbers in typed values and in files
@@ -127,7 +126,7 @@ export function RegistryPage() {
 
   // Look up
   const [look, setLook] = useState('');
-  const found = useMutation({
+  const found = useSaveMutation({
     mutationFn: () =>
       api<{ kind: string; value: string; noContact: Entry[]; participations: Participation[] }>(
         `/registry/lookup?value=${encodeURIComponent(look.trim())}${cc.trim() ? `&cc=${cc.trim()}` : ''}`,
@@ -137,7 +136,7 @@ export function RegistryPage() {
   // Loads
   const [result, setResult] = useState<{ kind: 'list' | 'history'; r: LoadResult } | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const load = useMutation({
+  const load = useSaveMutation({
     mutationFn: async ({ kind, file }: { kind: 'list' | 'history'; file: File }) => {
       let table: Record<string, string>[];
       if (/\.xlsx$/i.test(file.name)) {
@@ -213,8 +212,8 @@ export function RegistryPage() {
     onSuccess: async (r) => {
       setLoadError(false);
       setResult(r);
-      await refresh();
     },
+    invalidate: [['registry-no-contact']],
     onError: () => setLoadError(true),
   });
   const onFile = (kind: 'list' | 'history') => (e: ChangeEvent<HTMLInputElement>) => {

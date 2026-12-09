@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import type { CawiTheme } from '@wansurvey/schema';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +10,7 @@ import { Shell } from '../respondent/RespondentPage.js';
 import { themeProblems } from '../respondent/theme.js';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
 import { Button, ErrorText } from '../routes/ui.js';
-import { queryKeys } from '../queries.js';
+import { queryKeys, useSaveMutation } from '../queries.js';
 import { LogoUploader } from '../ui/LogoUploader.js';
 
 const FONTS = ['sans', 'system', 'serif'] as const;
@@ -38,7 +38,7 @@ export function BrandingSettings({ project }: { project: Project }) {
     setMessage(null);
     setError({ error: e });
   };
-  const sendLogo = useMutation({
+  const sendLogo = useSaveMutation({
     mutationFn: (f: File) => {
       const form = new FormData();
       form.append('file', f);
@@ -47,12 +47,12 @@ export function BrandingSettings({ project }: { project: Project }) {
     onSuccess: (p) => done(p, { key: 'cases.look.logoSaved' }),
     onError: fail,
   });
-  const removeLogo = useMutation({
+  const removeLogo = useSaveMutation({
     mutationFn: () => api<Project>(`/projects/${project.id}/logo`, { method: 'DELETE' }),
     onSuccess: (p) => done(p, { key: 'cases.look.logoRemoved' }),
     onError: fail,
   });
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api<Project>(`/projects/${project.id}`, {
         method: 'PATCH',

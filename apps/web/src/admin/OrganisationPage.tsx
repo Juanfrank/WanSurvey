@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FORMAT_LOCALES } from '@wansurvey/schema';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import { Link } from '@tanstack/react-router';
 import { dateTimePlain, setFormatLocale } from '../format.js';
 import { OrgAppearance } from './OrgAppearance.js';
 import { localiseError } from '../i18n-messages.js';
+import { useSaveMutation } from '../queries.js';
 
 interface Tenant {
   id: string;
@@ -171,7 +172,6 @@ function DataProtection() {
 
 function General({ tenant }: { tenant: Tenant }) {
   const { t, i18n } = useTranslation();
-  const qc = useQueryClient();
   const [name, setName] = useState(tenant.name);
   const [language, setLanguage] = useState(tenant.settings.defaultLanguage ?? 'es');
   const [zone, setZone] = useState(
@@ -186,7 +186,7 @@ function General({ tenant }: { tenant: Tenant }) {
     const all = zones();
     return all.includes(zone) ? all : [zone, ...all];
   }, [zone]);
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api('/tenant', {
         method: 'PATCH',
@@ -197,9 +197,8 @@ function General({ tenant }: { tenant: Tenant }) {
       }),
     onSuccess: async () => {
       setSaved('admin.org.saved');
-      await qc.invalidateQueries({ queryKey: ['tenant'] });
-      await qc.invalidateQueries({ queryKey: ['me'] });
     },
+    invalidate: [['tenant'], ['me']],
   });
   useEffect(() => setSaved(null), [name, language, zone]);
   return (
@@ -295,16 +294,15 @@ function RegionalFormat({ tenant }: { tenant: Tenant }) {
   }, [i18n.language, t, value]);
   // The preview in the format chosen, or the interface language's when none is.
   const shown = value || i18n.resolvedLanguage || i18n.language;
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () => api('/tenant', { method: 'PATCH', body: { formatLocale: value || null } }),
     onSuccess: async () => {
       // At once, also in the session kept here, so no page renders the old format meanwhile.
       setFormatLocale(value || null);
       qc.setQueryData<Me>(['me'], (old) => (old ? { ...old, formatLocale: value || null } : old));
       setSaved('admin.org.regional.saved');
-      await qc.invalidateQueries({ queryKey: ['tenant'] });
-      await qc.invalidateQueries({ queryKey: ['me'] });
     },
+    invalidate: [['tenant'], ['me']],
   });
   useEffect(() => setSaved(null), [value]);
   return (
@@ -376,7 +374,6 @@ function SsoEditor({ sso }: { sso: Sso }) {
   const { t } = useTranslation();
   // "Require it" means "no password sign-in here": nothing to choose when passwords are off.
   const passwords = usePasswordLogin();
-  const qc = useQueryClient();
   const [directory, setDirectory] = useState(sso.entraTenantId ?? '');
   const [clientId, setClientId] = useState(sso.clientId ?? '');
   const [secret, setSecret] = useState('');
@@ -387,7 +384,7 @@ function SsoEditor({ sso }: { sso: Sso }) {
   const [saved, setSaved] = useState<string | null>(null);
   // The directory, application and secret of the deployment are shown, not edited, and not sent.
   const managed = !!sso.managedByDeployment;
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api('/tenant/sso', {
         method: 'PUT',
@@ -411,8 +408,8 @@ function SsoEditor({ sso }: { sso: Sso }) {
     onSuccess: async () => {
       setSecret('');
       setSaved('admin.org.ssoSaved');
-      await qc.invalidateQueries({ queryKey: ['tenant-sso'] });
     },
+    invalidate: [['tenant-sso']],
   });
   return (
     <Card className="p-5!">
@@ -607,7 +604,6 @@ const BI_CHOICES = ['', '15', '30', '60', '180', '360', '720', '1440', '10080', 
 /** How often the analysis model (Power BI, SQL export) is refreshed; one setting for the installation. */
 function BiFrequency() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const me = useMe();
   const singleTenant = !!me.data?.singleTenant;
   const setting = useQuery({
@@ -621,7 +617,7 @@ function BiFrequency() {
   const [value, setValue] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const shown = value ?? current;
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api('/app-settings/bi', {
         method: 'POST',
@@ -630,10 +626,10 @@ function BiFrequency() {
     onSuccess: async () => {
       setSaved('admin.org.bi.saved');
       setValue(null);
-      await qc.invalidateQueries({ queryKey: ['app-settings-bi'] });
     },
+    invalidate: [['app-settings-bi']],
   });
-  const refresh = useMutation({
+  const refresh = useSaveMutation({
     mutationFn: () => api<{ ran: boolean }>('/app-settings/bi/refresh', { method: 'POST' }),
     onSuccess: (r) => setSaved(r.ran ? 'admin.org.bi.refreshed' : 'admin.org.bi.upToDate'),
   });

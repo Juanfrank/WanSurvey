@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { termsPage } from '../about/content.js';
@@ -6,6 +5,7 @@ import { api } from '../api.js';
 import { InfoShell, useFacts } from './InfoPages.js';
 import { Button, ErrorText } from './ui.js';
 import { useNote } from '../i18n-messages.js';
+import { useSaveMutation } from '../queries.js';
 
 /**
  * What a person sees until they accept the current terms of use and confidentiality undertaking:
@@ -15,13 +15,12 @@ import { useNote } from '../i18n-messages.js';
  */
 export function TermsGate({ version, onSignOut }: { version: number; onSignOut(): void }) {
   const { t, i18n } = useTranslation();
-  const qc = useQueryClient();
   const facts = useFacts();
   const [ticked, setTicked] = useState(false);
   const [error, setError] = useNote();
-  const accept = useMutation({
+  const accept = useSaveMutation({
     mutationFn: () => api('/auth/terms/accept', { method: 'POST', body: { version } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
+    invalidate: [['me']],
     onError: () => setError({ key: 'info.termsFailed' }),
   });
   if (!facts.data) return <main className="p-8 text-slate-500" aria-busy="true" />;

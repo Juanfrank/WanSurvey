@@ -1,5 +1,5 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { SAMPLES } from '@wansurvey/fixtures';
 import { MODES, type Mode, must } from '@wansurvey/schema';
@@ -148,7 +148,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
   const zone =
     defaults?.defaultTimezone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   const language = defaults?.defaultLanguage ?? 'es';
-  const create = useMutation({
+  const create = useSaveMutation({
     mutationFn: () =>
       api<Project>('/projects', {
         method: 'POST',
@@ -336,13 +336,13 @@ export function QuestionnairesSection({
     ],
     setNote: setStatus,
   });
-  const remove = useMutation({
+  const remove = useSaveMutation({
     mutationFn: (q: QuestionnaireRow) =>
       api(`/projects/${projectId}/questionnaires/${q.id}`, { method: 'DELETE' }),
     onSuccess: async (_r, q) => {
       setStatus({ key: 'designer.qActions.deleted', vars: { name: q.name } });
-      await qc.invalidateQueries({ queryKey: ['questionnaires', projectId] });
     },
+    invalidate: [['questionnaires', projectId]],
     onError: (e) =>
       setStatus(
         e instanceof ApiError && e.code === 'IN_USE'
@@ -366,13 +366,13 @@ export function QuestionnairesSection({
     invalidate: [['feedback', projectId]],
     setNote: setStatus,
   });
-  const fbRemove = useMutation({
+  const fbRemove = useSaveMutation({
     mutationFn: (p: FeedbackPoint) =>
       api(`/projects/${projectId}/feedback/${p.id}`, { method: 'DELETE' }),
     onSuccess: async (_r, p) => {
       setStatus({ key: 'designer.qActions.deleted', vars: { name: p.name } });
-      await qc.invalidateQueries({ queryKey: ['feedback', projectId] });
     },
+    invalidate: [['feedback', projectId]],
     onError: (e) =>
       setStatus(
         e instanceof ApiError && e.code === 'IN_USE' ? { key: 'feedback.inUse' } : { error: e },

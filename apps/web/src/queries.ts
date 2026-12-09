@@ -48,7 +48,9 @@ export function useGoals(projectId: string, opts: { enabled?: boolean } = {}) {
  *     setNote: setError,
  *   });
  *
- * `onError` and `onSuccess` still run, for what is particular to one mutation.
+ * `onError` and `onSuccess` still run, for what is particular to one mutation. Leave `setNote` out
+ * when the page renders `mutation.error` itself or maps the error in its own `onError`: that
+ * `onError` is then the only handler. Leave `invalidate` out when `onSuccess` does it all.
  */
 export function useSaveMutation<TData = unknown, TVariables = void, TContext = unknown>({
   setNote,
@@ -63,13 +65,19 @@ export function useSaveMutation<TData = unknown, TVariables = void, TContext = u
   const qc = useQueryClient();
   return useMutation<TData, Error, TVariables, TContext>({
     ...options,
-    onSuccess: async (...args) => {
-      await onSuccess?.(...args);
-      await Promise.all((invalidate ?? []).map((queryKey) => qc.invalidateQueries({ queryKey })));
-    },
-    onError: async (...args) => {
-      setNote?.({ error: args[0] });
-      await onError?.(...args);
-    },
+    // Without `invalidate` (or `setNote`) the caller's handler runs as it is, so a mutation that
+    // only needs the other options settles exactly as a plain `useMutation` does.
+    onSuccess: invalidate?.length
+      ? async (...args) => {
+          await onSuccess?.(...args);
+          await Promise.all(invalidate.map((queryKey) => qc.invalidateQueries({ queryKey })));
+        }
+      : onSuccess,
+    onError: setNote
+      ? async (...args) => {
+          setNote({ error: args[0] });
+          await onError?.(...args);
+        }
+      : onError,
   });
 }

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api.js';
@@ -19,6 +19,7 @@ import { assignedAge } from './helpers.js';
 import { FieldName, SampleValue, StatusBadge } from './cells.js';
 import { SamplingFacts } from './SamplingFacts.js';
 import type { CaseDetail } from './types.js';
+import { useSaveMutation } from '../../queries.js';
 
 export function CaseDrawer({
   projectId,
@@ -58,7 +59,7 @@ export function CaseDrawer({
     await qc.invalidateQueries({ queryKey: ['case', caseId] });
     await qc.invalidateQueries({ queryKey: ['cases', projectId] });
   };
-  const hand = useMutation({
+  const hand = useSaveMutation({
     mutationFn: (action: 'claim' | 'release' | 'force-release') =>
       api(`/projects/${projectId}/cases/${caseId}/${action}`, { method: 'POST' }),
     onSuccess: async (_r, action) => {
@@ -78,7 +79,7 @@ export function CaseDrawer({
     },
   });
   // A case closed after its last call attempt gets a new round (supervisors of phone work).
-  const reopen = useMutation({
+  const reopen = useSaveMutation({
     mutationFn: () =>
       api(`/projects/${projectId}/cases/${caseId}/reopen-attempts`, { method: 'POST' }),
     onSuccess: async () => {
@@ -91,13 +92,13 @@ export function CaseDrawer({
       setNote({ error: e });
     },
   });
-  const patch = useMutation({
+  const patch = useSaveMutation({
     mutationFn: (body: object) =>
       api(`/projects/${projectId}/cases/${caseId}`, { method: 'PATCH', body }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['case', caseId] });
-      await qc.invalidateQueries({ queryKey: ['cases', projectId] });
-    },
+    invalidate: [
+      ['case', caseId],
+      ['cases', projectId],
+    ],
   });
 
   const header = c ? (

@@ -1,4 +1,3 @@
-import { useMutation } from '@tanstack/react-query';
 import { type Role } from '@wansurvey/schema';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +7,7 @@ import { Button, Drawer, ErrorText, Field } from '../../routes/ui.js';
 import { ExternalReason } from '../ExternalReason.js';
 import type { Grant, ProjectRow } from './model.js';
 import { RolesEditor, useExternalOpens } from './RolesEditor.js';
+import { useSaveMutation } from '../../queries.js';
 export function InviteForm({
   passwords,
   grantable,
@@ -36,7 +36,7 @@ export function InviteForm({
   const [reason, setReason] = useState('');
   const opens = useExternalOpens([], grants);
   const reasonOk = !opens.length || reason.trim().length >= 3;
-  const invite = useMutation({
+  const invite = useSaveMutation({
     mutationFn: () =>
       api<{ invitationLink?: string } | null>('/users/invite', {
         method: 'POST',

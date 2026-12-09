@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
@@ -7,6 +7,7 @@ import { CheckField, FoldedHelp, NumberField, SelectField } from '../ui/fields.j
 import { localiseError, type Note } from '../i18n-messages.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { isFieldWorker, type Assignee } from './hooks.js';
+import { useSaveMutation } from '../queries.js';
 
 const METHODS = ['even', 'capacity', 'performance', 'fair'] as const;
 type Method = (typeof METHODS)[number];
@@ -99,7 +100,7 @@ export function DistributeDialog({
     enabled: chosen.size > 0,
     placeholderData: keepPreviousData,
   });
-  const run = useMutation({
+  const run = useSaveMutation({
     mutationFn: () =>
       api<{ changed: number; perPerson: Record<string, number>; free: number }>(
         `/projects/${projectId}/cases/distribute`,

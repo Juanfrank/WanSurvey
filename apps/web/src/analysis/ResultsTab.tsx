@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -667,10 +667,10 @@ function ShareLinks({ projectId }: { projectId: string }) {
     onSuccess: refresh,
     setNote: setError,
   });
-  const revoke = useMutation({
+  const revoke = useSaveMutation({
     mutationFn: (id: string) =>
       api(`/projects/${projectId}/share-links/${id}/revoke`, { method: 'POST' }),
-    onSuccess: refresh,
+    invalidate: [['share-links', projectId]],
   });
   const date = dayPlain;
   return (

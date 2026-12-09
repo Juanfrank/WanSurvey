@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { Role } from '@wansurvey/schema';
 import { useId, useMemo, useState } from 'react';
@@ -18,6 +18,7 @@ import {
 } from '../routes/ui.js';
 import { ExternalReason } from './ExternalReason.js';
 import { RoleGuide } from './RoleGuide.js';
+import { useSaveMutation } from '../queries.js';
 
 interface People {
   members: {
@@ -41,7 +42,6 @@ interface People {
  */
 export function ProjectPeople({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const me = useMe();
   const people = useQuery({
     queryKey: ['project-people', projectId],
@@ -51,7 +51,7 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null);
   // Kept as keys, so the message follows a change of language.
   const [notice, setNotice] = useState<{ key: string; name: string; role?: Role } | null>(null);
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: (v: { userId: string; role: Role | null; reason?: string }) =>
       api(`/projects/${projectId}/people/${v.userId}`, {
         method: 'PUT',
@@ -69,8 +69,8 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
           ? { key: 'team.projectPeople.saved', name, role: v.role }
           : { key: 'team.projectPeople.removed', name },
       );
-      await qc.invalidateQueries({ queryKey: ['project-people', projectId] });
     },
+    invalidate: [['project-people', projectId]],
     // A refused removal is shown on the page, under the closed dialog.
     onError: () => setRemoving(null),
   });

@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ACCENTS,
   APP_LOGO_PLACES,
@@ -32,6 +31,7 @@ import { number } from '../format.js';
 import { Button, Card, ErrorText } from '../routes/ui.js';
 import { useNote } from '../i18n-messages.js';
 import { LogoUploader } from '../ui/LogoUploader.js';
+import { useSaveMutation } from '../queries.js';
 
 export interface TenantLook {
   name: string;
@@ -185,7 +185,6 @@ export function OrgAppearance({
   singleTenant: boolean;
 }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const current = orgTheme(tenant.branding);
   const [def, setDef] = useState<ThemeDefault>(current.default);
   const [main, setMain] = useState<Accent | 'own'>(current.primary ? 'own' : current.accent);
@@ -224,11 +223,7 @@ export function OrgAppearance({
   const json = JSON.stringify(theme);
   useEffect(() => setSaved(null), [json]);
 
-  const refresh = async () => {
-    await qc.invalidateQueries({ queryKey: ['tenant'] });
-    await qc.invalidateQueries({ queryKey: ['me'] });
-  };
-  const save = useMutation({
+  const save = useSaveMutation({
     mutationFn: () =>
       api('/tenant', {
         method: 'PATCH',
@@ -236,10 +231,10 @@ export function OrgAppearance({
       }),
     onSuccess: async () => {
       setSaved('admin.org.appearance.saved');
-      await refresh();
     },
+    invalidate: [['tenant'], ['me']],
   });
-  const sendLogo = useMutation({
+  const sendLogo = useSaveMutation({
     mutationFn: (f: File) => {
       const form = new FormData();
       form.append('alt', alt.trim());
@@ -249,8 +244,8 @@ export function OrgAppearance({
     onSuccess: async () => {
       setLogoError(null);
       setSaved('admin.org.appearance.logoSaved');
-      await refresh();
     },
+    invalidate: [['tenant'], ['me']],
     onError: (e) =>
       setLogoError(
         e instanceof ApiError && e.status === 413
@@ -260,13 +255,13 @@ export function OrgAppearance({
             : { key: 'admin.org.appearance.logoFailed' },
       ),
   });
-  const removeLogo = useMutation({
+  const removeLogo = useSaveMutation({
     mutationFn: () => api('/tenant/logo', { method: 'DELETE' }),
     onSuccess: async () => {
       setLogoError(null);
       setSaved('admin.org.appearance.logoRemoved');
-      await refresh();
     },
+    invalidate: [['tenant'], ['me']],
     onError: () => setLogoError({ key: 'admin.org.appearance.logoRemoveFailed' }),
   });
   const pick = (f: File) => {
