@@ -2,8 +2,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FieldShape } from '../sql-rows.js';
 
-/** Where the raw-row check (row-check.ts, global-setup.ts) keeps the rows read and what it saw. */
-export const ROW_CHECK_DIR = join(tmpdir(), 'wansurvey-sql-rows');
+/** The test database's name, so runs against different databases at once keep apart. */
+function databaseName(): string {
+  const url = process.env['MSSQL_URL'];
+  const name = url ? new URL(url).pathname.slice(1) : '';
+  return name.replace(/[^A-Za-z0-9_-]/g, '') || 'default';
+}
+
+/**
+ * Where the raw-row check (row-check.ts, global-setup.ts) keeps the rows read and what it saw:
+ * one folder per database, since global setup empties it at the start of each run.
+ */
+export const ROW_CHECK_DIR = join(tmpdir(), 'wansurvey-sql-rows', databaseName());
 export const SHAPES_FILE = join(ROW_CHECK_DIR, 'shapes.json');
 
 /** What the run saw of one query: fields with a value, fields seen null, and the disagreements. */
