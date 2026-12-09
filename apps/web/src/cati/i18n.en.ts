@@ -155,5 +155,3 @@ export const catiEn = {
     title: 'Calls',
   },
 };
-
-export type CatiCatalogue = typeof catiEn;

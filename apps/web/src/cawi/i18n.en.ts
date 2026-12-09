@@ -206,5 +206,3 @@ export const cawiEn = {
     reasons: { hard_bounce: 'bounced', complaint: 'complaint', unsubscribe: 'unsubscribed' },
   },
 };
-
-export type CawiCatalogue = typeof cawiEn;

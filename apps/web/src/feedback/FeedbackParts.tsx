@@ -108,17 +108,6 @@ export function FeedbackFields({
   );
 }
 
-/** The faces of a point, small, as its icon in lists. */
-export function FacesIcon({ faces }: { faces: 3 | 5 }) {
-  return (
-    <span className="inline-flex -space-x-1 align-middle" aria-hidden>
-      {Array.from({ length: faces }, (_, i) => (
-        <Face key={i} score={i + 1} faces={faces} size={18} />
-      ))}
-    </span>
-  );
-}
-
 function CopyBox({ label, value, id }: { label: string; value: string; id: string }) {
   const { t } = useTranslation();
   const [done, setDone] = useState(false);

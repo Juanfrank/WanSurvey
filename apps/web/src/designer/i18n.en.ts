@@ -866,5 +866,3 @@ export const designerEn = {
     actions: 'Actions for version {{version}}',
   },
 };
-
-export type DesignerCatalogue = typeof designerEn;

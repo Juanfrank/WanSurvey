@@ -245,7 +245,6 @@ export const CUSTOM_ROLES = [
   'interviewer',
   'client_viewer',
 ] as const satisfies readonly Role[];
-export type CustomRole = (typeof CUSTOM_ROLES)[number];
 
 /**
  * Never given to a customised role: running the organisation stays with its administrators, and

@@ -11,7 +11,7 @@ const TABLE = (() => {
 })();
 
 /** CRC-32 computed piece by piece. */
-export class Crc32 {
+class Crc32 {
   private c = 0xffffffff;
   update(data: Uint8Array) {
     let c = this.c;

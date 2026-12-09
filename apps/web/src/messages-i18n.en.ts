@@ -341,5 +341,3 @@ export const messagesEn = {
     generic: 'Something went wrong. Please try again.',
   },
 };
-
-export type MessagesCatalogue = typeof messagesEn;

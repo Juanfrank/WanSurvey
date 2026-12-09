@@ -1,8 +1,8 @@
 export * from './table.js';
 export { safeCell, writeCsv, csvEncoder } from './csv.js';
-export { writeSav, savEncoder, shortNames, SAV_MAX_STRING } from './sav.js';
-export { writeDta, dtaEncoder, stataNames, DTA_MAX_STRING } from './dta.js';
-export { writeZip, crc32, Crc32, ZipStream } from './zip.js';
+export { writeSav, savEncoder, shortNames } from './sav.js';
+export { writeDta, dtaEncoder, stataNames } from './dta.js';
+export { writeZip, crc32, ZipStream } from './zip.js';
 export {
   buildTables,
   TableBuilder,

@@ -165,5 +165,3 @@ export const reviewEn = {
     rejectReopens: 'A rejected interview sends its case back to be interviewed again',
   },
 };
-
-export type ReviewCatalogue = typeof reviewEn;

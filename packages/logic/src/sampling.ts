@@ -8,7 +8,7 @@ import { byCode } from './compare.js';
 // ---------------------------------------------------------------------------
 
 /** Inverse of the standard normal distribution (Acklam's rational approximation). */
-export function normalQuantile(p: number): number {
+function normalQuantile(p: number): number {
   if (!(p > 0 && p < 1)) throw new RangeError('p must be between 0 and 1');
   const a = [
     -39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716,

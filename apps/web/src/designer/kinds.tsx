@@ -115,8 +115,6 @@ export function KindIcon({ k, className = 'size-4' }: { k: IconKey; className?: 
 export const iconKeyOf = (node: TreeNode): IconKey =>
   isSection(node) ? 'section' : node.kind === 'question' ? node.type : node.kind;
 
-export const iconKeyOfKind = (k: NewKind): IconKey => (k.kind === 'question' ? k.type : k.kind);
-
 /** Question types in the order and groups every picker shows them. */
 export const QUESTION_GROUPS: { key: string; types: QuestionType[] }[] = [
   { key: 'choice', types: ['single', 'multi', 'yesno', 'ranking'] },

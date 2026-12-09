@@ -12,7 +12,7 @@ import {
 } from './table.js';
 
 /** The longest string a column holds (longer texts are cut; SPSS's short-string limit). */
-export const SAV_MAX_STRING = 255;
+const SAV_MAX_STRING = 255;
 
 const SYSMIS = 0xffefffffffffffffn;
 const HIGHEST = 0x7fefffffffffffffn;

@@ -156,5 +156,3 @@ export const deviceEn = {
     QUESTIONNAIRE_COMPLETED: 'questionnaire completed',
   },
 };
-
-export type DeviceCatalogue = typeof deviceEn;

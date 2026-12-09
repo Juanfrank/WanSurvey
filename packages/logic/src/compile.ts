@@ -3,7 +3,7 @@ import { analyze, type Diagnostic } from './analyzer.js';
 import { stableStringify, sha256 } from './hash.js';
 import type { Model } from './model.js';
 
-export const COMPILED_FORMAT_VERSION = 1;
+const COMPILED_FORMAT_VERSION = 1;
 
 /**
  * The published, executable form of a questionnaire. Plain JSON: it is stored next to the

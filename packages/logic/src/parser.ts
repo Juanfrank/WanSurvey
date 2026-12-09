@@ -28,7 +28,7 @@ export function tryParse(
 const COMPARISON = new Set(['==', '!=', '<', '<=', '>', '>=']);
 
 /** Deepest nesting of brackets, calls, `not` and signs; deeper input is a syntax error. */
-export const MAX_NESTING = 200;
+const MAX_NESTING = 200;
 
 class Parser {
   private pos = 0;

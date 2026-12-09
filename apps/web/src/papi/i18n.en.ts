@@ -120,5 +120,3 @@ export const papiEn = {
     progressOff_other: '{{count}} questions left for this round; this one was read from the scan.',
   },
 };
-
-export type PapiCatalogue = typeof papiEn;

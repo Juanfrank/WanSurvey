@@ -128,5 +128,3 @@ export const wizardEn = {
       'Some setup steps may not be done. Activate the project anyway? Fieldwork starts at once, and the activation is recorded in the activity log.',
   },
 };
-
-export type WizardCatalogue = typeof wizardEn;

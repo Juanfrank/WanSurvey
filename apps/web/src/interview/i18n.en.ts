@@ -176,5 +176,3 @@ export const interviewEn = {
     roster_resized: 'roster resized',
   },
 };
-
-export type InterviewCatalogue = typeof interviewEn;

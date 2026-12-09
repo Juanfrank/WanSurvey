@@ -203,7 +203,6 @@ export const caseExpiryHours = (
 
 /** Channels a person can be contacted through (the modes of a questionnaire). */
 export const CONTACT_CHANNELS = ['CATI', 'CAPI', 'CAWI', 'PAPI'] as const;
-export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 
 /** Rules about contacting people again (ADR 0002). */
 export const ContactRules = z.object({

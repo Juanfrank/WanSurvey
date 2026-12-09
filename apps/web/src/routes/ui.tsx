@@ -120,18 +120,6 @@ export function Badge({
   );
 }
 
-/**
- * Table styles shared by the administration lists, so they all read the same: a white table
- * with a border, small semibold column headings, rows about 44 px high, figures on the right.
- */
-export const tableCls =
-  'w-full border-collapse overflow-hidden rounded-xl border border-slate-200 bg-white text-sm';
-export const thCls =
-  'border-b border-slate-200 px-3 py-2 text-left text-xs font-semibold text-slate-600';
-export const tdCls = 'h-11 border-b border-slate-200 px-3 py-2 align-middle';
-/** Add to a heading or cell holding figures. */
-export const numCls = 'text-right tabular-nums';
-
 export type NoticeTone = 'success' | 'info' | 'warning' | 'error';
 
 const noticeTones: Record<NoticeTone, { box: string; mark: string }> = {

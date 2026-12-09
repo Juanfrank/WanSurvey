@@ -719,5 +719,3 @@ export const casesEn = {
     saved: 'Settings saved.',
   },
 };
-
-export type CasesCatalogue = typeof casesEn;
