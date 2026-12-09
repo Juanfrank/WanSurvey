@@ -31,7 +31,7 @@ const ALLOWED: Record<string, string> = {
   // The prefix every API key starts with, shown before the key's last characters.
   'apps/web/src/admin/ApiKeysPage.tsx|text|wsk_': 'technical: the key format',
   // A key on the keyboard, beside the translated name of the shortcut.
-  'apps/web/src/cases/SettingsTab.tsx|text|Ctrl +': 'key name',
+  'apps/web/src/cases/settings/ShortcutSettings.tsx|text|Ctrl +': 'key name',
   // The case-sensitivity toggle of the pipe search, with a translated aria-label.
   'apps/web/src/designer/PipeAssist.tsx|text|Aa': 'symbol',
   // The type of question the feedback form uses, as the questionnaire language calls it.
