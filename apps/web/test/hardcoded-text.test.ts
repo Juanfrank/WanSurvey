@@ -50,7 +50,7 @@ const ALLOWED: Record<string, string> = {
   'apps/web/src/designer/DesignerPage.tsx|attr|(Ctrl+Z)': 'key name',
   'apps/web/src/designer/DesignerPage.tsx|attr|(Ctrl+Y)': 'key name',
   // A date as YYYY-MM-DD, to compare with the goals' days (not shown).
-  "apps/web/src/cases/CasesTab.tsx|locale|new Date().toLocaleDateString('en-CA')":
+  "apps/web/src/cases/list/helpers.ts|locale|new Date().toLocaleDateString('en-CA')":
     'technical: ISO day',
 };
 
