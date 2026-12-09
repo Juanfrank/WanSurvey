@@ -1,0 +1,27 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`field markup > CheckField 1`] = `"<div class="flex flex-col gap-0.5"><label class="flex items-center gap-2 text-sm " for="_R_0_"><input id="_R_0_" type="checkbox" class="h-4 w-4" checked=""/>On</label></div>"`;
+
+exports[`field markup > CheckField 2`] = `"<div class="flex flex-col gap-0.5"><label class="flex items-center gap-2 text-sm text-slate-500" for="_R_0_"><input id="_R_0_" type="checkbox" class="h-4 w-4" disabled="" aria-describedby="_R_0_-hint"/>On</label><p id="_R_0_-hint" class="text-xs text-slate-600">h</p></div>"`;
+
+exports[`field markup > Field (roomy look) 1`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="email" class="text-sm font-medium text-slate-700">Email</label><input id="email" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus" type="email" autoComplete="username"/></div>"`;
+
+exports[`field markup > Field (roomy look) 2`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="pw" class="text-sm font-medium text-slate-700">Password</label><input id="pw" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus" type="password" required="" minLength="8" value="x"/></div>"`;
+
+exports[`field markup > Field (roomy look) 3`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="n" class="text-sm font-medium text-slate-700">Name</label><input id="n" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus" disabled="" value="a"/></div>"`;
+
+exports[`field markup > NumberField 1`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="_R_0_" class="text-sm font-medium text-slate-700">Max</label><input id="_R_0_" type="text" inputMode="numeric" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-red-600" value="3"/></div>"`;
+
+exports[`field markup > NumberField 2`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="_R_0_" class="text-sm font-medium text-slate-700">Max</label><input id="_R_0_" type="text" inputMode="decimal" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-red-600" aria-invalid="true" aria-describedby="_R_0_-hint _R_0_-err" value=""/><p id="_R_0_-hint" class="text-xs text-slate-600">h</p><p id="_R_0_-err" class="text-xs text-red-ink-800">e</p></div>"`;
+
+exports[`field markup > SelectField 1`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="s" class="text-sm font-medium text-slate-700">Pick</label><select id="s" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-red-600"><option value="a" selected="">A</option><option value="b">B</option></select></div>"`;
+
+exports[`field markup > SelectField 2`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="_R_0_" class="text-sm font-medium text-slate-700">Pick</label><select id="_R_0_" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-red-600" aria-describedby="_R_0_-hint"><option value="a">A</option><option value="b" selected="">B</option></select><p id="_R_0_-hint" class="text-xs text-slate-600">h</p></div>"`;
+
+exports[`field markup > TextField 1`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="t" class="text-sm font-medium text-slate-700">Title</label><input type="text" id="t" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-red-600 " value="v"/></div>"`;
+
+exports[`field markup > TextField 2`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="t" class="text-sm font-medium text-slate-700">Title</label><input type="text" inputMode="numeric" id="t" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-red-600 font-mono" placeholder="p" value="v"/></div>"`;
+
+exports[`field markup > TextField 3`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="t" class="text-sm font-medium text-slate-700">Title</label><input type="text" id="t" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-red-600 " aria-invalid="true" aria-describedby="t-hint t-err" value="v"/><p id="t-hint" class="text-xs text-slate-600">A hint</p><p id="t-err" class="text-xs text-red-ink-800">Bad</p></div>"`;
+
+exports[`field markup > TextField 4`] = `"<div class="flex min-w-0 flex-col gap-1"><label for="t" class="text-sm font-medium text-slate-700">Body</label><textarea rows="3" id="t" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-red-600 "></textarea></div>"`;

@@ -5,7 +5,6 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type ChangeEvent,
-  type InputHTMLAttributes,
   type ReactNode,
   type Ref,
 } from 'react';
@@ -32,6 +31,7 @@ export { BulkBar } from './BulkBar.js';
 export { Drawer } from './Drawer.js';
 export { MoreMenu, type MenuEntry } from './MoreMenu.js';
 export { PageHeader } from './PageHeader.js';
+export { Field } from '../ui/fields.js';
 export { DataTable, type DataColumn, type DataTableProps } from './DataTable.js';
 
 /** Small shared building blocks so screens stay consistent. */
@@ -174,25 +174,6 @@ export function Notice({
           ) : null}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-export function Field({
-  label,
-  id,
-  ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; id: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium text-slate-700">
-        {label}
-      </label>
-      <input
-        id={id}
-        className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        {...rest}
-      />
     </div>
   );
 }

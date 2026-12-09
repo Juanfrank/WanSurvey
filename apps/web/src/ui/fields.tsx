@@ -1,10 +1,28 @@
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useState,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 /** Input look without a width, for inline controls. */
 export const controlCls =
   'min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-red-600';
 export const inputCls = `w-full ${controlCls}`;
+/** The roomy input look of the sign-in and admin forms (indigo focus, more padding). */
+export const roomyInputCls =
+  'w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus';
+
+/**
+ * The two looks of a field: `compact` (the designer and settings forms) and `roomy` (sign-in
+ * and admin forms).
+ */
+export type FieldSize = 'compact' | 'roomy';
+const inputClsBySize: Record<FieldSize, string> = { compact: inputCls, roomy: roomyInputCls };
 /** A compact secondary button: the same family as `Button` (border, weight, disabled look). */
 export const smallBtn =
   'rounded-md border border-slate-300 bg-white px-3 py-1 text-sm font-semibold text-navy hover:border-indigo-600 hover:text-indigo-ink-600 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-slate-300 disabled:hover:text-navy';
@@ -118,6 +136,29 @@ export function FieldError({ id, children }: { id?: string; children: ReactNode 
   );
 }
 
+/**
+ * A label and a plain input: the form field of the sign-in and admin screens. Other input
+ * attributes go to the input (and win over the look). Without hint or error handling; use
+ * `TextField` for those.
+ */
+export function Field({
+  label,
+  id,
+  size = 'roomy',
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
+  label: string;
+  id: string;
+  size?: FieldSize;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <Label htmlFor={id}>{label}</Label>
+      <input id={id} className={inputClsBySize[size]} {...rest} />
+    </div>
+  );
+}
+
 export function TextField({
   label,
   value,
@@ -130,7 +171,9 @@ export function TextField({
   multiline,
   id: givenId,
   inputMode,
+  size = 'compact',
 }: {
+  size?: FieldSize;
   label: ReactNode;
   value: string | undefined;
   onChange?(v: string): void;
@@ -151,7 +194,7 @@ export function TextField({
   const described = [hint ? `${id}-hint` : '', error ? `${id}-err` : ''].filter(Boolean).join(' ');
   const props = {
     id,
-    className: `${inputCls} ${mono ? 'font-mono' : ''}`,
+    className: `${inputClsBySize[size]} ${mono ? 'font-mono' : ''}`,
     value: onCommit ? local : (value ?? ''),
     placeholder,
     'aria-invalid': error ? true : undefined,
@@ -194,7 +237,9 @@ export function NumberField({
   integer,
   hint,
   error,
+  size = 'compact',
 }: {
+  size?: FieldSize;
   label: ReactNode;
   value: number | undefined;
   onChange(v: number | undefined): void;
@@ -215,7 +260,7 @@ export function NumberField({
         id={id}
         type="text"
         inputMode={integer ? 'numeric' : 'decimal'}
-        className={inputCls}
+        className={inputClsBySize[size]}
         value={text}
         aria-invalid={error ? true : undefined}
         aria-describedby={
@@ -281,7 +326,9 @@ export function SelectField<T extends string>({
   onChange,
   hint,
   id: givenId,
+  size = 'compact',
 }: {
+  size?: FieldSize;
   label: ReactNode;
   value: T;
   options: readonly { value: T; label: string }[];
@@ -296,7 +343,7 @@ export function SelectField<T extends string>({
       <Label htmlFor={id}>{label}</Label>
       <select
         id={id}
-        className={inputCls}
+        className={inputClsBySize[size]}
         value={value}
         aria-describedby={hint ? `${id}-hint` : undefined}
         onChange={(e) => onChange(e.target.value as T)}
