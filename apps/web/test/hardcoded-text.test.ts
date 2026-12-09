@@ -31,14 +31,14 @@ const ALLOWED: Record<string, string> = {
   // The prefix every API key starts with, shown before the key's last characters.
   'apps/web/src/admin/ApiKeysPage.tsx|text|wsk_': 'technical: the key format',
   // A key on the keyboard, beside the translated name of the shortcut.
-  'apps/web/src/cases/SettingsTab.tsx|text|Ctrl +': 'key name',
+  'apps/web/src/cases/settings/ShortcutSettings.tsx|text|Ctrl +': 'key name',
   // The case-sensitivity toggle of the pipe search, with a translated aria-label.
   'apps/web/src/designer/PipeAssist.tsx|text|Aa': 'symbol',
   // The type of question the feedback form uses, as the questionnaire language calls it.
   'apps/web/src/feedback/FeedbackDesigner.tsx|text|LIKERT': 'technical: question type',
   // Placeholders that show the syntax of a field: an expression, a parameter, a language tag.
-  'apps/web/src/cases/SamplingTab.tsx|attr|case.sex == 2': 'syntax example',
-  'apps/web/src/cases/SamplingTab.tsx|attr|case.age >= 18': 'syntax example',
+  'apps/web/src/cases/sampling/QuotasEditor.tsx|attr|case.sex == 2': 'syntax example',
+  'apps/web/src/cases/sampling/EligibilityFields.tsx|attr|case.age >= 18': 'syntax example',
   'apps/web/src/papi/PaperTab.tsx|attr|case.region == 1': 'syntax example',
   'apps/web/src/cawi/CawiTab.tsx|attr|https://': 'syntax example',
   'apps/web/src/cawi/CawiTab.tsx|attr|sede=2': 'syntax example',

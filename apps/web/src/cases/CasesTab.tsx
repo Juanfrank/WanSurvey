@@ -1,5 +1,4 @@
 import './sampling-i18n.js';
-import { BulkWithdraw } from './BulkWithdraw.js';
 import { dangerBtn, Misidentified } from './Misidentified.js';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -15,7 +14,6 @@ import { useCan } from '../ui/useCan.js';
 import { caseVariables } from '../designer/vars.js';
 import {
   Badge,
-  BulkBar,
   Button,
   DataTable,
   Drawer,
@@ -29,7 +27,7 @@ import {
 import { ShowMoreButton } from '../routes/ShowMore.js';
 import { CaseMap } from './CaseMap.js';
 import { PersonalData } from './PersonalData.js';
-import { MyQuality, ReturnedToMe } from '../review/ReturnedToMe.js';
+import { ReturnedToMe } from '../review/ReturnedToMe.js';
 import {
   CallHistory,
   InterviewHistory,
@@ -57,6 +55,8 @@ import { useQuestionnaireScope } from './scope.js';
 import { useGoals, useSaveMutation } from '../queries.js';
 import type { Goal } from '../types/goal.js';
 import { useConfirm } from '../ui/confirm.js';
+import { BulkAssign } from './list/BulkAssign.js';
+import { CaseKpis, type Kpi } from './list/CaseKpis.js';
 
 const MAX_FIELD_COLUMNS = 4;
 /**
@@ -114,10 +114,8 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
       }),
     [navigate],
   );
-  const [assignee, setAssignee] = useState('');
   const [message, setMessage] = useNote();
   const [view, setView] = useState<'list' | 'map'>('list');
-  const [how, setHow] = useState<'person' | 'rules' | 'random'>('person');
   // The cases being shared out at random: the selected ones, or [] for every free case.
   const [distributing, setDistributing] = useState<string[] | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -461,78 +459,18 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
     <div className="flex flex-col gap-4">
       {canConductHere ? <ReturnedToMe projectId={projectId} /> : null}
       {SHOW_LATER ? viewSwitch : null}
-      <section aria-labelledby="case-kpis" className="flex flex-col gap-2">
-        {/* The interviewer's own quality signals, folded at the end of the title's line. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h2 id="case-kpis" className="text-sm font-semibold text-slate-700">
-            {mine ? t('cases.list.kpi.mineTitle') : t('cases.list.kpi.title')} ·{' '}
-            <span data-testid="kpi-total">{data ? kpiTotal : '…'}</span>
-            {!mine && questionnaire && scoped ? (
-              <span className="ml-2 font-normal text-slate-600">{t('cases.list.kpi.scope')}</span>
-            ) : null}
-          </h2>
-          {canConductHere ? <MyQuality projectId={projectId} /> : null}
-        </div>
-        {/* One strip of pills: the name and the figure; what it counts is in the tooltip. */}
-        <ul aria-label={t('cases.list.kpi.label')} className="flex flex-wrap gap-2">
-          {kpis.map((k) => {
-            const def = t(`cases.list.kpi.def.${k.key}`, { count: k.sub ?? 0 });
-            const kStatus = k.status;
-            const body = (
-              <>
-                <span className="text-xs font-medium text-slate-600">
-                  {t(`cases.list.kpi.${k.key}`)}
-                </span>
-                <span className="text-lg font-bold leading-none tabular-nums" data-n="">
-                  {data ? k.n : '…'}
-                </span>
-              </>
-            );
-            // One height for the whole strip: 44 px on a touch screen, the figures that filter
-            // (buttons) and the ones that only count alike.
-            const pill =
-              'inline-flex h-full items-baseline gap-2 whitespace-nowrap rounded-lg border bg-white px-3 py-1.5 text-left shadow-sm pointer-coarse:min-h-11 pointer-coarse:items-center';
-            return (
-              <li key={k.key} data-kpi={k.key}>
-                {kStatus ? (
-                  <button
-                    type="button"
-                    aria-pressed={status === kStatus}
-                    title={`${def}. ${t('cases.list.kpi.filterBy')}`}
-                    className={`${pill} border-slate-200 hover:border-indigo-400 aria-pressed:border-indigo-500 aria-pressed:bg-indigo-50`}
-                    onClick={() => setStatus(status === kStatus ? '' : kStatus)}
-                  >
-                    {body}
-                  </button>
-                ) : (
-                  <div className={`${pill} border-slate-200`} title={def}>
-                    {body}
-                    {/* The tooltip is out of reach without a mouse. */}
-                    <span className="sr-only">{def}</span>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-          {goal ? (
-            <li data-kpi="goal">
-              <div
-                title={t(`cases.list.kpi.goalState.${goal.state}`)}
-                className={`inline-flex h-full items-baseline gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-left shadow-sm pointer-coarse:min-h-11 pointer-coarse:items-center ${goal.completes >= goal.target ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white'}`}
-              >
-                <span className="text-xs font-medium text-slate-600">
-                  {t(`cases.list.kpi.goal.${goalWindow(goal.frequency)}`)}
-                </span>
-                <span className="text-lg font-bold leading-none tabular-nums" data-goal="">
-                  {goal.completes}
-                  <span className="text-sm font-semibold text-slate-600"> / {goal.target}</span>
-                </span>
-                <span className="sr-only">{t(`cases.list.kpi.goalState.${goal.state}`)}</span>
-              </div>
-            </li>
-          ) : null}
-        </ul>
-      </section>
+      <CaseKpis
+        projectId={projectId}
+        kpis={kpis}
+        total={kpiTotal}
+        loaded={!!data}
+        mine={mine}
+        showScope={!!questionnaire && !!scoped}
+        canConductHere={canConductHere}
+        goal={goal}
+        status={status}
+        setStatus={setStatus}
+      />
       <FilterBar
         search={{ value: search, onChange: setSearch, label: t('cases.list.search') }}
         active={chips}
@@ -785,85 +723,16 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
       ) : null}
       {/* What to do with the ticked cases, at the bottom while some are ticked. */}
       {canAssign ? (
-        <BulkBar
-          count={selected.size}
-          label={t('cases.list.selectedRegion', { count: selected.size })}
-          onClear={() => setSelected(new Set())}
-        >
-          <span className="whitespace-nowrap font-semibold">
-            {t('cases.list.selected', { count: selected.size })}
-          </span>
-          <label className="sr-only" htmlFor="assign-how">
-            {t('cases.list.assignHow')}
-          </label>
-          <select
-            id="assign-how"
-            className={`${controlCls} h-8 w-auto max-w-[9rem] shrink-0 py-0`}
-            value={how}
-            onChange={(e) => setHow(e.target.value as 'person' | 'rules' | 'random')}
-          >
-            <option value="person">{t('cases.list.toPerson')}</option>
-            <option value="rules">{t('cases.list.byRules')}</option>
-            <option value="random">{t('cases.list.random')}</option>
-          </select>
-          {how === 'person' ? (
-            <>
-              <label className="sr-only" htmlFor="assign-to">
-                {t('cases.list.assignSelected')}
-              </label>
-              <select
-                id="assign-to"
-                className={`${controlCls} h-8 w-auto min-w-[10.5rem] max-w-[10.5rem] shrink-0 py-0`}
-                value={assignee}
-                onChange={(e) => setAssignee(e.target.value)}
-              >
-                <option value="">{t('cases.list.pickPerson')}</option>
-                {(people.data ?? []).map((p) => (
-                  <option key={p.userId} value={p.userId}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </>
-          ) : null}
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 whitespace-nowrap"
-            disabled={
-              how === 'random'
-                ? false
-                : how === 'rules'
-                  ? byRules.isPending
-                  : !assignee || assign.isPending
-            }
-            onClick={() =>
-              how === 'random'
-                ? setDistributing([...selected])
-                : how === 'rules'
-                  ? byRules.mutate([...selected])
-                  : assign.mutate({ caseIds: [...selected], userId: assignee })
-            }
-          >
-            {t('cases.list.assign')}
-          </Button>
-          <button
-            type="button"
-            className={`${smallBtn} h-8 whitespace-nowrap`}
-            disabled={assign.isPending}
-            onClick={() => assign.mutate({ caseIds: [...selected], userId: null })}
-          >
-            {t('cases.list.unassign')}
-          </button>
-          <BulkWithdraw
-            projectId={projectId}
-            ids={[...selected]}
-            onDone={(m) => {
-              setSelected(new Set());
-              setMessage(m);
-            }}
-          />
-        </BulkBar>
+        <BulkAssign
+          projectId={projectId}
+          selected={selected}
+          setSelected={setSelected}
+          people={people.data ?? []}
+          assign={assign}
+          byRules={byRules}
+          setDistributing={setDistributing}
+          setMessage={setMessage}
+        />
       ) : null}
       {open ? (
         <CaseDrawer
@@ -903,16 +772,6 @@ export function myGoal(
   );
   return live.find((g) => g.frequency === 'weekly') ?? live[0];
 }
-
-/** Which window a goal's completes are counted over, for its card's title. */
-const goalWindow = (f: string) =>
-  f === 'weekly'
-    ? 'weekly'
-    : f === 'monthly'
-      ? 'monthly'
-      : f === 'daily' || f === 'business_days'
-        ? 'daily'
-        : 'period';
 
 const reviewTone: Record<NonNullable<CaseRow['review']>, Tone> = {
   pending: 'info',
@@ -1011,15 +870,6 @@ const statusTone: Record<string, Tone> = {
   finalised: 'success',
   withdrawn: 'danger',
 };
-
-interface Kpi {
-  key: string;
-  n: number;
-  /** A second figure for the definition line (the completes among the finalised). */
-  sub?: number;
-  /** The status a click on the card filters the list by. */
-  status?: CaseStatus;
-}
 
 /**
  * The figures above the list. Managers get one card per status, with the same names as the
