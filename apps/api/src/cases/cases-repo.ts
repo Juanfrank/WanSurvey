@@ -14,6 +14,7 @@ import { CasesStore } from './cases-store.mssql.js';
 import { idOrder } from '../db/mssql/order.js';
 import { OPEN_STATUSES, refreshDue, refreshDueOf } from './due.js';
 import { readJson } from '../db/mssql/json.js';
+import { low, lowOrNull } from '../common/text.js';
 
 /**
  * The database side of cases (the pattern of `auth/auth-repo.ts`): the implementation uses
@@ -379,9 +380,6 @@ export interface CasesRepo {
 export const CHUNK = 1000;
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
-
-const low = (s: string) => s.toLowerCase();
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
 /** An interview of the case is back with the interviewer now holding it, for corrections. */
 const RETURNED = ksql<boolean>`EXISTS (SELECT 1 FROM interviews ri

@@ -3,8 +3,6 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  HttpException,
-  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -37,6 +35,7 @@ import { byCode } from '../common/sort.js';
 import { Tenancy } from '../tenants/tenancy.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { Once } from '../common/throttle.js';
+import { limitOrThrow, tooManyRequests } from '../common/errors.js';
 
 /** The background job that sends a password reset link (see `forgotPassword`). */
 const RESET_JOB = 'auth.password_reset_mail';
@@ -91,15 +90,12 @@ const invalidCredentials = () =>
  * has an account.
  */
 const accountLocked = (until: Date) =>
-  new HttpException(
-    {
-      statusCode: 429,
-      code: 'ACCOUNT_LOCKED',
-      message: 'Too many failed attempts. Try again later.',
-      retryAfter: Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000)),
-    },
-    HttpStatus.TOO_MANY_REQUESTS,
-  );
+  tooManyRequests({
+    statusCode: 429,
+    code: 'ACCOUNT_LOCKED',
+    message: 'Too many failed attempts. Try again later.',
+    retryAfter: Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000)),
+  });
 
 const linkInvalid = () =>
   new BadRequestException({ code: 'LINK_INVALID', message: 'Invalid or expired link' });
@@ -265,12 +261,10 @@ export class AuthService implements OnModuleInit {
       async (t) => {
         const account = await t.account(ctx.userId);
         await t.revokeSession(ctx.sessionId);
-        await t.audit(
-          this.audit.fromContext(ctx, {
-            action: 'auth.tenant_switched',
-            details: { to: target.id },
-          }),
-        );
+        await this.audit.audited(t, ctx, {
+          action: 'auth.tenant_switched',
+          details: { to: target.id },
+        });
         return must(account, "the signed-in user's account").totpEnabled;
       },
       ctx.userId,
@@ -406,7 +400,7 @@ export class AuthService implements OnModuleInit {
   async logout(ctx: AuthContext): Promise<void> {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await t.revokeSession(ctx.sessionId);
-      await t.audit(this.audit.fromContext(ctx, { action: 'auth.logout' }));
+      await this.audit.audited(t, ctx, { action: 'auth.logout' });
     });
   }
 
@@ -506,9 +500,7 @@ export class AuthService implements OnModuleInit {
       ctx.tenantId,
       async (t) => {
         await t.acceptTerms(ctx.userId, version);
-        await t.audit(
-          this.audit.fromContext(ctx, { action: 'user.terms_accepted', details: { version } }),
-        );
+        await this.audit.audited(t, ctx, { action: 'user.terms_accepted', details: { version } });
       },
       ctx.userId,
     );
@@ -561,13 +553,11 @@ export class AuthService implements OnModuleInit {
           throw new UnauthorizedException({ code: 'INVALID_CODE', message: 'Invalid code' });
         await t.enableTotp(ctx.userId, step);
         await t.setMfa(ctx.sessionId, 'ok', 'totp');
-        await t.audit(
-          this.audit.fromContext(ctx, {
-            action: 'auth.mfa_enabled',
-            targetType: 'user',
-            targetId: ctx.userId,
-          }),
-        );
+        await this.audit.audited(t, ctx, {
+          action: 'auth.mfa_enabled',
+          targetType: 'user',
+          targetId: ctx.userId,
+        });
       },
       ctx.userId,
     );
@@ -588,15 +578,11 @@ export class AuthService implements OnModuleInit {
       0,
       'account',
     );
-    if (hits.totalHits > this.config.LOGIN_RATE_LIMIT)
-      throw new HttpException(
-        {
-          statusCode: 429,
-          code: 'TOO_MANY_ATTEMPTS',
-          message: 'Too many codes in a short time. Wait a minute and try again.',
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+    limitOrThrow(hits.totalHits > this.config.LOGIN_RATE_LIMIT, {
+      statusCode: 429,
+      code: 'TOO_MANY_ATTEMPTS',
+      message: 'Too many codes in a short time. Wait a minute and try again.',
+    });
     // Counted before the code is checked, in one statement: codes sent at the same moment cannot
     // all be checked before the lock (see `attempt`).
     const attempt = await this.attempt(ctx.userId);
@@ -607,9 +593,9 @@ export class AuthService implements OnModuleInit {
           totpStep(decryptField(secretEnc, keysOf(this.config), SEALED.totp(ctx.userId)), code),
         );
         if (valid) await t.setMfa(ctx.sessionId, 'ok', 'totp');
-        await t.audit(
-          this.audit.fromContext(ctx, { action: valid ? 'auth.mfa_verified' : 'auth.mfa_failed' }),
-        );
+        await this.audit.audited(t, ctx, {
+          action: valid ? 'auth.mfa_verified' : 'auth.mfa_failed',
+        });
         return valid;
       },
       ctx.userId,

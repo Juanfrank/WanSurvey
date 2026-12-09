@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import { parseLogLevel } from './common/log.js';
+import { UUID_RE } from './common/uuid.js';
 
 /** An optional setting; empty counts as not set (App Service keeps empty settings). */
 const optionalText = (max: number) =>
@@ -8,13 +9,7 @@ const optionalText = (max: number) =>
 
 /** An optional GUID, such as Entra's ids (a typo would only fail at the first sign-in). */
 const optionalGuid = (message: string) =>
-  z.preprocess(
-    (v) => (v === '' ? undefined : v),
-    z
-      .string()
-      .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, message)
-      .optional(),
-  );
+  z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(UUID_RE, message).optional());
 
 /** A field encryption key: 32 random bytes in base64, with a message that says how to make one. */
 const key32 = (prefix: string) => (v: string, ctx: z.RefinementCtx) => {

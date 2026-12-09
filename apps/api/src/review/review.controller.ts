@@ -13,7 +13,7 @@ import {
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { MANAGE_PROJECT } from '@wansurvey/schema';
 import { z } from 'zod';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { REVIEW_REPO, type ReviewRepo } from './review-repo.js';
 import {
@@ -28,7 +28,6 @@ import {
 } from './review.service.js';
 import { Idempotent } from '../common/idempotency.js';
 
-const PERM = { projectParam: 'projectId' } as const;
 const REVIEW = ['interviews.review', 'interviews.approve'] as const;
 const REVIEW_OR_OWN = [
   'interviews.review',

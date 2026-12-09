@@ -5,7 +5,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -13,18 +12,19 @@ import {
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import { z } from 'zod';
-import { MASK } from '../cases/case-logic.js';
+import { hide } from '../cases/case-logic.js';
 import { CasesService } from '../cases/cases.service.js';
 import {
   AfterClose,
   Auth,
-  FieldWork,
-  RequirePermission,
+  type AuthContext,
   can,
+  FieldWork,
   isClosed,
   isDraft,
   lateUploadAllowed,
-  type AuthContext,
+  PERM,
+  RequirePermission,
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import {
@@ -42,8 +42,8 @@ import { personalVariables } from '../privacy/personal-variables.js';
 import { EDITABLE, InterviewsService } from './interviews.service.js';
 import { beforeBracket } from '../common/text.js';
 import { refuseRevokedDevice } from '../capi/revoked.js';
+import { notFound, orNotFound, projectClosed } from '../common/errors.js';
 
-const PERM = { projectParam: 'projectId' } as const;
 const CONDUCT = 'interviews.conduct';
 /** PAPI data entry is done by clerks, who key paper forms rather than conduct interviews. */
 const CONDUCT_OR_KEY = ['interviews.conduct', 'dataentry.key'] as const;
@@ -83,7 +83,7 @@ export class InterviewsController {
           ? can(ctx.memberships, 'dataentry.key', projectId) ||
             can(ctx.memberships, CONDUCT, projectId)
           : can(ctx.memberships, CONDUCT, projectId);
-      if (!allowed) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+      if (!allowed) throw notFound('Case not found');
       // Paper forms: the entry in progress continues, otherwise the next one (P3).
       let entryPass: number | undefined;
       if (body.mode === 'PAPI') {
@@ -201,11 +201,7 @@ export class InterviewsController {
       await refuseRevokedDevice(t, body.deviceId);
       const row = await this.own(t, ctx, id, true);
       // Moving an interview to another device is fieldwork: not in a closed project.
-      if (isClosed(ctx, row.projectId))
-        throw new ConflictException({
-          code: 'PROJECT_CLOSED',
-          message: 'This project is closed: fieldwork is over',
-        });
+      if (isClosed(ctx, row.projectId)) throw projectClosed();
       if (!EDITABLE.has(row.status))
         throw new ConflictException({ code: 'SUBMITTED', message: 'Already submitted' });
       const moved = await t.takeOver(id, { deviceId: body.deviceId, now: new Date() });
@@ -225,7 +221,7 @@ export class InterviewsController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const c = await t.caseBrief(projectId, caseId);
       if (!c || (this.cases.restrictedToOwn(ctx, projectId) && c.assignedTo !== ctx.userId))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+        throw notFound('Case not found');
       const rows = await t.caseInterviews(caseId);
       const events = await t.answerEventsOf(rows.map((r) => r.id));
       const canSee = this.cases.canSeePii(ctx, projectId);
@@ -234,7 +230,6 @@ export class InterviewsController {
         const personal = canSee
           ? new Set<string>()
           : personalVariables(compiled as CompiledQuestionnaire);
-        const hide = (v: unknown) => (v === null || v === undefined ? v : MASK);
         return {
           ...r,
           events: events
@@ -252,15 +247,10 @@ export class InterviewsController {
   // -------------------------------------------------------------------------------------------
 
   private async own(t: InterviewsTx, ctx: AuthContext, id: string, lock = false) {
-    const row = await t.interview(id, lock);
-    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+    const row = orNotFound(await t.interview(id, lock), 'Interview not found');
     if (!this.mayWrite(ctx, row)) {
-      if (isClosed(ctx, row.projectId) && row.interviewerId === ctx.userId)
-        throw new ConflictException({
-          code: 'PROJECT_CLOSED',
-          message: 'This project is closed: fieldwork is over',
-        });
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+      if (isClosed(ctx, row.projectId) && row.interviewerId === ctx.userId) throw projectClosed();
+      throw notFound('Interview not found');
     }
     return row;
   }

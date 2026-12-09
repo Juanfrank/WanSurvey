@@ -14,7 +14,13 @@ import {
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
-import { FieldWork, Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import {
+  Auth,
+  type AuthContext,
+  FieldWork,
+  PERM,
+  RequirePermission,
+} from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { CAWI_REPO, type CawiRepo } from './cawi-repo.js';
 import {
@@ -27,7 +33,6 @@ import {
 } from './cawi.service.js';
 import { Idempotent } from '../common/idempotency.js';
 
-const PERM = { projectParam: 'projectId' } as const;
 const TEMPLATES = ['email.templates', 'cawi.waves'] as const;
 
 /** Why the links are fetched: shown on screen or downloaded as a file (both logged). */
@@ -147,14 +152,12 @@ export class CawiController {
       });
       // Every page shown or downloaded is logged.
       if (links.length)
-        await t.audit(
-          this.audit.fromContext(ctx, {
-            action: query.for === 'download' ? 'cawi.links_downloaded' : 'cawi.links_viewed',
-            targetType: 'wave',
-            targetId: waveId,
-            details: { projectId, links: links.length },
-          }),
-        );
+        await this.audit.audited(t, ctx, {
+          action: query.for === 'download' ? 'cawi.links_downloaded' : 'cawi.links_viewed',
+          targetType: 'wave',
+          targetId: waveId,
+          details: { projectId, links: links.length },
+        });
       return links;
     });
   }
@@ -172,14 +175,12 @@ export class CawiController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.cawi.setLinkExpiry(t, projectId, waveId, linkId, body.expiresAt);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'cawi.link_expiry_set',
-          targetType: 'invitation',
-          targetId: linkId,
-          details: { projectId, waveId, expiresAt: body.expiresAt },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'cawi.link_expiry_set',
+        targetType: 'invitation',
+        targetId: linkId,
+        details: { projectId, waveId, expiresAt: body.expiresAt },
+      });
       return { ok: true };
     });
   }
@@ -196,14 +197,12 @@ export class CawiController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.cawi.revokeLink(t, ctx, projectId, waveId, linkId);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'cawi.link_revoked',
-          targetType: 'invitation',
-          targetId: linkId,
-          details: { projectId, waveId },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'cawi.link_revoked',
+        targetType: 'invitation',
+        targetId: linkId,
+        details: { projectId, waveId },
+      });
       return { ok: true };
     });
   }

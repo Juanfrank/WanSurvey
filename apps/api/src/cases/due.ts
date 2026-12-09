@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { sql, type RawBuilder, type Selectable } from 'kysely';
 import { caseDueAt, caseExpiryOf, projectSettings, type CaseExpiry } from '@wansurvey/schema';
+import { chunks } from '../common/chunks.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 
@@ -119,7 +120,7 @@ async function compute(
   ids?: string[],
 ): Promise<number> {
   const anchor = anchorOf(p.rule);
-  const scopes = ids ? chunk(ids, BATCH) : [null];
+  const scopes = ids ? chunks(ids, BATCH) : [null];
   let written = 0;
   for (const part of scopes) {
     let last = '';
@@ -178,7 +179,7 @@ async function compute(
 export async function refreshDueOf(tx: MssqlTx, ids: string[]): Promise<number> {
   if (!ids.length) return 0;
   const byProject = new Map<string, string[]>();
-  for (const part of chunk(ids, BATCH)) {
+  for (const part of chunks(ids, BATCH)) {
     const rows = await tx
       .selectFrom('cases')
       .select(['id', 'project_id'])
@@ -193,6 +194,3 @@ export async function refreshDueOf(tx: MssqlTx, ids: string[]): Promise<number> 
   for (const [projectId, own] of byProject) n += await refreshDue(tx, projectId, own);
   return n;
 }
-
-const chunk = <T>(xs: T[], n: number): T[][] =>
-  Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, (i + 1) * n));

@@ -5,7 +5,6 @@ import {
   Header,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -22,19 +21,20 @@ import { open, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { z } from 'zod';
 import {
-  FieldWork,
   Auth,
-  can,
-  RequirePermission,
   type AuthContext,
+  can,
+  FieldWork,
+  PERM,
+  RequirePermission,
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { uploadLimits } from '../common/body-limits.js';
 import { PAPI_REPO, type PapiRepo } from './papi-repo.js';
 import { FormsQuery } from './papi.service.js';
 import { ScansService } from './scans.service.js';
+import { notFound } from '../common/errors.js';
 
-const PERM = { projectParam: 'projectId' } as const;
 /**
  * Each PDF up to 60 MB, up to 10 at once (nginx lets 100 MB per upload through). They are
  * received on disk, not in memory, and stored one at a time.
@@ -175,7 +175,7 @@ export class ScansController {
           can(ctx.memberships, 'cases.read_all', row.projectId)
         )
       )
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Interview not found' });
+        throw notFound('Interview not found');
       return { projectId: row.projectId, ...(await this.scans.forInterview(t, id)) };
     });
   }

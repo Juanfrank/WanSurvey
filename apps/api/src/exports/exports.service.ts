@@ -1,13 +1,4 @@
-import {
-  ForbiddenException,
-  HttpException,
-  HttpStatus,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-  type OnModuleInit,
-} from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { Readable } from 'node:stream';
 import {
   codebook,
@@ -48,6 +39,7 @@ import { EXPORTS_REPO, type ExportsRepo, type ExportsTx } from './exports-repo.j
 import { sqlExport } from './sql-export.js';
 import { isTransient } from '../db/common.js';
 import { trimUnderscores } from '../common/text.js';
+import { notFound, tooManyRequests } from '../common/errors.js';
 
 export const EXPORT_FORMATS = ['csv', 'xlsx', 'sav', 'dta', 'codebook', 'sql'] as const;
 
@@ -88,13 +80,10 @@ export const PENDING_EXPORTS_PER_ORGANISATION = 10;
 
 /** 429 TOO_MANY_EXPORTS: too many exports waiting to be built (see the limits above). */
 export const tooManyExports = () =>
-  new HttpException(
-    {
-      code: 'TOO_MANY_EXPORTS',
-      message: 'Too many exports are waiting to be built; try again once one of them has finished',
-    },
-    HttpStatus.TOO_MANY_REQUESTS,
-  );
+  tooManyRequests({
+    code: 'TOO_MANY_EXPORTS',
+    message: 'Too many exports are waiting to be built; try again once one of them has finished',
+  });
 
 /** Interviews read at a time: the most an export holds in memory. */
 const PAGE = 500;
@@ -296,7 +285,7 @@ export class ExportsService implements OnModuleInit {
         message: 'Exporting personal data needs the permission to see personal data',
       });
     const qid = body.questionnaireId ?? (await this.datasets.questionnaires(t, projectId))[0]?.id;
-    if (!qid) throw new NotFoundException({ code: 'NO_DATA', message: 'Nothing published yet' });
+    if (!qid) throw notFound('Nothing published yet', 'NO_DATA');
     const pending = await t.pendingExports(projectId, ctx.userId);
     if (
       pending.mine >= PENDING_EXPORTS_PER_PERSON ||
@@ -309,14 +298,12 @@ export class ExportsService implements OnModuleInit {
       requestedBy: ctx.userId,
       options: { ...body, questionnaireId: qid, personal },
     });
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'data.exported',
-        targetType: 'export',
-        targetId: row.id,
-        details: { projectId, ...body, questionnaireId: qid },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'data.exported',
+      targetType: 'export',
+      targetId: row.id,
+      details: { projectId, ...body, questionnaireId: qid },
+    });
     return row;
   }
 
@@ -349,18 +336,16 @@ export class ExportsService implements OnModuleInit {
   async file(t: ExportsTx, ctx: AuthContext, projectId: string, id: string) {
     const row = await t.exportFile(projectId, id);
     if (!row || row.status !== 'done' || (!row.file && !row.storageKey))
-      throw new NotFoundException({ code: 'NOT_READY', message: 'This export is not ready' });
+      throw notFound('This export is not ready', 'NOT_READY');
     // A file with personal answers goes only to people allowed to see personal data.
     if (isPersonal(row.options) && !can(ctx.memberships, 'pii.view', projectId))
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You may not see personal data' });
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'data.downloaded',
-        targetType: 'export',
-        targetId: id,
-        details: { projectId, fileName: row.fileName },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'data.downloaded',
+      targetType: 'export',
+      targetId: id,
+      details: { projectId, fileName: row.fileName },
+    });
     const { file, storageKey } = row;
     // Both written with the file.
     const fileName = must(row.fileName, 'the file name of a finished export');

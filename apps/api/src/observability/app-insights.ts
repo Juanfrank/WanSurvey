@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { scrub } from '../common/scrub.js';
+import { isUuid } from '../common/uuid.js';
 
 /**
  * Error reporting to Azure Application Insights, without its SDK: the failures that matter (an
@@ -24,7 +25,7 @@ export function parseConnectionString(text: string): { key: string; endpoint: st
       }),
   );
   const key = parts.instrumentationkey ?? '';
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) return null;
+  if (!isUuid(key)) return null;
   let endpoint = parts.ingestionendpoint ?? 'https://dc.services.visualstudio.com/';
   if (!/^https?:\/\//i.test(endpoint)) return null;
   if (!endpoint.endsWith('/')) endpoint += '/';

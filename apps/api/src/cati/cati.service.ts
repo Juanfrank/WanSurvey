@@ -3,7 +3,6 @@ import {
   ConflictException,
   Inject,
   Injectable,
-  NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
 import { createInterview, respondentFromCase, type CompiledQuestionnaire } from '@wansurvey/logic';
@@ -34,6 +33,7 @@ import {
   telLink,
   type QueueCase,
 } from './queue.js';
+import { notFound, orNotFound, projectClosed } from '../common/errors.js';
 
 /** How long a case stays with the caller while dialling (K2). */
 export const CALL_LOCK_MS = 20 * 60_000;
@@ -153,11 +153,7 @@ export class CatiService implements OnModuleInit {
     const pool = settings.assignmentMode === 'pool';
     if (caseId) {
       const c = await t.callable(projectId, caseId, true);
-      if (!c)
-        throw new NotFoundException({
-          code: 'CANNOT_CALL',
-          message: 'Case not found or not callable by phone',
-        });
+      if (!c) throw notFound('Case not found or not callable by phone', 'CANNOT_CALL');
       const reason = ineligible(this.earlyAllowed(this.queueCase(c), now), {
         me: ctx.userId,
         now,
@@ -463,7 +459,7 @@ export class CatiService implements OnModuleInit {
         ? lateUploadAllowed(ctx, p, startedAt, ['interviews.conduct'])
         : can(ctx.memberships, 'interviews.conduct', p);
     if (!a || a.interviewerId !== ctx.userId || !(giveBack || conducts(a.projectId, a.startedAt)))
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Call not found' });
+      throw notFound('Call not found');
     if (a.disposition || (a.endedAt && a.outcome !== 'answered'))
       throw new ConflictException({
         code: 'CALL_CLOSED',
@@ -481,13 +477,8 @@ export class CatiService implements OnModuleInit {
   async outcome(t: CatiTx, ctx: AuthContext, attemptId: string, body: OutcomeBody) {
     const a = await this.ownAttempt(t, ctx, attemptId);
     // A call left open when the project closed is given back (release), not recorded.
-    if (isClosed(ctx, a.projectId))
-      throw new ConflictException({
-        code: 'PROJECT_CLOSED',
-        message: 'This project is closed: fieldwork is over',
-      });
-    const c = await t.lockCaseById(a.caseId);
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+    if (isClosed(ctx, a.projectId)) throw projectClosed();
+    const c = orNotFound(await t.lockCaseById(a.caseId), 'Case not found');
     const now = new Date();
     if (
       c.callLockUserId &&
@@ -729,11 +720,7 @@ export class CatiService implements OnModuleInit {
    */
   async pin(t: CatiTx, ctx: AuthContext, projectId: string, caseId: string, on: boolean) {
     const c = await t.callable(projectId, caseId, false);
-    if (!c)
-      throw new NotFoundException({
-        code: 'CANNOT_CALL',
-        message: 'Case not found or not callable by phone',
-      });
+    if (!c) throw notFound('Case not found or not callable by phone', 'CANNOT_CALL');
     if (on) {
       const settings = await this.cases.settings(t, projectId);
       const reason = ineligible(this.earlyAllowed(this.queueCase(c), new Date()), {

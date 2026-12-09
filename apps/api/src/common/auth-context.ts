@@ -178,6 +178,9 @@ export interface PermissionRequirement {
   anyProject?: boolean;
 }
 
+/** The permission option of the routes under `projects/:projectId`. */
+export const PERM = { projectParam: 'projectId' } as const;
+
 export const RequirePermission = (
   permission: Permission | readonly Permission[],
   opts: { projectParam?: string; anyProject?: boolean } = {},

@@ -3,7 +3,6 @@ import {
   ConflictException,
   Inject,
   Injectable,
-  NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
@@ -26,23 +25,12 @@ import { STRATEGIES } from './strategies.js';
 
 export type { Assignee } from './cases-repo.js';
 import type { Assignee } from './cases-repo.js';
-
-/** Batches of rows per INSERT, to stay under SQL Server's limit of 2100 parameters. */
-export const BATCH = 1000;
-
-export function chunks<T>(xs: T[], n = BATCH): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
-  return out;
-}
+import { chunks } from '../common/chunks.js';
+import { notFound, orNotFound, projectClosed } from '../common/errors.js';
 
 /** Cases are neither handed out nor taken in a closed project: fieldwork is over (409). */
 export function assertFieldOpen(ctx: AuthContext, projectId: string) {
-  if (isClosed(ctx, projectId))
-    throw new ConflictException({
-      code: 'PROJECT_CLOSED',
-      message: 'This project is closed: fieldwork is over',
-    });
+  if (isClosed(ctx, projectId)) throw projectClosed();
 }
 
 /**
@@ -88,8 +76,7 @@ export class CasesService {
   }
 
   async project(tx: CasesTx, projectId: string): Promise<ProjectView> {
-    const p = await tx.project(projectId);
-    if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+    const p = orNotFound(await tx.project(projectId), 'Project not found');
     return p;
   }
 
@@ -213,8 +200,7 @@ export class CasesService {
   async questionnaireFor(tx: CasesTx, projectId: string, wanted?: string | null) {
     const ids = await tx.questionnaireIds(projectId);
     if (wanted) {
-      if (!ids.includes(wanted))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
+      if (!ids.includes(wanted)) throw notFound('Questionnaire not found');
       return wanted;
     }
     return ids[0] ?? null;
@@ -256,14 +242,12 @@ export class CasesService {
     );
     for (const c of shown) {
       if (seen.has(c.id)) continue;
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'case.pii_viewed',
-          targetType: 'case',
-          targetId: c.id,
-          details: { projectId, externalId: c.externalId, auto: true, via },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'case.pii_viewed',
+        targetType: 'case',
+        targetId: c.id,
+        details: { projectId, externalId: c.externalId, auto: true, via },
+      });
     }
   }
 
@@ -427,8 +411,7 @@ export class CasesService {
     const t = tx;
     const row = await t.claim(projectId, caseId, ctx.userId);
     if (!row) {
-      const holder = await t.caseHolder(projectId, caseId);
-      if (!holder) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+      const holder = orNotFound(await t.caseHolder(projectId, caseId), 'Case not found');
       // Already theirs (a retry whose first answer was lost): nothing to do, nothing to record.
       if (
         holder.assignedTo === ctx.userId &&
@@ -449,8 +432,7 @@ export class CasesService {
     const t = tx;
     const c = await t.caseHolder(projectId, caseId);
     const manager = can(ctx.memberships, 'cases.assign', projectId);
-    if (!c || (!manager && c.assignedTo !== ctx.userId))
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+    if (!c || (!manager && c.assignedTo !== ctx.userId)) throw notFound('Case not found');
     if (!c.assignedTo) return { released: false };
     if (c.status !== 'assigned')
       throw new BadRequestException({

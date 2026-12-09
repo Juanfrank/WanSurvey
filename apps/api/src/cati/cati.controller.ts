@@ -5,7 +5,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -17,17 +16,18 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import {
   AfterClose,
-  FieldWork,
   Auth,
-  RequirePermission,
-  can,
   type AuthContext,
+  can,
+  FieldWork,
+  PERM,
+  RequirePermission,
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { CATI_REPO, type CatiRepo } from './cati-repo.js';
 import { CatiService, NextBody, OutcomeBody } from './cati.service.js';
+import { notFound } from '../common/errors.js';
 
-const PERM = { projectParam: 'projectId' } as const;
 const CONDUCT = 'interviews.conduct';
 const ShiftQuery = z.object({ since: z.iso.datetime({ offset: true }) });
 const PeekQuery = z.object({ questionnaireId: z.uuid().optional() });
@@ -176,7 +176,7 @@ export class CatiController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const c = await t.caseBrief(projectId, caseId);
       if (!c || (!can(ctx.memberships, 'cases.read_all', projectId) && c.assignedTo !== ctx.userId))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+        throw notFound('Case not found');
       return this.cati.history(t, caseId);
     });
   }

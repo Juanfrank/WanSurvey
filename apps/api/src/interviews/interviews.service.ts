@@ -3,7 +3,6 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
@@ -26,6 +25,7 @@ import { type CaseFull, type InterviewRow, type InterviewsTx } from './interview
 import type { StartBody, SubmitBody, SyncItem } from './schemas.js';
 import { compiledCache, Lru } from './compiled-cache.js';
 import { minimizeCase } from './minimize.js';
+import { notFound, orNotFound, projectClosed } from '../common/errors.js';
 
 export type { InterviewRow } from './interviews-repo.js';
 
@@ -137,11 +137,7 @@ export class InterviewsService {
   ): Promise<InterviewRow> {
     const t = tx;
     // Fieldwork is over in a closed project: no interview starts there, in any mode.
-    if (isClosed(ctx, projectId))
-      throw new ConflictException({
-        code: 'PROJECT_CLOSED',
-        message: 'This project is closed: fieldwork is over',
-      });
+    if (isClosed(ctx, projectId)) throw projectClosed();
     // Nor in a draft: it is set up, not worked (ADR 0003).
     assertProjectOpen(ctx, projectId);
     const settings = await this.cases.settings(t, projectId);
@@ -152,8 +148,7 @@ export class InterviewsService {
         code: 'NO_LAWFUL_BASIS',
         message: `Declare the lawful basis for ${channel === 'phone' ? 'calling' : 'visiting'} this sample first (Settings → Privacy)`,
       });
-    const c = await t.lockCase(projectId, body.caseId);
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+    const c = orNotFound(await t.lockCase(projectId, body.caseId), 'Case not found');
     if (c.status === 'finalised' || c.status === 'withdrawn')
       throw new ConflictException({
         code: 'CASE_CLOSED',
@@ -171,8 +166,7 @@ export class InterviewsService {
     }
     const pass = opts.entryPass ?? 1;
     // A second data-entry pass is keyed by another clerk, who does not hold the case.
-    if (pass === 1 && c.assignedTo !== ctx.userId)
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+    if (pass === 1 && c.assignedTo !== ctx.userId) throw notFound('Case not found');
 
     const open = await t.openInterview(c.id);
     let row: InterviewRow;
@@ -428,14 +422,12 @@ export class InterviewsService {
     }
     for (const hook of this.hooks) await hook(t, done, disposition, writer);
     if (writer.ctx)
-      await t.audit(
-        this.audit.fromContext(writer.ctx, {
-          action: 'interview.submitted',
-          targetType: 'interview',
-          targetId: row.id,
-          details: { caseId: row.caseId, disposition },
-        }),
-      );
+      await this.audit.audited(t, writer.ctx, {
+        action: 'interview.submitted',
+        targetType: 'interview',
+        targetId: row.id,
+        details: { caseId: row.caseId, disposition },
+      });
     return { status: done.status, disposition };
   }
 

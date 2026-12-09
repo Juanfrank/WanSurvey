@@ -12,6 +12,7 @@ import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { dayStart, nextDay } from '../stats/zoned-day.js';
 import { readJson } from '../db/mssql/json.js';
+import { low } from '../common/text.js';
 
 /**
  * The reads behind toplines, crosstabs, exports and share links, whichever engine runs (the
@@ -142,8 +143,6 @@ function shape(
     })),
   };
 }
-
-const low = (s: string) => s.toLowerCase();
 
 export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
   constructor(

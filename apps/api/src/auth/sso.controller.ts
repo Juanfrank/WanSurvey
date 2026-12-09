@@ -34,6 +34,7 @@ import { AUTH_REPO, type AuthRepo, type SsoRow } from './auth-repo.js';
 import type { ClientInfo } from './auth.service.js';
 import { SsoConfigs } from './sso-config.js';
 import { SsoError, SsoService } from './sso.service.js';
+import { UUID_RE } from '../common/uuid.js';
 
 export const SSO_STATE_COOKIE = 'ws_sso';
 // Set by /api/v1/auth/sso/start, read by the callback (/api/auth/entra/callback): their common root.
@@ -50,17 +51,16 @@ const CallbackQuery = z.object({
   error: z.string().max(256).optional(),
 });
 
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SsoSettings = z
   .object({
     /** Not needed (ignored) when the deployment sets the directory (ENTRA_*). */
     entraTenantId: z
       .string()
-      .regex(GUID, 'Directory (tenant) ID from the Entra app registration')
+      .regex(UUID_RE, 'Directory (tenant) ID from the Entra app registration')
       .optional(),
     clientId: z
       .string()
-      .regex(GUID, 'Application (client) ID from the Entra app registration')
+      .regex(UUID_RE, 'Application (client) ID from the Entra app registration')
       .optional(),
     /** Omit to keep the stored secret. */
     clientSecret: z.string().min(1).max(512).optional(),
@@ -279,14 +279,12 @@ export class SsoSettingsController {
         allowedDomains: domains,
       });
       const { clientSecret: _secret, ...audited } = body;
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'tenant.sso_updated',
-          targetType: 'tenant',
-          targetId: ctx.tenantId,
-          details: { ...audited, clientSecretChanged: !!body.clientSecret },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'tenant.sso_updated',
+        targetType: 'tenant',
+        targetId: ctx.tenantId,
+        details: { ...audited, clientSecretChanged: !!body.clientSecret },
+      });
       return this.present(row);
     });
     // Once committed: every process reads the new settings on the next sign-in.

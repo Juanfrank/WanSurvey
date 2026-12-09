@@ -12,6 +12,7 @@ import type { MssqlSchema } from '../db/mssql/schema.js';
 import { holdsClaim, staleSince } from '../jobs/claim.mssql.js';
 import { MAX_JOB_ATTEMPTS, STUCK_AFTER_MS } from '../jobs/claims.js';
 import { readJson } from '../db/mssql/json.js';
+import { low } from '../common/text.js';
 
 /**
  * The database side of data exports, whichever engine runs (the pattern of
@@ -119,8 +120,6 @@ export interface ExportsRepo {
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
-
-const low = (s: string) => s.toLowerCase();
 
 type ExportRow = Selectable<MssqlSchema['exports']>;
 

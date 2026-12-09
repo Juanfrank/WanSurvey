@@ -1,14 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-  type OnModuleInit,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { sql, type Selectable, type UpdateObject } from 'kysely';
 import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
@@ -23,6 +16,7 @@ import { renewClaim, WEBHOOK_EVENTS, type WebhookEvent } from './outbox.js';
 import { newSecret, signedHeaders } from './signing.js';
 import { resolveTarget, UnsafeUrlError } from './url-guard.js';
 import { external } from '../common/log.js';
+import { notFound, orNotFound } from '../common/errors.js';
 
 /** Waits before each new try: 1 min, 5 min, 30 min, 2 h, 12 h, 24 h; then the delivery fails. */
 export const RETRY_MINUTES = [1, 5, 30, 120, 720, 1440];
@@ -146,12 +140,14 @@ export class WebhooksService implements OnModuleInit {
     const secret = newSecret();
     await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
       if (body.projectId) {
-        const p = await tx
-          .selectFrom('projects')
-          .select('id')
-          .where('id', '=', body.projectId)
-          .executeTakeFirst();
-        if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+        orNotFound(
+          await tx
+            .selectFrom('projects')
+            .select('id')
+            .where('id', '=', body.projectId)
+            .executeTakeFirst(),
+          'Project not found',
+        );
       }
       await tx
         .insertInto('webhook_endpoints')
@@ -204,8 +200,7 @@ export class WebhooksService implements OnModuleInit {
         .set(set)
         .where('id', '=', id)
         .executeTakeFirst();
-      if (!Number(done.numUpdatedRows))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Webhook not found' });
+      if (!Number(done.numUpdatedRows)) throw notFound('Webhook not found');
       await this.audit.recordIn(tx, ctx, {
         action: 'webhook.updated',
         targetType: 'webhook',
@@ -218,8 +213,7 @@ export class WebhooksService implements OnModuleInit {
   async remove(ctx: AuthContext, id: string) {
     await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
       const done = await tx.deleteFrom('webhook_endpoints').where('id', '=', id).executeTakeFirst();
-      if (!Number(done.numDeletedRows))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Webhook not found' });
+      if (!Number(done.numDeletedRows)) throw notFound('Webhook not found');
       await this.audit.recordIn(tx, ctx, {
         action: 'webhook.deleted',
         targetType: 'webhook',
@@ -232,12 +226,14 @@ export class WebhooksService implements OnModuleInit {
   async rotate(ctx: AuthContext, id: string) {
     const secret = newSecret();
     await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
-      const e = await tx
-        .selectFrom('webhook_endpoints')
-        .select('secret_enc')
-        .where('id', '=', id)
-        .executeTakeFirst();
-      if (!e) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Webhook not found' });
+      const e = orNotFound(
+        await tx
+          .selectFrom('webhook_endpoints')
+          .select('secret_enc')
+          .where('id', '=', id)
+          .executeTakeFirst(),
+        'Webhook not found',
+      );
       await tx
         .updateTable('webhook_endpoints')
         .set({
@@ -304,8 +300,7 @@ export class WebhooksService implements OnModuleInit {
         })
         .where('id', '=', deliveryId)
         .executeTakeFirst();
-      if (!Number(done.numUpdatedRows))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Delivery not found' });
+      if (!Number(done.numUpdatedRows)) throw notFound('Delivery not found');
     });
     void this.dispatchSoon();
   }
@@ -313,12 +308,14 @@ export class WebhooksService implements OnModuleInit {
   /** A ping, to see that the endpoint answers and the signature checks out. */
   async test(ctx: AuthContext, id: string) {
     await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
-      const e = await tx
-        .selectFrom('webhook_endpoints')
-        .select('id')
-        .where('id', '=', id)
-        .executeTakeFirst();
-      if (!e) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Webhook not found' });
+      orNotFound(
+        await tx
+          .selectFrom('webhook_endpoints')
+          .select('id')
+          .where('id', '=', id)
+          .executeTakeFirst(),
+        'Webhook not found',
+      );
       const eventId = randomUUID();
       await tx
         .insertInto('webhook_deliveries')

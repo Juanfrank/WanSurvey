@@ -4,7 +4,6 @@ import {
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   type OnApplicationBootstrap,
   type OnModuleInit,
 } from '@nestjs/common';
@@ -20,6 +19,7 @@ import { personalVariables } from './personal-variables.js';
 import { PRIVACY_REPO, type PrivacyRepo, type PrivacyTx } from './privacy-repo.js';
 import { ImportMapping, type ImportReport } from '../cases/sample-mapping.js';
 import { JobsService } from '../jobs/jobs.service.js';
+import { orNotFound } from '../common/errors.js';
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -394,8 +394,7 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     reason: 'retention' | 'request',
     note?: string,
   ): Promise<{ interviews: number; contacts: number; recordings: RecordingFile[] }> {
-    const c = await t.caseRow(projectId, caseId);
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+    const c = orNotFound(await t.caseRow(projectId, caseId), 'Case not found');
     const pii = await this.cases.piiFields(t, projectId);
     const withoutPii = (sample: unknown) =>
       Object.fromEntries(
@@ -496,8 +495,7 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
   async subjectData(t: PrivacyTx, ctx: AuthContext, projectId: string, caseId: string) {
     if (!can(ctx.memberships, 'pii.view', projectId))
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You may not see personal data' });
-    const c = await t.caseRow(projectId, caseId);
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+    const c = orNotFound(await t.caseRow(projectId, caseId), 'Case not found');
     const [cs, ivs, calls, invs, events] = await Promise.all([
       t.subjectContacts(caseId),
       t.subjectInterviews(caseId),
@@ -505,14 +503,12 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
       t.subjectInvitations(caseId),
       t.subjectEvents(caseId),
     ]);
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'case.subject_exported',
-        targetType: 'case',
-        targetId: caseId,
-        details: { projectId },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'case.subject_exported',
+      targetType: 'case',
+      targetId: caseId,
+      details: { projectId },
+    });
     const views = await t.piiViews(caseId);
     return {
       generatedAt: new Date().toISOString(),

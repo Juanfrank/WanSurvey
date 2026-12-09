@@ -15,13 +15,12 @@ import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { CASES_REPO, type CasesRepo } from '../cases/cases-repo.js';
 import { GeoService } from './geo.service.js';
 
-const PERM = { projectParam: 'projectId' } as const;
 const GeocodeBody = z.object({
   /** Also geocode addresses done before (after the addresses were corrected). */
   again: z.boolean().default(false),
@@ -68,15 +67,13 @@ export class GeoController {
       body.again,
     );
     await this.repo.inTenant(ctx.tenantId, (t) =>
-      t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'cases.geocoded',
-          targetType: 'project',
-          targetId: projectId,
-          // Addresses leave the platform: record that, and to which service.
-          details: { addresses: todo.length, service: geocoder.name },
-        }),
-      ),
+      this.audit.audited(t, ctx, {
+        action: 'cases.geocoded',
+        targetType: 'project',
+        targetId: projectId,
+        // Addresses leave the platform: record that, and to which service.
+        details: { addresses: todo.length, service: geocoder.name },
+      }),
     );
     return this.geo.start(ctx.tenantId, projectId, todo);
   }
@@ -106,14 +103,12 @@ export class GeoController {
       const own = this.cases.restrictedToOwn(ctx, projectId);
       const points = await t.mapPoints(projectId, own ? ctx.userId : undefined);
       if (points.length)
-        await t.audit(
-          this.audit.fromContext(ctx, {
-            action: 'cases.map_viewed',
-            targetType: 'project',
-            targetId: projectId,
-            details: { points: points.length },
-          }),
-        );
+        await this.audit.audited(t, ctx, {
+          action: 'cases.map_viewed',
+          targetType: 'project',
+          targetId: projectId,
+          details: { points: points.length },
+        });
       return points;
     });
   }

@@ -11,6 +11,7 @@ import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { refreshDue } from '../cases/due.js';
 import { readJson } from '../db/mssql/json.js';
+import { low, lowOrNull } from '../common/text.js';
 
 type Case = Selectable<MssqlSchema['cases']>;
 
@@ -283,8 +284,6 @@ export interface SampleRepo {
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
-const low = (s: string) => s.toLowerCase();
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 const NONE = '00000000-0000-0000-0000-000000000000';
 
 export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {

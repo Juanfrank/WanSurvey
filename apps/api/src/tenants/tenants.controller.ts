@@ -6,7 +6,6 @@ import {
   Delete,
   Get,
   Inject,
-  NotFoundException,
   Patch,
   PayloadTooLargeException,
   Put,
@@ -38,6 +37,7 @@ import { DisplayName, ZodPipe } from '../common/zod.js';
 import { uploadLimits } from '../common/body-limits.js';
 import { ORG_REPO, type OrgRepo } from '../projects/org-repo.js';
 import { LOGO_MAX, orgLogoType, sendLogo } from './org-logo.js';
+import { orNotFound } from '../common/errors.js';
 
 /** What the organisation's logo shows, for people who cannot see it: always given. */
 const LogoAlt = z.string().trim().min(1).max(200);
@@ -144,14 +144,12 @@ export class TenantsController {
         ...body,
         ...(body.branding ? { branding: { ...current, ...body.branding } } : {}),
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'tenant.updated',
-          targetType: 'tenant',
-          targetId: ctx.tenantId,
-          details: body,
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'tenant.updated',
+        targetType: 'tenant',
+        targetId: ctx.tenantId,
+        details: body,
+      });
       return tenant;
     });
   }
@@ -189,14 +187,12 @@ export class TenantsController {
       });
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const tenant = await t.setTenantLogo({ contentType, image: file.buffer, alt: alt.data });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'tenant.updated',
-          targetType: 'tenant',
-          targetId: ctx.tenantId,
-          details: { logo: contentType, size: file.size, logoAlt: alt.data },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'tenant.updated',
+        targetType: 'tenant',
+        targetId: ctx.tenantId,
+        details: { logo: contentType, size: file.size, logoAlt: alt.data },
+      });
       return tenant;
     });
   }
@@ -204,8 +200,10 @@ export class TenantsController {
   /** The organisation's logo, for everyone who works in it (the side panel shows it). */
   @Get('logo')
   async logo(@Auth() ctx: AuthContext, @Res() res: Response) {
-    const logo = await this.repo.inTenant(ctx.tenantId, (t) => t.tenantLogo());
-    if (!logo) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No logo' });
+    const logo = orNotFound(
+      await this.repo.inTenant(ctx.tenantId, (t) => t.tenantLogo()),
+      'No logo',
+    );
     sendLogo(res, logo, 'private');
   }
 
@@ -214,14 +212,12 @@ export class TenantsController {
   removeLogo(@Auth() ctx: AuthContext) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const tenant = await t.removeTenantLogo();
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'tenant.updated',
-          targetType: 'tenant',
-          targetId: ctx.tenantId,
-          details: { logo: null },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'tenant.updated',
+        targetType: 'tenant',
+        targetId: ctx.tenantId,
+        details: { logo: null },
+      });
       return tenant;
     });
   }
@@ -265,14 +261,12 @@ export class TenantsController {
     );
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       const before = await t.setRolePermissions(kept);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'tenant.roles_updated',
-          targetType: 'tenant',
-          targetId: ctx.tenantId,
-          details: { before, after: kept },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'tenant.roles_updated',
+        targetType: 'tenant',
+        targetId: ctx.tenantId,
+        details: { before, after: kept },
+      });
     });
     return this.roles(ctx);
   }

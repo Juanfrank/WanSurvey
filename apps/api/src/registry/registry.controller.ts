@@ -5,7 +5,6 @@ import {
   Delete,
   Get,
   HttpCode,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -29,6 +28,7 @@ import { Engine } from '../db/engine.js';
 import { REASONS, RegistryService, parseContact } from './registry.service.js';
 import type { NoContactInput, ParticipationInput } from './registry-store.mssql.js';
 import { Idempotent } from '../common/idempotency.js';
+import { notFound } from '../common/errors.js';
 
 const DAY = 86_400_000;
 const Channels = z.array(z.enum(CONTACT_CHANNELS)).min(1).max(4).nullable().default(null);
@@ -175,7 +175,7 @@ export class RegistryController {
   async lift(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     await this.run(ctx, async (tx) => {
       if (!(await this.registry.store.lift(tx, ctx.tenantId, id, ctx.userId)))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Entry not found' });
+        throw notFound('Entry not found');
       await this.audit.recordIn(tx, ctx, {
         action: 'registry.no_contact_lifted',
         targetType: 'no_contact',

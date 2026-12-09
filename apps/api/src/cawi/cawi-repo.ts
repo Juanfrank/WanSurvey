@@ -16,6 +16,7 @@ import {
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
 import { CawiStore, type InvitationRow } from './cawi-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
+import { low, lowOrNull } from '../common/text.js';
 
 /** Keyset page of a wave's personal links: at most `limit`, after the link given. */
 export interface LinkPage {
@@ -353,9 +354,6 @@ export interface CawiRepo {
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
-
-const low = (s: string) => s.toLowerCase();
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
 function toInvitation(r: InvitationRow & { project_status?: string }): InvitationView {
   return {

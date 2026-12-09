@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, type ExecutionContext } from '@nestjs/common';
+import { type ExecutionContext } from '@nestjs/common';
 import type { ThrottlerStorage } from '@nestjs/throttler';
 import type { ThrottlerStorageRecord } from '@nestjs/throttler/dist/throttler-storage-record.interface.js';
 import { Redis } from 'ioredis';
@@ -6,6 +6,7 @@ import { IS_PUBLIC } from './auth-context.js';
 import { SESSION_COOKIE } from './cookies.js';
 import { ipKey, SlidingCounter } from './ip-limit.js';
 import { credentialHash, isKnownAnywhere, shareCredentialsThrough } from './known-credentials.js';
+import { tooManyRequests } from './errors.js';
 
 /** How long the first request waits for Redis to connect (ioredis's default is 10 s). */
 const REDIS_CONNECT_TIMEOUT_MS = 3_000;
@@ -324,12 +325,9 @@ export class AuthFailureLimit {
 
 /** The answer to an address over `AuthFailureLimit`. */
 export function tooManyFailures() {
-  return new HttpException(
-    {
-      statusCode: 429,
-      code: 'TOO_MANY_REQUESTS',
-      message: 'Too many failed sign-ins from this address; please wait a moment',
-    },
-    HttpStatus.TOO_MANY_REQUESTS,
-  );
+  return tooManyRequests({
+    statusCode: 429,
+    code: 'TOO_MANY_REQUESTS',
+    message: 'Too many failed sign-ins from this address; please wait a moment',
+  });
 }

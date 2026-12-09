@@ -7,7 +7,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -68,6 +67,7 @@ import { ORG_REPO, type OrgRepo, type OrgTx } from './org-repo.js';
 import { ProjectSetupService, missingSteps, webOnly } from './setup.service.js';
 import { imageType } from '../common/image-type.js';
 import { uploadLimits } from '../common/body-limits.js';
+import { orNotFound } from '../common/errors.js';
 
 const LOGO_MAX = 512 * 1024;
 
@@ -189,14 +189,12 @@ export class ProjectsController {
         (await t.updateProject(created.id, {
           settings: { retention: { anonymiseAfterDays: DEFAULT_RETENTION_DAYS } },
         })) ?? created;
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'project.created',
-          targetType: 'project',
-          targetId: project.id,
-          details: body,
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'project.created',
+        targetType: 'project',
+        targetId: project.id,
+        details: body,
+      });
       return withSettings(project);
     });
   }
@@ -205,9 +203,7 @@ export class ProjectsController {
   @RequirePermission('projects.read', { projectParam: 'id' })
   get(@Auth() ctx: AuthContext, @Param('id') id: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const project = await t.project(id);
-      if (!project)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+      const project = orNotFound(await t.project(id), 'Project not found');
       return withSettings(project);
     });
   }
@@ -225,9 +221,7 @@ export class ProjectsController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       // Each wording of the recording consent has its own version, kept with every answer.
       if (body.settings?.audio) {
-        const current = await t.project(id);
-        if (!current)
-          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+        const current = orNotFound(await t.project(id), 'Project not found');
         const before = projectSettings(current.settings).audio;
         const next = body.settings.audio;
         if (next.consentText !== before.consentText && next.consentVersion <= before.consentVersion)
@@ -256,9 +250,7 @@ export class ProjectsController {
       // not clear the planned dates.
       const sentFieldwork = sent?.fieldwork;
       if (body.settings?.fieldwork && sentFieldwork) {
-        const current = await t.project(id);
-        if (!current)
-          throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+        const current = orNotFound(await t.project(id), 'Project not found');
         const given = body.settings.fieldwork;
         body.settings.fieldwork = {
           ...projectSettings(current.settings).fieldwork,
@@ -294,9 +286,7 @@ export class ProjectsController {
           code: 'PROJECT_NOT_OPEN',
           message: 'This project was never opened: open it before closing it',
         });
-      const project = await t.updateProject(id, changes);
-      if (!project)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+      const project = orNotFound(await t.updateProject(id, changes), 'Project not found');
       // Opening a draft waits for its setup (ADR 0003), unless it is forced knowingly. It is
       // judged on the project as this change leaves it (modes or settings sent with it count);
       // a refusal undoes the change with the transaction.
@@ -312,24 +302,20 @@ export class ProjectsController {
         forcedOpen = missing;
       }
       if (forcedOpen.length)
-        await t.audit(
-          this.audit.fromContext(ctx, {
-            action: 'project.opened_unready',
-            targetType: 'project',
-            targetId: id,
-            details: { missing: forcedOpen },
-          }),
-        );
-      // The deadline rule or the time zone may have changed: open cases are computed again.
-      if (body.settings?.fieldwork || body.timezone) await t.refreshDue(id);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'project.updated',
+        await this.audit.audited(t, ctx, {
+          action: 'project.opened_unready',
           targetType: 'project',
           targetId: id,
-          details: changes,
-        }),
-      );
+          details: { missing: forcedOpen },
+        });
+      // The deadline rule or the time zone may have changed: open cases are computed again.
+      if (body.settings?.fieldwork || body.timezone) await t.refreshDue(id);
+      await this.audit.audited(t, ctx, {
+        action: 'project.updated',
+        targetType: 'project',
+        targetId: id,
+        details: changes,
+      });
       return withSettings(project);
     });
   }
@@ -342,9 +328,7 @@ export class ProjectsController {
   @RequirePermission('projects.update', { projectParam: 'id' })
   closeout(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const project = await t.project(id);
-      if (!project)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+      const project = orNotFound(await t.project(id), 'Project not found');
       const { grants, ...open } = await t.closeout(id);
       // Who loses access when the project closes: people all of whose roles here are field
       // roles (`staysWhenClosed`). Their roles stay; reopening gives the access back.
@@ -415,8 +399,7 @@ export class ProjectsController {
   }
 
   private async setupOf(t: OrgTx, id: string) {
-    const project = await t.project(id);
-    if (!project) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+    const project = orNotFound(await t.project(id), 'Project not found');
     return this.setup.status(t, project);
   }
 
@@ -436,9 +419,7 @@ export class ProjectsController {
       });
     const s = step as SetupStep;
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const project = await t.project(id);
-      if (!project)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+      const project = orNotFound(await t.project(id), 'Project not found');
       if (!setupStepsFor(project.modesEnabled as never).includes(s))
         throw new BadRequestException({
           code: 'SETUP_STEP_INVALID',
@@ -464,21 +445,19 @@ export class ProjectsController {
         } else skipped = skipped.filter((x) => x !== s);
         return { ...setup, confirmed, skipped };
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action:
-            kind === 'confirm'
-              ? on
-                ? 'project.setup_confirmed'
-                : 'project.setup_unconfirmed'
-              : on
-                ? 'project.setup_skipped'
-                : 'project.setup_unskipped',
-          targetType: 'project',
-          targetId: id,
-          details: { step: s },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action:
+          kind === 'confirm'
+            ? on
+              ? 'project.setup_confirmed'
+              : 'project.setup_unconfirmed'
+            : on
+              ? 'project.setup_skipped'
+              : 'project.setup_unskipped',
+        targetType: 'project',
+        targetId: id,
+        details: { step: s },
+      });
       return this.setupOf(t, id);
     });
   }
@@ -504,17 +483,16 @@ export class ProjectsController {
         message: 'Use a PNG, JPEG, WebP or GIF image',
       });
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const project = await t.setLogo(id, { contentType, image: file.buffer });
-      if (!project)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'project.updated',
-          targetType: 'project',
-          targetId: id,
-          details: { logo: contentType, size: file.size },
-        }),
+      const project = orNotFound(
+        await t.setLogo(id, { contentType, image: file.buffer }),
+        'Project not found',
       );
+      await this.audit.audited(t, ctx, {
+        action: 'project.updated',
+        targetType: 'project',
+        targetId: id,
+        details: { logo: contentType, size: file.size },
+      });
       return withSettings(project);
     });
   }
@@ -526,8 +504,7 @@ export class ProjectsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Res() res: Response,
   ) {
-    const logo = await this.repo.inTenant(ctx.tenantId, (t) => t.logo(id));
-    if (!logo) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No logo' });
+    const logo = orNotFound(await this.repo.inTenant(ctx.tenantId, (t) => t.logo(id)), 'No logo');
     sendLogo(res, logo, 'private');
   }
 
@@ -535,17 +512,13 @@ export class ProjectsController {
   @RequirePermission('projects.update', { projectParam: 'id' })
   removeLogo(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const project = await t.removeLogo(id);
-      if (!project)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'project.updated',
-          targetType: 'project',
-          targetId: id,
-          details: { logo: null },
-        }),
-      );
+      const project = orNotFound(await t.removeLogo(id), 'Project not found');
+      await this.audit.audited(t, ctx, {
+        action: 'project.updated',
+        targetType: 'project',
+        targetId: id,
+        details: { logo: null },
+      });
       return withSettings(project);
     });
   }

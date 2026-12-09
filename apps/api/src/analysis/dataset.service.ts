@@ -1,8 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { buildTables, type ExportInterview } from '@wansurvey/exporters';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import { z } from 'zod';
 import { type AnalysisTx } from './analysis-repo.js';
+import { notFound } from '../common/errors.js';
 
 /** Interviews read per query when a whole dataset is loaded. */
 export const LOAD_PAGE = 1000;
@@ -72,9 +73,9 @@ export class DatasetService {
   private async version(tx: AnalysisTx, projectId: string, f: DataFilter) {
     const t = tx;
     const qid = f.questionnaireId ?? (await t.questionnairesWithVersions(projectId))[0]?.id;
-    if (!qid) throw new NotFoundException({ code: 'NO_DATA', message: 'Nothing published yet' });
+    if (!qid) throw notFound('Nothing published yet', 'NO_DATA');
     const v = await t.latestVersion(projectId, qid);
-    if (!v) throw new NotFoundException({ code: 'NO_DATA', message: 'Nothing published yet' });
+    if (!v) throw notFound('Nothing published yet', 'NO_DATA');
     return { qid, v };
   }
 

@@ -3,6 +3,9 @@ import { evaluateCondition, tryParse, walkAst, type Scope, type Value } from '@w
 
 export const MASK = '•••';
 
+/** A value of a personal field, hidden; an absent value stays absent. */
+export const hide = (v: unknown) => (v === null || v === undefined ? v : MASK);
+
 export interface CaseLike {
   sample: unknown;
   status: string;

@@ -3,7 +3,6 @@ import {
   ConflictException,
   Inject,
   Injectable,
-  NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
 import { createInterview, stableStringify } from '@wansurvey/logic';
@@ -16,6 +15,7 @@ import type { InterviewRow } from '../interviews/interviews-repo.js';
 import { InterviewsService } from '../interviews/interviews.service.js';
 import { PAPI_REPO, type PapiRepo, type PapiTx } from './papi-repo.js';
 import { byCode } from '../common/sort.js';
+import { badFilter, notFound, orNotFound } from '../common/errors.js';
 
 /**
  * Entries that were keyed and sent, whatever review made of them since (a rejected one is
@@ -84,13 +84,14 @@ export class PapiService implements OnModuleInit {
   async forms(tx: PapiTx, ctx: AuthContext, projectId: string, q: z.infer<typeof FormsQuery>) {
     if (q.filter) {
       const err = ruleError(q.filter);
-      if (err) throw new BadRequestException({ code: 'BAD_FILTER', message: err });
+      if (err) throw badFilter(err);
     }
     // Only questionnaires fielded on paper (Q1).
     const list = await this.runtime.questionnairesFor(tx, projectId, 'PAPI');
-    const chosen = q.questionnaireId ? list.find((x) => x.id === q.questionnaireId) : list[0];
-    if (!chosen)
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
+    const chosen = orNotFound(
+      q.questionnaireId ? list.find((x) => x.id === q.questionnaireId) : list[0],
+      'Questionnaire not found',
+    );
     const version = await this.runtime.latestVersion(tx, projectId, chosen.id, 'PAPI');
     const all = can(ctx.memberships, 'cases.read_all', projectId);
     const settings = await this.cases.settings(tx, projectId);
@@ -152,17 +153,15 @@ export class PapiService implements OnModuleInit {
    * keying (done by someone who does not hold it) or their own entry in progress.
    */
   async lookup(tx: PapiTx, ctx: AuthContext, projectId: string, externalId: string) {
-    const notFound = () =>
-      new NotFoundException({ code: 'NOT_FOUND', message: 'No case with this id' });
     const c = await tx.caseByExternalId(projectId, externalId.trim());
-    if (!c) throw notFound();
+    if (!c) throw notFound('No case with this id');
     const holds =
       c.assignedTo === ctx.userId ||
       can(ctx.memberships, 'cases.read_all', projectId) ||
       (!c.assignedTo && (await this.cases.settings(tx, projectId)).assignmentMode === 'pool');
     const open = (await tx.paperInterviews(c.id)).find((i) => i.status === 'in_progress');
     if (open) {
-      if (!holds && open.interviewerId !== ctx.userId) throw notFound();
+      if (!holds && open.interviewerId !== ctx.userId) throw notFound('No case with this id');
       return {
         caseId: c.id,
         externalId: c.externalId,
@@ -172,7 +171,7 @@ export class PapiService implements OnModuleInit {
     }
     if (!holds) {
       const pass = await this.nextPass(tx, ctx, projectId, c.id).catch(() => 0);
-      if (pass !== 2 || c.status === 'withdrawn') throw notFound();
+      if (pass !== 2 || c.status === 'withdrawn') throw notFound('No case with this id');
       return { caseId: c.id, externalId: c.externalId, pass, resume: null };
     }
     if (c.status === 'withdrawn')
@@ -254,8 +253,7 @@ export class PapiService implements OnModuleInit {
     choice: 'first' | 'second' | 'other',
     typed?: { value?: unknown; note?: string },
   ) {
-    const m = await tx.lockMismatch(projectId, id);
-    if (!m) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Difference not found' });
+    const m = orNotFound(await tx.lockMismatch(projectId, id), 'Difference not found');
     if (m.status !== 'open')
       throw new ConflictException({ code: 'RESOLVED', message: 'Already resolved' });
     const value =
@@ -264,8 +262,7 @@ export class PapiService implements OnModuleInit {
     let current = m.firstValue;
     if (choice === 'other') {
       // A typed value goes through the engine like a reviewer's correction: type, range, codes.
-      const row = await tx.interview(m.firstInterviewId);
-      if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Entry not found' });
+      const row = orNotFound(await tx.interview(m.firstInterviewId), 'Entry not found');
       current = ((row.answers ?? {}) as Record<string, unknown>)[m.variable] ?? null;
       const compiled = await this.runtime.compiledOf(tx, row.questionnaireVersionId);
       const s = createInterview(compiled, {
@@ -304,19 +301,17 @@ export class PapiService implements OnModuleInit {
         },
       ]);
     }
-    await tx.audit(
-      this.audit.fromContext(ctx, {
-        action: 'entry.resolved',
-        targetType: 'case',
-        targetId: m.caseId,
-        details: {
-          variable: m.variable,
-          choice,
-          ...(choice === 'other' ? { value } : {}),
-          ...(typed?.note ? { note: typed.note } : {}),
-        },
-      }),
-    );
+    await this.audit.audited(tx, ctx, {
+      action: 'entry.resolved',
+      targetType: 'case',
+      targetId: m.caseId,
+      details: {
+        variable: m.variable,
+        choice,
+        ...(choice === 'other' ? { value } : {}),
+        ...(typed?.note ? { note: typed.note } : {}),
+      },
+    });
     let finished = false;
     if (!(await tx.openMismatches(m.secondInterviewId))) {
       const first = await tx.interview(m.firstInterviewId);

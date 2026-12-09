@@ -1,5 +1,6 @@
 import { must, type RiskSettings } from '@wansurvey/schema';
 import type { Flags } from './flags.js';
+import { baseName } from '../common/text.js';
 
 /** Fraud-risk signals (ADR 0001, decision 2): pure functions; the service feeds them data. */
 
@@ -28,7 +29,6 @@ export function median(values: number[]): number {
 }
 
 // The last dotted part, without row numbers: `HH[1].AGE` is `AGE`.
-const baseName = (key: string) => key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
 
 /** Median time on each question (by variable name) over other interviews' timings. */
 export function medianDwell(samples: { key: string; ms: number }[]): Map<string, number> {

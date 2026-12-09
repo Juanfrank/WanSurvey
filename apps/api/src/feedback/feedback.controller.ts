@@ -12,7 +12,7 @@ import {
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
-import { Auth, Public, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, PERM, Public, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import {
   AnswerBody,
@@ -23,8 +23,6 @@ import {
   PointBody,
   PointPatch,
 } from './feedback.service.js';
-
-const PERM = { projectParam: 'projectId' } as const;
 
 /** Quick feedback points of a project: set up by those who run web surveys. */
 @ApiTags('feedback')

@@ -5,7 +5,6 @@ import {
   Delete,
   Get,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -13,14 +12,14 @@ import {
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { Auth, can, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, can, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { CasesService } from '../cases/cases.service.js';
 import { METRICS_REPO, type MetricsRepo, type MetricsTx } from './metrics-repo.js';
 import { daysBetween, FREQUENCIES, windowOf, windowsIn, type Frequency } from './goal-periods.js';
 import { Idempotent } from '../common/idempotency.js';
+import { notFound, orNotFound } from '../common/errors.js';
 
-const PERM = { projectParam: 'projectId' } as const;
 const Day = z.iso.date();
 
 export const GoalBody = z
@@ -164,8 +163,7 @@ export class GoalsController {
     @Body(new ZodPipe(GoalPatch)) body: z.infer<typeof GoalPatch>,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const before = await t.goal(projectId, goalId);
-      if (!before) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Goal not found' });
+      const before = orNotFound(await t.goal(projectId, goalId), 'Goal not found');
       const next = { ...before, ...body };
       if (next.endsOn < next.startsOn)
         throw new BadRequestException({
@@ -184,8 +182,7 @@ export class GoalsController {
     @Param('goalId', ParseUUIDPipe) goalId: string,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      if (!(await t.deleteGoal(projectId, goalId)))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Goal not found' });
+      if (!(await t.deleteGoal(projectId, goalId))) throw notFound('Goal not found');
       return { ok: true };
     });
   }

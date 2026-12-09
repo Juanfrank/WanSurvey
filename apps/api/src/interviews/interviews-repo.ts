@@ -10,6 +10,7 @@ import { instant } from '../db/mssql/instant.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
 import { InterviewsStore } from './interviews-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
+import { low, lowOrNull } from '../common/text.js';
 
 /**
  * The database side of the interview runtime (the pattern of `auth/auth-repo.ts`). A transaction
@@ -307,9 +308,6 @@ export interface InterviewsRepo {
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
-
-const low = (s: string) => s.toLowerCase();
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
 export function toCase(r: Selectable<MssqlSchema['cases']>): CaseFull {
   return {

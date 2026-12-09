@@ -133,6 +133,15 @@ export class AuditService {
     return { ...entry, actorUserId: ctx.userId, ip: ctx.ip, userAgent: ctx.userAgent };
   }
 
+  /** Writes an entry (stamped with the caller's address and agent) through a module's own transaction. */
+  audited(
+    t: { audit(entry: AuditEntry): Promise<unknown> },
+    ctx: AuthContext,
+    entry: Omit<AuditEntry, 'actorUserId' | 'ip' | 'userAgent'>,
+  ) {
+    return t.audit(this.fromContext(ctx, entry));
+  }
+
   async list(ctx: AuthContext, filter: AuditFilter) {
     return this.engine.sql.withTenant(ctx.tenantId, (tx) => this.store.list(tx, filter));
   }

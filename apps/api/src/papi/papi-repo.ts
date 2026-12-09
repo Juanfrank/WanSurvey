@@ -18,6 +18,7 @@ import {
 } from '../interviews/interviews-repo.js';
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
+import { low, lowOrNull } from '../common/text.js';
 
 /**
  * The database side of paper interviewing (double entry) and scanned forms, whichever engine
@@ -293,8 +294,6 @@ export interface PapiRepo {
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
 
-const low = (s: string) => s.toLowerCase();
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 const json = (v: unknown) => (v === undefined || v === null ? null : JSON.stringify(v));
 
 type Row<T extends keyof MssqlSchema> = Selectable<MssqlSchema[T]>;

@@ -6,7 +6,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -25,6 +24,7 @@ import {
   type QuestionnairesTx,
 } from '../questionnaires/questionnaires-repo.js';
 import { Idempotent } from '../common/idempotency.js';
+import { orNotFound } from '../common/errors.js';
 
 const ANY = { anyProject: true } as const;
 
@@ -63,8 +63,7 @@ export class LibraryController {
 
   /** The entry, if this person may change it (see the class). */
   private async editable(t: QuestionnairesTx, ctx: AuthContext, id: string) {
-    const row = await t.libraryItem(id);
-    if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Library item not found' });
+    const row = orNotFound(await t.libraryItem(id), 'Library item not found');
     if (!can(ctx.memberships, 'questionnaires.edit') && row.createdBy !== ctx.userId)
       throw new ForbiddenException({
         code: 'LIBRARY_ORG_WIDE',
@@ -93,14 +92,12 @@ export class LibraryController {
         content: body.content,
         userId: ctx.userId,
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'library_item.created',
-          targetType: 'library_item',
-          targetId: row.id,
-          details: { name: body.name, item: body.content.node.id },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'library_item.created',
+        targetType: 'library_item',
+        targetId: row.id,
+        details: { name: body.name, item: body.content.node.id },
+      });
       return row;
     });
   }
@@ -115,17 +112,13 @@ export class LibraryController {
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.editable(t, ctx, id);
-      const row = await t.libraryUpdate(id, body);
-      if (!row)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Library item not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'library_item.updated',
-          targetType: 'library_item',
-          targetId: id,
-          details: { name: row.name, fields: Object.keys(body) },
-        }),
-      );
+      const row = orNotFound(await t.libraryUpdate(id, body), 'Library item not found');
+      await this.audit.audited(t, ctx, {
+        action: 'library_item.updated',
+        targetType: 'library_item',
+        targetId: id,
+        details: { name: row.name, fields: Object.keys(body) },
+      });
       return row;
     });
   }
@@ -136,17 +129,13 @@ export class LibraryController {
   async remove(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.editable(t, ctx, id);
-      const row = await t.libraryDelete(id);
-      if (!row)
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Library item not found' });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'library_item.deleted',
-          targetType: 'library_item',
-          targetId: id,
-          details: { name: row.name },
-        }),
-      );
+      const row = orNotFound(await t.libraryDelete(id), 'Library item not found');
+      await this.audit.audited(t, ctx, {
+        action: 'library_item.deleted',
+        targetType: 'library_item',
+        targetId: id,
+        details: { name: row.name },
+      });
     });
   }
 }

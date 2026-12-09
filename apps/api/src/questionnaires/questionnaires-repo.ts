@@ -10,6 +10,7 @@ import type { MssqlSchema } from '../db/mssql/schema.js';
 import { instant } from '../db/mssql/instant.js';
 import { QuestionnaireStore } from './questionnaire-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
+import { low, lowOrNull } from '../common/text.js';
 
 /**
  * What the questionnaire, collaboration and library controllers need from the database,
@@ -302,9 +303,6 @@ export interface QuestionnairesRepo {
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
-
-const low = (s: string) => s.toLowerCase();
-const lowOrNull = (s: string | null) => (s === null ? null : s.toLowerCase());
 
 export class MssqlQuestionnairesTx implements QuestionnairesTx {
   constructor(

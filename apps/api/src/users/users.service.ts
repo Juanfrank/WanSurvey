@@ -4,7 +4,6 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import {
   externalAccessOpened,
@@ -26,6 +25,7 @@ import { CONFIG, type AppConfig } from '../config.js';
 import { USERS_REPO, type UsersRepo, type UsersTx } from './users-repo.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { ORG_REPO, type OrgRepo } from '../projects/org-repo.js';
+import { notFound } from '../common/errors.js';
 
 const INVITATION_TTL_HOURS = 7 * 24;
 
@@ -189,19 +189,17 @@ export class UsersService {
         existing: !!existingId,
       });
       const token = await t.issueInvitation(userId, INVITATION_TTL_HOURS);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'user.invited',
-          targetType: 'user',
-          targetId: userId,
-          details: {
-            email: input.email,
-            existingAccount: !!existingId,
-            memberships: input.memberships,
-            ...external,
-          },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'user.invited',
+        targetType: 'user',
+        targetId: userId,
+        details: {
+          email: input.email,
+          existingAccount: !!existingId,
+          memberships: input.memberships,
+          ...external,
+        },
+      });
       const member = must(await t.member(userId), 'the member just invited');
       return { member, token, org: await t.slug() };
     });
@@ -312,13 +310,11 @@ export class UsersService {
         });
       await t.voidInvitations(userId);
       const token = await t.issueInvitation(userId, INVITATION_TTL_HOURS);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'user.invitation_resent',
-          targetType: 'user',
-          targetId: userId,
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'user.invitation_resent',
+        targetType: 'user',
+        targetId: userId,
+      });
       return { member, token, org: await t.slug() };
     });
     // Whether the account is still only this organisation's invitee (see `linkShown`); read after
@@ -344,13 +340,11 @@ export class UsersService {
       if (row.status !== 'deactivated')
         throw new ConflictException({ code: 'NOT_DEACTIVATED', message: 'This person is active' });
       await t.setMemberStatus(userId, row.userStatus === 'pending' ? 'invited' : 'active');
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'user.reactivated',
-          targetType: 'user',
-          targetId: userId,
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'user.reactivated',
+        targetType: 'user',
+        targetId: userId,
+      });
     });
   }
 
@@ -372,14 +366,12 @@ export class UsersService {
       await this.assertProjectsExist(t, grants);
       const external = this.externalAccess(matrix, before, grants, reason);
       await t.setGrants(userId, grants);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'user.role_changed',
-          targetType: 'user',
-          targetId: userId,
-          details: { before, after: grants, ...external },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'user.role_changed',
+        targetType: 'user',
+        targetId: userId,
+        details: { before, after: grants, ...external },
+      });
       return { userId, memberships: grants };
     });
   }
@@ -396,13 +388,11 @@ export class UsersService {
       // historic interviews stay attributable and other organisations are unaffected.
       await t.setMemberStatus(userId, 'deactivated');
       await t.revokeSessions(userId);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'user.deactivated',
-          targetType: 'user',
-          targetId: userId,
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'user.deactivated',
+        targetType: 'user',
+        targetId: userId,
+      });
     });
   }
 
@@ -410,14 +400,12 @@ export class UsersService {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.loadTarget(t, ctx, userId);
       const n = await t.revokeSessions(userId);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'user.forced_logout',
-          targetType: 'user',
-          targetId: userId,
-          details: { sessions: n },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'user.forced_logout',
+        targetType: 'user',
+        targetId: userId,
+        details: { sessions: n },
+      });
     });
   }
 
@@ -427,8 +415,7 @@ export class UsersService {
     ctx: AuthContext,
     userId: string,
   ): Promise<MembershipGrant[]> {
-    if (!(await t.isMember(userId)))
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found' });
+    if (!(await t.isMember(userId))) throw notFound('User not found');
     const grants = (await t.grants(userId)).map((g) => ({
       role: g.role as Role,
       projectId: g.projectId,

@@ -1,14 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
-import {
-  BadRequestException,
-  HttpException,
-  HttpStatus,
-  Inject,
-  Injectable,
-  NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import {
   API_KEY_MAX_DAYS,
@@ -23,6 +15,8 @@ import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../common/auth-context.js';
 import { safeEqual, sha256Hex } from '../common/crypto.js';
 import { Engine } from '../db/engine.js';
+import { notFound, orNotFound } from '../common/errors.js';
+import { limitOrThrow } from '../common/errors.js';
 
 /** `wsk_<12 hex>_<43 base64url>`: the id finds the key, the secret proves it. */
 const KEY = /^wsk_([0-9a-f]{12})_([A-Za-z0-9_-]{43})$/;
@@ -109,12 +103,14 @@ export class ApiKeysService {
     const id = uuidv7();
     await this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
       if (body.projectId) {
-        const p = await tx
-          .selectFrom('projects')
-          .select('id')
-          .where('id', '=', body.projectId)
-          .executeTakeFirst();
-        if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+        orNotFound(
+          await tx
+            .selectFrom('projects')
+            .select('id')
+            .where('id', '=', body.projectId)
+            .executeTakeFirst(),
+          'Project not found',
+        );
       }
       await tx
         .insertInto('api_keys')
@@ -173,8 +169,7 @@ export class ApiKeysService {
         .where('id', '=', id)
         .where('revoked_at', 'is', null)
         .executeTakeFirst();
-      if (!Number(done.numUpdatedRows))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Key not found' });
+      if (!Number(done.numUpdatedRows)) throw notFound('Key not found');
       await this.audit.recordIn(tx, ctx, {
         action: 'apikey.revoked',
         targetType: 'api_key',
@@ -208,11 +203,10 @@ export class ApiKeysService {
       0,
       'ext',
     );
-    if (hits.totalHits > KEY_RATE_PER_MINUTE)
-      throw new HttpException(
-        { code: 'RATE_LIMITED', message: 'Too many requests for this key' },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+    limitOrThrow(hits.totalHits > KEY_RATE_PER_MINUTE, {
+      code: 'RATE_LIMITED',
+      message: 'Too many requests for this key',
+    });
 
     const tenantId = row.tenant_id.toLowerCase();
     const id = row.id.toLowerCase();

@@ -85,14 +85,12 @@ export class AppSettingsController {
       ctx.userId,
     );
     await this.repo.inTenant(ctx.tenantId, (t) =>
-      t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'app.bi_frequency_changed',
-          targetType: 'app_setting',
-          targetId: BI_MINUTES_KEY,
-          details: body,
-        }),
-      ),
+      this.audit.audited(t, ctx, {
+        action: 'app.bi_frequency_changed',
+        targetType: 'app_setting',
+        targetId: BI_MINUTES_KEY,
+        details: body,
+      }),
     );
     return this.get(ctx);
   }

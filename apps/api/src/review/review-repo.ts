@@ -10,6 +10,7 @@ import { instant } from '../db/mssql/instant.js';
 import { MssqlInterviewsTx, type InterviewsTx } from '../interviews/interviews-repo.js';
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
 import { REVIEW_DEVICE, ReviewStore } from './review-store.mssql.js';
+import { low } from '../common/text.js';
 
 /**
  * The database side of answer review, whichever engine runs (the pattern of
@@ -201,8 +202,6 @@ export interface ReviewRepo {
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
-
-const low = (s: string) => s.toLowerCase();
 
 export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   constructor(

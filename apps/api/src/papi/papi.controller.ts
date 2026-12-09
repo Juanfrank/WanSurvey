@@ -11,12 +11,10 @@ import {
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { PAPI_REPO, type PapiRepo } from './papi-repo.js';
 import { FormsQuery, PapiService, ResolveBody } from './papi.service.js';
-
-const PERM = { projectParam: 'projectId' } as const;
 
 const LookupQuery = z.object({ externalId: z.string().min(1).max(200) });
 const MismatchQuery = z.object({ status: z.enum(['open', 'resolved', 'all']).default('open') });

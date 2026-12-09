@@ -1,10 +1,4 @@
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-  type OnModuleInit,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import { must } from '@wansurvey/schema';
 import { z } from 'zod';
@@ -24,6 +18,7 @@ import { closedCode } from '../questionnaires/state.js';
 import { RegistryService } from '../registry/registry.service.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { refuseRevokedDevice } from './revoked.js';
+import { notFound, orNotFound } from '../common/errors.js';
 
 /** Days a device's last synchronisation keeps its person on the supervisors' list. */
 const DEVICE_SYNC_DAYS = 14;
@@ -84,8 +79,7 @@ export class CapiService implements OnModuleInit {
         message: 'Declare the lawful basis for visiting this sample first (Settings → Privacy)',
       });
     const projectName = await t.projectName(projectId);
-    if (projectName === null)
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+    if (projectName === null) throw notFound('Project not found');
     // Only questionnaires fielded face to face (Q1).
     const usable = await this.runtime.questionnairesFor(t, projectId, 'CAPI');
     const qid = usable.find((q) => q.id === body.questionnaireId)?.id ?? usable[0]?.id;
@@ -259,22 +253,19 @@ export class CapiService implements OnModuleInit {
 
   /** A supervisor frees a case from a lost or broken device (D5). Audited. */
   async forceRelease(t: InterviewsTx, ctx: AuthContext, projectId: string, caseId: string) {
-    const c = await t.lockCase(projectId, caseId);
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Case not found' });
+    const c = orNotFound(await t.lockCase(projectId, caseId), 'Case not found');
     const device = c.checkedOutDevice;
     if (!device) return { released: false };
     await t.setCheckout(caseId, null);
     await this.cases.events(t, ctx.userId, [
       { caseId, type: 'checkout_released', details: { deviceId: device, from: c.checkedOutBy } },
     ]);
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'case.checkout_released',
-        targetType: 'case',
-        targetId: caseId,
-        details: { deviceId: device, from: c.checkedOutBy },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'case.checkout_released',
+      targetType: 'case',
+      targetId: caseId,
+      details: { deviceId: device, from: c.checkedOutBy },
+    });
     return { released: true };
   }
 
@@ -297,10 +288,10 @@ export class CapiService implements OnModuleInit {
    * (its unsent work is lost by design). Only a device seen in this project. Audited.
    */
   async revokeDevice(t: InterviewsTx, ctx: AuthContext, projectId: string, deviceId: string) {
-    const seen = (await t.projectDevices(projectId, DEVICE_REVOKE_DAYS)).find(
-      (d) => d.deviceId === deviceId,
+    const seen = orNotFound(
+      (await t.projectDevices(projectId, DEVICE_REVOKE_DAYS)).find((d) => d.deviceId === deviceId),
+      'Device not found',
     );
-    if (!seen) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Device not found' });
     if (!(await t.revokeDevice(deviceId, seen.userId, ctx.userId)))
       return { revoked: true, released: 0 };
     const released = await t.releaseDevice(deviceId);
@@ -313,14 +304,12 @@ export class CapiService implements OnModuleInit {
         details: { deviceId, from: c.by, revoked: true },
       })),
     );
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'device.revoked',
-        targetType: 'user',
-        targetId: seen.userId,
-        details: { deviceId, projectId, released: released.length },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'device.revoked',
+      targetType: 'user',
+      targetId: seen.userId,
+      details: { deviceId, projectId, released: released.length },
+    });
     return { revoked: true, released: released.length };
   }
 
@@ -338,14 +327,12 @@ export class CapiService implements OnModuleInit {
   /** A revoked device says it deleted its data (M10). Audited once. */
   async deviceWiped(t: InterviewsTx, ctx: AuthContext, deviceId: string) {
     if (!(await t.noteDeviceWiped(deviceId))) return { noted: false };
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'device.wiped',
-        targetType: 'user',
-        targetId: ctx.userId,
-        details: { deviceId },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'device.wiped',
+      targetType: 'user',
+      targetId: ctx.userId,
+      details: { deviceId },
+    });
     return { noted: true };
   }
 

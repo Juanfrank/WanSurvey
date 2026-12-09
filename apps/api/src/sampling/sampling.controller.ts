@@ -13,7 +13,7 @@ import {
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { SamplingPlanInput } from '@wansurvey/schema/sampling';
 import { z } from 'zod';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import {
   BatchBody,
@@ -23,8 +23,6 @@ import {
   SubstituteBody,
 } from './sampling.service.js';
 import { Idempotent } from '../common/idempotency.js';
-
-const PERM = { projectParam: 'projectId' } as const;
 
 /** Each questionnaire has its own plan and frame; without one, the project's first. */
 const QuestionnaireQuery = z.object({ questionnaireId: z.uuid().optional() });

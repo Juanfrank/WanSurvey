@@ -7,7 +7,6 @@ import {
   Header,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   PayloadTooLargeException,
@@ -24,7 +23,7 @@ import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { compareIds } from '../db/mssql/order.js';
 import { uploadLimits } from '../common/body-limits.js';
@@ -36,7 +35,9 @@ import {
   type SampleRepo,
   type SampleTx,
 } from '../sampling/sampling-repo.js';
-import { chunks, CasesService } from './cases.service.js';
+import { CasesService } from './cases.service.js';
+import { chunks } from '../common/chunks.js';
+import { isUuid } from '../common/uuid.js';
 import { SamplingService } from '../sampling/sampling.service.js';
 import { CrossChecker } from '../sampling/cross-check.js';
 import { RegistryService, key as registryKey } from '../registry/registry.service.js';
@@ -53,10 +54,9 @@ import {
   type ImportReport,
   type PreparedRow,
 } from './sample-mapping.js';
+import { orNotFound } from '../common/errors.js';
 
-const PERM = { projectParam: 'projectId' } as const;
 const ListQuery = z.object({ questionnaireId: z.uuid().optional() });
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 interface UploadedSample {
   originalname: string;
   size: number;
@@ -138,7 +138,7 @@ export class ImportsController {
       await this.casesService.project(t, projectId);
       // The cases (or frame) of one questionnaire; without one, the project's first.
       const wanted = typeof body?.questionnaireId === 'string' ? body.questionnaireId : '';
-      if (wanted && !UUID.test(wanted))
+      if (wanted && !isUuid(wanted))
         throw new BadRequestException({ code: 'NOT_FOUND', message: 'Invalid questionnaireId' });
       const questionnaireId = await this.casesService.questionnaireFor(
         t,
@@ -164,14 +164,12 @@ export class ImportsController {
         uploadedBy: ctx.userId,
       });
       await t.stageRows(id, parsed.rows);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'cases.import_uploaded',
-          targetType: 'project',
-          targetId: projectId,
-          details: { importId: id, file: file.originalname, rows: parsed.rows.length },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'cases.import_uploaded',
+        targetType: 'project',
+        targetId: projectId,
+        details: { importId: id, file: file.originalname, rows: parsed.rows.length },
+      });
       return {
         id,
         fileName: file.originalname,
@@ -256,8 +254,7 @@ export class ImportsController {
     @Param('importId', ParseUUIDPipe) importId: string,
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      const imp = await t.importRow(projectId, importId, true);
-      if (!imp) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Import not found' });
+      const imp = orNotFound(await t.importRow(projectId, importId, true), 'Import not found');
       if (imp.status === 'committed')
         throw new ConflictException({
           code: 'IMPORT_COMMITTED',
@@ -382,14 +379,12 @@ export class ImportsController {
         committedAt: new Date(),
         report: storedReport({ ...report, summary }),
       });
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'cases.imported',
-          targetType: 'project',
-          targetId: projectId,
-          details: { importId, file: imp.fileName, ...summary },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'cases.imported',
+        targetType: 'project',
+        targetId: projectId,
+        details: { importId, file: imp.fileName, ...summary },
+      });
       return summary;
     });
   }
@@ -432,8 +427,7 @@ export class ImportsController {
   // -------------------------------------------------------------------------
 
   private async load(t: SampleTx, projectId: string, importId: string) {
-    const imp = await t.importRow(projectId, importId);
-    if (!imp) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Import not found' });
+    const imp = orNotFound(await t.importRow(projectId, importId), 'Import not found');
     return imp;
   }
 
@@ -706,14 +700,12 @@ export class ImportsController {
       committedAt: new Date(),
       report: storedReport({ ...report, summary }),
     });
-    await t.audit(
-      this.audit.fromContext(ctx, {
-        action: 'cases.imported',
-        targetType: 'project',
-        targetId: projectId,
-        details: { importId: imp.id, file: imp.fileName, target: 'frame', ...summary },
-      }),
-    );
+    await this.audit.audited(t, ctx, {
+      action: 'cases.imported',
+      targetType: 'project',
+      targetId: projectId,
+      details: { importId: imp.id, file: imp.fileName, target: 'frame', ...summary },
+    });
     return summary;
   }
 

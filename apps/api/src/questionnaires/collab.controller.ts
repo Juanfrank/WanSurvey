@@ -8,7 +8,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -17,16 +16,16 @@ import {
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import { Auth, type AuthContext, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import {
   QUESTIONNAIRES_REPO,
   type QuestionnairesRepo,
   type QuestionnairesTx,
 } from './questionnaires-repo.js';
+import { orNotFound } from '../common/errors.js';
 
 const BASE = 'projects/:projectId/questionnaires/:qid';
-const PERM = { projectParam: 'projectId' } as const;
 const WRITE = ['questionnaires.edit', 'questionnaires.comment'] as const;
 /** Editors seen within this window count as present. */
 export const PRESENCE_WINDOW_MS = 30_000;
@@ -134,8 +133,7 @@ export class CollabController {
   ): Promise<void> {
     await this.repo.inTenant(ctx.tenantId, async (t) => {
       await this.questionnaire(t, projectId, qid);
-      const c = await t.comment(qid, commentId);
-      if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Comment not found' });
+      const c = orNotFound(await t.comment(qid, commentId), 'Comment not found');
       if (c.authorId !== ctx.userId)
         throw new ForbiddenException({
           code: 'FORBIDDEN',
@@ -221,8 +219,7 @@ export class CollabController {
 
   /** The first comment of a thread (replies cannot be replied to, resolved or reopened). */
   private async thread(t: QuestionnairesTx, qid: string, id: string) {
-    const c = await t.comment(qid, id);
-    if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Comment not found' });
+    const c = orNotFound(await t.comment(qid, id), 'Comment not found');
     if (c.parentId)
       throw new BadRequestException({
         code: 'NOT_A_THREAD',
@@ -232,8 +229,7 @@ export class CollabController {
   }
 
   private async questionnaire(t: QuestionnairesTx, projectId: string, qid: string) {
-    const q = await t.get(projectId, qid);
-    if (!q) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Questionnaire not found' });
+    const q = orNotFound(await t.get(projectId, qid), 'Questionnaire not found');
     return q;
   }
 }

@@ -5,7 +5,6 @@ import {
   ForbiddenException,
   Get,
   Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Put,
@@ -33,6 +32,7 @@ import { ZodPipe } from '../common/zod.js';
 import { USERS_REPO, type UsersRepo } from '../users/users-repo.js';
 import { ORG_REPO, type OrgRepo } from './org-repo.js';
 import { permissionsBeyondActor } from '../users/users.service.js';
+import { notFound } from '../common/errors.js';
 
 /**
  * A person has at most one role per project; null takes them out of it. `reason` is asked when
@@ -135,8 +135,7 @@ export class ProjectPeopleController {
     const admin = can(ctx.memberships, 'users.manage');
     const overrides = await this.rolePermissions(projectId, ctx);
     return this.repo.inTenant(ctx.tenantId, async (t) => {
-      if (!(await t.isMember(userId)))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found' });
+      if (!(await t.isMember(userId))) throw notFound('User not found');
       const all = await t.grants(userId);
       const held = all.map((g) => ({ role: g.role as Role, projectId: g.projectId }));
       // Nobody acts on someone who outranks them; a project manager only on people at most
@@ -176,19 +175,17 @@ export class ProjectPeopleController {
           message: 'Say why an external client gets access to interviews or personal data',
         });
       await t.setProjectRole(userId, projectId, role);
-      await t.audit(
-        this.audit.fromContext(ctx, {
-          action: 'user.role_changed',
-          targetType: 'user',
-          targetId: userId,
-          details: {
-            projectId,
-            before,
-            after: role,
-            ...(external && opens.length ? { external: true, opens, reason: body.reason } : {}),
-          },
-        }),
-      );
+      await this.audit.audited(t, ctx, {
+        action: 'user.role_changed',
+        targetType: 'user',
+        targetId: userId,
+        details: {
+          projectId,
+          before,
+          after: role,
+          ...(external && opens.length ? { external: true, opens, reason: body.reason } : {}),
+        },
+      });
       return { userId, projectId, role };
     });
   }
@@ -200,8 +197,7 @@ export class ProjectPeopleController {
    */
   private rolePermissions(projectId: string, ctx: AuthContext) {
     return this.org.inTenant(ctx.tenantId, async (o) => {
-      if (!(await o.project(projectId)))
-        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+      if (!(await o.project(projectId))) throw notFound('Project not found');
       return (await o.tenant())?.rolePermissions;
     });
   }
