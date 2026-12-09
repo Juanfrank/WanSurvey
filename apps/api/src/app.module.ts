@@ -98,6 +98,8 @@ import { CatiService } from './cati/cati.service.js';
 import { AssignmentRulesController } from './cases/assignment-rules.controller.js';
 import { CasesController } from './cases/cases.controller.js';
 import { CasesService } from './cases/cases.service.js';
+import { CaseDistributionService } from './cases/case-distribution.service.js';
+import { SampleImportService } from './cases/sample-import.service.js';
 import { CASES_REPO, MssqlCasesRepo } from './cases/cases-repo.js';
 import { ImportsController } from './cases/imports.controller.js';
 import {
@@ -122,6 +124,7 @@ import {
   type Mailer,
 } from './mail/mailer.js';
 import { ProjectsController } from './projects/projects.controller.js';
+import { ProjectsService } from './projects/projects.service.js';
 import { ProjectSetupService } from './projects/setup.service.js';
 import { GeoController } from './geo/geo.controller.js';
 import { InterviewsController } from './interviews/interviews.controller.js';
@@ -131,6 +134,7 @@ import { GeoService } from './geo/geo.service.js';
 import { LibraryController } from './library/library.controller.js';
 import { CollabController } from './questionnaires/collab.controller.js';
 import { QuestionnairesController } from './questionnaires/questionnaires.controller.js';
+import { QuestionnairesService } from './questionnaires/questionnaires.service.js';
 import { Tenancy } from './tenants/tenancy.js';
 import { TenantsController } from './tenants/tenants.controller.js';
 import { OrgLookController } from './tenants/org-look.controller.js';
@@ -334,6 +338,10 @@ export class AppModule {
         SsoConfigs,
         UsersService,
         CasesService,
+        CaseDistributionService,
+        ProjectsService,
+        QuestionnairesService,
+        SampleImportService,
         GeoService,
         InterviewsService,
         CatiService,
