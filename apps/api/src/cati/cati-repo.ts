@@ -88,7 +88,10 @@ export interface CatiTx extends InterviewsTx {
   callable(projectId: string, caseId: string, lock: boolean): Promise<CaseFull | null>;
   /** The best eligible candidates by the SQL order. */
   candidates(f: QueueFilter): Promise<CaseFull[]>;
-  /** Locks one case, skipping it when another transaction holds it. */
+  /**
+   * Locks one case, skipping it when another transaction holds it or when it is no longer
+   * callable by phone at all (as `callable`).
+   */
   lockSkipping(id: string): Promise<CaseFull | null>;
   setCallLock(caseId: string, userId: string, until: Date): Promise<void>;
   startAttempt(v: {
@@ -157,6 +160,20 @@ export interface CatiRepo {
 /** Outcomes on which someone answered the phone (a contact, in AAPOR terms). */
 const CONTACT_OUTCOMES = ['answered', 'refusal', 'callback', 'appointment', 'do_not_contact'];
 
+/**
+ * A case (`c`) that can be called by phone at all: open, not kept for another mode, not on a
+ * device, not on the no-contact list, with a valid phone and no interview under way in another
+ * mode.
+ */
+const callableCase = () => ksql<boolean>`
+  c.status IN ('fresh', 'assigned', 'in_progress')
+  AND (c.mode_preference IS NULL OR c.mode_preference = 'CATI')
+  AND c.checked_out_device IS NULL
+  AND NOT ${hasNoContact('c', 'CATI')}
+  AND EXISTS (SELECT 1 FROM contacts ct WHERE ct.case_id = c.id AND ct.type = 'phone' AND ct.valid = 1)
+  AND NOT EXISTS (SELECT 1 FROM interviews iv WHERE iv.case_id = c.id
+                  AND iv.status = 'in_progress' AND iv.mode <> 'CATI')`;
+
 function toAttempt(r: Selectable<MssqlSchema['call_attempts']>): AttemptRow {
   return {
     id: low(r.id),
@@ -222,14 +239,9 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   async callable(projectId: string, caseId: string, lock: boolean) {
     const res = await ksql<Selectable<MssqlSchema['cases']>>`
       SELECT * FROM cases c ${ksql.raw(lock ? 'WITH (UPDLOCK, ROWLOCK)' : '')}
-      WHERE c.id = ${caseId} AND c.project_id = ${projectId}
-        AND c.status IN ('fresh', 'assigned', 'in_progress')
-        AND (c.mode_preference IS NULL OR c.mode_preference = 'CATI')
-        AND c.checked_out_device IS NULL
-        AND NOT ${hasNoContact('c', 'CATI')}
-        AND EXISTS (SELECT 1 FROM contacts ct WHERE ct.case_id = c.id AND ct.type = 'phone' AND ct.valid = 1)
-        AND NOT EXISTS (SELECT 1 FROM interviews iv WHERE iv.case_id = c.id
-                        AND iv.status = 'in_progress' AND iv.mode <> 'CATI')`.execute(this.tx);
+      WHERE c.id = ${caseId} AND c.project_id = ${projectId} AND ${callableCase()}`.execute(
+      this.tx,
+    );
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
 
@@ -239,8 +251,11 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   }
 
   async lockSkipping(id: string) {
+    // The candidates were read before any lock: a case withdrawn, finished or downloaded to a
+    // device since then is not callable any more, and is skipped like a locked one.
     const res = await ksql<Selectable<MssqlSchema['cases']>>`
-      SELECT * FROM cases WITH (UPDLOCK, READPAST, ROWLOCK) WHERE id = ${id}`.execute(this.tx);
+      SELECT * FROM cases c WITH (UPDLOCK, READPAST, ROWLOCK)
+      WHERE c.id = ${id} AND ${callableCase()}`.execute(this.tx);
     return res.rows[0] ? toCase(res.rows[0]) : null;
   }
 

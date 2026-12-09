@@ -112,6 +112,9 @@ export class ProjectsService {
     sent?: { fieldwork?: Record<string, unknown> },
   ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
+      // Locked before anything is read: the settings below are merged with the stored ones, and
+      // two people saving different fields at once must both keep theirs.
+      await t.lockProject(id);
       // Each wording of the recording consent has its own version, kept with every answer.
       if (body.settings?.audio) {
         const current = orNotFound(await t.project(id), 'Project not found');

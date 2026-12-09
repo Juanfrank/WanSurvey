@@ -184,6 +184,11 @@ export class ProjectsStore {
   }
 
   /** Changes fields; `settings` merges into the current ones. */
+  /** Locks the project's row until the end of the transaction. */
+  async lock(tx: MssqlTx, id: string): Promise<void> {
+    await sql`SELECT 1 FROM projects WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(tx);
+  }
+
   async update(
     tx: MssqlTx,
     id: string,
@@ -199,7 +204,7 @@ export class ProjectsStore {
   ): Promise<ProjectRow | null> {
     // The row is locked before it is read: settings are written back whole, and a change made
     // meanwhile (a setup step confirmed, `changeSetup`) must not be lost.
-    await sql`SELECT 1 FROM projects WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(tx);
+    await this.lock(tx, id);
     const current = await this.get(tx, id);
     if (!current) return null;
     await tx

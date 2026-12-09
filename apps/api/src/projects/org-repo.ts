@@ -75,6 +75,11 @@ export interface OrgTx {
   project(id: string): Promise<ProjectView | null>;
   codeTaken(code: string): Promise<boolean>;
   createProject(v: NewProject): Promise<ProjectView>;
+  /**
+   * Locks the project's row until the end of the transaction, so a change that reads its
+   * settings before writing them back takes its turn with the others.
+   */
+  lockProject(id: string): Promise<void>;
   updateProject(id: string, v: ProjectChanges): Promise<ProjectView | null>;
   /** Brings the deadline of the project's open cases up to date (`cases/due.ts`). */
   refreshDue(id: string): Promise<number>;
@@ -173,6 +178,10 @@ class MssqlOrgTx extends MssqlTxBase implements OrgTx {
     return toProjectView(
       await this.projectsStore.create(this.tx, { tenantId: this.tenantId, ...v }),
     );
+  }
+
+  lockProject(id: string) {
+    return this.projectsStore.lock(this.tx, id);
   }
 
   async updateProject(id: string, v: ProjectChanges) {
