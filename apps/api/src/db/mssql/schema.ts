@@ -473,7 +473,7 @@ export interface MssqlSchema {
   };
   job_schedule_runs: {
     name: string;
-    last_run_at: Instant;
+    last_run_at: Given;
   };
   geocode_jobs: {
     tenant_id: string;

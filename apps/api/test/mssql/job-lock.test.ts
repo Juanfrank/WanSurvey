@@ -1,9 +1,10 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config.js';
 import type { Engine } from '../../src/db/engine.js';
 import { MssqlDatabase } from '../../src/db/mssql/database.js';
 import { JobsService, jobLockName, prevCronRun } from '../../src/jobs/jobs.service.js';
-import { APP_URL, configured, unique } from './harness.js';
+import { runMssqlMigrations } from '../../src/db/mssql/migrate.js';
+import { ADMIN_URL, APP_URL, configured, unique } from './harness.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -15,6 +16,8 @@ describe.skipIf(!configured)('SQL Server: the application lock of a scheduled jo
   // Two pools, as two processes on the same database would have.
   const a = new MssqlDatabase(APP_URL ?? '', { max: 3 });
   const b = new MssqlDatabase(APP_URL ?? '', { max: 3 });
+  // The database may be new: this file may run before any other has migrated it.
+  beforeAll(() => runMssqlMigrations(ADMIN_URL!, APP_URL!));
   afterAll(async () => {
     await a.destroy();
     await b.destroy();
