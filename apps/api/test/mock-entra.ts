@@ -29,6 +29,8 @@ export class MockEntra {
   private jwk!: JWK;
   host = '';
   tokenRequests: URLSearchParams[] = [];
+  /** When set, the only client secrets taken: another is refused (401 invalid_client), code kept. */
+  acceptedSecrets: Set<string> | null = null;
 
   async start() {
     const pair = await generateKeyPair('RS256');
@@ -72,6 +74,12 @@ export class MockEntra {
     for await (const chunk of req) body += chunk;
     const form = new URLSearchParams(body);
     this.tokenRequests.push(form);
+    if (this.acceptedSecrets && !this.acceptedSecrets.has(form.get('client_secret') ?? '')) {
+      res
+        .writeHead(401, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ error: 'invalid_client' }));
+      return;
+    }
     const issued = this.codes.get(form.get('code') ?? '');
     const verifier = form.get('code_verifier') ?? '';
     const challengeOk =

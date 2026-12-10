@@ -67,13 +67,17 @@ export class SecretResolver {
     return REFERENCE.test(value.trim());
   }
 
-  async resolve(value: string): Promise<string> {
+  /**
+   * `fresh`: read the vault again whatever the cache holds (the secret the cache gave was refused:
+   * it may have been rotated within the cache's time).
+   */
+  async resolve(value: string, opts: { fresh?: boolean } = {}): Promise<string> {
     if (!SecretResolver.isReference(value)) return value;
     const ref = parseKeyVaultReference(value);
     if (!ref) throw new Error('A Key Vault reference in a setting is not well formed');
     const key = `${ref.vault}/${ref.name}/${ref.version ?? ''}`;
     const hit = this.cache.get(key);
-    if (hit && Date.now() - hit.at < this.ttlMs) return hit.value;
+    if (!opts.fresh && hit && Date.now() - hit.at < this.ttlMs) return hit.value;
     const { token } = await this.identity.getToken('https://vault.azure.net/.default');
     const url = `${ref.vault}/secrets/${encodeURIComponent(ref.name)}${
       ref.version ? `/${encodeURIComponent(ref.version)}` : ''

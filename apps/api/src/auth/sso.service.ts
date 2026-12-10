@@ -232,6 +232,7 @@ export class SsoService {
       config.clientSecret,
       code,
       st,
+      (refused) => this.configs.renewedSecret(config, refused),
     );
     try {
       return await this.signIn(st, config, claims, client, signedInUser);
@@ -441,37 +442,57 @@ export class SsoService {
     clientSecret: string,
     code: string,
     st: SsoState,
+    renewSecret: (refused: string) => Promise<string | null> = async () => null,
   ): Promise<EntraClaims> {
     const authority = this.authority(entraTenantId);
-    let idToken: string;
-    const done = external('entra', 'token');
-    try {
-      const res = await fetch(`${authority}/oauth2/v2.0/token`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          client_id: clientId,
-          client_secret: clientSecret,
-          grant_type: 'authorization_code',
-          code,
-          redirect_uri: this.redirectUri,
-          code_verifier: st.verifier,
-          scope: 'openid profile email',
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      done(res.status);
-      const body = (await res.json().catch(() => ({}))) as { id_token?: string; error?: string };
-      if (!res.ok || !body.id_token) {
-        this.logger.warn(`Token exchange failed (${res.status}): ${body.error ?? 'no id_token'}`);
+    const exchange = async (secret: string) => {
+      const done = external('entra', 'token');
+      try {
+        const res = await fetch(`${authority}/oauth2/v2.0/token`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: clientId,
+            client_secret: secret,
+            grant_type: 'authorization_code',
+            code,
+            redirect_uri: this.redirectUri,
+            code_verifier: st.verifier,
+            scope: 'openid profile email',
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        done(res.status);
+        const body = (await res.json().catch(() => ({}))) as {
+          id_token?: string;
+          error?: string;
+        };
+        return { status: res.status, ok: res.ok, idToken: body.id_token, error: body.error };
+      } catch (e) {
+        done('error', e);
         throw new SsoError('token_exchange_failed', st.tenantId);
       }
-      idToken = body.id_token;
-    } catch (e) {
-      if (e instanceof SsoError) throw e;
-      done('error', e);
+    };
+    let answer = await exchange(clientSecret);
+    // The client secret refused: rotated in Key Vault since this process read it? Read it again
+    // and try once more (the code is not spent by a refused client).
+    if (answer.error === 'invalid_client') {
+      const renewed = await renewSecret(clientSecret).catch((e: unknown) => {
+        this.logger.warn(`Could not read the client secret again: ${String(e)}`);
+        return null;
+      });
+      if (renewed) {
+        this.logger.log('The client secret was refused: trying the one Key Vault holds now');
+        answer = await exchange(renewed);
+      }
+    }
+    if (!answer.ok || !answer.idToken) {
+      this.logger.warn(
+        `Token exchange failed (${answer.status}): ${answer.error ?? 'no id_token'}`,
+      );
       throw new SsoError('token_exchange_failed', st.tenantId);
     }
+    const idToken = answer.idToken;
 
     const keysUrl = `${authority}/discovery/v2.0/keys`;
     let jwks = this.jwks.get(keysUrl);

@@ -52,6 +52,16 @@ describe('SecretResolver', () => {
     expect(identity.getToken).toHaveBeenCalledWith('https://vault.azure.net/.default');
   });
 
+  it('reads the vault again when asked for a fresh secret, and keeps the new one', async () => {
+    const values = ['before', 'rotated'];
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ value: values.shift() })));
+    const r = new SecretResolver(identity, fetcher as unknown as typeof fetch);
+    expect(await r.resolve(URI)).toBe('before');
+    expect(await r.resolve(URI, { fresh: true })).toBe('rotated');
+    expect(await r.resolve(URI)).toBe('rotated');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('says what went wrong, without the secret', async () => {
     const denied = new SecretResolver(identity, reply({}, 403) as unknown as typeof fetch);
     await expect(denied.resolve(URI)).rejects.toThrow(/Key Vault: HTTP 403.*entra-secret/);

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loadConfig, resetConfigCache } from '../../src/config.js';
+import { SsoConfigs } from '../../src/auth/sso-config.js';
+import type { SecretResolver } from '../../src/common/key-vault.js';
+import { CONFIG, loadConfig, resetConfigCache, type AppConfig } from '../../src/config.js';
 import { ownerQuery } from './fixtures.js';
 import {
   bootstrap,
@@ -154,6 +156,49 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     const logins = await q`
       SELECT COUNT(*) as n from audit_log where actor_user_id = ${user.id} and action = 'auth.login'`;
     expect(Number(logins[0]!.n)).toBe(2);
+  });
+
+  it('reads a rotated Key Vault secret again when Microsoft refuses the one it kept', async () => {
+    const user = await createUser(t.owner, org.id, [{ role: 'interviewer' }], {
+      email: `rota.${Date.now()}@${COURT}`,
+    });
+    // The setting is a Key Vault reference; the vault's secret was rotated after this process
+    // read it, and Microsoft takes only the new one.
+    const config = t.app.get<AppConfig>(CONFIG);
+    const setting = config.ENTRA_CLIENT_SECRET;
+    config.ENTRA_CLIENT_SECRET = '@Microsoft.KeyVault(VaultName=wansurvey-test;SecretName=entra)';
+    const configs = t.app.get(SsoConfigs) as unknown as { secrets: SecretResolver };
+    const resolver = configs.secrets;
+    const reads: boolean[] = [];
+    configs.secrets = {
+      resolve: async (_value: string, opts: { fresh?: boolean } = {}) => {
+        reads.push(!!opts.fresh);
+        return opts.fresh ? 'rotated-secret' : 'old-secret';
+      },
+    } as unknown as SecretResolver;
+    entra.acceptedSecrets = new Set(['rotated-secret']);
+    try {
+      const claims = { oid: randomUUID(), email: user.email, name: 'Rota', amr: ['pwd', 'mfa'] };
+      const before = entra.tokenRequests.length;
+      const { agent, callback } = await button(claims);
+      expect(callback.headers.location).toBe(`${WEB}/`);
+      expect((await agent.get('/api/v1/auth/me')).status).toBe(200);
+      expect(entra.tokenRequests.slice(before).map((f) => f.get('client_secret'))).toEqual([
+        'old-secret',
+        'rotated-secret',
+      ]);
+      expect(reads).toEqual([false, true]);
+      // A secret still refused after reading it again ends the sign-in, without a third try.
+      entra.acceptedSecrets = new Set(['another-secret']);
+      const n = entra.tokenRequests.length;
+      const refused = await button(claims);
+      expect(refused.callback.headers.location).toMatch(/sso_error=token_exchange_failed/);
+      expect(entra.tokenRequests.length - n).toBe(2);
+    } finally {
+      entra.acceptedSecrets = null;
+      configs.secrets = resolver;
+      config.ENTRA_CLIENT_SECRET = setting;
+    }
   });
 
   it('asks for the e-mail when there is none, and refuses one whose domain no organisation claims', async () => {

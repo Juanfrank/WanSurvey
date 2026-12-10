@@ -179,6 +179,19 @@ export class SsoConfigs implements OnModuleDestroy {
     };
   }
 
+  /**
+   * The deployment's client secret read again from Key Vault, when Microsoft refused the one in
+   * use (`refused`): a secret rotated in the vault is otherwise used for up to the cache's ten
+   * minutes. Null when there is nothing newer to try (the secret is not a Key Vault reference,
+   * the organisation uses its own, or the vault holds the same one).
+   */
+  async renewedSecret(config: SsoConfig, refused: string): Promise<string | null> {
+    const d = this.deployment;
+    if (!config.fromDeployment || !d || !SecretResolver.isReference(d.secret)) return null;
+    const secret = await this.secrets.resolve(d.secret, { fresh: true });
+    return secret !== refused ? secret : null;
+  }
+
   /** An organisation's own row, secret decrypted (the deployment's directory is put on top). */
   private async readRow(tenantId: string): Promise<SsoConfig | null> {
     const began = this.generation;
