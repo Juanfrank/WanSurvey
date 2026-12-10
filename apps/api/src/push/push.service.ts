@@ -170,6 +170,9 @@ export class PushService implements OnModuleInit {
 
   /** A notification now, to every browser of the person, whatever categories they chose. */
   async test(ctx: AuthContext) {
+    // Without keys nothing would ever send it: the notice would wait in the outbox for good.
+    if (!this.enabled)
+      throw new BadRequestException({ code: 'PUSH_OFF', message: 'Notifications are not set up' });
     await this.engine.sql.withTenant(ctx.tenantId, (tx) =>
       tx
         .insertInto('push_outbox')

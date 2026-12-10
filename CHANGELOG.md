@@ -17,6 +17,7 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Fixed: a test notification on a server without notifications.** «Send a test» stored a notice that nothing would ever send when the server has no notification keys (`VAPID_*`); it now answers that notifications are not set up, as subscribing does.
 - **Fixed: more than three password-reset e-mails an hour without Redis.** Without Redis each API process (`WEB_CONCURRENCY`) and each instance counted the requests for an address on its own, so an address could receive three e-mails per process. The links an account was given in the last hour are now also counted in the database before another is sent.
 - **Fixed: a nightly job missed by a restart without Redis.** Without Redis the timed jobs (the nightly figures, the retention clean-ups, the BI refresh) run inside the API; one whose time fell while the API was restarting (a deploy, a crash, a worker started again) waited a whole day. Each run is now recorded in the database, and a run missed by less than a day is made up once when the API starts, by one process only (migration `0049`).
 - **Fixed: a hung API process went unnoticed.** With `WEB_CONCURRENCY` above 1, a process whose event loop was stuck kept receiving its share of the connections, which then waited until they timed out. Each process now tells the first one it runs every few seconds; one silent for longer than the new setting `WORKER_STALL_MS` (60 s; 0 turns it off) is logged as an error and killed, and another starts in its place.
