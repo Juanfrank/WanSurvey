@@ -257,9 +257,11 @@ describe.skipIf(!configured)('SQL Server: geocoding, the case map and duplicates
       .set('x-csrf-token', s.csrf)
       .send({});
     expect(res.body.code).toBe('GEOCODER_OFF');
-    expect((await s.agent.get(`/api/v1/projects/${projectA}/geocode/status`)).body).toEqual({
+    // The run is kept in the database: this other API, with no geocoder, still sees the one an
+    // API with a geocoder ran earlier for the project, finished.
+    expect((await s.agent.get(`/api/v1/projects/${projectA}/geocode/status`)).body).toMatchObject({
       enabled: false,
-      job: null,
+      job: { running: false },
     });
     await plain.close();
   });
