@@ -50,6 +50,11 @@
     "slotSetting": false
   },
   {
+    "name": "WORKER_STALL_MS",
+    "value": "60000",
+    "slotSetting": false
+  },
+  {
     "name": "MAX_CONCURRENT_REQUESTS",
     "value": "60",
     "slotSetting": false

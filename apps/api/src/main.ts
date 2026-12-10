@@ -1,5 +1,5 @@
 import { must } from '@wansurvey/schema';
-import { webWorkerIndex } from './cluster/worker.js';
+import { startHeartbeat, webWorkerIndex } from './cluster/worker.js';
 import { log, maskEmail } from './common/log.js';
 import { setupRequired } from './setup/setup.js';
 import type * as ConfigModule from './config.js';
@@ -20,6 +20,7 @@ async function boot(): Promise<void> {
   // (cookies not marked Secure, no HSTS, the production refusals off).
   (await import('./config.js')).requireNodeEnv();
   if (webWorkerIndex() !== null) {
+    startHeartbeat();
     // Ctrl-C reaches every process of the terminal: the primary passes it on as SIGTERM, once.
     process.on('SIGINT', () => undefined);
     await listen({ worker: true });
@@ -205,6 +206,7 @@ async function serve(): Promise<void> {
   runPrimary({
     workers: c.WEB_CONCURRENCY,
     shutdownTimeoutMs: c.SHUTDOWN_TIMEOUT_MS,
+    stallMs: c.WORKER_STALL_MS,
     port: c.PORT,
   });
 }

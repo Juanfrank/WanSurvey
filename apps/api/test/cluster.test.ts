@@ -2,8 +2,10 @@ import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   connectionBudget,
+  heartbeatMs,
   parseWebConcurrency,
   RestartPolicy,
+  stalledWorkers,
   WEB_CONCURRENCY_MAX,
 } from '../src/cluster/policy.js';
 import { loadConfig } from '../src/config.js';
@@ -108,6 +110,25 @@ describe('restarting workers', () => {
   });
 });
 
+describe('workers that hang', () => {
+  it('are those silent for longer than the stall time; 0 finds none', () => {
+    const seen = new Map([
+      [1, 10_000],
+      [2, 1_000],
+      [3, 9_000],
+    ]);
+    expect(stalledWorkers(seen, 11_000, 2_000)).toEqual([2]);
+    expect(stalledWorkers(seen, 11_000, 1_999)).toEqual([2, 3]);
+    expect(stalledWorkers(seen, 11_000, 0)).toEqual([]);
+  });
+
+  it('say they run four times within the stall time, at most every 5 s', () => {
+    expect(heartbeatMs(60_000)).toBe(5_000);
+    expect(heartbeatMs(8_000)).toBe(2_000);
+    expect(heartbeatMs(2_000)).toBe(500);
+  });
+});
+
 describe('database connections of an instance', () => {
   const pools = { DB_POOL_MAX: 10, JOB_CONCURRENCY: 4, HEAVY_JOB_CONCURRENCY: 1 };
   it('counts the pool, the jobs pool without Redis and the health check, per worker', () => {
@@ -193,11 +214,12 @@ describe('the primary', () => {
         if (!before.get(s)?.includes(l)) process.off(s, l as () => void);
   });
 
-  const start = async (workers = 2) => {
+  const start = async (workers = 2, stallMs?: number) => {
     const { runPrimary } = await import('../src/cluster/primary.js');
     runPrimary({
       workers,
       shutdownTimeoutMs: 10_000,
+      stallMs,
       port: 3000,
       restart: { windowMs: 60_000, maxExits: 3, baseDelayMs: 1000, maxDelayMs: 8000 },
       exit: (code) => exits.push(code),
@@ -289,5 +311,40 @@ describe('the primary', () => {
     expect(exits).toEqual([0]);
     vi.advanceTimersByTime(10_000);
     expect(forked).toHaveLength(2);
+  });
+
+  it('kills a worker that says nothing for longer than WORKER_STALL_MS, then starts another', async () => {
+    await start(2, 8_000);
+    const [a, b] = forked as [FakeWorker, FakeWorker];
+    expect(a.env.WANSURVEY_HEARTBEAT_MS).toBe('2000');
+    // Worker 1 keeps saying it runs; worker 2 is silent.
+    for (let t = 0; t < 8_000; t += 2_000) {
+      a.emit('message', { type: 'wansurvey:alive' });
+      vi.advanceTimersByTime(2_000);
+    }
+    expect(a.killed).toEqual([]);
+    expect(b.killed).toEqual([]);
+    a.emit('message', { type: 'wansurvey:alive' });
+    vi.advanceTimersByTime(2_000);
+    expect(a.killed).toEqual([]);
+    expect(b.killed).toEqual(['SIGKILL']);
+    // Its notice is not passed on as a bus notice; it is killed once only.
+    expect(b.sent).toEqual([]);
+    vi.advanceTimersByTime(4_000);
+    expect(b.killed).toEqual(['SIGKILL']);
+    b.die(null, 'SIGKILL');
+    vi.advanceTimersByTime(1_000);
+    expect(forked).toHaveLength(3);
+    expect(forked[2]?.env.WANSURVEY_WEB_WORKER).toBe('2');
+  });
+
+  it('kills no worker while stopping, nor without a stall time', async () => {
+    await start(2);
+    expect((forked[0] as FakeWorker).env.WANSURVEY_HEARTBEAT_MS).toBeUndefined();
+    vi.advanceTimersByTime(600_000);
+    for (const w of forked) expect(w.killed).toEqual([]);
+    process.emit('SIGTERM', 'SIGTERM');
+    vi.advanceTimersByTime(14_000);
+    for (const w of forked) expect(w.killed).toEqual(['SIGTERM']);
   });
 });

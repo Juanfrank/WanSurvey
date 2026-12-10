@@ -1,8 +1,15 @@
 import cluster, { type Worker } from 'node:cluster';
 import { log } from '../common/log.js';
 import { isClusterBusMessage } from '../jobs/bus.js';
-import { RESTART_DEFAULTS, RestartPolicy, type RestartOptions } from './policy.js';
-import { WORKER_INDEX_ENV } from './worker.js';
+import {
+  heartbeatMs,
+  isAliveMessage,
+  RESTART_DEFAULTS,
+  RestartPolicy,
+  stalledWorkers,
+  type RestartOptions,
+} from './policy.js';
+import { HEARTBEAT_ENV, WORKER_INDEX_ENV } from './worker.js';
 
 const CONTEXT = { context: 'Cluster' };
 
@@ -15,6 +22,8 @@ export interface PrimaryOptions {
   /** Each worker's graceful shutdown (SHUTDOWN_TIMEOUT_MS): the primary waits that, and a little more. */
   shutdownTimeoutMs: number;
   port: number;
+  /** WORKER_STALL_MS: a worker silent for longer is killed, and so started again (0: never). */
+  stallMs?: number;
   restart?: RestartOptions;
   /** For tests. */
   exit?: (code: number) => void;
@@ -36,6 +45,7 @@ export interface PrimaryOptions {
  * - Without Redis it passes each worker's bus notices to the others (`ClusterBus`).
  */
 export function runPrimary(options: PrimaryOptions): void {
+  const stallMs = options.stallMs ?? 0;
   const exit = options.exit ?? ((code: number) => process.exit(code));
   const policy = new RestartPolicy(options.restart ?? RESTART_DEFAULTS);
   const byIndex = new Map<number, Worker>();
@@ -43,13 +53,20 @@ export function runPrimary(options: PrimaryOptions): void {
   let stopping = false;
   let exitCode = 0;
   let listening = 0;
+  /** When each worker last said it runs (or was forked). */
+  const lastSeen = new Map<number, number>();
 
   const fork = (index: number) => {
-    const worker = cluster.fork({ [WORKER_INDEX_ENV]: String(index) });
+    const worker = cluster.fork({
+      [WORKER_INDEX_ENV]: String(index),
+      ...(stallMs > 0 ? { [HEARTBEAT_ENV]: String(heartbeatMs(stallMs)) } : {}),
+    });
     const pid = worker.process.pid;
     byIndex.set(index, worker);
+    lastSeen.set(index, Date.now());
     worker.on('message', (m: unknown) => {
-      if (!isClusterBusMessage(m)) return;
+      if (byIndex.get(index) === worker && lastSeen.has(index)) lastSeen.set(index, Date.now());
+      if (isAliveMessage(m) || !isClusterBusMessage(m)) return;
       for (const other of byIndex.values())
         if (other !== worker && other.isConnected())
           try {
@@ -64,7 +81,10 @@ export function runPrimary(options: PrimaryOptions): void {
         log().info(CONTEXT, `All ${options.workers} workers listening on port ${options.port}`);
     });
     worker.once('exit', (code, signal) => {
-      if (byIndex.get(index) === worker) byIndex.delete(index);
+      if (byIndex.get(index) === worker) {
+        byIndex.delete(index);
+        lastSeen.delete(index);
+      }
       const how = signal ? `signal ${signal}` : `code ${code}`;
       if (stopping) {
         log().info(CONTEXT, `Worker ${index} (pid ${pid}) stopped (${how})`);
@@ -105,6 +125,7 @@ export function runPrimary(options: PrimaryOptions): void {
     }
     stopping = true;
     exitCode = code;
+    clearInterval(watch);
     for (const t of restarts) clearTimeout(t);
     restarts.clear();
     if (!byIndex.size) return done();
@@ -126,6 +147,24 @@ export function runPrimary(options: PrimaryOptions): void {
       log().info(CONTEXT, `${s} received`);
       stop(0);
     });
+  // A worker whose event loop is stuck still holds its share of the port: killed, it is replaced.
+  const watch = setInterval(
+    () => {
+      if (stopping) return;
+      for (const index of stalledWorkers(lastSeen, Date.now(), stallMs)) {
+        const worker = byIndex.get(index);
+        lastSeen.delete(index);
+        if (!worker) continue;
+        log().error(
+          CONTEXT,
+          `Worker ${index} (pid ${worker.process.pid}) has given no sign of life for more than ${stallMs / 1000} s (WORKER_STALL_MS): killed, so that another starts`,
+        );
+        worker.process.kill('SIGKILL');
+      }
+    },
+    stallMs > 0 ? heartbeatMs(stallMs) : 60_000,
+  );
+  watch.unref();
   log().info(CONTEXT, `Starting ${options.workers} HTTP workers (WEB_CONCURRENCY)`);
   for (let i = 1; i <= options.workers; i++) fork(i);
 }

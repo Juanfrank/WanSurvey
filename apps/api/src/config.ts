@@ -195,6 +195,18 @@ const Env = z.object({
       return z.NEVER;
     }),
   /**
+   * With WEB_CONCURRENCY above 1: a worker that gives no sign of life for longer than this (ms;
+   * its event loop stuck, or the process stopped) is killed by the primary and started again.
+   * 0: never. Each worker says it runs four times within it, at most every 5 s.
+   */
+  WORKER_STALL_MS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(3_600_000)
+    .refine((v) => v === 0 || v >= 2_000, { message: '0 (never), or at least 2000' })
+    .default(60_000),
+  /**
    * HTTP keep-alive (ms): longer than the load balancer's idle timeout in front of the API, so
    * the balancer never reuses a connection the API has just closed (sporadic 502s).
    */

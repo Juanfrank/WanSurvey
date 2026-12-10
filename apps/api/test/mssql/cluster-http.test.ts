@@ -19,6 +19,7 @@ const APP = process.env.MSSQL_URL;
 const API = fileURLToPath(new URL('../../', import.meta.url));
 const MAIN = join(API, 'dist/main.js');
 const SHUTDOWN_TIMEOUT_MS = 5_000;
+const STALL_MS = 6_000;
 
 /** The same server, another database. */
 const withDatabase = (url: string, db: string) => {
@@ -116,6 +117,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: several HTTP processes on one insta
         NODE_ENV: 'development',
         PORT: String(port),
         WEB_CONCURRENCY: '2',
+        WORKER_STALL_MS: String(STALL_MS),
         SHUTDOWN_TIMEOUT_MS: String(SHUTDOWN_TIMEOUT_MS),
         DATABASE_URL: withDatabase(APP ?? '', name),
         DATABASE_ADMIN_URL: withDatabase(ADMIN ?? '', name),
@@ -177,8 +179,37 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: several HTTP processes on one insta
     for (const a of answers) expect(a.status).toBe(200);
   });
 
+  it('kills a worker that hangs and starts another, with the same number', async () => {
+    const before = await workerPids(3);
+    const stuck = before.get(1) ?? 0;
+    // A stopped process stands for one whose event loop is stuck: it keeps its share of the port.
+    process.kill(stuck, 'SIGSTOP');
+    const began = Date.now();
+    await waitFor(
+      new RegExp(
+        `\\[Cluster\\] Worker 1 \\(pid ${stuck}\\) has given no sign of life for more than 6 s \\(WORKER_STALL_MS\\): killed`,
+      ),
+      1,
+      30_000,
+    );
+    expect(Date.now() - began).toBeLessThan(STALL_MS + 5_000);
+    await waitFor(
+      new RegExp(
+        `\\[Cluster\\] Worker 1 \\(pid ${stuck}\\) exited \\(signal SIGKILL\\); another starts`,
+      ),
+    );
+    const after = await workerPids(4);
+    expect(after.get(1)).not.toBe(stuck);
+    expect(alive(stuck)).toBe(false);
+    await waitFor(/ w1 \[Start\] WanSurvey \S+ listening on port/, 2);
+    const answers = await Promise.all(Array.from({ length: 10 }, () => health()));
+    for (const a of answers) expect(a.status).toBe(200);
+    // The healthy workers were never taken for hung ones.
+    expect(out.match(/has given no sign of life/g)).toHaveLength(1);
+  });
+
   it('stops every process on SIGTERM, within the shutdown time', async () => {
-    const workers = await workerPids(3);
+    const workers = await workerPids(4);
     const proc = child;
     if (!proc) throw new Error('Not started');
     const began = Date.now();

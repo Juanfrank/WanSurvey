@@ -61,6 +61,31 @@ export class RestartPolicy {
   }
 }
 
+/** The message a worker sends the primary to say it still runs (`cluster/worker.ts`). */
+export const ALIVE_MESSAGE = 'wansurvey:alive';
+
+export const isAliveMessage = (m: unknown): boolean =>
+  typeof m === 'object' && m !== null && (m as { type?: unknown }).type === ALIVE_MESSAGE;
+
+/** How often a worker says it still runs: four times within WORKER_STALL_MS, at most every 5 s. */
+export const heartbeatMs = (stallMs: number) =>
+  Math.max(250, Math.min(5_000, Math.floor(stallMs / 4)));
+
+/**
+ * The workers that have said nothing for longer than `stallMs` (0: never): their event loop is
+ * stuck (an endless loop, a synchronous call that never returns) or the process was stopped, so
+ * they no longer answer the requests `node:cluster` keeps handing them. `lastSeen` maps each
+ * worker's number to when it last spoke (or was forked).
+ */
+export function stalledWorkers(
+  lastSeen: ReadonlyMap<number, number>,
+  now: number,
+  stallMs: number,
+) {
+  if (stallMs <= 0) return [];
+  return [...lastSeen].filter(([, at]) => now - at > stallMs).map(([index]) => index);
+}
+
 /** The settings that decide how many database connections one process may open. */
 export interface PoolSettings {
   DB_POOL_MAX: number;
