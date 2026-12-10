@@ -245,6 +245,27 @@ export class SessionsStore {
   }
 
   /**
+   * How many tokens of the purpose the person was given since `since`, used or not. The account's
+   * row is locked first, so two requests of the same person count (and then issue) in turn.
+   */
+  async countRecentTokens(
+    tx: MssqlTx,
+    userId: string,
+    purpose: string,
+    since: Date,
+  ): Promise<number> {
+    await sql`SELECT 1 FROM users WITH (UPDLOCK, ROWLOCK) WHERE id = ${userId}`.execute(tx);
+    const r = await tx
+      .selectFrom('user_tokens')
+      .select((eb) => eb.fn.countAll<number>().as('n'))
+      .where('user_id', '=', userId)
+      .where('purpose', '=', purpose)
+      .where('created_at', '>', instant(since))
+      .executeTakeFirst();
+    return Number(r?.n ?? 0);
+  }
+
+  /**
    * Voids the person's unused tokens of the purpose (a new invitation replaces the last);
    * `tenantId`: only that organisation's (another organisation's invitation stays good).
    */

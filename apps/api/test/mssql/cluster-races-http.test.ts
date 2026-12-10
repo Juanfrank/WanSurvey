@@ -322,4 +322,31 @@ describe.skipIf(!ADMIN || !APP)(`SQL Server: races across ${WORKERS} HTTP proces
     );
     for (const p of people) expect(to).toContain(p.email);
   });
+
+  it('sends at most three reset links an hour to one address, however many processes are asked', async () => {
+    const person = await createUser(owner, tenant.id, [{ role: 'interviewer', projectId }], {
+      email: `reset-many-${randomUUID().slice(0, 6)}@example.org`,
+    });
+    const mailsTo = () =>
+      readdirSync(mailDir).filter(
+        (f) =>
+          (JSON.parse(readFileSync(join(mailDir, f), 'utf8')) as { to: string }).to ===
+          person.email,
+      ).length;
+    // Twelve requests from twelve addresses, three on each process: each process's own count
+    // lets three through.
+    const res = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        call('POST', '/auth/password/forgot', {
+          body: { email: person.email },
+          headers: { 'x-forwarded-for': `198.51.100.${60 + i}` },
+        }),
+      ),
+    );
+    for (const r of res) expect(r.status).toBeLessThan(300);
+    await expect.poll(mailsTo, { timeout: 30_000, interval: 200 }).toBeGreaterThanOrEqual(3);
+    // Every job has run by now (the jobs wait a moment, then send).
+    await new Promise((r) => setTimeout(r, 5_000));
+    expect(mailsTo()).toBe(3);
+  });
 });

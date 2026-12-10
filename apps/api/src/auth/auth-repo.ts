@@ -114,6 +114,11 @@ export interface AccountTx {
   useToken(raw: string): Promise<boolean>;
   /** Makes the person's unused tokens of the purpose stop working. */
   voidTokens(userId: string, purpose: TokenPurpose): Promise<void>;
+  /**
+   * The tokens of the purpose the person was given in the last `withinMs`, used or not; locks the
+   * account first, so two requests of the same person count in turn.
+   */
+  recentTokens(userId: string, purpose: TokenPurpose, withinMs: number): Promise<number>;
 }
 
 /** One organisation's transaction (and, when given, the acting person's). */
@@ -316,6 +321,15 @@ class MssqlAuthTx extends MssqlTxBase implements AuthTx {
 
   voidTokens(userId: string, purpose: TokenPurpose) {
     return this.stores.sessions.voidTokens(this.tx, userId, purpose);
+  }
+
+  recentTokens(userId: string, purpose: TokenPurpose, withinMs: number) {
+    return this.stores.sessions.countRecentTokens(
+      this.tx,
+      userId,
+      purpose,
+      new Date(Date.now() - withinMs),
+    );
   }
 
   activateMember(userId: string) {

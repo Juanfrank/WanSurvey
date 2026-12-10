@@ -101,6 +101,10 @@ export class AuthPasswordReset implements OnModuleInit {
       if (state === 'spent') return null;
       const row = must(await t.credentials(user.id), 'the row of the user asking for a reset link');
       if (state === 'live' && derived) return { raw: derived, email: row.email, issued: false };
+      // FORGOT_PER_HOUR links an hour per account, counted in the database too: the count above
+      // is per process without Redis (each HTTP process, each instance), this one is shared.
+      if ((await t.recentTokens(user.id, 'password_reset', 3_600_000)) >= FORGOT_PER_HOUR)
+        return null;
       await t.voidTokens(user.id, 'password_reset');
       const raw = await t.issueToken({
         tenantId: null,
