@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config.js';
 import type { Engine } from '../../src/db/engine.js';
 import { MssqlDatabase } from '../../src/db/mssql/database.js';
-import { JobsService, jobLockName } from '../../src/jobs/jobs.service.js';
+import { JobsService, jobLockName, prevCronRun } from '../../src/jobs/jobs.service.js';
 import { APP_URL, configured, unique } from './harness.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -90,5 +90,56 @@ describe.skipIf(!configured)('SQL Server: the application lock of a scheduled jo
     for (const jobs of instances) await jobs.close();
     expect(most).toBe(1);
     expect(runs).toBeGreaterThan(1);
+  });
+
+  /** One instance's jobs on its own pool, a job that counts its runs, on a daily schedule. */
+  const instance = (db: MssqlDatabase, job: string, counter: { runs: number }) => {
+    const { REDIS_URL: _redis, ...env } = process.env;
+    const engine = {
+      withAppLock: db.withAppLock.bind(db),
+      scheduleLastRun: db.scheduleLastRun.bind(db),
+      recordScheduleRun: db.recordScheduleRun.bind(db),
+    } as unknown as Engine;
+    const jobs = new JobsService(loadConfig({ ...env, NODE_ENV: 'development' }), 'api', engine);
+    jobs.register(job, async () => {
+      counter.runs++;
+      await sleep(300);
+    });
+    jobs.schedule(job, { cron: '0 0 * * *' });
+    return jobs;
+  };
+
+  it('two instances starting together make up a missed daily run once, and record it', async () => {
+    const job = unique('job');
+    const midnight = prevCronRun('0 0 * * *', new Date());
+    // The last run recorded is the day before: today's midnight run was missed.
+    await a.recordScheduleRun(job, new Date(midnight.getTime() - 24 * 3600_000));
+    const counter = { runs: 0 };
+    const instances = [a, b].map((db) => instance(db, job, counter));
+    const began = Date.now();
+    for (const jobs of instances) jobs.startSchedules();
+    await sleep(1500);
+    for (const jobs of instances) await jobs.close();
+    expect(counter.runs).toBe(1);
+    const last = await b.scheduleLastRun(job);
+    expect(last?.getTime()).toBeGreaterThanOrEqual(began - 1000);
+    // A third start finds nothing missed.
+    const again = instance(a, job, counter);
+    again.startSchedules();
+    await sleep(800);
+    await again.close();
+    expect(counter.runs).toBe(1);
+  });
+
+  it('a first start only records the schedule', async () => {
+    const job = unique('job');
+    const counter = { runs: 0 };
+    const jobs = instance(a, job, counter);
+    const began = Date.now();
+    jobs.startSchedules();
+    await sleep(800);
+    await jobs.close();
+    expect(counter.runs).toBe(0);
+    expect((await a.scheduleLastRun(job))?.getTime()).toBeGreaterThanOrEqual(began - 1000);
   });
 });

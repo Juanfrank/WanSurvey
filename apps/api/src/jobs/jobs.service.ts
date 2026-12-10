@@ -86,6 +86,34 @@ export function nextCronRun(pattern: string, from: Date): Date {
   return CronExpressionParser.parse(pattern, { tz: 'UTC', currentDate: from }).next().toDate();
 }
 
+/** The last time a cron pattern (UTC) fired before `from`. */
+export function prevCronRun(pattern: string, from: Date): Date {
+  return CronExpressionParser.parse(pattern, { tz: 'UTC', currentDate: from }).prev().toDate();
+}
+
+/** How old a missed run of a cron schedule may be and still be run at start (inline mode). */
+export const CATCH_UP_MS = 24 * 3600_000;
+
+/**
+ * The time of the run a cron schedule missed while no process ran it (a restart, a deploy), when
+ * it should run now: the pattern's last time before `now` came after the job's last recorded
+ * run, and within CATCH_UP_MS. Null: nothing missed, or never recorded (a first start runs
+ * nothing early), or too long ago (the next time comes first anyway).
+ */
+export function missedRun(pattern: string, lastRun: Date | null, now: Date): Date | null {
+  if (!lastRun) return null;
+  const prev = prevCronRun(pattern, now);
+  if (prev.getTime() <= lastRun.getTime()) return null;
+  return now.getTime() - prev.getTime() <= CATCH_UP_MS ? prev : null;
+}
+
+/** A scheduled run in inline mode: of a cron schedule (its run is recorded), or a missed one. */
+interface ScheduledRun {
+  cron: boolean;
+  /** A missed run being made up: skipped if a run at or after this time is already recorded. */
+  missed?: Date;
+}
+
 /** The application lock (`sp_getapplock`) a scheduled run of a job takes in inline mode. */
 export const jobLockName = (name: string) => `wansurvey-job:${name}`;
 
@@ -304,13 +332,15 @@ export class JobsService implements OnApplicationBootstrap {
   private async runInline(
     name: string,
     data: Record<string, unknown>,
-    locked = false,
+    scheduled?: ScheduledRun,
   ): Promise<unknown> {
     const lanes = HEAVY.has(name) ? this.heavy : this.light;
     for (let attempt = 1; ; attempt++) {
       try {
         return await lanes.run(() =>
-          asJob(() => (locked ? this.attemptLocked(name, data) : this.attempt(name, data))),
+          asJob(() =>
+            scheduled ? this.attemptLocked(name, data, scheduled) : this.attempt(name, data),
+          ),
         );
       } catch (e) {
         if (attempt >= ATTEMPTS) {
@@ -331,10 +361,37 @@ export class JobsService implements OnApplicationBootstrap {
     return handler(data);
   }
 
-  /** One try under the job's application lock; skipped while another process holds it. */
-  private async attemptLocked(name: string, data: Record<string, unknown>): Promise<unknown> {
-    if (!this.engine) return this.attempt(name, data);
-    const got = await this.engine.withAppLock(jobLockName(name), () => this.attempt(name, data));
+  /**
+   * One try under the job's application lock; skipped while another process holds it. A cron
+   * schedule's run is recorded once done (`job_schedule_runs`), under the lock, so a missed run
+   * that another process has made up meanwhile is not made up again.
+   */
+  private async attemptLocked(
+    name: string,
+    data: Record<string, unknown>,
+    scheduled: ScheduledRun,
+  ): Promise<unknown> {
+    const engine = this.engine;
+    if (!engine) return this.attempt(name, data);
+    const got = await engine.withAppLock(jobLockName(name), async () => {
+      const began = new Date();
+      if (scheduled.missed) {
+        const last = await engine.scheduleLastRun(name);
+        if (last && last.getTime() >= scheduled.missed.getTime()) {
+          this.logger.debug(`Job ${name}: its missed run was made up by another process`);
+          return undefined;
+        }
+      }
+      const value = await this.attempt(name, data);
+      // The work is done: a failed record only means a restart may make this run up again.
+      if (scheduled.cron)
+        await engine
+          .recordScheduleRun(name, began)
+          .catch((e: Error) =>
+            this.logger.warn(`Job ${name}: its run was not recorded: ${e.message}`),
+          );
+      return value;
+    });
     if (got.ran) return got.value;
     this.logger.debug(`Job ${name} skipped: another process is running it`);
     return undefined;
@@ -417,6 +474,7 @@ export class JobsService implements OnApplicationBootstrap {
       if (s.cron) {
         try {
           this.armCron(s.name, s.cron, new Date());
+          void this.catchUp(s.name, s.cron);
         } catch (e) {
           // A pattern that does not parse (BI_REFRESH_CRON) stops that schedule, not the start.
           this.logger.error(`Job ${s.name} not scheduled: cron ${s.cron}: ${(e as Error).message}`);
@@ -445,6 +503,28 @@ export class JobsService implements OnApplicationBootstrap {
     wait();
   }
 
+  /**
+   * At start: runs once now a cron schedule's run missed while no process ran it (within
+   * CATCH_UP_MS; see `missedRun`). A schedule never recorded is only recorded, from now.
+   */
+  private async catchUp(name: string, cron: string): Promise<void> {
+    const engine = this.engine;
+    if (!engine) return;
+    try {
+      const now = new Date();
+      const last = await engine.scheduleLastRun(name);
+      if (!last) return await engine.recordScheduleRun(name, now, true);
+      const missed = missedRun(cron, last, now);
+      if (!missed) return;
+      this.logger.log(
+        `Job ${name}: its run of ${missed.toISOString()} was missed (last run ${last.toISOString()}): running it now`,
+      );
+      this.tick(name, missed);
+    } catch (e) {
+      this.logger.warn(`Job ${name}: could not check for a missed run: ${(e as Error).message}`);
+    }
+  }
+
   /** An unref'd timer (it never keeps the process alive), forgotten once it fires. */
   private later(ms: number, fn: () => void): void {
     if (this.stopped) return;
@@ -463,7 +543,7 @@ export class JobsService implements OnApplicationBootstrap {
    * Inline mode: one scheduled run. Skipped while the last run of the same job is still going in
    * this process, or while another process on the database holds the job's application lock.
    */
-  private tick(name: string): void {
+  private tick(name: string, missed?: Date): void {
     if (this.stopped) return;
     if (this.ticking.has(name)) {
       this.logger.debug(`Job ${name} skipped: its last run has not finished`);
@@ -476,7 +556,8 @@ export class JobsService implements OnApplicationBootstrap {
     }
     this.ticking.add(name);
     // Within the concurrency of its kind and tried again on failure, as any inline job.
-    const run = this.runInline(name, {}, true).finally(() => this.ticking.delete(name));
+    const cron = this.schedules.some((s) => s.name === name && s.cron);
+    const run = this.runInline(name, {}, { cron, missed }).finally(() => this.ticking.delete(name));
     this.running.add(run);
     void run.finally(() => this.running.delete(run));
   }

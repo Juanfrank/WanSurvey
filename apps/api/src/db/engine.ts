@@ -119,6 +119,16 @@ export class Engine {
     return this.sql.withAppLock(resource, fn);
   }
 
+  /** When a scheduled job last ran in this installation; see `MssqlDatabase`. */
+  scheduleLastRun(name: string): Promise<Date | null> {
+    return this.sql.scheduleLastRun(name);
+  }
+
+  /** Records a scheduled job's run; see `MssqlDatabase`. */
+  recordScheduleRun(name: string, at: Date, onlyIfNew = false): Promise<void> {
+    return this.sql.recordScheduleRun(name, at, onlyIfNew);
+  }
+
   /** Whether the database answers (on the health check's own connection). */
   probe(): Promise<boolean> {
     return this.api.probe();

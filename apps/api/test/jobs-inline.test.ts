@@ -3,7 +3,13 @@ import { loadConfig } from '../src/config.js';
 import type { Engine } from '../src/db/engine.js';
 import { asJob, inJob } from '../src/db/job-context.js';
 import { LocalBus } from '../src/jobs/bus.js';
-import { INLINE_QUEUE_MAX, JobsService, nextCronRun } from '../src/jobs/jobs.service.js';
+import {
+  INLINE_QUEUE_MAX,
+  JobsService,
+  missedRun,
+  nextCronRun,
+  prevCronRun,
+} from '../src/jobs/jobs.service.js';
 
 /**
  * Jobs in one process, without Redis (App Service from a zip): within their kind's
@@ -169,8 +175,11 @@ describe('schedules without Redis', () => {
     vi.useRealTimers();
   });
 
-  /** An engine whose application lock is free, or held by another process (`held`). */
-  const engine = (held = new Set<string>()) => {
+  /**
+   * An engine whose application lock is free, or held by another process (`held`), with the
+   * recorded runs of the schedules (`runs`, by job).
+   */
+  const engine = (held = new Set<string>(), runs = new Map<string, Date>()) => {
     const locks: string[] = [];
     const fake = {
       withAppLock: async <T>(resource: string, fn: () => Promise<T>) => {
@@ -178,8 +187,13 @@ describe('schedules without Redis', () => {
         if (held.has(resource)) return { ran: false as const };
         return { ran: true as const, value: await fn() };
       },
+      scheduleLastRun: async (name: string) => runs.get(name) ?? null,
+      recordScheduleRun: async (name: string, at: Date, onlyIfNew = false) => {
+        const last = runs.get(name);
+        if (!last || (!onlyIfNew && last < at)) runs.set(name, at);
+      },
     };
-    return { engine: fake as unknown as Engine, locks };
+    return { engine: fake as unknown as Engine, locks, runs };
   };
   const make = (e?: Engine) => {
     const { REDIS_URL: _redis, ...env } = process.env;
@@ -221,6 +235,94 @@ describe('schedules without Redis', () => {
     expect(locks).toEqual(['wansurvey-job:stats.nightly']);
     await vi.advanceTimersByTimeAsync(24 * 3600_000);
     expect(runs).toEqual(['2026-03-01T02:00:00.000Z', '2026-03-02T02:00:00.000Z']);
+    await jobs.close();
+  });
+
+  it('finds the run a cron schedule missed within a day, if a run was recorded before it', () => {
+    const at = (iso: string) => new Date(iso);
+    const now = at('2026-03-01T09:00:00Z');
+    expect(prevCronRun('0 2 * * *', now)).toEqual(at('2026-03-01T02:00:00Z'));
+    expect(missedRun('0 2 * * *', at('2026-02-28T02:00:05Z'), now)).toEqual(
+      at('2026-03-01T02:00:00Z'),
+    );
+    // It ran at its time (or later): nothing missed.
+    expect(missedRun('0 2 * * *', at('2026-03-01T02:00:00Z'), now)).toBeNull();
+    expect(missedRun('0 2 * * *', at('2026-03-01T08:00:00Z'), now)).toBeNull();
+    // Never recorded: a first start runs nothing early.
+    expect(missedRun('0 2 * * *', null, now)).toBeNull();
+    // Missed more than a day ago: the next time comes first.
+    expect(
+      missedRun('0 2 1 * *', at('2026-01-01T02:00:00Z'), at('2026-02-03T00:00:00Z')),
+    ).toBeNull();
+  });
+
+  it('makes up at start a daily run missed while no process ran, once, and records it', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-03-01T09:00:00Z'));
+    const recorded = new Map([['stats.nightly', new Date('2026-02-28T02:00:01Z')]]);
+    const { engine: e, locks } = engine(new Set(), recorded);
+    const jobs = make(e);
+    const runs: string[] = [];
+    jobs.register('stats.nightly', async () => {
+      runs.push(new Date().toISOString());
+    });
+    jobs.schedule('stats.nightly', { cron: '0 2 * * *' });
+    await jobs.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(runs).toEqual(['2026-03-01T09:00:00.000Z']);
+    expect(locks).toEqual(['wansurvey-job:stats.nightly']);
+    expect(recorded.get('stats.nightly')).toEqual(new Date('2026-03-01T09:00:00Z'));
+    // Then at its own time, as always.
+    await vi.advanceTimersByTimeAsync(17 * 3600_000);
+    expect(runs).toEqual(['2026-03-01T09:00:00.000Z', '2026-03-02T02:00:00.000Z']);
+    expect(recorded.get('stats.nightly')).toEqual(new Date('2026-03-02T02:00:00Z'));
+    await jobs.close();
+  });
+
+  it('runs nothing early at a first start or when nothing was missed', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-03-01T09:00:00Z'));
+    const recorded = new Map([['b', new Date('2026-03-01T02:00:00Z')]]);
+    const { engine: e } = engine(new Set(), recorded);
+    const jobs = make(e);
+    let runs = 0;
+    for (const name of ['a', 'b']) {
+      jobs.register(name, async () => {
+        runs++;
+      });
+      jobs.schedule(name, { cron: '0 2 * * *' });
+    }
+    await jobs.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(3600_000);
+    expect(runs).toBe(0);
+    // The first start only records the schedule, from now.
+    expect(recorded.get('a')).toEqual(new Date('2026-03-01T09:00:00Z'));
+    await jobs.close();
+  });
+
+  it('does not make up a run another process made up meanwhile', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-03-01T09:00:00Z'));
+    const recorded = new Map([['stats.nightly', new Date('2026-02-28T02:00:00Z')]]);
+    const { engine: e } = engine(new Set(), recorded);
+    // Another process records its run once this one has read the old record, before the lock.
+    const read = e.scheduleLastRun.bind(e);
+    let reads = 0;
+    (e as { scheduleLastRun: (n: string) => Promise<Date | null> }).scheduleLastRun = async (n) => {
+      const r = await read(n);
+      if (++reads === 1) recorded.set(n, new Date('2026-03-01T08:59:59Z'));
+      return r;
+    };
+    const jobs = make(e);
+    let runs = 0;
+    jobs.register('stats.nightly', async () => {
+      runs++;
+    });
+    jobs.schedule('stats.nightly', { cron: '0 2 * * *' });
+    await jobs.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(reads).toBe(2);
+    expect(runs).toBe(0);
     await jobs.close();
   });
 

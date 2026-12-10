@@ -676,6 +676,34 @@ export class MssqlDatabase {
     }
   }
 
+  /** When a scheduled job last ran in this installation (`job_schedule_runs`); null: never seen. */
+  async scheduleLastRun(name: string): Promise<Date | null> {
+    const row = await this.retrying('the last run of a schedule', () =>
+      this.db
+        .selectFrom('job_schedule_runs')
+        .select('last_run_at')
+        .where('name', '=', name)
+        .executeTakeFirst(),
+    );
+    return row ? new Date(row.last_run_at) : null;
+  }
+
+  /**
+   * Records that a scheduled job ran at `at`. `onlyIfNew`: only when the job has no row yet (the
+   * first start that knows the schedule), never moving a recorded run.
+   */
+  async recordScheduleRun(name: string, at: Date, onlyIfNew = false): Promise<void> {
+    await this.retrying('the run of a schedule', () =>
+      sql`
+        MERGE job_schedule_runs WITH (HOLDLOCK) AS t
+        USING (SELECT ${name} AS name) AS s ON t.name = s.name
+        WHEN NOT MATCHED THEN INSERT (name, last_run_at) VALUES (s.name, ${at})
+        ${onlyIfNew ? sql`` : sql`WHEN MATCHED AND t.last_run_at < ${at} THEN UPDATE SET last_run_at = ${at}`};`.execute(
+        this.db,
+      ),
+    );
+  }
+
   /**
    * Whether the database answers, within 3 s, on a connection of its own: a health check never
    * waits behind the requests in the pool (`MssqlProbe`).
