@@ -80,8 +80,10 @@ export class FileSms implements SmsProvider {
     mkdirSync(dir, { recursive: true });
   }
   async send(m: SmsMessage): Promise<void> {
-    const name = `${Date.now()}-${String(++this.n).padStart(6, '0')}.json`;
-    writeFileSync(join(this.dir, name), JSON.stringify(m, null, 2));
+    // The process id keeps names apart when several processes write to one folder
+    // (WEB_CONCURRENCY), each counting from 0; `wx` refuses to overwrite all the same.
+    const name = `${Date.now()}-${process.pid}-${String(++this.n).padStart(6, '0')}.json`;
+    writeFileSync(join(this.dir, name), JSON.stringify(m, null, 2), { flag: 'wx' });
   }
 }
 

@@ -80,6 +80,11 @@ export interface OrgTx {
    * settings before writing them back takes its turn with the others.
    */
   lockProject(id: string): Promise<void>;
+  /**
+   * Locks the organisation's row until the end of the transaction, so a change that reads its
+   * branding, settings or roles before writing them back takes its turn with the others.
+   */
+  lockTenant(): Promise<void>;
   updateProject(id: string, v: ProjectChanges): Promise<ProjectView | null>;
   /** Brings the deadline of the project's open cases up to date (`cases/due.ts`). */
   refreshDue(id: string): Promise<number>;
@@ -182,6 +187,10 @@ class MssqlOrgTx extends MssqlTxBase implements OrgTx {
 
   lockProject(id: string) {
     return this.projectsStore.lock(this.tx, id);
+  }
+
+  lockTenant() {
+    return this.projectsStore.lockTenant(this.tx, this.tenantId);
   }
 
   async updateProject(id: string, v: ProjectChanges) {

@@ -255,6 +255,29 @@ export interface CasesTx {
     contactId: string,
     point: { lat: number; lng: number; quality: string } | null,
   ): Promise<void>;
+  /** The project's geocoding run, the last one or the one under way (one row per project). */
+  geocodeJob(projectId: string): Promise<GeocodeJobRow | null>;
+  /**
+   * Takes the project's run for `runId` over `total` addresses, unless another is under way
+   * (not finished, heard from since `staleBefore`): then false. Locks the row, so of two starts
+   * at once, in any process, one takes it.
+   */
+  claimGeocodeJob(
+    projectId: string,
+    runId: string,
+    total: number,
+    staleBefore: Date,
+  ): Promise<boolean>;
+  /**
+   * Counts one address of run `runId` (and moves its heartbeat); with `finished`, ends it. False
+   * when the run no longer holds the row (taken over after it went quiet): it stops.
+   */
+  recordGeocode(
+    projectId: string,
+    runId: string,
+    step: { found?: number; notFound?: number; failed?: number; error?: string },
+    finished?: boolean,
+  ): Promise<boolean>;
   mapPoints(
     projectId: string,
     ownUserId?: string,
@@ -1145,6 +1168,88 @@ export class MssqlCasesTx extends MssqlTxBase implements CasesTx {
       .execute();
   }
 
+  async geocodeJob(projectId: string): Promise<GeocodeJobRow | null> {
+    const r = await this.tx
+      .selectFrom('geocode_jobs')
+      .selectAll()
+      .where('project_id', '=', projectId)
+      .executeTakeFirst();
+    return r
+      ? {
+          runId: low(r.run_id),
+          total: r.total,
+          done: r.done,
+          found: r.found,
+          notFound: r.not_found,
+          failed: r.failed,
+          error: r.error,
+          startedAt: new Date(r.started_at),
+          heartbeatAt: new Date(r.heartbeat_at),
+          finishedAt: r.finished_at ? new Date(r.finished_at) : null,
+        }
+      : null;
+  }
+
+  async claimGeocodeJob(projectId: string, runId: string, total: number, staleBefore: Date) {
+    const held = await ksql<{ finished_at: Date | null; heartbeat_at: Date }>`
+      SELECT finished_at, heartbeat_at FROM geocode_jobs WITH (UPDLOCK, HOLDLOCK)
+      WHERE tenant_id = ${this.tenantId} AND project_id = ${projectId}`.execute(this.tx);
+    const row = held.rows[0];
+    if (row && !row.finished_at && new Date(row.heartbeat_at) > staleBefore) return false;
+    const fresh = {
+      run_id: runId,
+      total,
+      done: 0,
+      found: 0,
+      not_found: 0,
+      failed: 0,
+      error: null,
+      started_at: ksql<Date>`SYSDATETIMEOFFSET()`,
+      heartbeat_at: ksql<Date>`SYSDATETIMEOFFSET()`,
+      finished_at: null,
+    };
+    if (row)
+      await this.tx
+        .updateTable('geocode_jobs')
+        .set(fresh)
+        .where('tenant_id', '=', this.tenantId)
+        .where('project_id', '=', projectId)
+        .execute();
+    else
+      await this.tx
+        .insertInto('geocode_jobs')
+        .values({ tenant_id: this.tenantId, project_id: projectId, ...fresh })
+        .execute();
+    return true;
+  }
+
+  async recordGeocode(
+    projectId: string,
+    runId: string,
+    step: { found?: number; notFound?: number; failed?: number; error?: string },
+    finished = false,
+  ) {
+    const n = (k: 'found' | 'notFound' | 'failed') => step[k] ?? 0;
+    const counted = n('found') + n('notFound') + n('failed');
+    const res = await this.tx
+      .updateTable('geocode_jobs')
+      .set({
+        done: ksql<number>`done + ${counted}`,
+        found: ksql<number>`found + ${n('found')}`,
+        not_found: ksql<number>`not_found + ${n('notFound')}`,
+        failed: ksql<number>`failed + ${n('failed')}`,
+        ...(step.error !== undefined ? { error: step.error.slice(0, 400) } : {}),
+        heartbeat_at: ksql<Date>`SYSDATETIMEOFFSET()`,
+        ...(finished ? { finished_at: ksql<Date>`SYSDATETIMEOFFSET()` } : {}),
+      })
+      .where('tenant_id', '=', this.tenantId)
+      .where('project_id', '=', projectId)
+      .where('run_id', '=', runId)
+      .where('finished_at', 'is', null)
+      .executeTakeFirst();
+    return Number(res.numUpdatedRows) > 0;
+  }
+
   async mapPoints(projectId: string, ownUserId?: string) {
     let q = this.tx
       .selectFrom('contacts as c')
@@ -1272,3 +1377,17 @@ export class MssqlCasesRepo implements CasesRepo {
 }
 
 export const CASES_REPO = Symbol('CASES_REPO');
+
+/** A project's geocoding run as stored (`geocode_jobs`). */
+export interface GeocodeJobRow {
+  runId: string;
+  total: number;
+  done: number;
+  found: number;
+  notFound: number;
+  failed: number;
+  error: string | null;
+  startedAt: Date;
+  heartbeatAt: Date;
+  finishedAt: Date | null;
+}

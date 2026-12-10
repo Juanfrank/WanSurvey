@@ -54,11 +54,6 @@ export class GeoController {
         code: 'GEOCODER_OFF',
         message: 'Geocoding is not set up on this server (GEOCODER)',
       });
-    if (this.geo.status(ctx.tenantId, projectId)?.running)
-      throw new ConflictException({
-        code: 'GEOCODE_RUNNING',
-        message: 'Addresses of this project are being geocoded already',
-      });
     await this.repo.inTenant(ctx.tenantId, (t) => this.cases.project(t, projectId));
     const todo = await this.geo.pending(
       ctx.tenantId,
@@ -66,7 +61,9 @@ export class GeoController {
       this.config.GEOCODE_MAX,
       body.again,
     );
-    await this.repo.inTenant(ctx.tenantId, (t) =>
+    // Taken in the database, so a second start on any process is refused while one goes on;
+    // the audit entry is written only by the start that takes the run.
+    const job = await this.geo.start(ctx.tenantId, projectId, todo, (t) =>
       this.audit.audited(t, ctx, {
         action: 'cases.geocoded',
         targetType: 'project',
@@ -75,13 +72,18 @@ export class GeoController {
         details: { addresses: todo.length, service: geocoder.name },
       }),
     );
-    return this.geo.start(ctx.tenantId, projectId, todo);
+    if (!job)
+      throw new ConflictException({
+        code: 'GEOCODE_RUNNING',
+        message: 'Addresses of this project are being geocoded already',
+      });
+    return job;
   }
 
   @Get('geocode/status')
   @RequirePermission(['cases.read_all', 'cases.edit'], PERM)
-  status(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
-    return { enabled: !!this.geo.geocoder, job: this.geo.status(ctx.tenantId, projectId) };
+  async status(@Auth() ctx: AuthContext, @Param('projectId', ParseUUIDPipe) projectId: string) {
+    return { enabled: !!this.geo.geocoder, job: await this.geo.status(ctx.tenantId, projectId) };
   }
 
   /**

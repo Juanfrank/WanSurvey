@@ -275,13 +275,21 @@ export class LiveService implements BeforeApplicationShutdown {
     if (r && Date.now() - r.at < SHARE_MS) return Promise.resolve(r.snap);
     let p = this.inFlight.get(key);
     if (!p) {
+      // Dated when the read began: a change committed while it ran (here or in another process,
+      // whose notice comes after) is not hidden behind a snapshot that may predate it.
+      const began = Date.now();
       p = this.repo
         .inTenant(tenantId, (t) => this.snapshot(t, projectId))
         .then((snap) => {
-          this.recent.set(key, { at: Date.now(), snap });
+          this.recent.set(key, { at: began, snap });
           return snap;
         })
-        .finally(() => this.inFlight.delete(key));
+        .finally(() => {
+          this.inFlight.delete(key);
+          // Nothing is kept for a project once its second has passed.
+          for (const [k, v] of this.recent)
+            if (Date.now() - v.at >= SHARE_MS) this.recent.delete(k);
+        });
       this.inFlight.set(key, p);
     }
     return p;

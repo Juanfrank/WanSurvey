@@ -466,6 +466,20 @@ export interface MssqlSchema {
     revoked_at: Instant;
     wiped_at: Instant | null;
   };
+  geocode_jobs: {
+    tenant_id: string;
+    project_id: string;
+    run_id: string;
+    total: number;
+    done: Generated<number>;
+    found: Generated<number>;
+    not_found: Generated<number>;
+    failed: Generated<number>;
+    error: string | null;
+    started_at: Instant;
+    heartbeat_at: Instant;
+    finished_at: InstantOrNull;
+  };
   idempotency_keys: {
     tenant_id: string;
     user_id: string;

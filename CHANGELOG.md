@@ -1312,6 +1312,21 @@ PERSONAL_DATA_FORBIDDEN` instead of being quietly answered with less than it ask
 
 ### Fixed
 
+- **Geocoding with several API processes or instances**: a run lived in the memory of the process
+  that started it. A progress request answered by another process saw no run, so the map stopped
+  following it, and a second start there went ahead and sent the same addresses to the geocoder
+  again, with a second activity-log entry. The run is now kept in the database (one per project):
+  every process reports it and refuses a second start, and a run whose process died counts as
+  stopped after 5 minutes.
+- **Organisation settings changed at the same moment**: two changes to the branding or settings
+  made at once (two tabs, two processes) could each write back what it had read, losing the
+  other's change; the activity log could also record the wrong "before" of a roles change. Each
+  change now waits its turn.
+- **Mail and SMS written to a folder** (`MAILER=file`, `SMS_PROVIDER=file`): with several processes
+  two messages sent in the same millisecond could get the same file name and one replaced the
+  other. Names now carry the process, and a file is never overwritten.
+- **Live dashboard after a change**: a snapshot finished just after a change was taken as newer
+  than it, so the dashboard could miss that change until the next one or its minute refresh.
 - **A web survey sent by its respondent is in the activity log**: submitting from the survey link
   left no entry, unlike interviews sent from the app, and so no `interview.submitted` webhook
   either. It now writes one, by "Respondent", with the address and browser it came from.

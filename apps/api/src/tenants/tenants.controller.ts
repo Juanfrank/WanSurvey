@@ -136,6 +136,8 @@ export class TenantsController {
       body.branding.theme = lowerColours(theme);
     }
     return this.repo.inTenant(ctx.tenantId, async (t) => {
+      // Two changes at once (another tab, another process): each merges into what the other saved.
+      await t.lockTenant();
       const before = await t.tenant();
       if (body.logoAlt !== undefined && !before?.logo)
         throw new ConflictException({ code: 'NO_LOGO', message: 'Upload a logo first' });
@@ -260,6 +262,8 @@ export class TenantsController {
       ]),
     );
     await this.repo.inTenant(ctx.tenantId, async (t) => {
+      // The "before" of the log is what this change replaced, not what another one did.
+      await t.lockTenant();
       const before = await t.setRolePermissions(kept);
       await this.audit.audited(t, ctx, {
         action: 'tenant.roles_updated',

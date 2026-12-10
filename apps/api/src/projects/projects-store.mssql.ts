@@ -114,6 +114,11 @@ export class ProjectsStore {
     return this.tenant(tx, id);
   }
 
+  /** Locks the organisation's row until the end of the transaction. */
+  async lockTenant(tx: MssqlTx, id: string): Promise<void> {
+    await sql`SELECT 1 FROM tenants WITH (UPDLOCK, ROWLOCK) WHERE id = ${id}`.execute(tx);
+  }
+
   /** Replaces the organisation's changes to what each role may do. */
   async setRolePermissions(
     tx: MssqlTx,
