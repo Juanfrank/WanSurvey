@@ -3,8 +3,10 @@ import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_REPO, type AnalysisRepo } from '../../src/analysis/analysis-repo.js';
+import { ANALYSIS_CACHE_TTL_MS } from '../../src/analysis/analysis.service.js';
 import { DatasetService } from '../../src/analysis/dataset.service.js';
-import { createQuestionnaire, get, post } from './fixtures.js';
+import { SAMPLE_REPO, type SampleRepo } from '../../src/sampling/sampling-repo.js';
+import { createQuestionnaire, get, patch, post } from './fixtures.js';
 import {
   bootstrap,
   configured,
@@ -196,6 +198,43 @@ describe.skipIf(!configured)('SQL Server: analysis memory and limits', () => {
     expect(all[3]!.body.n).toBe(8);
     expect(loads).toHaveBeenCalledTimes(1);
     loads.mockRestore();
+  });
+
+  it('reads the data again when the weights or the time zone change, or after a while', async () => {
+    // A session of its own: the limits test counts the other one's requests.
+    const me = await login(
+      t,
+      await createUser(t.owner, tenant.id, [{ role: 'project_manager', projectId: project }]),
+      tenant.slug,
+    );
+    const topline = async () =>
+      expect((await get(me, `/projects/${project}/topline`)).status).toBe(200);
+    await touch();
+    const loads = vi.spyOn(datasets, 'load');
+    try {
+      await topline();
+      await topline();
+      expect(loads).toHaveBeenCalledTimes(1);
+      // The days of the date filters follow the project's time zone.
+      const tz = await patch(me, `/projects/${project}`, { timezone: 'America/Bogota' });
+      expect(tz.status, JSON.stringify(tz.body)).toBe(200);
+      await topline();
+      expect(loads).toHaveBeenCalledTimes(2);
+      // Sampling weighs the units again: their cases' weights change, the interviews do not.
+      const sample = t.app.get<SampleRepo>(SAMPLE_REPO);
+      await sample.inTenant(tenant.id, (s) => s.reweigh(project, [randomUUID()], 0.5, 2));
+      await topline();
+      expect(loads).toHaveBeenCalledTimes(3);
+      await topline();
+      expect(loads).toHaveBeenCalledTimes(3);
+      // Nothing changed, but the data kept is old: what the stamp cannot see is read again too.
+      const later = Date.now() + ANALYSIS_CACHE_TTL_MS + 1000;
+      vi.spyOn(Date, 'now').mockReturnValue(later);
+      await topline();
+      expect(loads).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('limits toplines, crosstabs and summaries to 30 a minute per session', async () => {

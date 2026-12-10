@@ -430,7 +430,23 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
     return (await b.execute()).map((r) => ({ id: low(r.id), caseId: lowOrNull(r.case_id) }));
   }
 
+  /**
+   * Marks the project's analysis inputs changed (`analysis_inputs`): the weights or strata its
+   * interviews are analysed with, which the analysis cache does not see in the interviews.
+   */
+  private async inputsChanged(projectId: string) {
+    await ksql`
+      MERGE analysis_inputs WITH (HOLDLOCK) AS a
+      USING (SELECT ${this.tenantId} AS tenant_id, ${projectId} AS project_id) AS s
+        ON a.project_id = s.project_id
+      WHEN MATCHED THEN UPDATE SET changed_at = SYSDATETIMEOFFSET()
+      WHEN NOT MATCHED THEN INSERT (tenant_id, project_id) VALUES (s.tenant_id, s.project_id);`.execute(
+      this.tx,
+    );
+  }
+
   async reweigh(projectId: string, unitIds: string[], prob: number, weight: number | null) {
+    if (unitIds.length) await this.inputsChanged(projectId);
     for (let i = 0; i < unitIds.length; i += CHUNK) {
       const part = unitIds.slice(i, i + CHUNK);
       await this.tx
@@ -448,6 +464,7 @@ export class MssqlSampleTx extends MssqlCasesTx implements SampleTx {
   }
 
   async clearFrame(projectId: string, q: string | null) {
+    await this.inputsChanged(projectId);
     let b = this.tx.deleteFrom('frame_units').where('project_id', '=', projectId);
     b = q === null ? b.where('questionnaire_id', 'is', null) : b.where('questionnaire_id', '=', q);
     return Number((await b.executeTakeFirst()).numDeletedRows);

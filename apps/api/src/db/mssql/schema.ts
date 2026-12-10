@@ -466,6 +466,15 @@ export interface MssqlSchema {
     revoked_at: Instant;
     wiped_at: Instant | null;
   };
+  analysis_inputs: {
+    tenant_id: string;
+    project_id: string;
+    changed_at: Instant;
+  };
+  job_schedule_runs: {
+    name: string;
+    last_run_at: Instant;
+  };
   geocode_jobs: {
     tenant_id: string;
     project_id: string;

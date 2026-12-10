@@ -63,7 +63,15 @@ interface Entry {
   tables: Map<string, Table>;
   /** Estimated bytes of the data and the tables. */
   bytes: number;
+  /** When it was read (Date.now()). */
+  at: number;
 }
+
+/**
+ * Data kept longer than this is read again even with the same stamp: the stamp does not see
+ * everything a table shows (an interviewer's name changed), and this bounds how long that lasts.
+ */
+export const ANALYSIS_CACHE_TTL_MS = 15 * 60_000;
 
 /** Toplines, crosstabs and the printable summary (S1–S3). */
 @Injectable()
@@ -112,7 +120,8 @@ export class AnalysisService {
   /**
    * The data and table of a query. Every analysis page, and each viewer of a shared link, would
    * read all the interviews and rebuild the table; instead both are kept until the project's
-   * interviews or published versions change (a cheap check on indexed columns), within
+   * interviews, published versions, time zone or sampling weights change (a cheap check on
+   * indexed columns), or for ANALYSIS_CACHE_TTL_MS at most, within
    * ANALYSIS_CACHE_MB, least recently used first out. Concurrent requests for the same data
    * share one read. Data larger than the whole budget is computed for the request and not kept.
    *
@@ -125,7 +134,7 @@ export class AnalysisService {
     const group = AnalysisService.group(tx.connection().tenantId, projectId, q);
     const seen = this.cache.get(group);
     let entry = seen;
-    if (!entry || entry.stamp !== stamp)
+    if (!entry || entry.stamp !== stamp || Date.now() - entry.at > ANALYSIS_CACHE_TTL_MS)
       entry = await this.builds.run(`${group}|${stamp}`, async () => {
         // Ids in one letter case, so the data kept answers every request alike.
         const f: AnalysisQuery = {
@@ -134,7 +143,13 @@ export class AnalysisService {
           ...(q.interviewerId ? { interviewerId: q.interviewerId.toLowerCase() } : {}),
         };
         const data = await this.datasets.load(tx, projectId, f, { completesOnly: true });
-        const e: Entry = { stamp, data, tables: new Map(), bytes: AnalysisService.dataBytes(data) };
+        const e: Entry = {
+          stamp,
+          data,
+          tables: new Map(),
+          bytes: AnalysisService.dataBytes(data),
+          at: Date.now(),
+        };
         // Replaces the same filters' entry of an older stamp: one per filters, never a trail.
         // Unless another read replaced it meanwhile: that one may be newer than this.
         const now = this.cache.peek(group);

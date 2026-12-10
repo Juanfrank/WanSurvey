@@ -1312,6 +1312,11 @@ PERSONAL_DATA_FORBIDDEN` instead of being quietly answered with less than it ask
 
 ### Fixed
 
+- **Analysis after new sampling weights or a time-zone change**: toplines, crosstabs and summaries
+  kept the data they had read until an interview changed, so weighting the sample again (or
+  changing the project's time zone, which sets the days of the date filters) was not seen. Both now
+  make the next view read the data again, and data kept more than 15 minutes is read again in any
+  case (an interviewer's new name).
 - **Geocoding with several API processes or instances**: a run lived in the memory of the process
   that started it. A progress request answered by another process saw no run, so the map stopped
   following it, and a second start there went ahead and sent the same addresses to the geocoder

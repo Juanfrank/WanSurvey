@@ -302,7 +302,13 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
       SELECT CONVERT(varchar(40), MAX(v.published_at), 127) AS m
       FROM questionnaire_versions v JOIN questionnaires qq ON qq.id = v.questionnaire_id
       WHERE qq.project_id = ${projectId}`.execute(this.tx);
-    return `${a.rows[0]?.n ?? 0}:${a.rows[0]?.m ?? ''}|${b.rows[0]?.m ?? ''}`;
+    // What the dataset reads besides the interviews: the project's time zone (the days of the
+    // date filters) and when sampling last changed the weights or strata.
+    const c = await ksql<{ tz: string | null; m: string | null }>`
+      SELECT p.timezone AS tz, CONVERT(varchar(40), ai.changed_at, 127) AS m
+      FROM projects p LEFT JOIN analysis_inputs ai ON ai.project_id = p.id
+      WHERE p.id = ${projectId}`.execute(this.tx);
+    return `${a.rows[0]?.n ?? 0}:${a.rows[0]?.m ?? ''}|${b.rows[0]?.m ?? ''}|${c.rows[0]?.tz ?? ''}|${c.rows[0]?.m ?? ''}`;
   }
 
   async projectBrief(projectId: string) {
