@@ -17,6 +17,7 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Dependabot follows the repository's update rules.** It now proposes a version only once it is two weeks old (security updates are not held back), each major npm version in a pull request of its own instead of all majors together, and never a new major version of Node (the runtime moves by hand in every place at once). The Node base image of both Dockerfiles is now pinned by digest, like the others, so Dependabot moves it in reviewed pull requests.
 - **Fixed: Microsoft sign-in failing for up to ten minutes after the client secret was rotated in Key Vault.** Where the API reads `ENTRA_CLIENT_SECRET` from Key Vault itself (outside App Service), each process kept the secret ten minutes. When Microsoft now refuses the secret (`invalid_client`), the process reads it from the vault again and finishes the sign-in with the new one.
 - **Fixed: a test notification on a server without notifications.** «Send a test» stored a notice that nothing would ever send when the server has no notification keys (`VAPID_*`); it now answers that notifications are not set up, as subscribing does.
 - **Fixed: more than three password-reset e-mails an hour without Redis.** Without Redis each API process (`WEB_CONCURRENCY`) and each instance counted the requests for an address on its own, so an address could receive three e-mails per process. The links an account was given in the last hour are now also counted in the database before another is sent.

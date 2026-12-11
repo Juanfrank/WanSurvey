@@ -1,12 +1,28 @@
 # Weekly update proposals. The actions in CI are pinned by commit SHA and the base images by
-# digest, so they only move through these reviewed pull requests; npm updates come grouped, so a
-# week's minor and patch versions are one pull request checked by CI and `pnpm audit`.
+# digest, so they only move through these reviewed pull requests, each checked by CI and
+# `pnpm audit`.
+#
+# The repository's rules (docs/roadmap.md, "Dependencies"; docs/security.md, 14.2):
+# - A version is proposed only once it is two weeks old (`cooldown`): a package taken over and
+#   republished is usually found and pulled within days. Security updates (Dependabot alerts)
+#   are not held back by it.
+# - Minor and patch versions come grouped, one pull request a week; each major version comes
+#   alone, so it is taken with its own commit and the full test run.
+# - Node's major version is not proposed: it moves by hand, together, in .nvmrc, the
+#   `node-version` of .github/workflows/ci.yml, `engines` in package.json, the Dockerfiles,
+#   `@types/node` and App Service's runtime (infra/azure/main.bicep).
+#
+# Not covered by Dependabot, so checked by hand when Node is updated: .nvmrc and the
+# `node-version` of the workflow; and the service images of the workflow (SQL Server, Redis),
+# pinned by digest.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       actions:
         patterns: ['*']
@@ -15,17 +31,25 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
-      npm-major:
-        update-types: [major]
 
   - package-ecosystem: docker
     directories: [/apps/api, /apps/web]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
     groups:
       images:
         patterns: ['*']

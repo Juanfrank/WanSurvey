@@ -136,7 +136,9 @@ Outcome: the code base stays cheap to change.
   [`maintenance-plan.md`](maintenance-plan.md).
 - **Dependencies.** Updates wait until they are two weeks old (security fixes excepted). The
   major versions of TypeScript and of any package that has one pending are taken one at a time,
-  each with its own commit and the full test run. `follow-redirects` 1.16.2 (an advisory in
+  each with its own commit and the full test run. Dependabot (`.github/dependabot.yml`) follows
+  both rules: it proposes a version only once it is two weeks old, and each major version in a
+  pull request of its own. `follow-redirects` 1.16.2 (an advisory in
   Azurite, a development tool) becomes eligible on 8 November.
 - **Deprecation headers** (`Deprecation`, `Sunset`) on the integration API, in place before the
   first deprecation ([`releasing.md`](releasing.md)).

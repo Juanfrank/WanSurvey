@@ -152,11 +152,11 @@ Secrets (TOTP seeds, SSO client secrets, webhook secrets, respondent and share t
 
 ## V14 Configuration
 
-| Item                       | Status | Notes                                                                                                                                                                                                     |
-| -------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 14.2 Dependencies          | ✅     | `pnpm audit` in CI; new dependencies pinned to versions at least two weeks old                                                                                                                            |
-| 14.4 HTTP security headers | ✅     | CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`, HSTS (production)                                                                |
-| 14.5 Request headers       | ✅     | `trust proxy` set to `TRUST_PROXY_HOPS` hops (1 by default) for client addresses; the number per deployment, and keeping the API's port closed to clients, in docs/operations.md («Proxies and timeouts») |
+| Item                       | Status | Notes                                                                                                                                                                                                                              |
+| -------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 14.2 Dependencies          | ✅     | `pnpm audit` in CI; new dependencies pinned to versions at least two weeks old; Dependabot proposes weekly updates only once they are two weeks old (security updates at once), actions pinned by commit and base images by digest |
+| 14.4 HTTP security headers | ✅     | CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`, HSTS (production)                                                                                         |
+| 14.5 Request headers       | ✅     | `trust proxy` set to `TRUST_PROXY_HOPS` hops (1 by default) for client addresses; the number per deployment, and keeping the API's port closed to clients, in docs/operations.md («Proxies and timeouts»)                          |
 
 ## Offline devices
 
