@@ -57,7 +57,16 @@ describe.skipIf(!configured)('SQL Server: own sessions, signing in again, other 
       tenant: org,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    return { agent, csrf: res.body.csrfToken as string, tenantId: res.body.tenant.id as string };
+    const sid = ([] as string[])
+      .concat(res.headers['set-cookie'] ?? [])
+      .map((c) => /^ws_sid=([^;]*)/.exec(c)?.[1])
+      .find((v) => v !== undefined);
+    return {
+      agent,
+      csrf: res.body.csrfToken as string,
+      tenantId: res.body.tenant.id as string,
+      sid: decodeURIComponent(sid ?? ''),
+    };
   }
   const list = async (s: Session) => {
     const res = await s.agent.get('/api/v1/auth/sessions');
