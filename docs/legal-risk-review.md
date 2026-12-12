@@ -76,6 +76,15 @@ se arreglaron en esta revisión.
   (Ajustes → Privacidad): no se publica un cuestionario que no empiece con él. _Pendiente:_
   completar el texto (organización, finalidad, contacto) en cada cuestionario con el área
   jurídica.
+- **Añadido (2026-12-12): dónde se guardan los datos.** El aviso estándar dice ahora «Sus datos
+  se guardan en servidores ubicados en [país/región], fuera del país» (en inglés, «[country/region]»).
+  **Requiere validación jurídica:** la Ley 172-13 de la República Dominicana (y las leyes
+  parecidas de otros países) regula las transferencias internacionales de datos personales; el
+  área jurídica debe confirmar si basta con informarlo, qué garantías exige (consentimiento,
+  contrato, país con protección adecuada) y redactar la frase final. _Organización:_ completar
+  `[país/región]` con la región de alojamiento (por ejemplo la de Azure), o quitar la frase si los
+  datos se alojan en el país. Los cuestionarios que ya tenían el aviso no cambian: agregarla a
+  mano donde haga falta.
 
 ## 3. Contacto telefónico sin base legal declarada ni listas nacionales de exclusión
 
@@ -298,7 +307,9 @@ con su área jurídica cuáles aplican en su país:
 - **Delegado o responsable de protección de datos**, si la ley o el tamaño lo exigen.
 - **Canal de derechos** (acceso, rectificación, supresión, oposición) con plazo de respuesta
   interno; la aplicación ya permite exportar y borrar los datos de una persona desde un caso.
-- **Transferencias internacionales:** región de alojamiento y garantías si está fuera del país.
+- **Transferencias internacionales:** región de alojamiento y garantías si está fuera del país
+  (Ley 172-13 en la República Dominicana); el aviso informativo estándar trae la frase con
+  `[país/región]` para completar, pendiente de validación jurídica (hallazgo 2).
 - **Autoridad competente** a la que reclamar: debe aparecer en la política cuando se publique.
 - **Propiedad de los datos y plazos de entrega** con el contratante final de la encuesta
   (quién es responsable, quién conserva, qué se entrega y cuándo se destruye).
