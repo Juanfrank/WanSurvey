@@ -20,6 +20,8 @@ import { PRIVACY_REPO, type PrivacyRepo, type PrivacyTx } from './privacy-repo.j
 import { ImportMapping, type ImportReport } from '../cases/sample-mapping.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { orNotFound } from '../common/errors.js';
+import { contactSeal } from '../common/keys.js';
+import type { CaseFull } from '../cases/cases-views.js';
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -496,22 +498,94 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
     if (!can(ctx.memberships, 'pii.view', projectId))
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You may not see personal data' });
     const c = orNotFound(await t.caseRow(projectId, caseId), 'Case not found');
-    const [cs, ivs, calls, invs, events] = await Promise.all([
-      t.subjectContacts(caseId),
-      t.subjectInterviews(caseId),
-      t.subjectCalls(caseId),
-      t.subjectInvitations(caseId),
-      t.subjectEvents(caseId),
-    ]);
+    const held = await this.caseHeld(t, c);
     await this.audit.audited(t, ctx, {
       action: 'case.subject_exported',
       targetType: 'case',
       targetId: caseId,
       details: { projectId },
     });
-    const views = await t.piiViews(caseId);
+    return { generatedAt: new Date().toISOString(), ...held };
+  }
+
+  /**
+   * A data subject's access request across the organisation (H3), by one phone or e-mail: every
+   * case with that contact or an invitation to it, in any project, each as the one-case request
+   * gives it, with the entries of the no-contact list, the person register (who took part in
+   * what) and the e-mail suppressions for it. Found by the keyed hashes the contacts already
+   * have (`contactSeal.hash`), and by the plain value on rows not sealed yet: nothing sealed is
+   * opened to search. The caller checks the organisation-wide permissions.
+   *
+   * `values` are the forms to look for (the value as typed and as the registry normalises it);
+   * the request is audited once with its counts, and each case found as its own export.
+   */
+  async subjectRequest(
+    t: PrivacyTx,
+    ctx: AuthContext,
+    contact: { kind: 'phone' | 'email'; value: string },
+    values: string[],
+    note: string,
+  ) {
+    const forms = [...new Set(values.map((v) => v.trim()).filter(Boolean))];
+    const hashes = [...new Set(forms.map((v) => contactSeal.hash(v)))];
+    const found = await t.casesWithContact(hashes, forms);
+    const cases = [];
+    for (const f of found) {
+      const c = must(await t.caseRow(f.projectId, f.caseId), 'a case just found');
+      cases.push({
+        projectId: f.projectId,
+        projectName: f.projectName,
+        ...(await this.caseHeld(t, c)),
+      });
+      await this.audit.audited(t, ctx, {
+        action: 'case.subject_exported',
+        targetType: 'case',
+        targetId: f.caseId,
+        details: { projectId: f.projectId, scope: 'organisation' },
+      });
+    }
+    const [noContact, participations, suppressions] = await Promise.all([
+      t.noContactWith(hashes, forms),
+      t.participationsWith(hashes, forms),
+      t.suppressionsWith(hashes, forms),
+    ]);
+    // Neither the value nor the reference goes in the audit log, which outlives every erasure:
+    // their fingerprints do, which the institution's own register of requests matches.
+    await this.audit.audited(t, ctx, {
+      action: 'privacy.subject_request',
+      targetType: 'tenant',
+      targetId: ctx.tenantId,
+      details: {
+        kind: contact.kind,
+        cases: found.length,
+        noContact: noContact.length,
+        participations: participations.length,
+        suppressions: suppressions.length,
+        noteSha256: sha256(note),
+        noteLength: note.length,
+      },
+    });
     return {
       generatedAt: new Date().toISOString(),
+      request: contact,
+      cases,
+      noContact,
+      participations,
+      suppressions,
+    };
+  }
+
+  /** What one case holds about its respondent: the body of both access requests. */
+  private async caseHeld(t: PrivacyTx, c: CaseFull) {
+    const [cs, ivs, calls, invs, events, views] = await Promise.all([
+      t.subjectContacts(c.id),
+      t.subjectInterviews(c.id),
+      t.subjectCalls(c.id),
+      t.subjectInvitations(c.id),
+      t.subjectEvents(c.id),
+      t.piiViews(c.id),
+    ]);
+    return {
       case: {
         externalId: c.externalId,
         status: c.status,

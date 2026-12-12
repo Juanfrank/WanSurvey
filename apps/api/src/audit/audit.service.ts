@@ -66,6 +66,7 @@ export type AuditAction =
   | 'questionnaire.approval_decided'
   | 'case.pii_viewed'
   | 'case.subject_exported'
+  | 'privacy.subject_request'
   | 'case.anonymised'
   | 'cases.pii_sealed'
   | 'cases.frame_anonymised'

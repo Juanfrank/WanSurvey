@@ -46,6 +46,13 @@ export const casesEn = {
     confirm: 'Erase',
     erased: 'Personal data erased.',
     anonymised: 'Personal data removed on {{date}}.',
+    all: 'Everything about this person in the organisation…',
+    allHelp:
+      'Finds every case with this phone or e-mail in any project, its entries on the no-contact list, the participation history and e-mail suppressions, and downloads them as one JSON file. Type the phone with its country code.',
+    allContact: 'Phone or e-mail',
+    allSubmit: 'Search and download',
+    allDone_one: 'Downloaded: {{count}} case found.',
+    allDone_other: 'Downloaded: {{count}} cases found.',
     retentionTitle: 'Personal data retention',
     retentionDays: 'Remove personal data this many days after a case is finished (empty: keep)',
     retentionSuggested: 'Common periods:',

@@ -37,6 +37,9 @@ export const auditLogEs: typeof auditLogEn = {
       no_contact_lifted: 'Quitó de la lista de no contactar',
       history_loaded: 'Cargó el historial de participación',
     },
+    privacy: {
+      subject_request: 'Respondió una solicitud de datos de una persona en toda la organización',
+    },
     team: { created: 'Creó un equipo', updated: 'Cambió un equipo', deleted: 'Borró un equipo' },
     project: {
       created: 'Creó un proyecto',
@@ -233,8 +236,15 @@ export const auditLogEs: typeof auditLogEn = {
     members: 'Integrantes',
     settings: 'Ajustes',
     change: 'Cambio',
+    noContact: 'Entradas de no contactar',
+    participations: 'Participaciones',
+    suppressions: 'Correos suprimidos',
+    kind: 'Tipo de contacto',
+    cases: 'Casos',
+    scope: 'Alcance',
   },
   values: {
+    organisation: 'toda la organización',
     submitted: 'enviada',
     in_review: 'en revisión',
     approved: 'aprobada',

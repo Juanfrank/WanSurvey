@@ -8,9 +8,23 @@ import { ErrorText } from '../routes/ui.js';
 import { dayPlain } from '../format.js';
 import { useSaveMutation } from '../queries.js';
 
+/** Saves an access request's answer as a JSON file. */
+function saveJson(data: unknown, name: string) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+  );
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 /**
  * A data subject's requests for one case (H3): download what is held about them, or erase
- * their personal data. Both are recorded in the audit log.
+ * their personal data. Both are recorded in the audit log. Someone who may see every project
+ * and the registry can also ask for everything the organisation holds under one phone or e-mail
+ * (every case, the no-contact list, the participation history): a person rarely has one case.
  */
 export function PersonalData({
   projectId,
@@ -29,21 +43,33 @@ export function PersonalData({
   const edit = useCan('cases.edit', projectId);
   const canSee = pii && all;
   const canErase = pii && edit;
+  // Organisation-wide: every project and the registry are searched.
+  const piiAll = useCan('pii.view', null);
+  const casesAll = useCan('cases.read_all', null);
+  const registryAll = useCan('registry.read', null);
+  const canSearchAll = piiAll && casesAll && registryAll;
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [contact, setContact] = useState('');
+  const [reference, setReference] = useState('');
   const [error, setError] = useNote();
   const [done, setDone] = useNote();
   const download = useSaveMutation({
     mutationFn: () => api(`/projects/${projectId}/cases/${caseId}/subject-data`),
+    onSuccess: (data) => saveJson(data, `datos-${externalId}.json`),
+    setNote: setError,
+  });
+  const searchAll = useSaveMutation({
+    mutationFn: () =>
+      api<{ cases: unknown[] }>('/privacy/subject-request', {
+        method: 'POST',
+        body: { value: contact, note: reference },
+      }),
     onSuccess: (data) => {
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-      );
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `datos-${externalId}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveJson(data, 'datos-organizacion.json');
+      setSearching(false);
+      setDone({ key: 'cases.privacy.allDone', vars: { count: data.cases.length } });
     },
     setNote: setError,
   });
@@ -80,6 +106,11 @@ export function PersonalData({
             {t('cases.privacy.download')}
           </button>
         ) : null}
+        {canSearchAll && !searching ? (
+          <button type="button" className={smallBtn} onClick={() => setSearching(true)}>
+            {t('cases.privacy.all')}
+          </button>
+        ) : null}
         {canErase && !anonymisedAt && !confirming ? (
           <button type="button" className={smallBtn} onClick={() => setConfirming(true)}>
             {t('cases.privacy.erase')}
@@ -114,6 +145,47 @@ export function PersonalData({
               {t('cases.privacy.confirm')}
             </button>
             <button type="button" className={smallBtn} onClick={() => setConfirming(false)}>
+              {t('common.cancel')}
+            </button>
+          </div>
+        </form>
+      ) : null}
+      {searching ? (
+        <form
+          className="flex flex-col gap-2 rounded-md border border-slate-200 p-3"
+          data-testid="subject-request"
+          onSubmit={(e) => {
+            e.preventDefault();
+            searchAll.mutate();
+          }}
+        >
+          <p>{t('cases.privacy.allHelp')}</p>
+          <label className="flex flex-col gap-1">
+            {t('cases.privacy.allContact')}
+            <input
+              className={controlCls}
+              value={contact}
+              required
+              minLength={3}
+              autoComplete="off"
+              onChange={(e) => setContact(e.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            {t('cases.privacy.note')}
+            <input
+              className={controlCls}
+              value={reference}
+              required
+              minLength={3}
+              onChange={(e) => setReference(e.target.value)}
+            />
+          </label>
+          <div className="flex gap-2">
+            <button type="submit" className={smallBtn} disabled={searchAll.isPending}>
+              {t('cases.privacy.allSubmit')}
+            </button>
+            <button type="button" className={smallBtn} onClick={() => setSearching(false)}>
               {t('common.cancel')}
             </button>
           </div>

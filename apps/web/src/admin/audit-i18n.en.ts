@@ -40,6 +40,7 @@ export const auditLogEn = {
       no_contact_lifted: 'Removed from the no-contact list',
       history_loaded: 'Loaded the participation history',
     },
+    privacy: { subject_request: 'Answered a person’s data request across the organisation' },
     team: { created: 'Created a team', updated: 'Changed a team', deleted: 'Deleted a team' },
     project: {
       created: 'Created a project',
@@ -234,9 +235,16 @@ export const auditLogEn = {
     members: 'Members',
     settings: 'Settings',
     change: 'Change',
+    noContact: 'No-contact entries',
+    participations: 'Participations',
+    suppressions: 'E-mail suppressions',
+    kind: 'Contact type',
+    cases: 'Cases',
+    scope: 'Scope',
   },
   /** Recorded values shown in words; any other value is shown as it is. */
   values: {
+    organisation: 'whole organisation',
     submitted: 'submitted',
     in_review: 'in review',
     approved: 'approved',

@@ -47,6 +47,13 @@ export const casesEs: typeof casesEn = {
     confirm: 'Borrar',
     erased: 'Datos personales borrados.',
     anonymised: 'Datos personales eliminados el {{date}}.',
+    all: 'Todo lo de esta persona en la organización…',
+    allHelp:
+      'Busca todos los casos con este teléfono o correo en cualquier proyecto, sus entradas en la lista de no contactar, el historial de participación y los correos suprimidos, y los descarga en un solo archivo JSON. Escriba el teléfono con su código de país.',
+    allContact: 'Teléfono o correo',
+    allSubmit: 'Buscar y descargar',
+    allDone_one: 'Descargado: se encontró {{count}} caso.',
+    allDone_other: 'Descargado: se encontraron {{count}} casos.',
     retentionTitle: 'Conservación de datos personales',
     retentionDays:
       'Eliminar los datos personales estos días después de terminar un caso (vacío: conservar)',
