@@ -92,10 +92,10 @@ param sqlLtrWeeks int = 8
 @minValue(0)
 @maxValue(120)
 param sqlLtrMonths int = 12
-@description('Long-term retention: the first full backup of the year kept this many years (0: none).')
+@description('Long-term retention: the first full backup of the year kept this many years (0: none). Off by default: with 12 monthly backups nothing is kept longer than a year, so erased personal data leaves the backups within a year.')
 @minValue(0)
 @maxValue(10)
-param sqlLtrYears int = 5
+param sqlLtrYears int = 0
 @description('Where the backups are stored: Geo (paired region, restorable after a regional outage), GeoZone, Zone or Local. A change applies to backups taken afterwards.')
 @allowed(['Geo', 'GeoZone', 'Zone', 'Local'])
 param sqlBackupRedundancy string = 'Geo'

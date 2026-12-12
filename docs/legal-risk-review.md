@@ -209,9 +209,9 @@ se arreglaron en esta revisión.
   aplicarlas tras una restauración. _Organización:_ fijar los plazos y documentarlos.
 - **Actualización (infraestructura de Azure).** `infra/azure/main.bicep` fija ahora la
   restauración a un punto en el tiempo en 30 días (`sqlBackupRetentionDays`) y añade copias de
-  **retención larga**: semanales 8 semanas, mensuales 12 meses y anuales **5 años**
+  **retención larga**: semanales 8 semanas y mensuales 12 meses, **un año como máximo** (las anuales están desactivadas por defecto)
   (`sqlLtrWeeks`, `sqlLtrMonths`, `sqlLtrYears`). Una persona cuyos datos se suprimen sigue en
-  esas copias hasta que caducan: con los valores por defecto, hasta 5 años. Los audios y
+  esas copias hasta que caducan: con los valores por defecto, hasta un año. Los audios y
   archivos de exportación borrados se pueden recuperar durante 7 días (borrado temporal del
   almacenamiento, `storageSoftDeleteDays`), así que la supresión de una grabación es completa a
   los 7 días. Además, cada entrada del registro de auditoría se copia (sin detalles, IP ni
