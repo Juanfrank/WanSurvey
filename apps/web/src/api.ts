@@ -84,10 +84,45 @@ const codeOf = (res: Response): Promise<string | undefined> =>
     .then((b: unknown) => errorBody(b).code)
     .catch(() => undefined);
 
-/** A request with its status and headers (for answers such as 204 with a reason header). */
+/**
+ * Asks the person to sign in again when a sensitive action answers 403 `REAUTH_REQUIRED`; resolves
+ * true once they have (the action is then sent once more), false when they gave up. Set by
+ * `ReauthHost` (ui/reauth.tsx), mounted with the staff application; without it the refusal is
+ * the caller's, as any other.
+ */
+type ReauthHandler = (body: ApiErrorBody) => Promise<boolean>;
+let reauthHandler: ReauthHandler | null = null;
+
+/** Sets the handler of `REAUTH_REQUIRED`; returns what takes it away again. */
+export function setReauthHandler(handler: ReauthHandler): () => void {
+  reauthHandler = handler;
+  return () => {
+    if (reauthHandler === handler) reauthHandler = null;
+  };
+}
+
+/**
+ * A request with its status and headers (for answers such as 204 with a reason header). A
+ * sensitive action refused for want of a recent sign-in is sent again, once, after the person
+ * has signed in again (`setReauthHandler`).
+ */
 export async function apiFull<T = unknown>(
   path: string,
   init: ApiInit = {},
+): Promise<{ status: number; headers: Headers; body: T | null }> {
+  try {
+    return await apiOnce<T>(path, init);
+  } catch (e) {
+    const handler = reauthHandler;
+    if (!(e instanceof ApiError && e.code === 'REAUTH_REQUIRED' && handler)) throw e;
+    if (!(await handler(e.body))) throw e;
+    return apiOnce<T>(path, init);
+  }
+}
+
+async function apiOnce<T>(
+  path: string,
+  init: ApiInit,
 ): Promise<{ status: number; headers: Headers; body: T | null }> {
   const method = init.method ?? 'GET';
   const headers: Record<string, string> = { accept: 'application/json' };

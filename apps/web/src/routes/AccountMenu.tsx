@@ -170,6 +170,15 @@ export function AccountMenu({
             {t('app.enable2fa')}
           </Link>
         )}
+        {/* Where the person is signed in, and signing out elsewhere. */}
+        <Link
+          to="/account"
+          onClick={() => setOpen(false)}
+          className="touch-link text-sm font-medium text-indigo-ink-700 hover:underline"
+          data-testid="account-page"
+        >
+          {t('account.open')}
+        </Link>
         <Notifications />
         <InfoLinks className="border-t border-slate-200 pt-3" />
         {/* Under 1024 px the pill is only the avatar: sign out is here. */}

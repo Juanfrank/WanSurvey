@@ -14,6 +14,7 @@ import { designerEn } from './designer/i18n.en.js';
 import { messagesEn } from './messages-i18n.en.js';
 import { passwordEn, teamEn } from './team/i18n.en.js';
 import { homeEn } from './routes/home-i18n.en.js';
+import { accountEn } from './routes/account-i18n.en.js';
 import { uiEn } from './routes/ui-i18n.en.js';
 
 export const catalogueEn = {
@@ -116,6 +117,8 @@ export const catalogueEn = {
         'Microsoft did not confirm your e-mail address for your organisation. Ask your administrator to add you with your Microsoft user name.',
       account_disabled: 'This account is disabled.',
       membership_deactivated: 'Your access to this organisation has been removed.',
+      mfa_required:
+        'Your role needs multi-factor authentication (MFA) with Microsoft, and Microsoft did not report it. Ask your organisation’s Microsoft administrator to require MFA for WanSurvey (Conditional Access), then sign in again.',
       generic: 'Microsoft sign-in failed.',
     },
   },
@@ -133,6 +136,7 @@ export const catalogueEn = {
     enable: 'Turn on',
   },
   home: homeEn,
+  account: accountEn,
   waiting: {
     title: 'Waiting for access',
     noRole:

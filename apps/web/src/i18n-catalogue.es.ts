@@ -15,6 +15,7 @@ import { designerEs } from './designer/i18n.es.js';
 import { messagesEs } from './messages-i18n.es.js';
 import { passwordEs, teamEs } from './team/i18n.es.js';
 import { homeEs } from './routes/home-i18n.es.js';
+import { accountEs } from './routes/account-i18n.es.js';
 import { uiEs } from './routes/ui-i18n.es.js';
 
 export const catalogueEs: Catalogue = {
@@ -123,6 +124,8 @@ export const catalogueEs: Catalogue = {
         'Microsoft no confirmó su correo para su organización. Pida a su administrador que lo agregue con su nombre de usuario de Microsoft.',
       account_disabled: 'Esta cuenta está deshabilitada.',
       membership_deactivated: 'Se retiró su acceso a esta organización.',
+      mfa_required:
+        'Su rol necesita la autenticación multifactor (MFA) de Microsoft, y Microsoft no la informó. Pida al administrador de Microsoft de su organización que exija MFA para WanSurvey (acceso condicional) y vuelva a ingresar.',
       generic: 'Falló el ingreso con Microsoft.',
     },
   },
@@ -140,6 +143,7 @@ export const catalogueEs: Catalogue = {
     enable: 'Activar',
   },
   home: homeEs,
+  account: accountEs,
   waiting: {
     title: 'Esperando acceso',
     noRole:

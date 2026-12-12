@@ -11,7 +11,7 @@ import { Engine } from '../db/engine.js';
 import type { MssqlTx } from '../db/mssql/database.js';
 import { MssqlTxBase } from '../db/mssql/tx-base.js';
 import { IdentityStore, type SsoRow, type SsoValues } from './identity-store.mssql.js';
-import { SessionsStore } from './sessions-store.mssql.js';
+import { SessionsStore, type OwnSession } from './sessions-store.mssql.js';
 import type { AuthUserRow, UserTenant } from '../db/common.js';
 
 /**
@@ -30,6 +30,8 @@ export interface NewSession {
   ip: string | null;
   userAgent: string | null;
   expiresAt: Date;
+  /** When the person proved who they are (null: not known); see `RequireRecentAuth`. */
+  authenticatedAt: Date | null;
 }
 
 export interface Account {
@@ -55,6 +57,8 @@ export interface LoadedSession {
   idpTenant: string | null;
   expiresAt: Date;
   lastSeenAt: Date;
+  /** When the person last proved who they are in it (null: not known). */
+  authenticatedAt?: Date | null;
   email: string;
   userStatus: string;
   memberStatus: string;
@@ -85,7 +89,7 @@ export interface LinkedAccount {
   roles: string[];
 }
 
-export type { SsoRow, SsoValues };
+export type { OwnSession, SsoRow, SsoValues };
 
 export type TokenPurpose = 'invitation' | 'password_reset';
 
@@ -176,7 +180,16 @@ export interface AuthTx extends AccountTx {
   /** Opens a session; the person's last organisation is set when it differs. */
   openSession(v: NewSession, lastTenantId: string | null): Promise<void>;
   revokeSession(id: string): Promise<void>;
-  setMfa(id: string, state: string, method: string | null): Promise<void>;
+  /** `authenticatedAt`: the second factor completed a sign-in then. */
+  setMfa(id: string, state: string, method: string | null, authenticatedAt?: Date): Promise<void>;
+  /** Records a re-authentication in the session. */
+  authenticated(id: string, at: Date): Promise<void>;
+  /** The person's live sessions in this organisation, the most recently used first. */
+  ownSessions(userId: string, now: Date, idleMs: number): Promise<OwnSession[]>;
+  /** Ends one of the person's sessions here; false when they have no live one by that id. */
+  revokeOwnSession(userId: string, id: string): Promise<boolean>;
+  /** Ends the person's sessions here but `keepId`; returns how many. */
+  revokeOtherSessions(userId: string, keepId: string): Promise<number>;
   /**
    * Checks a second-factor code against the account's secret. `check` gets the encrypted secret and
    * the last step used, and returns the step the code is for (or null). True when the code was
@@ -510,8 +523,24 @@ class MssqlAuthTx extends MssqlTxBase implements AuthTx {
     return this.stores.sessions.revoke(this.tx, id);
   }
 
-  setMfa(id: string, state: string, method: string | null) {
-    return this.stores.sessions.setMfa(this.tx, id, { state, method });
+  setMfa(id: string, state: string, method: string | null, authenticatedAt?: Date) {
+    return this.stores.sessions.setMfa(this.tx, id, { state, method, authenticatedAt });
+  }
+
+  authenticated(id: string, at: Date) {
+    return this.stores.sessions.authenticated(this.tx, id, at);
+  }
+
+  ownSessions(userId: string, now: Date, idleMs: number) {
+    return this.stores.sessions.listOf(this.tx, userId, now, new Date(now.getTime() - idleMs));
+  }
+
+  revokeOwnSession(userId: string, id: string) {
+    return this.stores.sessions.revokeOwn(this.tx, userId, id);
+  }
+
+  revokeOtherSessions(userId: string, keepId: string) {
+    return this.stores.sessions.revokeOthers(this.tx, userId, keepId);
   }
 
   async acceptTotp(

@@ -22,7 +22,7 @@ import { writeXlsxStreamSheets, type XlsxStreamRow, type XlsxStreamSheet } from 
 import { must } from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
-import { can, type AuthContext } from '../common/auth-context.js';
+import { can, requireRecentAuth, type AuthContext } from '../common/auth-context.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { Engine } from '../db/engine.js';
 import { heartbeat, LostClaim, MAX_JOB_ATTEMPTS } from '../jobs/claims.js';
@@ -284,6 +284,9 @@ export class ExportsService implements OnModuleInit {
         code: 'PERSONAL_DATA_FORBIDDEN',
         message: 'Exporting personal data needs the permission to see personal data',
       });
+    // A file of personal data leaves the application: the person signed in lately (as for the
+    // other sensitive actions, `RequireRecentAuth`).
+    if (personal) requireRecentAuth(ctx, this.config.REAUTH_MAX_AGE_MINUTES);
     const qid = body.questionnaireId ?? (await this.datasets.questionnaires(t, projectId))[0]?.id;
     if (!qid) throw notFound('Nothing published yet', 'NO_DATA');
     const pending = await t.pendingExports(projectId, ctx.userId);

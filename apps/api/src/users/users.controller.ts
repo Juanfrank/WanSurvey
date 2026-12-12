@@ -2,7 +2,12 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { Role } from '@wansurvey/schema';
 import { z } from 'zod';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import {
+  Auth,
+  RequirePermission,
+  RequireRecentAuth,
+  type AuthContext,
+} from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { UsersService } from './users.service.js';
 
@@ -49,6 +54,7 @@ export class UsersController {
 
   @Put(':id/memberships')
   @RequirePermission('users.manage')
+  @RequireRecentAuth()
   @ApiBody({ schema: z.toJSONSchema(MembershipsBody) as object })
   setMemberships(
     @Auth() ctx: AuthContext,

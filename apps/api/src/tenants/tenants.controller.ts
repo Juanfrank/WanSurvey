@@ -32,7 +32,12 @@ import {
 } from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import {
+  Auth,
+  RequirePermission,
+  RequireRecentAuth,
+  type AuthContext,
+} from '../common/auth-context.js';
 import { DisplayName, ZodPipe } from '../common/zod.js';
 import { uploadLimits } from '../common/body-limits.js';
 import { ORG_REPO, type OrgRepo } from '../projects/org-repo.js';
@@ -248,6 +253,7 @@ export class TenantsController {
   /** Replaces the organisation's changes; a role left out goes back to its defaults. */
   @Put('roles')
   @RequirePermission('tenant.manage')
+  @RequireRecentAuth()
   @ApiBody({ schema: z.toJSONSchema(RolesBody, { io: 'input' }) as object })
   async setRoles(
     @Auth() ctx: AuthContext,
