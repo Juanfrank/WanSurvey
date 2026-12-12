@@ -7,11 +7,14 @@ import { REVIEW_REPO, type ReviewRepo, type ReviewTx } from './review-repo.js';
 import type { Flags } from './flags.js';
 import {
   farFromAddress,
+  fixOf,
+  MAX_FIX_ACCURACY_METRES,
   medianDwell,
   positionCluster,
+  positionMoved,
   riskOf,
   shortPages,
-  type Point,
+  type Fix,
 } from './risk.js';
 
 /** Fraud signals added to the review flags, at each submission and again every night. */
@@ -33,7 +36,9 @@ export class ReviewRisk implements OnModuleInit {
 
   /**
    * Fraud signals (ADR 0001) added to the flags: questions answered far faster than the
-   * project's median, interviews started close together, and distance to the case's address.
+   * project's median, interviews started close together, distance to the case's address, and
+   * an interview that ended far from where it started. Positions the device reported as
+   * imprecise are left out.
    * They only point a reviewer at an interview; nothing is decided here. A failure to read
    * them never stops a submission.
    */
@@ -53,6 +58,7 @@ export class ReviewRisk implements OnModuleInit {
     delete out.shortPages;
     delete out.positionCluster;
     delete out.farFromAddress;
+    delete out.positionMoved;
     delete out.risk;
     try {
       const own = (await t.paradataOf(row.id, ['leave_question']))
@@ -68,27 +74,32 @@ export class ReviewRisk implements OnModuleInit {
       );
       if (sp) out.shortPages = sp;
 
-      const gps = (await t.paradataOf(row.id, ['gps']))
-        .map((p) => p.payload as { when?: string; lat?: number; lng?: number })
-        .find(
-          (p): p is Point & { when: string } =>
-            p.when === 'start' && typeof p.lat === 'number' && typeof p.lng === 'number',
+      // The first start fix and the last end fix the device sent, each only if precise enough.
+      const gps = (await t.paradataOf(row.id, ['gps'])).map((p) => p.payload);
+      const start = gps.map((p) => fixOf(p, 'start')).find((f) => f !== null) ?? null;
+      const end = gps.map((p) => fixOf(p, 'end')).findLast((f) => f !== null) ?? null;
+      if (start && row.interviewerId) {
+        const others = await t.interviewerPositions(
+          row.projectId,
+          row.interviewerId,
+          row.id,
+          new Date(Date.now() - 30 * 86_400_000),
+          MAX_FIX_ACCURACY_METRES,
         );
-      if (gps) {
-        const mine: Point = { lat: gps.lat, lng: gps.lng };
-        if (row.interviewerId) {
-          const others = await t.interviewerPositions(
-            row.projectId,
-            row.interviewerId,
-            row.id,
-            new Date(Date.now() - 30 * 86_400_000),
-          );
-          const pc = positionCluster(mine, others, risk);
-          if (pc) out.positionCluster = pc;
-        }
-        const far = farFromAddress(mine, row.caseId ? await t.caseAddress(row.caseId) : null, risk);
+        const pc = positionCluster(start, others, risk);
+        if (pc) out.positionCluster = pc;
+      }
+      const fixes = [start, end].filter((f): f is Fix => f !== null);
+      if (fixes.length) {
+        const far = farFromAddress(
+          fixes,
+          row.caseId ? await t.caseAddress(row.caseId) : null,
+          risk,
+        );
         if (far) out.farFromAddress = far;
       }
+      const moved = positionMoved(start, end, risk);
+      if (moved) out.positionMoved = moved;
     } catch (e) {
       this.logger.warn(`Risk signals of ${row.id} not computed: ${(e as Error).message}`);
     }

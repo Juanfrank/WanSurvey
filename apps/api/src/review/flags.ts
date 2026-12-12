@@ -21,6 +21,8 @@ export interface Flags {
   positionCluster?: { interviews: number; metres: number };
   /** Metres between the interview's position and the case's geocoded address. */
   farFromAddress?: { metres: number };
+  /** Metres between where the interview started and where it ended (face to face). */
+  positionMoved?: { metres: number };
   /** Sum of the weights of the fired risk flags (0–100+); the reviewer sees the flags as reasons. */
   risk?: number;
 }
@@ -34,6 +36,7 @@ export const FLAG_KINDS = [
   'shortPages',
   'positionCluster',
   'farFromAddress',
+  'positionMoved',
 ] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 

@@ -63,6 +63,7 @@ export const reviewEn = {
     shortPages: 'Questions answered very quickly',
     positionCluster: 'Interviews started in the same place',
     farFromAddress: 'Far from the address',
+    positionMoved: 'Ended far from where it started',
   },
   screen: {
     title: 'Review · case {{id}}',

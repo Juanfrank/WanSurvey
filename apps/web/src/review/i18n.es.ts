@@ -64,6 +64,7 @@ export const reviewEs: typeof reviewEn = {
     shortPages: 'Preguntas respondidas muy rápido',
     positionCluster: 'Entrevistas iniciadas en el mismo lugar',
     farFromAddress: 'Lejos de la dirección',
+    positionMoved: 'Terminó lejos de donde empezó',
   },
   screen: {
     title: 'Revisión · caso {{id}}',

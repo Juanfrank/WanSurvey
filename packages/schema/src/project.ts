@@ -137,6 +137,11 @@ export const RiskSettings = z.object({
   clusterMinInterviews: z.number().int().min(2).max(100).default(4),
   /** Farther than this from the case's geocoded address is flagged; null: not checked. */
   farFromAddressMetres: z.number().int().min(50).max(100_000).nullable().default(null),
+  /**
+   * A face-to-face interview whose end is farther than this from its start (beyond the fixes'
+   * accuracy) is flagged; null: not checked.
+   */
+  movedMetres: z.number().int().min(50).max(100_000).nullable().default(500),
   weights: z
     .object({
       speeding: z.number().int().min(0).max(100).default(30),
@@ -144,6 +149,7 @@ export const RiskSettings = z.object({
       shortPages: z.number().int().min(0).max(100).default(25),
       positionCluster: z.number().int().min(0).max(100).default(35),
       farFromAddress: z.number().int().min(0).max(100).default(30),
+      positionMoved: z.number().int().min(0).max(100).default(20),
     })
     .prefault({}),
 });

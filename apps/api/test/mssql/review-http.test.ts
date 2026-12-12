@@ -713,7 +713,10 @@ describe.skipIf(!configured)('SQL Server: fraud-risk score', () => {
     await t?.close();
   });
 
-  async function submitted(at: { lat: number; lng: number } | null, minutesAgo = 5) {
+  async function submitted(
+    at: { lat: number; lng: number; accuracy?: number } | null,
+    minutesAgo = 5,
+  ) {
     const id = randomUUID();
     await exec(sql`INSERT INTO interviews (id, tenant_id, project_id, questionnaire_version_id, mode,
         interviewer_id, status, language, answers, state, context, device_id, started_at, submitted_at)
@@ -788,5 +791,32 @@ describe.skipIf(!configured)('SQL Server: fraud-risk score', () => {
     expect(f.farFromAddress.metres).toBeGreaterThan(5000);
     expect(f.farFromAddress.metres).toBeLessThan(7000);
     expect(f.risk).toBe(30);
+  });
+
+  it('leaves imprecise fixes out, and flags an interview that ended far from where it started', async () => {
+    // Four starts in one place, but each reported to within 800 m only: no cluster.
+    const spot = { lat: -16.4, lng: -71.5 };
+    const vague = [] as string[];
+    for (let i = 0; i < 4; i++)
+      vague.push(await submitted({ ...spot, lat: spot.lat + i * 0.00005, accuracy: 800 }, 4 - i));
+    // Started precisely, ended 2 km away (also precise): moved.
+    const moved = await submitted({ lat: -8.11, lng: -79.03, accuracy: 12 }, 1);
+    const end = async (id: string, at: { lat: number; lng: number; accuracy: number }) =>
+      exec(sql`INSERT INTO interview_paradata (id, tenant_id, interview_id, device_id, seq, type, at, payload)
+        VALUES (${randomUUID()}, ${tenant.id}, ${id}, 'dev', 2, 'gps', SYSDATETIMEOFFSET(),
+          ${JSON.stringify({ when: 'end', ...at })})`);
+    await end(moved, { lat: -8.11 + 2000 / 111_195, lng: -79.03, accuracy: 15 });
+    // The same distance with an end fix of 3 km accuracy says nothing.
+    const unsure = await submitted({ lat: -6.77, lng: -79.84, accuracy: 12 }, 1);
+    await end(unsure, { lat: -6.77 + 2000 / 111_195, lng: -79.84, accuracy: 3000 });
+
+    await t.app.get(ReviewRisk).riskAll();
+    for (const id of vague) expect((await flagsOf(id)).positionCluster).toBeUndefined();
+    const f = await flagsOf(moved);
+    // 2,000 m less the two accuracies.
+    expect(f.positionMoved.metres).toBeGreaterThan(1960);
+    expect(f.positionMoved.metres).toBeLessThan(1980);
+    expect(f.risk).toBe(20);
+    expect((await flagsOf(unsure)).positionMoved).toBeUndefined();
   });
 });

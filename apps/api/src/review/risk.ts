@@ -9,6 +9,41 @@ export interface Point {
   lng: number;
 }
 
+/** A position the device gave, with the accuracy it reported (metres, 68% radius) if any. */
+export interface Fix extends Point {
+  accuracy?: number;
+}
+
+/**
+ * A fix the device says is worse than this is left out of every check: a phone indoors or
+ * without satellites reports hundreds or thousands of metres (Wi-Fi or cell tower), and such
+ * a point puts interviews "in the same place" or "far from the address" by chance.
+ */
+export const MAX_FIX_ACCURACY_METRES = 100;
+
+/**
+ * The usable position of a `gps` paradata payload taken at `when` (`start` or `end`): numbers
+ * for both coordinates, and an accuracy, when the device gave one, no worse than
+ * `MAX_FIX_ACCURACY_METRES`. Null otherwise (no fix, an error, or too imprecise).
+ */
+export function fixOf(payload: unknown, when: 'start' | 'end'): Fix | null {
+  // Paradata come from the devices: the payload may be any JSON, `null` included.
+  const p = payload as { when?: unknown; lat?: unknown; lng?: unknown; accuracy?: unknown } | null;
+  if (!p || p.when !== when) return null;
+  const { lat, lng, accuracy } = p;
+  if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (typeof accuracy !== 'number' || !Number.isFinite(accuracy)) return { lat, lng };
+  return accuracy <= MAX_FIX_ACCURACY_METRES ? { lat, lng, accuracy } : null;
+}
+
+/**
+ * Metres between two fixes that their accuracies cannot explain: the distance less both
+ * radii, never below 0. A check on it fires only for a distance the positions really show.
+ */
+const beyondError = (a: Fix, b: Fix) =>
+  Math.max(0, metresBetween(a, b) - (a.accuracy ?? 0) - (b.accuracy ?? 0));
+
 /** Great-circle distance in metres. */
 export function metresBetween(a: Point, b: Point): number {
   const rad = Math.PI / 180;
@@ -75,14 +110,34 @@ export function positionCluster(
     : undefined;
 }
 
+/**
+ * Distance to the case's address from the interview's fixes (start and end, where both are
+ * usable): the nearer one counts, less its accuracy, so an interview that was at the address
+ * at either moment is not flagged.
+ */
 export function farFromAddress(
-  mine: Point,
+  mine: Fix | Fix[],
   address: Point | null,
   cfg: Pick<RiskSettings, 'farFromAddressMetres'>,
 ): Flags['farFromAddress'] | undefined {
-  if (!address || cfg.farFromAddressMetres === null) return undefined;
-  const metres = metresBetween(mine, address);
+  const fixes = Array.isArray(mine) ? mine : [mine];
+  if (!address || !fixes.length || cfg.farFromAddressMetres === null) return undefined;
+  const metres = Math.min(...fixes.map((f) => beyondError(f, address)));
   return metres > cfg.farFromAddressMetres ? { metres } : undefined;
+}
+
+/**
+ * Start and end of a face-to-face interview farther apart than `movedMetres` (beyond what
+ * their accuracies explain): the interview was not done in one place, as a household visit is.
+ */
+export function positionMoved(
+  start: Fix | null,
+  end: Fix | null,
+  cfg: Pick<RiskSettings, 'movedMetres'>,
+): Flags['positionMoved'] | undefined {
+  if (!start || !end || cfg.movedMetres === null) return undefined;
+  const metres = beyondError(start, end);
+  return metres > cfg.movedMetres ? { metres } : undefined;
 }
 
 /** The flags that count as fraud signals, with the weight each adds. */
@@ -93,5 +148,6 @@ export function riskOf(flags: Flags, weights: RiskSettings['weights']): number {
   if (flags.shortPages) r += weights.shortPages;
   if (flags.positionCluster) r += weights.positionCluster;
   if (flags.farFromAddress) r += weights.farFromAddress;
+  if (flags.positionMoved) r += weights.positionMoved;
   return r;
 }

@@ -2,6 +2,9 @@ import { RiskSettings } from '@wansurvey/schema';
 import { describe, expect, it } from 'vitest';
 import {
   farFromAddress,
+  fixOf,
+  MAX_FIX_ACCURACY_METRES,
+  positionMoved,
   medianDwell,
   metresBetween,
   positionCluster,
@@ -33,6 +36,32 @@ describe('fraud-risk signals', () => {
     expect(farFromAddress(here, north(900), on)?.metres).toBeGreaterThan(800);
     expect(farFromAddress(here, north(100), on)).toBeUndefined();
     expect(farFromAddress(here, null, on)).toBeUndefined();
+  });
+
+  it('uses only fixes the device reports as precise', () => {
+    const payload = { when: 'start', ...here };
+    expect(fixOf(payload, 'start')).toEqual(here);
+    expect(fixOf({ ...payload, accuracy: 30 }, 'start')).toEqual({ ...here, accuracy: 30 });
+    expect(fixOf({ ...payload, accuracy: 30 }, 'end')).toBeNull();
+    expect(fixOf({ ...payload, accuracy: MAX_FIX_ACCURACY_METRES + 1 }, 'start')).toBeNull();
+    expect(fixOf({ when: 'start', error: 'denied' }, 'start')).toBeNull();
+    expect(fixOf(null, 'start')).toBeNull();
+  });
+
+  it('compares start and end, beyond what their accuracies explain', () => {
+    expect(positionMoved(here, north(900), cfg)?.metres).toBeGreaterThan(890);
+    expect(positionMoved(here, north(300), cfg)).toBeUndefined();
+    // 900 m apart, but each point is only known to 250 m: 400 m are certain, under 500.
+    expect(
+      positionMoved({ ...here, accuracy: 250 }, { ...north(900), accuracy: 250 }, cfg),
+    ).toBeUndefined();
+    expect(positionMoved(here, null, cfg)).toBeUndefined();
+    expect(positionMoved(here, north(900), { movedMetres: null })).toBeUndefined();
+    // The address: the nearer of the start and the end counts.
+    const on = { ...cfg, farFromAddressMetres: 300 };
+    expect(farFromAddress([north(900), north(100)], here, on)).toBeUndefined();
+    expect(farFromAddress([north(900), north(800)], here, on)?.metres).toBeGreaterThan(790);
+    expect(farFromAddress({ ...north(380), accuracy: 90 }, here, on)).toBeUndefined();
   });
 
   it('flags interviews whose questions were answered far faster than the median', () => {

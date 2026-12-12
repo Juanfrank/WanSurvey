@@ -177,13 +177,17 @@ export class ReviewStore {
     });
   }
 
-  /** Start positions of an interviewer's other recent interviews (same project). */
+  /**
+   * Start positions of an interviewer's other recent interviews (same project), those the
+   * device reported no worse than `maxAccuracy` metres (or with no accuracy, as older devices).
+   */
   async interviewerPositions(
     tx: MssqlTx,
     projectId: string,
     interviewerId: string,
     excludeId: string,
     since: Date,
+    maxAccuracy: number,
   ) {
     // NULL where the device sent no number.
     const res = await sql<{ lat: number | null; lng: number | null }>`
@@ -194,7 +198,11 @@ export class ReviewStore {
       WHERE p.type = 'gps' AND JSON_VALUE(p.payload, '$.when') = 'start'
         AND i.project_id = ${projectId} AND i.interviewer_id = ${interviewerId}
         AND i.id <> ${excludeId} AND i.status IN (${sql.join(COUNTED)})
-        AND i.started_at >= ${since.toISOString()}`.execute(tx);
+        AND i.started_at >= ${since.toISOString()}
+        AND (JSON_VALUE(p.payload, '$.accuracy') IS NULL
+             OR TRY_CAST(JSON_VALUE(p.payload, '$.accuracy') AS float) <= ${maxAccuracy})`.execute(
+      tx,
+    );
     return res.rows.filter(
       (r): r is { lat: number; lng: number } => r.lat !== null && r.lng !== null,
     );

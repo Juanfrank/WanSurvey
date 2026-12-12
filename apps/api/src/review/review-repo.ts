@@ -94,11 +94,13 @@ export interface ReviewTx extends InterviewsTx {
     excludeId: string,
     interviews: number,
   ): Promise<{ key: string; ms: number }[]>;
+  /** Start fixes no worse than `maxAccuracy` metres (or without a reported accuracy). */
   interviewerPositions(
     projectId: string,
     interviewerId: string,
     excludeId: string,
     since: Date,
+    maxAccuracy: number,
   ): Promise<{ lat: number; lng: number }[]>;
   caseAddress(caseId: string): Promise<{ lat: number; lng: number } | null>;
   riskCandidates(
@@ -250,8 +252,21 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
   dwellSample(versionId: string, excludeId: string, interviews: number) {
     return this.review.dwellSample(this.tx, versionId, excludeId, interviews);
   }
-  interviewerPositions(projectId: string, interviewerId: string, excludeId: string, since: Date) {
-    return this.review.interviewerPositions(this.tx, projectId, interviewerId, excludeId, since);
+  interviewerPositions(
+    projectId: string,
+    interviewerId: string,
+    excludeId: string,
+    since: Date,
+    maxAccuracy: number,
+  ) {
+    return this.review.interviewerPositions(
+      this.tx,
+      projectId,
+      interviewerId,
+      excludeId,
+      since,
+      maxAccuracy,
+    );
   }
   caseAddress(caseId: string) {
     return this.review.caseAddress(this.tx, caseId);
