@@ -22,7 +22,7 @@ the paths the web app calls are **not** a promise. These are:
 
 | Interface                                                                       | Where it is described                                             |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Integration API `/api/v1/ext/v1/**`                                             | [`integration-api.md`](integration-api.md), OpenAPI               |
+| Integration API `/api/v1/ext/v1/**`                                             | [`integration-api.md`](integration-api.md), `openapi.ext.json`    |
 | Outgoing webhooks: event names, body, signature                                 | [`integration-api.md`](integration-api.md)                        |
 | Settings: names and meaning of environment variables and `appconfig/` templates | `apps/api/.env.example`, [`appservice-zip.md`](appservice-zip.md) |
 | Files and tables made for others: export layouts and the `bi_` tables and views | [`bi.md`](bi.md), [`operations.md`](operations.md)                |
@@ -69,7 +69,10 @@ lists what has to be true for 1.0.0; from then on the table above applies as wri
 Something that will go away is first marked under **Deprecated** in the CHANGELOG, with what to
 use instead, and stays for at least one minor release and 90 days (the integration API and the
 webhooks), then goes in the next major. A breaking change to the integration API is a new path
-(`/ext/v2`) next to the old one, not an edit of `v1`. When the first deprecation happens, the
+(`/ext/v2`) next to the old one, not an edit of `v1`. CI holds `v1` to this: the committed
+`apps/api/openapi.ext.json` must be what the routes describe, and on a pull request
+`oasdiff breaking` (a pinned release, checked by its SHA-256) fails on any breaking change from the
+base branch's file ([`integration-api.md`](integration-api.md)). When the first deprecation happens, the
 response will also carry the `Deprecation` and `Sunset` headers (RFC 9745, RFC 8594).
 
 ### Upgrades and the database

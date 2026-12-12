@@ -58,7 +58,28 @@ class BoomController {
   }
 }
 
-@Module({ controllers: [BoomController] })
+/** As the integration API's routes are reached (`/api/v1/ext/v1/...`). */
+@Controller('api/v1/ext/v1')
+class ExtBoomController {
+  @Get('boom')
+  boom(): never {
+    throw new Error('Could not write');
+  }
+  @Get('missing')
+  missing(): never {
+    throw new NotFoundException({ code: 'NOT_FOUND', message: 'Project not found' });
+  }
+  @Get('rate-limited')
+  rateLimited(): never {
+    throw tooManyRequests({ code: 'RATE_LIMITED', message: 'Too many', retryAfter: 37 });
+  }
+  @Get('lock-busy')
+  lockBusy(): never {
+    throw busy();
+  }
+}
+
+@Module({ controllers: [BoomController, ExtBoomController] })
 class BoomModule {}
 
 interface Sent {
@@ -142,5 +163,44 @@ describe('the server-side failures go to the error reporting', () => {
     const throttled = await request(http).get('/throttled');
     expect(throttled.status).toBe(429);
     expect(throttled.headers['retry-after']).toBeUndefined();
+  });
+
+  it('answers the integration API’s errors as problem details (RFC 9457), keeping their members', async () => {
+    const http = app.getHttpServer();
+    const problem = 'application/problem+json; charset=utf-8';
+    const missing = await request(http).get('/api/v1/ext/v1/missing');
+    expect(missing.status).toBe(404);
+    expect(missing.headers['content-type']).toBe(problem);
+    expect(missing.body).toEqual({
+      type: 'about:blank',
+      title: 'Not Found',
+      status: 404,
+      detail: 'Project not found',
+      code: 'NOT_FOUND',
+      message: 'Project not found',
+    });
+    const limited = await request(http).get('/api/v1/ext/v1/rate-limited');
+    expect(limited.headers['content-type']).toBe(problem);
+    expect(limited.headers['retry-after']).toBe('37');
+    expect(limited.body).toMatchObject({ status: 429, code: 'RATE_LIMITED', retryAfter: 37 });
+    const busyRes = await request(http).get('/api/v1/ext/v1/lock-busy');
+    expect(busyRes.status).toBe(503);
+    expect(busyRes.headers['retry-after']).toBe('2');
+    expect(busyRes.body).toMatchObject({ status: 503, code: 'BUSY' });
+    const boom = await request(http).get('/api/v1/ext/v1/boom');
+    expect(boom.status).toBe(500);
+    expect(boom.headers['content-type']).toBe(problem);
+    expect(boom.body).toEqual({
+      type: 'about:blank',
+      title: 'Internal Server Error',
+      status: 500,
+      detail: 'Internal server error',
+      statusCode: 500,
+      message: 'Internal server error',
+    });
+    // Elsewhere, Nest's answer as before.
+    const other = await request(http).get('/missing');
+    expect(other.headers['content-type']).toMatch(/^application\/json/);
+    expect(other.body.type).toBeUndefined();
   });
 });

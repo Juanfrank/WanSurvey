@@ -20,6 +20,14 @@ import type { MssqlTx } from '../db/mssql/database.js';
 import { idOrder } from '../db/mssql/order.js';
 import { instant } from '../db/mssql/instant.js';
 import { notFound, orNotFound } from '../common/errors.js';
+import {
+  ExtAnswer,
+  ExtAuditEntry,
+  ExtCase,
+  ExtInterview,
+  ExtProject,
+  ExtQuery,
+} from './ext-schemas.js';
 
 const Page = z.object({
   /** The `next` of the previous page. */
@@ -61,6 +69,19 @@ const isIdCursor = (v: unknown): v is { id: string } =>
 const isAtCursor = (v: unknown): v is { at: string; id: string } =>
   isIdCursor(v) && typeof (v as { at?: unknown }).at === 'string';
 
+const CasesQuery = Page.extend({
+  status: z.string().max(40).optional(),
+  personalData: PersonalData,
+});
+const InterviewsQuery = Page.extend({
+  status: z.string().max(40).optional(),
+  since: z.coerce.date().optional().describe('Interviews started at or after this instant.'),
+});
+const AuditQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  action: z.string().max(64).optional(),
+});
+
 const json = <T>(text: string | null, fallback: T): T =>
   text === null ? fallback : (JSON.parse(text) as T);
 
@@ -100,6 +121,7 @@ export class ExtController {
 
   @Get('projects')
   @RequireScope('projects:read')
+  @ExtAnswer(ExtProject, { errors: [403] })
   projects(@Auth() ctx: AuthContext) {
     const only = keyProject(ctx);
     return this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
@@ -137,15 +159,12 @@ export class ExtController {
   /** Cases of a project, oldest first; personal sample fields are masked. */
   @Get('projects/:projectId/cases')
   @RequireScope('cases:read')
+  @ExtQuery(CasesQuery)
+  @ExtAnswer(ExtCase, { paged: true, errors: [400, 403, 404] })
   cases(
     @Auth() ctx: AuthContext,
     @Param('projectId', ParseUUIDPipe) projectId: string,
-    @Query(
-      new ZodPipe(
-        Page.extend({ status: z.string().max(40).optional(), personalData: PersonalData }),
-      ),
-    )
-    q: z.infer<typeof Page> & { status?: string; personalData: 'include' | 'exclude' },
+    @Query(new ZodPipe(CasesQuery)) q: z.infer<typeof CasesQuery>,
   ) {
     noPersonalData(q.personalData);
     const after = decode(q.after, isIdCursor);
@@ -208,15 +227,12 @@ export class ExtController {
   /** Interviews of a project, oldest start first; metadata only, no answers. */
   @Get('projects/:projectId/interviews')
   @RequireScope('interviews:read')
+  @ExtQuery(InterviewsQuery)
+  @ExtAnswer(ExtInterview, { paged: true, errors: [400, 403, 404] })
   interviews(
     @Auth() ctx: AuthContext,
     @Param('projectId', ParseUUIDPipe) projectId: string,
-    @Query(
-      new ZodPipe(
-        Page.extend({ status: z.string().max(40).optional(), since: z.coerce.date().optional() }),
-      ),
-    )
-    q: z.infer<typeof Page> & { status?: string; since?: Date },
+    @Query(new ZodPipe(InterviewsQuery)) q: z.infer<typeof InterviewsQuery>,
   ) {
     const after = decode(q.after, isAtCursor);
     return this.engine.sql.withTenant(ctx.tenantId, async (tx) => {
@@ -283,17 +299,11 @@ export class ExtController {
   /** The activity log (audit:read), newest first. */
   @Get('audit-log')
   @RequireScope('audit:read')
+  @ExtQuery(AuditQuery)
+  @ExtAnswer(ExtAuditEntry, { errors: [400, 403] })
   async auditLog(
     @Auth() ctx: AuthContext,
-    @Query(
-      new ZodPipe(
-        z.object({
-          limit: z.coerce.number().int().min(1).max(500).default(100),
-          action: z.string().max(64).optional(),
-        }),
-      ),
-    )
-    q: { limit: number; action?: string },
+    @Query(new ZodPipe(AuditQuery)) q: z.infer<typeof AuditQuery>,
   ) {
     // The log holds people's e-mail addresses and addresses: a key restricted to a project
     // does not read the organisation's log.

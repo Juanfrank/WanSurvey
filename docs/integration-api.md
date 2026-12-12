@@ -21,7 +21,29 @@ GET /api/v1/ext/v1/projects
 Authorization: Bearer wsk_0123456789ab_…
 ```
 
-No cookie and no CSRF header are used; a session cookie is not accepted on these routes and a key is not accepted anywhere else. Every failure to authenticate answers the same `401 INVALID_API_KEY` (unknown, wrong secret, revoked, expired, address not allowed). A key without the route's scope gets `403 MISSING_SCOPE`. A key is limited to 600 requests a minute: past it, `429 RATE_LIMITED` with `retryAfter` in the body and the `Retry-After` header, both the seconds until the minute ends; the counters are shared through Redis when it is configured, and per instance otherwise.
+No cookie and no CSRF header are used; a session cookie is not accepted on these routes and a key is not accepted anywhere else. Every failure to authenticate answers the same `401 INVALID_API_KEY` (unknown, wrong secret, revoked, expired, address not allowed). A key without the route's scope gets `403 MISSING_SCOPE`.
+
+**Rate limit.** A key is limited to 600 requests a minute; the counters are shared through Redis when it is configured, and per instance otherwise. Every answer to a known key says so in the header fields of the IETF draft [RateLimit header fields for HTTP](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/) (draft 12; the draft may still change, and the fields will follow it):
+
+```
+RateLimit-Policy: "key";q=600;w=60
+RateLimit: "key";a=412;w=37
+```
+
+`q` is the quota of the policy `key` (requests per key) and its `w` the window in seconds; in `RateLimit`, `a` is how many requests are left and `w` the seconds until the count starts again. Past the limit the answer is `429 RATE_LIMITED`, with `a=0`, `retryAfter` in the body and the `Retry-After` header, both the seconds until the minute ends. Answers that never reach a key (no key, an invalid one, or a flood from one address turned away before it is read) carry no quota fields.
+
+**Errors** are problem details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)), `Content-Type: application/problem+json`, on these routes only (the web app's routes keep their own JSON). They have `type` (`about:blank`), `title` (the status's phrase), `status` and `detail` (the message), and keep every member they had before: `code`, the stable name a program acts on, `message`, `retryAfter` on a 429, `issues` on a `400 VALIDATION_FAILED`.
+
+```
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/problem+json; charset=utf-8
+Retry-After: 37
+RateLimit-Policy: "key";q=600;w=60
+RateLimit: "key";a=0;w=37
+
+{"type":"about:blank","title":"Too Many Requests","status":429,"detail":"Too many requests for this key",
+ "code":"RATE_LIMITED","message":"Too many requests for this key","retryAfter":37}
+```
 
 | Route                                  | Scope             | Answer                                                                            |
 | -------------------------------------- | ----------------- | --------------------------------------------------------------------------------- |
@@ -34,7 +56,9 @@ Lists are paged with a cursor: pass the `next` of a page as `after` of the next 
 
 **Personal data never leaves through a key.** Personal sample fields come masked (`•••`), contacts are not exposed, and interviews come without answers. As in the data exports, personal data is left out unless asked for (`personalData=include`), and no key holds the permission to see it: `GET /ext/v1/projects/:id/cases?personalData=include` answers `403 PERSONAL_DATA_FORBIDDEN` (`personalData=exclude`, the default, is accepted). Answers and the full data set are obtained with the data exports (Analysis → Export), which a person with the right permission runs and audits; reading answers through keys needs a decision about personal variables (their masking by questionnaire version) and is left for a later step, together with the `exports:read` scope.
 
-The shapes only grow: new fields may appear, none changes or disappears within `v1`.
+The shapes only grow: new fields may appear, none changes or disappears within `v1`. A client must accept fields it does not know.
+
+**The contract, checked.** [`apps/api/openapi.ext.json`](../apps/api/openapi.ext.json) is the OpenAPI document of these routes alone: their parameters, the shape of each answer and their errors. It is written from the routes (`pnpm --filter @wansurvey/api build && pnpm --filter @wansurvey/api openapi:ext`) and committed; CI fails when the committed file is not what the routes describe, and on a pull request runs [`oasdiff breaking`](https://github.com/oasdiff/oasdiff) between the base branch's file and the new one, failing on any breaking change (a field or route removed, a type changed, a parameter made required). A change it flags is not made to `v1`: it waits for `/ext/v2` (see [`releasing.md`](releasing.md)).
 
 ## Security notes
 

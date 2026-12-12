@@ -46,6 +46,40 @@ describe('load shedding', () => {
       server.close();
     }
   });
+
+  it('refuses on the integration API as problem details (RFC 9457)', async () => {
+    const { server, shed, waiting } = busyApp();
+    try {
+      const held = request(server).get('/api/v1/ext/v1/projects');
+      const done = held.then((r) => r.status);
+      await expect.poll(() => shed.inFlight()).toBe(1);
+      const refused = await request(server).get('/api/v1/ext/v1/projects');
+      expect(refused.status).toBe(503);
+      expect(refused.headers['content-type']).toBe('application/problem+json; charset=utf-8');
+      expect(refused.headers['retry-after']).toBe('2');
+      expect(refused.body).toEqual({
+        type: 'about:blank',
+        title: 'Service Unavailable',
+        status: 503,
+        detail: 'The server is busy; please try again in a moment',
+        statusCode: 503,
+        code: 'BUSY',
+        message: 'The server is busy; please try again in a moment',
+      });
+      // The app's own routes keep their JSON.
+      const app = await request(server).get('/api/v1/projects');
+      expect(app.headers['content-type']).toMatch(/^application\/json/);
+      expect(app.body).toEqual({
+        statusCode: 503,
+        code: 'BUSY',
+        message: 'The server is busy; please try again in a moment',
+      });
+      for (const w of waiting) w();
+      expect(await done).toBe(200);
+    } finally {
+      server.close();
+    }
+  });
 });
 
 describe('nginx in front of the API', () => {

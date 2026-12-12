@@ -32,6 +32,13 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm build
+      # The integration API's contract (docs/integration-api.md): the committed OpenAPI document is
+      # the one the routes describe. After changing a route: `pnpm --filter @wansurvey/api
+      # openapi:ext` (on the build) and commit the file.
+      - name: Integration API document is current
+        run: |
+          pnpm --filter @wansurvey/api openapi:ext
+          git diff --exit-code -- apps/api/openapi.ext.json
       - name: Respondent bundle budget
         run: pnpm --filter @wansurvey/web bundle-budget
       - run: pnpm typecheck
@@ -50,6 +57,41 @@ jobs:
       # date to remove it.
       - name: Dependency audit
         run: pnpm audit --audit-level moderate
+
+  # The integration API only grows within v1 (ADR 0001, docs/releasing.md): a pull request may not
+  # remove or change what the base branch's document promises. `check` makes sure the committed
+  # document is current. oasdiff is a release pinned by version and SHA-256; no spec leaves CI.
+  api-contract:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/api/openapi.ext.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.base_ref }}
+          path: base
+          persist-credentials: false
+          sparse-checkout: apps/api/openapi.ext.json
+          sparse-checkout-cone-mode: false
+      - name: No breaking change to the integration API
+        env:
+          OASDIFF_VERSION: 1.41.0
+          OASDIFF_SHA256: 96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7
+        run: |
+          if [ ! -f base/apps/api/openapi.ext.json ]; then
+            echo 'The base branch has no integration API document yet: nothing to compare.'
+            exit 0
+          fi
+          curl -fsSL -o "$RUNNER_TEMP/oasdiff.tgz" \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/oasdiff.tgz" -C "$RUNNER_TEMP" oasdiff
+          "$RUNNER_TEMP/oasdiff" breaking base/apps/api/openapi.ext.json apps/api/openapi.ext.json \
+            --fail-on ERR
 
   # Every API test that needs a database, on a real SQL Server (docs/roadmap.md): the T-SQL
   # migrations, the isolation by organisation, and the application over HTTP. The tests that

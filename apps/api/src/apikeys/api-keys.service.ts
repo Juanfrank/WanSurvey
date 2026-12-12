@@ -24,6 +24,25 @@ const KEY = /^wsk_([0-9a-f]{12})_([A-Za-z0-9_-]{43})$/;
 export const KEY_RATE_PER_MINUTE = 600;
 const TOUCH_MS = 60_000;
 
+/**
+ * What is left of a key's minute: the requests still allowed (`remaining`) and the seconds until
+ * the count starts again (`resetSeconds`).
+ */
+export interface KeyRate {
+  remaining: number;
+  resetSeconds: number;
+}
+
+/**
+ * The quota policy and service limit header fields of the IETF draft "RateLimit header fields
+ * for HTTP" (draft-ietf-httpapi-ratelimit-headers-12): one policy, named `key`, of
+ * KEY_RATE_PER_MINUTE requests (`q`) per 60-second window (`w`) and key; and what is available
+ * of it now (`a`) and the seconds until its window ends (`w`). Structured fields: the policy name
+ * is a String, the parameters Integers.
+ */
+export const RATE_LIMIT_POLICY = `"key";q=${KEY_RATE_PER_MINUTE};w=60`;
+export const rateLimitField = (r: KeyRate) => `"key";a=${r.remaining};w=${r.resetSeconds}`;
+
 export interface ApiKeyAuth {
   id: string;
   tenantId: string;
@@ -180,9 +199,15 @@ export class ApiKeysService {
 
   /**
    * Who a bearer key is, or why not. Every refusal answers the same 401 so a probe cannot tell
-   * an unknown id from a wrong secret, an expired key or a forbidden address.
+   * an unknown id from a wrong secret, an expired key or a forbidden address. Once the key is
+   * known and counted, `onRate` is told what is left of its minute, before the 429 when it is
+   * over, so the answer can say it (`RateLimit` header fields).
    */
-  async authenticate(header: string | undefined, ip: string | null): Promise<ApiKeyAuth> {
+  async authenticate(
+    header: string | undefined,
+    ip: string | null,
+    onRate?: (rate: KeyRate) => void,
+  ): Promise<ApiKeyAuth> {
     const refuse = () =>
       new UnauthorizedException({ code: 'INVALID_API_KEY', message: 'Invalid API key' });
     const [, keyId, secret] =
@@ -203,11 +228,14 @@ export class ApiKeysService {
       0,
       'ext',
     );
+    // Seconds until the minute ends (the storage rounds up): never 0, the draft's window is not.
+    const resetSeconds = Math.max(1, Math.ceil(hits.timeToExpire));
+    onRate?.({ remaining: Math.max(0, KEY_RATE_PER_MINUTE - hits.totalHits), resetSeconds });
     limitOrThrow(hits.totalHits > KEY_RATE_PER_MINUTE, {
       code: 'RATE_LIMITED',
       message: 'Too many requests for this key',
-      // Seconds until the minute ends; also sent as Retry-After (`ReportingFilter`).
-      retryAfter: Math.max(1, hits.timeToExpire),
+      // Also sent as Retry-After (`ReportingFilter`).
+      retryAfter: resetSeconds,
     });
 
     const tenantId = row.tenant_id.toLowerCase();
