@@ -195,7 +195,14 @@ describe.skipIf(!configured)('SQL Server: SQL export, with the same cells as Exc
         const excel: Cell[][] = ws.rows
           .filter((row) => row.some((v) => v !== null && v !== ''))
           .map((row) => row.map(norm));
-        const [header, ...rows] = excel;
+        const [header, ...written] = excel;
+        // The one difference: the files write "not applicable" (-7) where routing skipped a
+        // question, and the SQL export, without the interviews' paths, leaves it empty.
+        const skipped = written.flat().filter((v) => v === -7 || v === 'No aplica').length;
+        if (i === 0 && fixture === 'household') expect(skipped).toBeGreaterThan(0);
+        const rows = written.map((row) =>
+          row.map((v) => (v === -7 || v === 'No aplica' ? null : v)),
+        );
         // The columns come from the statement itself, so a sheet with no rows still has its header.
         const columns = (
           (await sql<{ name: string }>`

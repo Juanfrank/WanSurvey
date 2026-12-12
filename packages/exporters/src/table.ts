@@ -11,6 +11,11 @@ export interface Column {
   valueLabels?: Map<number, string>;
   /** Codes that mean "no valid answer" (don't know, refused…), declared missing in SPSS. */
   missing?: number[];
+  /**
+   * Stata's extended missing value for codes of `missing`, by letter: don't know `d` (`.d`),
+   * refused `r`, not applicable `n`. Stata has no user-missing codes, so it gets these instead.
+   */
+  extendedMissing?: Map<number, string>;
   /** nominal, ordinal or scale; SPSS shows it, the rest ignore it. */
   measure?: 'nominal' | 'ordinal' | 'scale';
   /** Columns that together hold one question (the options of a multiple choice). */

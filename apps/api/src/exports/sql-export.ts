@@ -64,7 +64,9 @@ const PARADATA: Record<string, string> = {
  * analysis model (the bi_ objects, mssql/0009) that gives the same columns, in the same order, with
  * the same cells for the same filters: codes or labels, wide or long rosters, paradata. The
  * columns come from the export's own table (`Column.source`), so both stay in step. The tables
- * hold the data as of their last refresh (`EXEC bi_refrescar;`).
+ * hold the data as of their last refresh (`EXEC bi_refrescar;`). One difference: the model has
+ * no interview's path, so a question skipped by routing is empty here, where the files write
+ * "not applicable" (the header says so).
  */
 export function sqlExport(input: SqlExportInput): string {
   // The model's tables, views and functions are named with their schema (functions must be).
@@ -244,6 +246,8 @@ order by e.enviado_en, e.envio_id, ${levels.join(', ')};`;
     `-- Generado el ${new Date().toISOString()}. Las tablas muestran los datos de su último`,
     `-- refresco (cada 6 horas en el worker por defecto, o: EXEC bi_refrescar;). Ejecutar con un rol que`,
     `-- pueda leer las tablas bi_. T-SQL (SQL Server, Azure SQL).`,
+    `-- Una pregunta que el flujo saltó queda vacía, como una sin respuesta: el modelo no guarda el`,
+    `-- camino de la entrevista. Los archivos exportados (CSV, Excel, SPSS, Stata) escriben «no aplica».`,
   ].join('\n');
   const parts = [`${header}\n\n-- Hoja «data»\n${sheet(input.main, null)}`];
   for (const t of input.rosters) {

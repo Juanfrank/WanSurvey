@@ -109,6 +109,7 @@ type Row = {
   language: string;
   answers: Record<string, unknown>;
   flags: Record<string, unknown>;
+  context: ExportInterview['context'];
   back: number | null;
   notes: number | null;
   pauses: number | null;
@@ -233,6 +234,9 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
           pauses: number | null;
           warnings: number | null;
           page_at: string;
+          // What the routing read besides the answers (JSON_QUERY: NULL when absent).
+          case_data: string | null;
+          params: string | null;
         }
     >`
       SELECT ${page ? ksql`TOP (${page.size})` : ksql``}
@@ -240,7 +244,8 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
              u.name AS interviewer, c.selection_role AS role, fu.stratum,
              c.inclusion_prob AS prob, c.base_weight AS weight, i.started_at, i.submitted_at,
              i.active_ms, v.version, i.language, i.answers, i.flags,
-             CONVERT(varchar(40), i.submitted_at, 127) AS page_at
+             CONVERT(varchar(40), i.submitted_at, 127) AS page_at,
+             JSON_QUERY(i.context, '$.case') AS case_data, JSON_QUERY(i.context, '$.params') AS params
              ${paradataCols}
       FROM interviews i
       JOIN questionnaire_versions v ON v.id = i.questionnaire_version_id
@@ -280,6 +285,12 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
       language: r.language,
       answers: readJson<Record<string, unknown>>(r.answers),
       flags: readJson<Record<string, unknown>>(r.flags),
+      // The case's data without its personal fields (stored sealed, never read here): routing
+      // on a personal field is replayed as if it were empty.
+      context: {
+        ...(r.case_data ? { case: readJson<Record<string, unknown>>(r.case_data) } : {}),
+        ...(r.params ? { params: readJson<Record<string, string>>(r.params) } : {}),
+      },
       back: r.back,
       notes: r.notes,
       pauses: r.pauses,

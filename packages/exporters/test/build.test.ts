@@ -1,5 +1,5 @@
 import { compile } from '@wansurvey/logic';
-import { Questionnaire } from '@wansurvey/schema';
+import { must, Questionnaire } from '@wansurvey/schema';
 import { describe, expect, it } from 'vitest';
 import { buildTables, type ExportInterview } from '../src/index.js';
 
@@ -319,5 +319,149 @@ describe('label language', () => {
     // No English option label: the interview shows Spanish (the default), though Portuguese is listed first.
     expect(column('en')?.valueLabels?.get(1)).toBe('Sí');
     expect(column('pt')?.label).toBe('Texto pt');
+  });
+});
+
+describe('not applicable', () => {
+  const routed = compile(
+    Questionnaire.parse({
+      id: 'EMPLEO',
+      title: es('Empleo'),
+      defaultLanguage: 'es',
+      languages: ['es'],
+      sections: [
+        {
+          id: 'S',
+          title: es('S'),
+          items: [
+            {
+              kind: 'question',
+              id: 'WORKS',
+              name: 'WORKS',
+              type: 'single',
+              text: es('¿Trabaja?'),
+              options: [
+                { code: 1, label: es('Sí') },
+                { code: 2, label: es('No') },
+              ],
+            },
+            {
+              kind: 'question',
+              id: 'HOURS',
+              name: 'HOURS',
+              type: 'numeric',
+              text: es('¿Cuántas horas?'),
+              showIf: 'WORKS == 1',
+            },
+            {
+              kind: 'question',
+              id: 'JOB',
+              name: 'JOB',
+              type: 'text',
+              text: es('¿En qué trabaja?'),
+              showIf: 'WORKS == 1',
+            },
+            {
+              kind: 'question',
+              id: 'MEDIA',
+              name: 'MEDIA',
+              type: 'multi',
+              text: es('¿Qué medios usa?'),
+              showIf: 'case.region == 1',
+              options: [
+                { code: 1, label: es('Radio') },
+                { code: 2, label: es('TV') },
+              ],
+            },
+            {
+              kind: 'roster',
+              id: 'HH',
+              name: 'HH',
+              title: es('Personas'),
+              count: { type: 'open', max: 10 },
+              items: [
+                { kind: 'question', id: 'AGE', name: 'AGE', type: 'numeric', text: es('Edad') },
+                {
+                  kind: 'question',
+                  id: 'VOTE',
+                  name: 'VOTE',
+                  type: 'yesno',
+                  text: es('¿Votó?'),
+                  showIf: 'AGE >= 18',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  const people: ExportInterview[] = [
+    {
+      ...base,
+      id: 'n1',
+      caseId: null,
+      mode: 'CAPI',
+      // Works, but left the hours and the job unanswered.
+      answers: { WORKS: 1, HH: [{ AGE: 40, VOTE: 1 }, { AGE: 12 }] },
+      context: { case: { region: 1 } },
+    },
+    {
+      ...base,
+      id: 'n2',
+      caseId: null,
+      mode: 'CAPI',
+      // Does not work (hours and job skipped); region 2 is not asked about media.
+      answers: { WORKS: 2, HH: [{ AGE: 30 }] },
+      context: { case: { region: 2 } },
+    },
+  ];
+  const pick = (t: { columns: { name: string }[]; rows: unknown[][] }, names: string[]) =>
+    t.rows.map((r) => names.map((n) => r[t.columns.findIndex((c) => c.name === n)]));
+
+  it('writes the NA code where routing skipped a question, and leaves unanswered ones empty', () => {
+    const { main } = buildTables(routed, people, { rosters: 'wide', paradata: false });
+    expect(
+      pick(main, ['HOURS', 'JOB', 'MEDIA_1', 'MEDIA_2', 'AGE_1', 'VOTE_1', 'VOTE_2', 'AGE_2']),
+    ).toEqual([
+      [null, null, null, null, 40, 1, -7, 12],
+      [-7, '-7', -7, -7, 30, null, null, null],
+    ]);
+    // Declared missing and labelled, like don't know and refused.
+    const hours = must(
+      main.columns.find((c) => c.name === 'HOURS'),
+      'HOURS',
+    );
+    expect(hours.missing).toContain(-7);
+    expect(hours.valueLabels?.get(-7)).toBe('No aplica');
+    // Stata: .d don't know, .r refused, .n not applicable.
+    expect([...(hours.extendedMissing ?? [])]).toEqual([
+      [-8, 'd'],
+      [-9, 'r'],
+      [-7, 'n'],
+    ]);
+  });
+
+  it('does the same in long roster tables, row by row', () => {
+    const { rosters } = buildTables(routed, people, { rosters: 'long', paradata: false });
+    expect(
+      pick(must(rosters[0], 'the roster table'), ['interview_id', 'HH_row', 'AGE', 'VOTE']),
+    ).toEqual([
+      ['n1', 1, 40, 1],
+      ['n1', 2, 12, -7],
+      ['n2', 1, 30, null],
+    ]);
+  });
+
+  it('can be turned off (analysis tables keep skipped questions empty)', () => {
+    const { main } = buildTables(routed, people, {
+      rosters: 'wide',
+      paradata: false,
+      notApplicable: false,
+    });
+    expect(pick(main, ['HOURS', 'JOB'])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
   });
 });

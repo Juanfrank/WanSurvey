@@ -134,12 +134,17 @@ export class DatasetService {
     return tx.readInterviews(projectId, src, f, opts, { after, size });
   }
 
-  /** The main table, rosters and personal answers left out (they are exported, not tabulated). */
+  /**
+   * The main table, rosters and personal answers left out (they are exported, not tabulated).
+   * Questions skipped by routing stay empty: tables count those asked, and the exported files
+   * are where "not applicable" is told apart.
+   */
   table(d: Dataset, language?: string) {
     return buildTables(d.compiled, d.interviews, {
       rosters: 'long',
       paradata: false,
       personal: false,
+      notApplicable: false,
       ...(language ? { language } : {}),
     }).main;
   }
