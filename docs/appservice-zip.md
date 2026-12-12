@@ -148,14 +148,14 @@ removed), so a client cannot pass as another by sending that header. A refused c
   `MAX_CONCURRENT_REQUESTS`: memory and concurrency of each process (`WEB_CONCURRENCY`, 1 by
   default: the HTTP processes of the instance, below). The jobs have a database
   pool of their own (2 × (`JOB_CONCURRENCY` + `HEAVY_JOB_CONCURRENCY`) connections, statements up
-  to `DB_WORKER_STATEMENT_TIMEOUT_MS`), so `DB_POOL_MAX` is all for requests.
-- `SHUTDOWN_TIMEOUT_MS` (25 000) and `WEBSITES_CONTAINER_STOP_TIME_LIMIT` (60, in seconds): on a
+  to `DB_WORKER_REQUEST_TIMEOUT_MS`), so `DB_POOL_MAX` is all for requests.
+- `SHUTDOWN_GRACE_MS` (25 000) and `WEBSITES_CONTAINER_STOP_TIME_LIMIT` (60, in seconds): on a
   restart, deploy or slot swap App Service sends SIGTERM, and kills the process if it is still
   running after `WEBSITES_CONTAINER_STOP_TIME_LIMIT` (a short default when unset). In that time the
   app stops taking requests, lets those under way finish (about 10 s), ends live dashboard streams,
   lets jobs in memory finish (about 10 s), closes the database pool and exits; at
-  `SHUTDOWN_TIMEOUT_MS` it exits whatever is left. Keep the stop limit 30-60 s, and longer than
-  `SHUTDOWN_TIMEOUT_MS`. The log shows each step (`"context":"Shutdown"`).
+  `SHUTDOWN_GRACE_MS` it exits whatever is left. Keep the stop limit 30-60 s, and longer than
+  `SHUTDOWN_GRACE_MS`. The log shows each step (`"context":"Shutdown"`).
 - `HTTP_KEEPALIVE_MS` (245 000) and `HTTP_REQUEST_TIMEOUT_MS` (200 000): App Service's front end
   gives up on a request after 230 s and keeps idle connections to the app for about 240 s. The API
   keeps them a little longer, so the front end never reuses one the API has just closed (a
@@ -251,10 +251,10 @@ started, the platform pinged from an address outside `HEALTH_ALLOWED_IPS`: the l
   doing it twice, and the lock goes with the transaction if the process or its connection dies.
   Scheduled runs share the job concurrency above (the connection holding the lock counts within
   it) and are tried three times. They run with the API's statement limit
-  (`DB_STATEMENT_TIMEOUT_MS`, 30 s), not the worker's 10 minutes: with a large database, watch the
+  (`DB_REQUEST_TIMEOUT_MS`, 30 s), not the worker's 10 minutes: with a large database, watch the
   log for a nightly job that fails on a timeout.
 - **A restart** (deploy, platform maintenance) first lets requests and jobs under way finish (the
-  graceful shutdown above, within `SHUTDOWN_TIMEOUT_MS`), then drops jobs still waiting in memory: the sweeper requeues
+  graceful shutdown above, within `SHUTDOWN_GRACE_MS`), then drops jobs still waiting in memory: the sweeper requeues
   exports and scanned batches every 5 minutes and the nightly recompute rebuilds the figures; e-mail
   dispatch picks up where it was.
 - **Rate limits** are counted in memory: correct with one process, and reset on restart; with

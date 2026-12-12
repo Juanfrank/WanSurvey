@@ -580,8 +580,8 @@ var settings = union(
     DATABASE_MANAGE_USERS: databaseAuth == 'managed-identity' ? 'false' : 'true'
     DB_POOL_MAX: '12'
     DB_WORKER_POOL_MAX: '5'
-    DB_STATEMENT_TIMEOUT_MS: '30000'
-    DB_WORKER_STATEMENT_TIMEOUT_MS: '600000'
+    DB_REQUEST_TIMEOUT_MS: '30000'
+    DB_WORKER_REQUEST_TIMEOUT_MS: '600000'
     DB_LOCK_TIMEOUT_MS: '5000'
     MAX_CONCURRENT_REQUESTS: '60'
     // Above the idle time of App Service's front end (about 240 s) before it drops a connection
@@ -590,9 +590,9 @@ var settings = union(
     // A whole request within 200 s (Node checks every 30 s): the API lets go before the front
     // end's 230 s.
     HTTP_REQUEST_TIMEOUT_MS: '200000'
-    SHUTDOWN_TIMEOUT_MS: '25000'
+    SHUTDOWN_GRACE_MS: '25000'
     // How long App Service waits after SIGTERM before it kills the process (s): longer than
-    // SHUTDOWN_TIMEOUT_MS, so the graceful shutdown finishes (docs/azure.md).
+    // SHUTDOWN_GRACE_MS, so the graceful shutdown finishes (docs/azure.md).
     WEBSITES_CONTAINER_STOP_TIME_LIMIT: '60'
     PUBLIC_URL: publicUrl
     // Microsoft sign-in only: production has no local accounts.

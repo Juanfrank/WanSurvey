@@ -234,10 +234,10 @@ Microsoft sign-in takes all of `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIE
 
 App Service stops the app with SIGTERM on every restart, deploy and slot swap, and kills it after
 `WEBSITES_CONTAINER_STOP_TIME_LIMIT` seconds. `main.bicep` sets it to 60 (the templates in
-`appconfig/` too), longer than the app's own `SHUTDOWN_TIMEOUT_MS` (25 s): the app stops taking
+`appconfig/` too), longer than the app's own `SHUTDOWN_GRACE_MS` (25 s): the app stops taking
 requests, lets those under way and the jobs in memory finish, then closes its database pool and
 exits ([`docs/appservice-zip.md`](appservice-zip.md#what-each-setting-is)). Set it by hand on an
-app created without Bicep; keep it between 30 and 60 s and above `SHUTDOWN_TIMEOUT_MS`.
+app created without Bicep; keep it between 30 and 60 s and above `SHUTDOWN_GRACE_MS`.
 
 ## Capacity
 

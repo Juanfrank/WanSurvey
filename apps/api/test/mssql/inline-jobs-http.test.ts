@@ -58,8 +58,8 @@ describe.skipIf(!configured)('SQL Server: inline jobs and the limits of exports'
 
   beforeAll(async () => {
     // A request's statements may take 1 s here, a job's 20 s.
-    process.env.DB_STATEMENT_TIMEOUT_MS = '1000';
-    process.env.DB_WORKER_STATEMENT_TIMEOUT_MS = '20000';
+    process.env.DB_REQUEST_TIMEOUT_MS = '1000';
+    process.env.DB_WORKER_REQUEST_TIMEOUT_MS = '20000';
     resetConfigCache();
     t = await bootstrap();
     engine = t.app.get(Engine);
@@ -79,8 +79,8 @@ describe.skipIf(!configured)('SQL Server: inline jobs and the limits of exports'
   });
   afterAll(async () => {
     await t?.close();
-    delete process.env.DB_STATEMENT_TIMEOUT_MS;
-    delete process.env.DB_WORKER_STATEMENT_TIMEOUT_MS;
+    delete process.env.DB_REQUEST_TIMEOUT_MS;
+    delete process.env.DB_WORKER_REQUEST_TIMEOUT_MS;
     resetConfigCache();
   });
 

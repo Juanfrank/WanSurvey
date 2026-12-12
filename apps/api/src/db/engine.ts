@@ -36,7 +36,7 @@ export class Engine {
         ? new MssqlDatabase(config.DATABASE_URL, {
             max: 2 * (config.JOB_CONCURRENCY + config.HEAVY_JOB_CONCURRENCY),
             lockTimeoutMs: config.DB_LOCK_TIMEOUT_MS,
-            requestTimeoutMs: config.DB_WORKER_STATEMENT_TIMEOUT_MS,
+            requestTimeoutMs: config.DB_WORKER_REQUEST_TIMEOUT_MS,
             acquireTimeoutMs: WORKER_ACQUIRE_TIMEOUT_MS,
             appName: 'wansurvey-jobs',
           })
@@ -44,9 +44,7 @@ export class Engine {
     this.api = new MssqlDatabase(config.DATABASE_URL, {
       max: worker ? config.DB_WORKER_POOL_MAX : config.DB_POOL_MAX,
       lockTimeoutMs: config.DB_LOCK_TIMEOUT_MS,
-      requestTimeoutMs: worker
-        ? config.DB_WORKER_STATEMENT_TIMEOUT_MS
-        : config.DB_STATEMENT_TIMEOUT_MS,
+      requestTimeoutMs: worker ? config.DB_WORKER_REQUEST_TIMEOUT_MS : config.DB_REQUEST_TIMEOUT_MS,
       // A request that finds no free connection soon answers 503 BUSY (try again) rather than
       // queueing for long; a job can wait its turn.
       acquireTimeoutMs: worker ? WORKER_ACQUIRE_TIMEOUT_MS : API_ACQUIRE_TIMEOUT_MS,

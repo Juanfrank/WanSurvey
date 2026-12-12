@@ -46,7 +46,7 @@ export async function createApp(opts: AppModuleOptions = {}): Promise<INestAppli
   app.set('trust proxy', config.TRUST_PROXY_HOPS);
   // Graceful shutdown: before anything else, new requests are refused once closing, and those
   // under way are counted. Nest awaits `beforeClose` first of all, before any shutdown hook.
-  const shutdown = new HttpShutdown(app.getHttpServer(), httpDrainMs(config.SHUTDOWN_TIMEOUT_MS));
+  const shutdown = new HttpShutdown(app.getHttpServer(), httpDrainMs(config.SHUTDOWN_GRACE_MS));
   app.use(shutdown.middleware);
   const adapter = app.getHttpAdapter();
   const beforeClose = adapter.beforeClose?.bind(adapter);

@@ -47,7 +47,7 @@ export class SystemController {
   @Get('technical')
   technical(): TechnicalFacts {
     return {
-      build: this.config.APP_BUILD || VERSION,
+      build: this.config.BUILD_ID || VERSION,
       environment: this.config.NODE_ENV === 'production' ? 'production' : 'development',
       node: process.versions.node,
     };

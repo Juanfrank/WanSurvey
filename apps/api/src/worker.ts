@@ -43,10 +43,10 @@ const app = await NestFactory.createApplicationContext(AppModule.register({ role
   bufferLogs: true,
 });
 app.useLogger(appLogger(app));
-// On SIGTERM: no new jobs, those running finish (up to 80 % of SHUTDOWN_TIMEOUT_MS), then Redis
+// On SIGTERM: no new jobs, those running finish (up to 80 % of SHUTDOWN_GRACE_MS), then Redis
 // and the database pool close (ShutdownSequence); the watchdog exits at the timeout regardless.
 app.enableShutdownHooks([], { useProcessExit: true });
-armShutdownWatchdog(config.SHUTDOWN_TIMEOUT_MS);
+armShutdownWatchdog(config.SHUTDOWN_GRACE_MS);
 try {
   await app.init();
 } catch (e) {

@@ -30,12 +30,12 @@
     "slotSetting": false
   },
   {
-    "name": "DB_STATEMENT_TIMEOUT_MS",
+    "name": "DB_REQUEST_TIMEOUT_MS",
     "value": "30000",
     "slotSetting": false
   },
   {
-    "name": "DB_WORKER_STATEMENT_TIMEOUT_MS",
+    "name": "DB_WORKER_REQUEST_TIMEOUT_MS",
     "value": "600000",
     "slotSetting": false
   },
@@ -80,7 +80,7 @@
     "slotSetting": false
   },
   {
-    "name": "SHUTDOWN_TIMEOUT_MS",
+    "name": "SHUTDOWN_GRACE_MS",
     "value": "25000",
     "slotSetting": false
   },
@@ -135,7 +135,7 @@
     "slotSetting": false
   },
   {
-    "name": "APP_BUILD",
+    "name": "BUILD_ID",
     "value": "<OPTIONAL — the commit or pipeline run deployed, shown in About to people who signed in>",
     "slotSetting": false
   },

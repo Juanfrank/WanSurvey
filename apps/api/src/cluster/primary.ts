@@ -13,13 +13,13 @@ import { HEARTBEAT_ENV, WORKER_INDEX_ENV } from './worker.js';
 
 const CONTEXT = { context: 'Cluster' };
 
-/** Past SHUTDOWN_TIMEOUT_MS, the workers' own watchdogs have had their chance: this much more, then they are killed. */
+/** Past SHUTDOWN_GRACE_MS, the workers' own watchdogs have had their chance: this much more, then they are killed. */
 const KILL_AFTER_MS = 5_000;
 
 export interface PrimaryOptions {
   /** HTTP worker processes (WEB_CONCURRENCY, more than 1). */
   workers: number;
-  /** Each worker's graceful shutdown (SHUTDOWN_TIMEOUT_MS): the primary waits that, and a little more. */
+  /** Each worker's graceful shutdown (SHUTDOWN_GRACE_MS): the primary waits that, and a little more. */
   shutdownTimeoutMs: number;
   port: number;
   /** WORKER_STALL_MS: a worker silent for longer is killed, and so started again (0: never). */
@@ -40,7 +40,7 @@ export interface PrimaryOptions {
  *   stops the others and exits with 1, so that the platform starts the instance again.
  * - SIGTERM or SIGINT: each worker gets SIGTERM and runs its own graceful shutdown
  *   (common/shutdown.ts); the primary exits once they all have, or kills what is left
- *   KILL_AFTER_MS after SHUTDOWN_TIMEOUT_MS. A second signal is passed on too (the workers then
+ *   KILL_AFTER_MS after SHUTDOWN_GRACE_MS. A second signal is passed on too (the workers then
  *   exit at once).
  * - Without Redis it passes each worker's bus notices to the others (`ClusterBus`).
  */

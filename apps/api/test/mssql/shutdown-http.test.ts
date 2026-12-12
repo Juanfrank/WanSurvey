@@ -30,7 +30,7 @@ describe.skipIf(!configured)('SQL Server: graceful shutdown', () => {
   let port: number;
 
   beforeAll(async () => {
-    process.env.SHUTDOWN_TIMEOUT_MS = String(TIMEOUT_MS);
+    process.env.SHUTDOWN_GRACE_MS = String(TIMEOUT_MS);
     resetConfigCache();
     t = await bootstrap();
     await t.app.listen(0, '127.0.0.1');
@@ -45,7 +45,7 @@ describe.skipIf(!configured)('SQL Server: graceful shutdown', () => {
   afterAll(async () => {
     // The app is closed by the test; only the owner's connection is left.
     await t?.owner.destroy();
-    delete process.env.SHUTDOWN_TIMEOUT_MS;
+    delete process.env.SHUTDOWN_GRACE_MS;
     resetConfigCache();
   });
 

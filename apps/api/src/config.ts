@@ -40,6 +40,10 @@ export const RENAMED_VARIABLES: Record<string, string> = {
   SSO_DEFAULT_ORG: 'nothing (the organisation is found from the e-mail domain; docs/sso-entra.md)',
   ENTRA_ENFORCE: 'nothing (each organisation requires Microsoft in its own settings)',
   PASSWORD_LOGIN: 'LOCAL_LOGIN_ENABLED (on only with NODE_ENV=development)',
+  SHUTDOWN_TIMEOUT_MS: 'SHUTDOWN_GRACE_MS',
+  APP_BUILD: 'BUILD_ID',
+  DB_STATEMENT_TIMEOUT_MS: 'DB_REQUEST_TIMEOUT_MS',
+  DB_WORKER_STATEMENT_TIMEOUT_MS: 'DB_WORKER_REQUEST_TIMEOUT_MS',
 };
 
 /** Settings that are secrets, and what a placeholder looks like. */
@@ -160,9 +164,9 @@ const Env = z.object({
    */
   DB_POOL_MAX: z.coerce.number().int().min(1).max(200).default(10),
   DB_WORKER_POOL_MAX: z.coerce.number().int().min(1).max(200).default(5),
-  /** A request's statement and lock waits are cut after these (ms); jobs get a longer statement time. */
-  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(0).default(30_000),
-  DB_WORKER_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(0).default(600_000),
+  /** A request's statement and lock waits are cut after these (ms); jobs get a longer time. */
+  DB_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(0).default(30_000),
+  DB_WORKER_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(0).default(600_000),
   DB_LOCK_TIMEOUT_MS: z.coerce.number().int().min(0).default(5_000),
   /**
    * Requests handled at once per API process; beyond it the API answers 503 with Retry-After
@@ -231,7 +235,7 @@ const Env = z.object({
    * then closes its database pool and Redis. Past this it exits anyway. Keep it below App
    * Service's WEBSITES_CONTAINER_STOP_TIME_LIMIT, after which the platform kills the process.
    */
-  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(25_000),
+  SHUTDOWN_GRACE_MS: z.coerce.number().int().min(1000).max(600_000).default(25_000),
   /**
    * 32-byte key (base64) for field-level encryption: secrets such as TOTP seeds, personal sample
    * fields and contacts. New values are sealed with it.
@@ -287,7 +291,7 @@ const Env = z.object({
   ORG_NAME: z.string().max(200).optional(),
   PRIVACY_CONTACT: z.string().max(200).optional(),
   /** The build this installation runs (a commit or pipeline id), shown to signed-in people only. */
-  APP_BUILD: z.string().trim().max(100).optional(),
+  BUILD_ID: z.string().trim().max(100).optional(),
   /** Who holds the rights over the application (titular), shown on the About page. */
   APP_HOLDER: z.string().trim().max(200).optional(),
   /** Microsoft identity platform host; overridable for tests or sovereign clouds. */

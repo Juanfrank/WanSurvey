@@ -186,7 +186,7 @@ const BUS_OWNED = Symbol('BUS_OWNED');
 
 /**
  * The end of the graceful shutdown (common/shutdown.ts), in `onApplicationShutdown`, which Nest
- * runs after closing the HTTP server: the jobs stop (within their share of SHUTDOWN_TIMEOUT_MS),
+ * runs after closing the HTTP server: the jobs stop (within their share of SHUTDOWN_GRACE_MS),
  * then the bus, the rate-limit storage and the database pool close, in this order.
  */
 @Injectable()
@@ -205,7 +205,7 @@ class ShutdownSequence implements OnApplicationShutdown {
   async onApplicationShutdown() {
     // Each step on its own: one that fails (Redis away) does not leave the others open.
     const steps: [string, () => Promise<unknown>][] = [
-      ['jobs', () => this.jobs.close(jobsDrainMs(this.config.SHUTDOWN_TIMEOUT_MS, this.role))],
+      ['jobs', () => this.jobs.close(jobsDrainMs(this.config.SHUTDOWN_GRACE_MS, this.role))],
       ['bus', async () => this.owned && (await this.bus.close())],
       ['rate-limit storage', () => closeThrottleStorage()],
       ['database pool', () => this.engine.close()],

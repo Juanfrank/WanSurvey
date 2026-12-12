@@ -48,12 +48,12 @@ describe('the public about answer', () => {
   });
 
   it('keeps the build, the environment and the runtime out of the public answer', () => {
-    const a = about({ APP_BUILD: 'abc123', NODE_ENV: 'production' });
+    const a = about({ BUILD_ID: 'abc123', NODE_ENV: 'production' });
     expect(Object.keys(a).sort()).toEqual(
       ['author', 'holder', 'organisation', 'privacyContact', 'services', 'version'].sort(),
     );
     expect(JSON.stringify(a)).not.toMatch(/abc123|production|node/i);
-    expect(technical({ APP_BUILD: 'abc123', NODE_ENV: 'production' })).toMatchObject({
+    expect(technical({ BUILD_ID: 'abc123', NODE_ENV: 'production' })).toMatchObject({
       build: 'abc123',
       environment: 'production',
     });

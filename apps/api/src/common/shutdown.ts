@@ -9,7 +9,7 @@ import { sendError } from './problem.js';
  * 1. HTTP stops taking requests: the server stops listening, idle keep-alive connections close,
  *    and a request that still arrives on an open connection is answered 503 BUSY with
  *    `Connection: close` (`HttpShutdown`, from Nest's `beforeClose`, before any hook).
- * 2. Requests under way finish, within their share of SHUTDOWN_TIMEOUT_MS (live dashboard streams
+ * 2. Requests under way finish, within their share of SHUTDOWN_GRACE_MS (live dashboard streams
  *    are not waited for: they are ended next).
  * 3. The live dashboard streams end (`LiveService.beforeApplicationShutdown`; up to 2 s to send
  *    their end), and Nest closes the server, destroying what is left of its connections
@@ -17,10 +17,10 @@ import { sendError } from './problem.js';
  * 4. Inline jobs finish, within their share; the worker's jobs too (`JobsService.close`).
  * 5. The bus, the rate-limit storage, Redis and the database pool close (`ShutdownSequence`, in
  *    `onApplicationShutdown`, after HTTP is closed).
- * The watchdog exits the process at SHUTDOWN_TIMEOUT_MS whatever is still waiting.
+ * The watchdog exits the process at SHUTDOWN_GRACE_MS whatever is still waiting.
  */
 
-/** The part of SHUTDOWN_TIMEOUT_MS given to requests under way (API) or to jobs (API, worker). */
+/** The part of SHUTDOWN_GRACE_MS given to requests under way (API) or to jobs (API, worker). */
 export const httpDrainMs = (timeoutMs: number) => Math.floor(timeoutMs * 0.4);
 export const jobsDrainMs = (timeoutMs: number, role: 'api' | 'worker') =>
   Math.floor(timeoutMs * (role === 'worker' ? 0.8 : 0.4));

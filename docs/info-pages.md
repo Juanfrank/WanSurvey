@@ -23,7 +23,7 @@ The author is not a setting: it is fixed in the project (`AUTHOR` in `apps/api/s
 | `ORG_NAME`        | `organisation` (section `who`)               | "This installation is run by an organisation" |
 | `PRIVACY_CONTACT` | `privacyContact` (`contact`, privacy, terms) | "Write to your organisation's administrator"  |
 | `APP_HOLDER`      | `holder` (`rights`)                          | the holder is not shown                       |
-| `APP_BUILD`       | `technical.build` (signed-in people only)    | the version                                   |
+| `BUILD_ID`        | `technical.build` (signed-in people only)    | the version                                   |
 
 ## About, in order
 

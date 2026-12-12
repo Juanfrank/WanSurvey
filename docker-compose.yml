@@ -53,7 +53,7 @@ services:
     # Only this machine: clients go through nginx (web, port 8080), the one proxy the API trusts
     # (TRUST_PROXY_HOPS=1); one reaching 3000 directly could write its own X-Forwarded-For.
     ports: ['127.0.0.1:3000:3000']
-    # Longer than SHUTDOWN_TIMEOUT_MS (25 s): the graceful shutdown finishes before Docker kills it.
+    # Longer than SHUTDOWN_GRACE_MS (25 s): the graceful shutdown finishes before Docker kills it.
     stop_grace_period: 30s
   worker:
     build: { context: ., dockerfile: apps/api/Dockerfile }

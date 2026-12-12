@@ -18,7 +18,7 @@ const ADMIN = process.env.MSSQL_ADMIN_URL;
 const APP = process.env.MSSQL_URL;
 const API = fileURLToPath(new URL('../../', import.meta.url));
 const MAIN = join(API, 'dist/main.js');
-const SHUTDOWN_TIMEOUT_MS = 5_000;
+const SHUTDOWN_GRACE_MS = 5_000;
 const STALL_MS = 6_000;
 
 /** The same server, another database. */
@@ -118,7 +118,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: several HTTP processes on one insta
         PORT: String(port),
         WEB_CONCURRENCY: '2',
         WORKER_STALL_MS: String(STALL_MS),
-        SHUTDOWN_TIMEOUT_MS: String(SHUTDOWN_TIMEOUT_MS),
+        SHUTDOWN_GRACE_MS: String(SHUTDOWN_GRACE_MS),
         DATABASE_URL: withDatabase(APP ?? '', name),
         DATABASE_ADMIN_URL: withDatabase(ADMIN ?? '', name),
         ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
@@ -217,7 +217,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: several HTTP processes on one insta
     proc.kill('SIGTERM');
     const code = await exited;
     expect(code).toBe(0);
-    expect(Date.now() - began).toBeLessThan(SHUTDOWN_TIMEOUT_MS + 3_000);
+    expect(Date.now() - began).toBeLessThan(SHUTDOWN_GRACE_MS + 3_000);
     expect(out).toMatch(/\[Cluster\] Every worker has stopped/);
     for (const pid of workers.values()) expect(alive(pid)).toBe(false);
     // Each worker ran its own graceful shutdown.

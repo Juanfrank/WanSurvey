@@ -205,7 +205,7 @@ async function serve(): Promise<void> {
   const { runPrimary } = await import('./cluster/primary.js');
   runPrimary({
     workers: c.WEB_CONCURRENCY,
-    shutdownTimeoutMs: c.SHUTDOWN_TIMEOUT_MS,
+    shutdownTimeoutMs: c.SHUTDOWN_GRACE_MS,
     stallMs: c.WORKER_STALL_MS,
     port: c.PORT,
   });
@@ -227,7 +227,7 @@ async function listen({ worker = false } = {}): Promise<void> {
   if (!watched) {
     watched = true;
     (await import('./common/shutdown.js')).armShutdownWatchdog(
-      config.SHUTDOWN_TIMEOUT_MS,
+      config.SHUTDOWN_GRACE_MS,
       undefined,
       worker ? ['SIGTERM'] : undefined,
     );
