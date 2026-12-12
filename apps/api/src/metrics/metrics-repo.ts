@@ -50,6 +50,20 @@ export interface MetricsFilter {
   timezone: string;
 }
 
+/** A case as the outcome rates and the disposition table read it. */
+export interface OutcomeCase {
+  id: string;
+  externalId: string;
+  questionnaireId: string | null;
+  status: string;
+  disposition: string | null;
+  closure: string | null;
+  attempts: number;
+  waveId: string | null;
+  waveName: string | null;
+  updatedAt: Date;
+}
+
 export interface MetricsTx extends CasesTx {
   // Goals
   goals(projectId: string, scope: { userId?: string }): Promise<GoalListRow[]>;
@@ -100,8 +114,24 @@ export interface MetricsTx extends CasesTx {
     }[]
   >;
   dialCounts(f: MetricsFilter): Promise<{ id: string; n: number }[]>;
-  workedCases(f: MetricsFilter): Promise<{ id: string; disposition: string | null }[]>;
+  /**
+   * Cases closed by an interviewer's own act in the period (their call or interview was the last
+   * thing recorded on a case closed by its result, or by running out of attempts), with the
+   * case's final disposition. Cases closed by their deadline or their questionnaire are nobody's.
+   */
+  finalisedCases(
+    f: MetricsFilter,
+  ): Promise<{ id: string; disposition: string | null; n: number }[]>;
+  /** Each interviewer's calls and face-to-face interviews in the period, by their own result. */
+  attemptResults(
+    f: MetricsFilter,
+  ): Promise<{ id: string; disposition: string | null; n: number }[]>;
   syncLatency(f: MetricsFilter): Promise<{ id: string; s: number | null }[]>;
+  /**
+   * The project's cases for the outcome rates (withdrawn ones are out of the sample), each with
+   * the web outreach that first invited it, if any.
+   */
+  outcomeCases(projectId: string): Promise<OutcomeCase[]>;
   userNames(ids: string[]): Promise<{ id: string; name: string }[]>;
 }
 
@@ -325,17 +355,45 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
   }
 
-  async workedCases(f: MetricsFilter) {
-    const res = await ksql<{ id: string } & Pick<Selectable<MssqlSchema['cases']>, 'disposition'>>`
-      SELECT w.id, c.disposition FROM (
-        SELECT interviewer_id AS id, case_id FROM call_attempts
-          WHERE project_id = ${f.projectId} ${this.range('started_at', f)} ${this.who('interviewer_id', f)}
-            ${f.mode && f.mode !== 'CATI' ? ksql`AND 1 = 0` : ksql``}
-        UNION
-        SELECT interviewer_id, case_id FROM interviews
-          WHERE project_id = ${f.projectId} AND interviewer_id IS NOT NULL AND case_id IS NOT NULL
-            AND entry_pass = 1 ${this.range('started_at', f)} ${this.mode('mode', f)} ${this.who('interviewer_id', f)}
-      ) w JOIN cases c ON c.id = w.case_id`.execute(this.tx);
+  async finalisedCases(f: MetricsFilter) {
+    const res = await ksql<{ id: string; disposition: string | null; n: number }>`
+      SELECT x.who AS id, c.disposition, COUNT(*) AS n
+      FROM cases c
+      CROSS APPLY (
+        SELECT TOP 1 a.who, a.at, a.mode FROM (
+          SELECT ca.interviewer_id AS who, ca.ended_at AS at, 'CATI' AS mode
+          FROM call_attempts ca
+          WHERE ca.case_id = c.id AND ca.ended_at IS NOT NULL AND ca.disposition IS NOT NULL
+          UNION ALL
+          SELECT i.interviewer_id, COALESCE(i.submitted_at, i.ended_at), i.mode
+          FROM interviews i
+          WHERE i.case_id = c.id AND i.entry_pass = 1
+            AND i.status NOT IN ('in_progress', 'rejected')
+            AND COALESCE(i.submitted_at, i.ended_at) IS NOT NULL
+        ) a
+        ORDER BY a.at DESC
+      ) x
+      WHERE c.project_id = ${f.projectId} AND c.status = 'finalised'
+        AND (c.closure IS NULL OR c.closure = 'attempts_exhausted') AND x.who IS NOT NULL
+        ${this.range('x.at', f)} ${this.mode('x.mode', f)} ${this.who('x.who', f)}
+      GROUP BY x.who, c.disposition`.execute(this.tx);
+    return res.rows.map((r) => ({ ...r, id: low(r.id) }));
+  }
+
+  async attemptResults(f: MetricsFilter) {
+    const res = await ksql<{ id: string; disposition: string | null; n: number }>`
+      SELECT a.id, a.disposition, COUNT(*) AS n FROM (
+        SELECT interviewer_id AS id, disposition FROM call_attempts
+        WHERE project_id = ${f.projectId} AND disposition IS NOT NULL
+          ${this.range('started_at', f)} ${this.who('interviewer_id', f)}
+          ${f.mode && f.mode !== 'CATI' ? ksql`AND 1 = 0` : ksql``}
+        UNION ALL
+        SELECT interviewer_id, disposition FROM interviews
+        WHERE project_id = ${f.projectId} AND mode = 'CAPI' AND interviewer_id IS NOT NULL
+          AND entry_pass = 1 AND disposition IS NOT NULL AND status <> 'rejected'
+          ${this.range('started_at', f)} ${this.mode('mode', f)} ${this.who('interviewer_id', f)}
+      ) a
+      GROUP BY a.id, a.disposition`.execute(this.tx);
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
   }
 
@@ -351,6 +409,41 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
       this.tx,
     );
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
+  }
+
+  async outcomeCases(projectId: string) {
+    const res = await ksql<
+      Pick<
+        Selectable<MssqlSchema['cases']>,
+        | 'id'
+        | 'external_id'
+        | 'questionnaire_id'
+        | 'status'
+        | 'disposition'
+        | 'closure'
+        | 'attempts'
+        | 'updated_at'
+      > & { wave_id: string | null; wave_name: string | null }
+    >`
+      SELECT c.id, c.external_id, c.questionnaire_id, c.status, c.disposition, c.closure,
+             c.attempts, c.updated_at, w.id AS wave_id, w.name AS wave_name
+      FROM cases c
+      OUTER APPLY (SELECT TOP 1 wv.id, wv.name FROM invitations i JOIN waves wv ON wv.id = i.wave_id
+                   WHERE i.case_id = c.id ORDER BY i.queued_at, i.id) w
+      WHERE c.project_id = ${projectId} AND c.status <> 'withdrawn'
+      ORDER BY c.external_id, c.id`.execute(this.tx);
+    return res.rows.map((r) => ({
+      id: low(r.id),
+      externalId: r.external_id,
+      questionnaireId: lowOrNull(r.questionnaire_id),
+      status: r.status,
+      disposition: r.disposition,
+      closure: r.closure,
+      attempts: r.attempts,
+      waveId: lowOrNull(r.wave_id),
+      waveName: r.wave_name,
+      updatedAt: r.updated_at,
+    }));
   }
 
   async userNames(ids: string[]) {

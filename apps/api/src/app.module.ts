@@ -60,6 +60,8 @@ import { ScansController } from './papi/scans.controller.js';
 import { ScansService } from './papi/scans.service.js';
 import { AnalysisController, PublicShareController } from './analysis/analysis.controller.js';
 import { GoalsController } from './metrics/goals.controller.js';
+import { OutcomesController } from './metrics/outcomes.controller.js';
+import { OutcomesService } from './metrics/outcomes.service.js';
 import { MssqlUsersRepo, USERS_REPO } from './users/users-repo.js';
 import {
   MssqlQuestionnairesRepo,
@@ -266,6 +268,7 @@ export class AppModule {
         ReviewController,
         AnalysisController,
         GoalsController,
+        OutcomesController,
         HomeController,
         TeamsController,
         ProjectPeopleController,
@@ -404,6 +407,7 @@ export class AppModule {
         IdempotencyStore,
         IdempotencyInterceptor,
         MetricsService,
+        OutcomesService,
         LiveService,
         DatasetService,
         AnalysisService,

@@ -293,6 +293,22 @@ export const analysisEs: typeof analysisEn = {
     sortDesc: 'De mayor a menor',
     sortAsc: 'De menor a mayor',
   },
+  outcomes: {
+    title: 'Tasas de resultado (AAPOR)',
+    help: 'Tasas de respuesta, cooperación, rechazo y contacto de las Standard Definitions de AAPOR (2023), a partir de la disposición final de cada caso (los casos retirados quedan fuera). Los casos aún abiertos cuentan con la disposición que les darían sus llamadas y entrevistas si se cerraran hoy. RR3, RR4, REF2 y CON2 cuentan los casos de elegibilidad desconocida según e. La tabla para descargar tiene una fila por caso.',
+    none: 'Todavía no hay casos.',
+    cases_one: '{{count}} caso, {{open}} aún abierto (contado de forma provisional).',
+    cases_other: '{{count}} casos, {{open}} aún abiertos (contados de forma provisional).',
+    eUnknown: 'e: aún no se conoce (ningún caso resuelto).',
+    e: {
+      declared: 'e = {{e}}, declarada en la configuración del proyecto.',
+      resolved_proportion:
+        'e = {{e}}, la proporción de elegibles entre los casos cuya elegibilidad se conoce.',
+    },
+    rate: 'Tasa',
+    project: 'Proyecto',
+    download: 'Descargar la disposición final de cada caso (CSV)',
+  },
   results: {
     title: 'Resultados',
     questionnaire: 'Cuestionario',

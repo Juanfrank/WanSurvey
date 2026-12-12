@@ -355,6 +355,16 @@ const ENDPOINTS: Endpoint[] = [
     call: (s, ids) => s.agent.get(`/api/v1/projects/${ids.project}/metrics/interviewers`),
   },
   {
+    name: 'GET metrics/outcomes',
+    permission: 'metrics.team',
+    call: (s, ids) => s.agent.get(`/api/v1/projects/${ids.project}/metrics/outcomes`),
+  },
+  {
+    name: 'GET metrics/dispositions.csv',
+    permission: 'metrics.team',
+    call: (s, ids) => s.agent.get(`/api/v1/projects/${ids.project}/metrics/dispositions.csv`),
+  },
+  {
     name: 'GET live/snapshot',
     permission: 'dashboards.read',
     call: (s, ids) => s.agent.get(`/api/v1/projects/${ids.project}/live/snapshot`),

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   aaporRates,
   addDisposition,
+  allAaporRates,
+  eligibilityRate,
   emptyCounts,
   interviewerMetrics,
   median,
@@ -41,6 +43,46 @@ describe('AAPOR rates', () => {
   it('are null without cases', () => {
     expect(aaporRates(emptyCounts())).toEqual({ rr1: null, coop1: null, ref1: null, con1: null });
   });
+
+  it('give every RR, COOP, REF and CON rate of the 2023 definitions', () => {
+    // I 40, P 10, R 20, NC 15, O 5, U 10, NE 7 (the example above).
+    const c = { I: 40, P: 10, R: 20, NC: 15, O: 5, U: 10, NE: 7 };
+    // e from the resolved cases: 90 eligible of 97.
+    const { e, method } = eligibilityRate(c, null);
+    expect(method).toBe('resolved_proportion');
+    expect(e).toBeCloseTo(90 / 97);
+    const r = allAaporRates(c, 0.5);
+    // Denominators: 100 with all of U, 95 with e·U = 5, 90 without U.
+    expect(r.rr1).toBeCloseTo(40 / 100);
+    expect(r.rr2).toBeCloseTo(50 / 100);
+    expect(r.rr3).toBeCloseTo(40 / 95);
+    expect(r.rr4).toBeCloseTo(50 / 95);
+    expect(r.rr5).toBeCloseTo(40 / 90);
+    expect(r.rr6).toBeCloseTo(50 / 90);
+    // Cooperation: over the contacted (75), then without the other non-interviews (70).
+    expect(r.coop1).toBeCloseTo(40 / 75);
+    expect(r.coop2).toBeCloseTo(50 / 75);
+    expect(r.coop3).toBeCloseTo(40 / 70);
+    expect(r.coop4).toBeCloseTo(50 / 70);
+    expect(r.ref1).toBeCloseTo(20 / 100);
+    expect(r.ref2).toBeCloseTo(20 / 95);
+    expect(r.ref3).toBeCloseTo(20 / 90);
+    expect(r.con1).toBeCloseTo(75 / 100);
+    expect(r.con2).toBeCloseTo(75 / 95);
+    expect(r.con3).toBeCloseTo(75 / 90);
+    // e = 1 and e = 0 meet RR1/RR2 and RR5/RR6.
+    expect(allAaporRates(c, 1).rr3).toBeCloseTo(r.rr1!);
+    expect(allAaporRates(c, 0).rr4).toBeCloseTo(r.rr6!);
+  });
+
+  it('use the declared e, and leave the rates with e empty while it is unknown', () => {
+    const c = { ...emptyCounts(), U: 4 };
+    expect(eligibilityRate(c, 0.3)).toEqual({ e: 0.3, method: 'declared' });
+    expect(eligibilityRate(c, null).e).toBeNull();
+    const r = allAaporRates(c, null);
+    expect([r.rr3, r.rr4, r.ref2, r.con2]).toEqual([null, null, null, null]);
+    expect(r.rr1).toBe(0);
+  });
 });
 
 describe('outliers', () => {
@@ -72,6 +114,7 @@ const input = (id: string, over: Partial<InterviewerInput> = {}): InterviewerInp
   backMoves: 0,
   dials: 0,
   cases: emptyCounts(),
+  attempts: emptyCounts(),
   syncLatencyS: [],
   ...over,
 });
@@ -102,6 +145,25 @@ describe('interviewer metrics', () => {
     expect(m.backPerInterview).toBeCloseTo(2);
     expect(m.dialsPerComplete).toBeCloseTo(4);
     expect(m.syncLatencyS).toBe(42);
+  });
+
+  it('take the outcome rates from the cases they finalised, contact and cooperation from their attempts', () => {
+    // Ana finalised one complete and one refusal; she called eight times: four no-answers, two
+    // callbacks, a refusal and the complete.
+    const cases = emptyCounts();
+    addDisposition(cases, '1.1');
+    addDisposition(cases, '2.11');
+    const attempts = emptyCounts();
+    addDisposition(attempts, '3.13', 4);
+    addDisposition(attempts, '2.21', 2);
+    addDisposition(attempts, '2.11');
+    addDisposition(attempts, '1.1');
+    const m = interviewerMetrics(input('ana', { cases, attempts })).values;
+    expect(m.rr1).toBeCloseTo(1 / 2);
+    expect(m.ref1).toBeCloseTo(1 / 2);
+    // Two of her eight attempts reached someone eligible; one of those two cooperated.
+    expect(m.con1).toBeCloseTo(2 / 8);
+    expect(m.coop1).toBeCloseTo(1 / 2);
   });
 
   it('rank the team by completes and mark outliers', () => {
