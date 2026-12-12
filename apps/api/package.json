@@ -19,12 +19,14 @@
     "db:baseline": "tsx src/db/mssql/baseline.ts",
     "db:seed": "tsx src/db/seed.ts",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:mssql": "vitest run --config vitest.mssql.config.ts",
     "start:worker": "node dist/worker.js",
     "dev:worker": "tsx watch src/worker.ts",
     "db:seed-demo": "tsx src/db/seed-demo.ts",
     "db:load-setup": "tsx src/db/load-setup.ts",
-    "ops:revoke-access": "tsx src/auth/revoke-access.ts"
+    "ops:revoke-access": "tsx src/auth/revoke-access.ts",
+    "openapi:ext": "node dist/apikeys/ext-openapi.js"
   },
   "dependencies": {
     "@azure/storage-blob": "12.34.0",

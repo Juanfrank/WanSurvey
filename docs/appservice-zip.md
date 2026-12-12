@@ -21,8 +21,11 @@ Every push to `main` and every tag builds it in CI (job **package**, on Linux x6
 Service; pull requests do not): download the artifact `wansurvey-appservice-<commit>` from the run.
 The run's summary gives the zip's SHA-256, and the job attests its build provenance, so you can
 check that a zip is the one CI built from that commit:
-`gh attestation verify wansurvey-appservice.zip -R <owner>/<repo>`. Or build it on a Linux x64
-machine:
+`gh attestation verify wansurvey-appservice.zip -R <owner>/<repo>`. Next to it,
+`wansurvey-appservice.cdx.json` is its software bill of materials (CycloneDX: every package in
+the zip, with its version and licence), read from the zip itself and attested too
+(`gh attestation verify wansurvey-appservice.zip -R <owner>/<repo> --predicate-type https://cyclonedx.org/bom`).
+Or build it on a Linux x64 machine:
 
 ```bash
 scripts/package-appservice.sh out        # → out/wansurvey-appservice.zip (~70 MB)

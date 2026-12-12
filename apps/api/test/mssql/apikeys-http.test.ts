@@ -201,6 +201,93 @@ describe.skipIf(!configured)('SQL Server: integration API keys', () => {
     expect(res.body.retryAfter).toBeGreaterThanOrEqual(1);
     expect(res.body.retryAfter).toBeLessThanOrEqual(60);
     expect(res.headers['retry-after']).toBe(String(res.body.retryAfter));
+    // The quota fields of the IETF draft, the 429 included: nothing is left of the minute.
+    expect(res.headers['ratelimit-policy']).toBe('"key";q=600;w=60');
+    expect(res.headers['ratelimit']).toBe(`"key";a=0;w=${res.body.retryAfter}`);
+    // A problem (RFC 9457) that keeps the code and the wait.
+    expect(res.headers['content-type']).toBe('application/problem+json; charset=utf-8');
+    expect(res.body).toEqual({
+      type: 'about:blank',
+      title: 'Too Many Requests',
+      status: 429,
+      detail: 'Too many requests for this key',
+      code: 'RATE_LIMITED',
+      message: 'Too many requests for this key',
+      retryAfter: res.body.retryAfter,
+    });
+  });
+
+  it('says on every answer to a key its quota and what is left of it', async () => {
+    const { body } = await makeKey();
+    const first = await http().get('/api/v1/ext/v1/projects').set(bearer(body.key));
+    expect(first.status).toBe(200);
+    expect(first.headers['ratelimit-policy']).toBe('"key";q=600;w=60');
+    const m = /^"key";a=(\d+);w=(\d+)$/.exec(first.headers['ratelimit'] as string);
+    expect(m, first.headers['ratelimit']).not.toBeNull();
+    expect(Number(m![1])).toBe(KEY_RATE_PER_MINUTE - 1);
+    expect(Number(m![2])).toBeGreaterThanOrEqual(1);
+    expect(Number(m![2])).toBeLessThanOrEqual(60);
+    const second = await http().get('/api/v1/ext/v1/projects').set(bearer(body.key));
+    expect(second.headers['ratelimit']).toMatch(new RegExp(`^"key";a=${KEY_RATE_PER_MINUTE - 2};`));
+    // An error after the key was counted says it too.
+    const missing = await http()
+      .get(`/api/v1/ext/v1/projects/${randomUUID()}/cases`)
+      .set(bearer(body.key));
+    expect(missing.status).toBe(404);
+    expect(missing.headers['ratelimit']).toMatch(/^"key";a=\d+;w=\d+$/);
+    // No key, no quota to tell.
+    const anonymous = await http().get('/api/v1/ext/v1/projects');
+    expect(anonymous.headers['ratelimit']).toBeUndefined();
+    // The app's own routes do not carry them.
+    expect((await owner.agent.get('/api/v1/api-keys')).headers['ratelimit']).toBeUndefined();
+  });
+
+  it('answers the errors of the integration API as problem details, and only there', async () => {
+    const problem = 'application/problem+json; charset=utf-8';
+    const none = await http().get('/api/v1/ext/v1/projects');
+    expect(none.status).toBe(401);
+    expect(none.headers['content-type']).toBe(problem);
+    expect(none.body).toEqual({
+      type: 'about:blank',
+      title: 'Unauthorized',
+      status: 401,
+      detail: 'Invalid API key',
+      code: 'INVALID_API_KEY',
+      message: 'Invalid API key',
+    });
+    const { body } = await makeKey({ scopes: ['projects:read'] });
+    const scope = await http()
+      .get(`/api/v1/ext/v1/projects/${projectA}/cases`)
+      .set(bearer(body.key));
+    expect(scope.headers['content-type']).toBe(problem);
+    expect(scope.body).toMatchObject({ status: 403, title: 'Forbidden', code: 'MISSING_SCOPE' });
+    // A validation error keeps its list of issues.
+    const { body: all } = await makeKey();
+    const bad = await http()
+      .get(`/api/v1/ext/v1/projects/${projectA}/cases`)
+      .query({ limit: 0 })
+      .set(bearer(all.key));
+    expect(bad.status).toBe(400);
+    expect(bad.headers['content-type']).toBe(problem);
+    expect(bad.body).toMatchObject({
+      type: 'about:blank',
+      title: 'Bad Request',
+      status: 400,
+      code: 'VALIDATION_FAILED',
+    });
+    expect(bad.body.issues[0].path).toBe('limit');
+    // A path the API does not have.
+    const unknown = await http().get('/api/v1/ext/v1/nothing').set(bearer(all.key));
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers['content-type']).toBe(problem);
+    expect(unknown.body).toMatchObject({ status: 404, title: 'Not Found', statusCode: 404 });
+    // Success stays JSON, and the app's own errors keep their shape.
+    const ok = await http().get('/api/v1/ext/v1/projects').set(bearer(all.key));
+    expect(ok.headers['content-type']).toMatch(/^application\/json/);
+    const app = await http().get('/api/v1/projects');
+    expect(app.status).toBe(401);
+    expect(app.headers['content-type']).toMatch(/^application\/json/);
+    expect(app.body.type).toBeUndefined();
   });
 
   it('checks the scope', async () => {

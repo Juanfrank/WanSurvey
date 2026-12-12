@@ -22,6 +22,7 @@ import { useRouting } from '../src/designer/useRouting.js';
 import { SettingsEditor } from '../src/designer/SettingsEditor.js';
 import { TranslationsPanel } from '../src/designer/TranslationsPanel.js';
 import {
+  addNotice,
   duplicate,
   flatten,
   indent,
@@ -88,6 +89,15 @@ async function expectAccessible(container: Element) {
 }
 
 describe('tree edits', () => {
+  it('starts with the information notice, which says where the data is stored', () => {
+    const d = { ...draft(), languages: ['en', 'es'] };
+    const { draft: next, newId } = addNotice(d);
+    const notice = locate(next, newId)!.node as { text: Record<string, string> };
+    // The institution completes the place it hosts in, in every language.
+    expect(notice.text.es).toContain('servidores ubicados en [país/región], fuera del país');
+    expect(notice.text.en).toContain('stored on servers in [country/region], outside the country');
+  });
+
   it('moves, indents and outdents without touching the original', () => {
     const d = draft();
     const before = JSON.stringify(d);

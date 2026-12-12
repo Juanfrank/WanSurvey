@@ -69,7 +69,7 @@ export function runScenario(compiled: CompiledQuestionnaire, scenario: Scenario)
         label: `step ${i + 1}: answer ${step.answer}`,
         msg: { id: 'answer', params: { n: i + 1, name: step.answer } },
         passed: false,
-        detail: r.error,
+        ...(r.error === undefined ? {} : { detail: r.error }),
       });
     }
     r.cleared.forEach((c) => cleared.add(c.key));

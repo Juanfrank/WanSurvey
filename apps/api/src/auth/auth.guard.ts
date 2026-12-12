@@ -9,7 +9,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import type { ApiKeyScope, Permission } from '@wansurvey/schema';
-import { ApiKeysService } from '../apikeys/api-keys.service.js';
+import { ApiKeysService, RATE_LIMIT_POLICY, rateLimitField } from '../apikeys/api-keys.service.js';
 import {
   AFTER_CLOSE,
   ALLOW_PENDING_MFA,
@@ -100,7 +100,11 @@ export class AuthGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(EXT_API, targets)) {
       const header = req.headers.authorization ?? '';
       req.auth = await this.checked(context, `key:${header}`, () =>
-        this.loadKey(req, this.reflector.get<ApiKeyScope>(EXT_SCOPE, context.getHandler())),
+        this.loadKey(
+          req,
+          context.switchToHttp().getResponse<{ setHeader(n: string, v: string): void }>(),
+          this.reflector.get<ApiKeyScope>(EXT_SCOPE, context.getHandler()),
+        ),
       );
       return true;
     }
@@ -239,8 +243,16 @@ export class AuthGuard implements CanActivate {
     }
   }
 
-  private async loadKey(req: AuthedRequest, scope: ApiKeyScope | undefined): Promise<AuthContext> {
-    const key = await this.keys.authenticate(req.headers.authorization, req.ip ?? null);
+  private async loadKey(
+    req: AuthedRequest,
+    res: { setHeader(n: string, v: string): void },
+    scope: ApiKeyScope | undefined,
+  ): Promise<AuthContext> {
+    // Every answer to a known key says its quota and what is left of it, the 429 included.
+    const key = await this.keys.authenticate(req.headers.authorization, req.ip ?? null, (r) => {
+      res.setHeader('RateLimit-Policy', RATE_LIMIT_POLICY);
+      res.setHeader('RateLimit', rateLimitField(r));
+    });
     // Single-tenant mode: a key of another organisation in the database opens nothing.
     if (!(await this.tenancy.allows(key.tenantId)))
       throw new UnauthorizedException({ code: 'INVALID_API_KEY', message: 'Invalid API key' });

@@ -123,6 +123,8 @@ pnpm test
 | `apps/web`          | API client, sign-in redirects and the waiting page                                                                                                                                             |
 | `apps/api`          | `pnpm test` needs no database; `pnpm test:mssql` runs the rest against a SQL Server. Covers isolation by organisation, auth and 2FA, the full role × endpoint denial matrix, and the audit log |
 
+`pnpm test:coverage` runs the same suites of `apps/api` and `packages/*` measuring coverage (V8): each has thresholds a little under its numbers when they were set (`coverage.thresholds` in its `vitest.config.ts`), so coverage cannot drop unnoticed; CI runs it in the `coverage` job. Raise a threshold when the number goes up. `apps/api` measures only the tests that need no database (about a quarter of its code), as most of it is covered on SQL Server. Mutation testing (Stryker on `packages/logic`, weekly) is a next step, not done: it needs `@stryker-mutator/core` and its Vitest runner as new development dependencies.
+
 The tests that need a database run with `pnpm --filter @wansurvey/api test:mssql`, against the SQL Server of `MSSQL_ADMIN_URL` (the owner) and `MSSQL_URL` (`wansurvey_app`); they create the `wansurvey_test` database themselves. CI starts a SQL Server container for them.
 
 End-to-end tests (Playwright, Chromium) run the built API and web app against a fresh `wansurvey_e2e` database:

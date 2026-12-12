@@ -22,6 +22,9 @@ const env = {
   JOB_RETRY_MS: '0',
   // Export files of the tests, kept out of the repository.
   DATA_DIR: join(tmpdir(), 'wansurvey-test-exports'),
+  // Code measured for coverage (`pnpm test:coverage`) runs several times slower: the tests that
+  // time themselves multiply their budget by this.
+  TIMING_FACTOR: process.argv.some((a) => a.startsWith('--coverage')) ? '10' : '1',
 };
 Object.assign(process.env, env);
 
@@ -35,5 +38,13 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 60_000,
     env,
+    // `pnpm test:coverage` (CI job `coverage`): thresholds a little under the measured numbers,
+    // so coverage cannot drop unnoticed. The tests on SQL Server are not measured here.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**'],
+      reporter: ['text-summary', 'json-summary'],
+      thresholds: { lines: 24, branches: 20, functions: 18, statements: 24 },
+    },
   },
 });

@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { isLiveStream } from './web.js';
+import { sendError } from './problem.js';
 
 /**
  * Load shedding: at most `max` requests are handled at once by this process. Beyond that the
@@ -24,7 +25,7 @@ export function loadShedding(max: number, retryAfterSeconds = 2) {
     if (max <= 0 || req.path === '/health' || isLiveStream(req.method, req.path)) return next();
     if (inFlight >= limitFor(priority(req), max)) {
       res.setHeader('Retry-After', String(retryAfterSeconds));
-      res.status(503).json({
+      sendError(req, res, 503, {
         statusCode: 503,
         code: 'BUSY',
         message: 'The server is busy; please try again in a moment',

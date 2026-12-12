@@ -104,7 +104,11 @@ import { AppSettingsService } from './settings/app-settings.service.js';
 import { SweeperService } from './jobs/sweeper.service.js';
 import { IdempotencyInterceptor, IdempotencyStore } from './common/idempotency.js';
 import { StatsService } from './stats/stats.service.js';
-import { PrivacyController, RetentionController } from './privacy/privacy.controller.js';
+import {
+  PrivacyController,
+  RetentionController,
+  SubjectRequestController,
+} from './privacy/privacy.controller.js';
 import { ExpiryService } from './cases/expiry.service.js';
 import { PrivacyService } from './privacy/privacy.service.js';
 import { ReviewController } from './review/review.controller.js';
@@ -276,6 +280,7 @@ export class AppModule {
         PublicShareController,
         PrivacyController,
         RetentionController,
+        SubjectRequestController,
         CasesController,
         AssignmentRulesController,
         ImportsController,

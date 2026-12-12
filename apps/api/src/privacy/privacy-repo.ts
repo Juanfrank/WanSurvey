@@ -97,6 +97,23 @@ export interface PrivacyTx extends CasesTx {
   subjectInvitations(caseId: string): Promise<unknown[]>;
   subjectEvents(caseId: string): Promise<{ type: string; at: Date }[]>;
   piiViews(caseId: string): Promise<Date[]>;
+
+  // Access request across the organisation, by one phone or e-mail
+  /**
+   * The cases with a contact or an invitation to one of these values: matched by the keyed hash
+   * (`contactSeal.hash`), or by the plain value on rows the `pii.encrypt` job has not sealed yet.
+   * Nothing sealed is opened to search.
+   */
+  casesWithContact(
+    hashes: string[],
+    plain: string[],
+  ): Promise<{ caseId: string; projectId: string; projectName: string }[]>;
+  /** Every entry of the no-contact list for these values, lifted ones too. */
+  noContactWith(hashes: string[], plain: string[]): Promise<unknown[]>;
+  /** Who took part in what (the person register) for these values. */
+  participationsWith(hashes: string[], plain: string[]): Promise<unknown[]>;
+  /** E-mail suppressions (bounces, complaints, unsubscribes) for these values. */
+  suppressionsWith(hashes: string[], plain: string[]): Promise<unknown[]>;
 }
 
 export interface PrivacyRepo {
@@ -106,6 +123,15 @@ export interface PrivacyRepo {
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * SQL: the row's keyed hash is one of `hashes`, or it has none yet (written before 0041, not
+ * sealed by the job) and its plain value is one of `plain`.
+ */
+const matches = (hashCol: string, valueCol: string, hashes: string[], plain: string[]) =>
+  ksql`(${ksql.ref(hashCol)} IN (SELECT h.[value] FROM OPENJSON(${JSON.stringify(hashes)}) h)
+    OR (${ksql.ref(hashCol)} IS NULL
+      AND ${ksql.ref(valueCol)} IN (SELECT v.[value] FROM OPENJSON(${JSON.stringify(plain)}) v)))`;
 
 export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
   async caseRow(projectId: string, caseId: string) {
@@ -429,6 +455,95 @@ export class MssqlPrivacyTx extends MssqlCasesTx implements PrivacyTx {
       .where('action', '=', 'case.pii_viewed')
       .execute();
     return rows.map((r) => r.at);
+  }
+
+  async casesWithContact(hashes: string[], plain: string[]) {
+    // tenant_id is also the leading column of the contacts' hash index; the policy filters it
+    // either way.
+    const res = await ksql<{ case_id: string; project_id: string; name: string }>`
+      SELECT c.id AS case_id, c.project_id, p.name FROM cases c
+      JOIN projects p ON p.id = c.project_id
+      WHERE c.tenant_id = ${this.tenantId} AND c.id IN (
+        SELECT ct.case_id FROM contacts ct
+        WHERE ct.tenant_id = ${this.tenantId} AND ${matches('ct.value_hash', 'ct.value', hashes, plain)}
+        UNION
+        SELECT i.case_id FROM invitations i
+        WHERE i.case_id IS NOT NULL AND ${matches('i.email_hash', 'i.email', hashes, plain)})
+      ORDER BY p.name, c.external_id`.execute(this.tx);
+    return res.rows.map((r) => ({
+      caseId: low(r.case_id),
+      projectId: low(r.project_id),
+      projectName: r.name,
+    }));
+  }
+
+  async noContactWith(hashes: string[], plain: string[]) {
+    const res = await ksql<
+      Pick<
+        Selectable<MssqlSchema['no_contact']>,
+        | 'kind'
+        | 'value'
+        | 'channels'
+        | 'reason'
+        | 'source'
+        | 'note'
+        | 'expires_at'
+        | 'created_at'
+        | 'lifted_at'
+      >
+    >`
+      SELECT n.kind, n.value, n.channels, n.reason, n.source, n.note, n.expires_at, n.created_at,
+        n.lifted_at
+      FROM no_contact n
+      WHERE n.tenant_id = ${this.tenantId} AND ${matches('n.value_hash', 'n.value', hashes, plain)}
+      ORDER BY n.created_at`.execute(this.tx);
+    return res.rows.map((r) => ({
+      kind: r.kind,
+      value: contactSeal.open('no_contact.value', this.tenantId, r.value),
+      channels: readJson<string[] | null>(r.channels),
+      reason: r.reason,
+      source: r.source,
+      note: r.note,
+      expiresAt: r.expires_at,
+      createdAt: r.created_at,
+      liftedAt: r.lifted_at,
+    }));
+  }
+
+  async participationsWith(hashes: string[], plain: string[]) {
+    const res = await ksql<
+      Pick<
+        Selectable<MssqlSchema['participations']>,
+        'kind' | 'value' | 'channel' | 'occurred_at' | 'result' | 'project_name' | 'source'
+      >
+    >`
+      SELECT p.kind, p.value, p.channel, p.occurred_at, p.result, p.project_name, p.source
+      FROM participations p
+      WHERE p.tenant_id = ${this.tenantId} AND ${matches('p.value_hash', 'p.value', hashes, plain)}
+      ORDER BY p.occurred_at`.execute(this.tx);
+    return res.rows.map((r) => ({
+      kind: r.kind,
+      value: contactSeal.open('participations.value', this.tenantId, r.value),
+      channel: r.channel,
+      occurredAt: r.occurred_at,
+      result: r.result,
+      projectName: r.project_name,
+      source: r.source,
+    }));
+  }
+
+  async suppressionsWith(hashes: string[], plain: string[]) {
+    const res = await ksql<
+      Pick<Selectable<MssqlSchema['suppressions']>, 'email' | 'reason' | 'created_at'>
+    >`
+      SELECT s.email, s.reason, s.created_at FROM suppressions s
+      WHERE s.tenant_id = ${this.tenantId} AND ${matches('s.email_hash', 's.email', hashes, plain)}
+      ORDER BY s.created_at`.execute(this.tx);
+    return res.rows.map((r) => ({
+      email: contactSeal.open('suppressions.email', this.tenantId, r.email),
+      reason: r.reason,
+      createdAt: r.created_at,
+    }));
   }
 }
 

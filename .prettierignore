@@ -4,3 +4,5 @@ coverage
 apps/api/drizzle
 apps/web/test-results
 apps/web/playwright-report
+# Written by `pnpm --filter @wansurvey/api openapi:ext`; CI compares it byte for byte.
+apps/api/openapi.ext.json

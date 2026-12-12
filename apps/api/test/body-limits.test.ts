@@ -49,7 +49,7 @@ describe('the JSON depth scan', () => {
     expect(jsonTooDeep(body)).toBe(true);
     const flat = Buffer.from(JSON.stringify(Array.from({ length: 400_000 }, (_, i) => `v${i}`)));
     expect(jsonTooDeep(flat)).toBe(false);
-    expect(performance.now() - began).toBeLessThan(200);
+    expect(performance.now() - began).toBeLessThan(200 * Number(process.env.TIMING_FACTOR ?? 1));
   });
 });
 

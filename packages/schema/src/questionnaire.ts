@@ -292,30 +292,32 @@ export const ItemOrder = z.strictObject({
 });
 export type ItemOrder = z.infer<typeof ItemOrder>;
 
+// The optional members say `| undefined`, as the schemas below accept it (`.optional()`): with
+// `exactOptionalPropertyTypes` a member that may be absent and one that may hold undefined differ.
 export interface Block {
   kind: 'block';
   id: string;
-  title?: LocalizedText;
-  showIf?: string;
-  itemOrder?: ItemOrder;
+  title?: LocalizedText | undefined;
+  showIf?: string | undefined;
+  itemOrder?: ItemOrder | undefined;
   items: ContainerItem[];
 }
 
 export type RosterCount =
   | { type: 'fixed'; n: number }
-  | { type: 'expression'; expr: string; max?: number }
-  | { type: 'open'; max?: number };
+  | { type: 'expression'; expr: string; max?: number | undefined }
+  | { type: 'open'; max?: number | undefined };
 
 export interface Roster {
   kind: 'roster';
   id: string;
   /** Variable under which rows are stored as an array of objects. */
   name: string;
-  title?: LocalizedText;
-  showIf?: string;
+  title?: LocalizedText | undefined;
+  showIf?: string | undefined;
   count: RosterCount;
   /** Expression used to label each row in navigators, e.g. `NAME`. */
-  rowLabel?: string;
+  rowLabel?: string | undefined;
   items: ContainerItem[];
 }
 

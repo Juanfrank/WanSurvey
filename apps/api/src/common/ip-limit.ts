@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import type { ThrottlerStorage } from '@nestjs/throttler';
 import type { NextFunction, Request, Response } from 'express';
+import { sendError } from './problem.js';
 
 const WINDOW_MS = 60_000;
 
@@ -114,9 +115,9 @@ export class SlidingCounter {
  */
 export function ipRateLimit(limit: number, storage?: ThrottlerStorage) {
   const local = new SlidingCounter();
-  const refuse = (res: Response, retryAfter: number) => {
+  const refuse = (req: Request, res: Response, retryAfter: number) => {
     res.setHeader('Retry-After', String(Math.max(1, retryAfter)));
-    res.status(429).json({
+    sendError(req, res, 429, {
       statusCode: 429,
       code: 'TOO_MANY_REQUESTS',
       message: 'Too many requests from this address; please wait a moment',
@@ -126,11 +127,11 @@ export function ipRateLimit(limit: number, storage?: ThrottlerStorage) {
     if (limit <= 0 || req.path === '/health' || req.path === '/health/') return next();
     const key = ipKey(String(req.ip ?? 'unknown'));
     if (!storage) {
-      if (local.hit(key) > limit) return refuse(res, WINDOW_MS / 1000);
+      if (local.hit(key) > limit) return refuse(req, res, WINDOW_MS / 1000);
       return next();
     }
     storage.increment(key, WINDOW_MS, limit, 0, 'ip-total').then(
-      (r) => (r.totalHits > limit ? refuse(res, r.timeToExpire) : next()),
+      (r) => (r.totalHits > limit ? refuse(req, res, r.timeToExpire) : next()),
       // The storage counts here by itself when Redis fails; anything else lets the request by.
       () => next(),
     );

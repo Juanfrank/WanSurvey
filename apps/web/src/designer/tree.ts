@@ -248,9 +248,13 @@ export function sectionOf(draft: Draft, id: string): Section | null {
   return at && isSection(at.node) ? at.node : null;
 }
 
+// Where the data is kept is part of what a person must be told when it leaves their country (in
+// the Dominican Republic, Ley 172-13 on international transfers): the institution completes
+// [país/región] ([country/region]) with the region it hosts in, or removes the sentence if it
+// hosts at home, like the other bracketed placeholders.
 const NOTICE_TEXT = {
-  es: 'Somos [su organización]. Esta encuesta es voluntaria: puede negarse a responder o dejarla en cualquier momento. Sus respuestas se usan solo para [finalidad de la encuesta] y se tratan según nuestra Política de Privacidad (/privacy). Puede pedir ver, corregir o borrar sus datos escribiendo a [contacto].',
-  en: 'We are [your organisation]. This survey is voluntary: you may refuse to answer or stop at any time. Your answers are used only for [purpose of the survey] and handled under our Privacy Policy (/privacy). You can ask to see, correct or delete your data by writing to [contact].',
+  es: 'Somos [su organización]. Esta encuesta es voluntaria: puede negarse a responder o dejarla en cualquier momento. Sus respuestas se usan solo para [finalidad de la encuesta] y se tratan según nuestra Política de Privacidad (/privacy). Puede pedir ver, corregir o borrar sus datos escribiendo a [contacto]. Sus datos se guardan en servidores ubicados en [país/región], fuera del país.',
+  en: 'We are [your organisation]. This survey is voluntary: you may refuse to answer or stop at any time. Your answers are used only for [purpose of the survey] and handled under our Privacy Policy (/privacy). You can ask to see, correct or delete your data by writing to [contact]. Your data is stored on servers in [country/region], outside the country.',
 } as const;
 const NOTICE_ASK = {
   es: '¿Entiende lo anterior y acepta participar?',

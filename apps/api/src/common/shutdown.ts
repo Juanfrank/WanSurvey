@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import type { NextFunction, Request, Response } from 'express';
 import { log } from './log.js';
 import { isLiveStream } from './web.js';
+import { sendError } from './problem.js';
 
 /**
  * Graceful shutdown (SIGTERM from a restart, a deploy or a slot swap), in this order:
@@ -61,7 +62,7 @@ export class HttpShutdown {
     if (this.closing) {
       res.setHeader('Connection', 'close');
       res.setHeader('Retry-After', '2');
-      res.status(503).json({
+      sendError(req, res, 503, {
         statusCode: 503,
         code: 'BUSY',
         message: 'The server is restarting; please try again in a moment',

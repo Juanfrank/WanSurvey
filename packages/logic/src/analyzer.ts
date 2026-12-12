@@ -26,7 +26,7 @@ export function analyze(questionnaire: Questionnaire): AnalysisResult {
       code: p.code,
       message: p.message,
       msg: { id: p.code, params: p.params ?? {} },
-      itemId: p.itemId,
+      ...(p.itemId === undefined ? {} : { itemId: p.itemId }),
     });
 
   const specialCodes = Object.values(questionnaire.settings.specialCodes).map((s) => s.code);

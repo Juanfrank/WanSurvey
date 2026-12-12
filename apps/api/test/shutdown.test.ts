@@ -141,7 +141,11 @@ describe('HttpShutdown', () => {
       json: vi.fn(),
     };
     const next = vi.fn();
-    shutdown.middleware({ method: 'GET', path: '/fast' } as never, res as never, next);
+    shutdown.middleware(
+      { method: 'GET', path: '/fast', url: '/fast' } as never,
+      res as never,
+      next,
+    );
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(503);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'BUSY' }));
