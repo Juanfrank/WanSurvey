@@ -56,6 +56,29 @@ describe('review flags', () => {
     ).toBeUndefined();
   });
 
+  it('compares a complete with the median length of its version and mode, once there are enough', () => {
+    const answers = { Q1: 1, Q2: 2, Q3: 3, Q4: 1, Q5: 2, JOB: 'x' };
+    const flags = (activeMs: number, more: object) =>
+      computeFlags({ compiled, answers, path, activeMs, warningsConfirmed: 0, settings, ...more })
+        .speeding;
+    const median = { n: 20, medianMs: 600_000 };
+    // 30 s a question passes the fixed rule, but is a fifth of the usual length.
+    expect(flags(120_000, { complete: true, durationMedian: median })).toBe(20_000);
+    expect(flags(300_000, { complete: true, durationMedian: median })).toBeUndefined();
+    // 1 s a question in an interview of usual length: the median rule decides.
+    expect(flags(6000, { complete: true, durationMedian: { n: 20, medianMs: 10_000 } })).toBe(
+      undefined,
+    );
+    // Too few completes, a result other than complete, or the rule off: the fixed rule.
+    expect(flags(120_000, { complete: true, durationMedian: { ...median, n: 19 } })).toBe(
+      undefined,
+    );
+    expect(flags(120_000, { complete: false, durationMedian: median })).toBeUndefined();
+    expect(flags(6000, { complete: false, durationMedian: median })).toBe(1000);
+    const off = { ...settings, speedingMedianPercent: 0 };
+    expect(flags(6000, { complete: true, durationMedian: median, settings: off })).toBe(1000);
+  });
+
   it('flags straight-lining in a grid and in a run of questions sharing an answer set', () => {
     const answers = {
       Q1: 2,

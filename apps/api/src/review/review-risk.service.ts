@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import type { CompiledQuestionnaire } from '@wansurvey/logic';
 import type { ReviewSettings } from '@wansurvey/schema';
 import { CasesService } from '../cases/cases.service.js';
 import { Engine } from '../db/engine.js';
@@ -6,8 +7,11 @@ import { JobsService } from '../jobs/jobs.service.js';
 import { REVIEW_REPO, type ReviewRepo, type ReviewTx } from './review-repo.js';
 import type { Flags } from './flags.js';
 import {
+  answerLeaves,
   farFromAddress,
   fixOf,
+  MIN_COMPARED,
+  nearDuplicate,
   MAX_FIX_ACCURACY_METRES,
   medianDwell,
   positionCluster,
@@ -16,6 +20,12 @@ import {
   shortPages,
   type Fix,
 } from './risk.js';
+
+/**
+ * The same interviewer's latest interviews of a version that a submission's answers are compared
+ * with: a duplicate is most often made from a recent interview, and the read stays small.
+ */
+const NEAR_DUPLICATE_SAMPLE = 200;
 
 /** Fraud signals added to the review flags, at each submission and again every night. */
 @Injectable()
@@ -106,6 +116,41 @@ export class ReviewRisk implements OnModuleInit {
     const score = riskOf(out, risk.weights);
     if (score > 0) out.risk = score;
     return out;
+  }
+
+  /**
+   * The near-duplicate signal, at submission only (it stays in the flags afterwards): this
+   * interview's answers against the same interviewer's latest interviews of the version. A
+   * failure to read it never stops a submission.
+   */
+  async nearDuplicateOf(
+    t: ReviewTx,
+    row: { id: string; interviewerId: string | null; versionId: string },
+    compiled: CompiledQuestionnaire,
+    answers: Record<string, unknown>,
+    risk: ReviewSettings['risk'],
+  ): Promise<Flags['nearDuplicate']> {
+    if (!row.interviewerId || risk.nearDuplicatePercent >= 100) return undefined;
+    try {
+      const mine = answerLeaves(compiled, answers);
+      // A share above the threshold needs this many matching answers over the fewest questions
+      // compared: with fewer answers of its own, nothing to read.
+      if (mine.size * 100 <= risk.nearDuplicatePercent * MIN_COMPARED) return undefined;
+      const others = await t.interviewerAnswers(
+        row.versionId,
+        row.interviewerId,
+        row.id,
+        NEAR_DUPLICATE_SAMPLE,
+      );
+      return nearDuplicate(
+        mine,
+        others.map((o) => ({ id: o.id, leaves: answerLeaves(compiled, o.answers) })),
+        risk,
+      );
+    } catch (e) {
+      this.logger.warn(`Near duplicates of ${row.id} not computed: ${(e as Error).message}`);
+      return undefined;
+    }
   }
 
   /** Nightly: the cluster signal needs the other interviews, so the last 30 days are redone. */

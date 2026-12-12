@@ -3,7 +3,7 @@ import { sql, type Selectable } from 'kysely';
 import { must } from '@wansurvey/schema';
 import type { MssqlTx } from '../db/mssql/database.js';
 import type { MssqlSchema } from '../db/mssql/schema.js';
-import { FLAG_KINDS } from './flags.js';
+import { FLAG_KINDS, type DurationMedian } from './flags.js';
 import { readJson } from '../db/mssql/json.js';
 
 /** A row of `interviews` as read, for the raw queries below. */
@@ -158,6 +158,62 @@ export class ReviewStore {
   }
 
   // Fraud-risk signals (ADR 0001)
+
+  /** The answers of an interviewer's latest counted interviews of a version (first keying). */
+  async interviewerAnswers(
+    tx: MssqlTx,
+    versionId: string,
+    interviewerId: string,
+    excludeId: string,
+    interviews: number,
+  ) {
+    const res = await sql<Pick<InterviewRow, 'id' | 'answers'>>`
+      SELECT TOP (${interviews}) i.id, i.answers FROM interviews i
+      WHERE i.questionnaire_version_id = ${versionId} AND i.interviewer_id = ${interviewerId}
+        AND i.id <> ${excludeId} AND i.entry_pass = 1 AND i.status IN (${sql.join(COUNTED)})
+      ORDER BY i.submitted_at DESC`.execute(tx);
+    return res.rows.map((r) => ({
+      id: r.id.toLowerCase(),
+      answers: readJson<Record<string, unknown>>(r.answers),
+    }));
+  }
+
+  /** An interviewer's other submitted interviews of a project in the review sample. */
+  async sampledCount(tx: MssqlTx, projectId: string, interviewerId: string, excludeId: string) {
+    // COUNT over no rows is 0.
+    const res = await sql<{ n: number }>`
+      SELECT COUNT(*) AS n FROM interviews
+      WHERE project_id = ${projectId} AND interviewer_id = ${interviewerId} AND id <> ${excludeId}
+        AND sampled = 1 AND submitted_at IS NOT NULL AND entry_pass = 1`.execute(tx);
+    return must(res.rows[0], 'the count').n;
+  }
+
+  /**
+   * The median active time of the latest counted completes of a version in a mode (first
+   * keying only, timed ones), and how many there were: one aggregate over at most `interviews`
+   * rows, read by the version's index.
+   */
+  async durationMedian(
+    tx: MssqlTx,
+    versionId: string,
+    mode: string,
+    excludeId: string,
+    interviews: number,
+  ): Promise<DurationMedian> {
+    // PERCENTILE_CONT is a window function in SQL Server: every row carries the same value.
+    // No completes at all: no row.
+    const res = await sql<{ n: number; median_ms: number }>`
+      SELECT TOP (1) COUNT(*) OVER () AS n,
+             PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY d.active_ms) OVER () AS median_ms
+      FROM (
+        SELECT TOP (${interviews}) i.active_ms FROM interviews i
+        WHERE i.questionnaire_version_id = ${versionId} AND i.mode = ${mode}
+          AND i.id <> ${excludeId} AND i.disposition = 'COMPLETE' AND i.entry_pass = 1
+          AND i.status IN (${sql.join(COUNTED)}) AND i.active_ms > 0
+        ORDER BY i.submitted_at DESC) d`.execute(tx);
+    const r = res.rows[0];
+    return r ? { n: r.n, medianMs: r.median_ms } : { n: 0, medianMs: 0 };
+  }
 
   /** Time on each question of the latest counted interviews of a questionnaire version. */
   async dwellSample(tx: MssqlTx, versionId: string, excludeId: string, interviews: number) {

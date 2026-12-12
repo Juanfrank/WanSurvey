@@ -64,6 +64,7 @@ export const reviewEn = {
     positionCluster: 'Interviews started in the same place',
     farFromAddress: 'Far from the address',
     positionMoved: 'Ended far from where it started',
+    nearDuplicate: 'Almost the same answers as another interview',
   },
   screen: {
     title: 'Review · case {{id}}',
@@ -158,11 +159,16 @@ export const reviewEn = {
     title: 'Review',
     sample: 'Random sample to review (% of each interviewer’s interviews)',
     speeding: 'Speeding below (seconds per question)',
+    speedingMedian:
+      'Speeding: a complete under this % of the usual length (median of 20 or more completes of the same version and mode)',
+    sampleMin: 'Each interviewer’s first interviews in the review sample (at least)',
     straight: 'Straight-lining from (items with the same answer)',
     shortPageShare:
       'Fast answers: flag when this % of timed questions were answered in under a quarter of the usual time',
     clusterMetres: 'Same place: interviews of one interviewer within this many metres',
     clusterMin: 'Same place: flag from this many interviews',
+    nearDuplicate:
+      'Near duplicate: flag when more than this % of the answers match another interview of the same interviewer',
     rejectReopens: 'A rejected interview sends its case back to be interviewed again',
   },
 };

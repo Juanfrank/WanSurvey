@@ -85,6 +85,7 @@ export const RISK_FLAGS = [
   'positionCluster',
   'farFromAddress',
   'positionMoved',
+  'nearDuplicate',
 ] as const;
 
 export interface LiveRepo {

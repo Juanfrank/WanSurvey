@@ -26,6 +26,9 @@ import { median as medianOf } from './risk.js';
 import { baseName } from '../common/text.js';
 import { notFound, orNotFound, projectClosed } from '../common/errors.js';
 
+/** The latest completes of a version and mode whose median length speeding is measured by. */
+const MEDIAN_SAMPLE = 500;
+
 export const QueueQuery = z.object({
   status: z
     .string()
@@ -152,28 +155,41 @@ export class ReviewService implements OnModuleInit {
       state: row.state as never,
     });
     const c = await t.submitCounts(row.id);
+    const complete = (s.status().disposition ?? 'COMPLETE') === 'COMPLETE';
+    const answers = (row.answers ?? {}) as Record<string, unknown>;
     const flags = computeFlags({
       compiled,
-      answers: (row.answers ?? {}) as Record<string, unknown>,
+      answers,
       path: s.pathKeys(),
       activeMs: row.activeMs,
       warningsConfirmed: c.warnings,
       doubleEntryDifferences: c.differences,
       settings,
+      complete,
+      durationMedian:
+        complete && settings.speedingMedianPercent > 0
+          ? await t.durationMedian(row.questionnaireVersionId, row.mode, row.id, MEDIAN_SAMPLE)
+          : null,
     });
-    const withRisk = await this.risk.riskSignals(
-      t,
-      {
-        id: row.id,
-        projectId: row.projectId,
-        interviewerId: row.interviewerId,
-        caseId: row.caseId,
-        versionId: row.questionnaireVersionId,
-      },
-      settings.risk,
-      flags,
-    );
-    return { flags: withRisk, sampled: inSample(row.id, settings.samplePercent) };
+    const at = {
+      id: row.id,
+      projectId: row.projectId,
+      interviewerId: row.interviewerId,
+      caseId: row.caseId,
+      versionId: row.questionnaireVersionId,
+    };
+    const duplicate = await this.risk.nearDuplicateOf(t, at, compiled, answers, settings.risk);
+    if (duplicate) flags.nearDuplicate = duplicate;
+    const withRisk = await this.risk.riskSignals(t, at, settings.risk, flags);
+    // The random share, and every interviewer's first submissions until they have their minimum
+    // in the sample (one with few interviews could otherwise never be reviewed).
+    const sampled =
+      inSample(row.id, settings.samplePercent) ||
+      (settings.sampleMinPerInterviewer > 0 &&
+        row.interviewerId !== null &&
+        (await t.sampledCount(row.projectId, row.interviewerId, row.id)) <
+          settings.sampleMinPerInterviewer);
+    return { flags: withRisk, sampled };
   }
 
   /**

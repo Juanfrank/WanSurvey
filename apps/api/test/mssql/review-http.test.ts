@@ -1,12 +1,15 @@
 import {
+  compile,
   createInterview,
   type CompiledQuestionnaire,
   type InterviewSession,
 } from '@wansurvey/logic';
+import { Questionnaire, RiskSettings } from '@wansurvey/schema';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ReviewRisk } from '../../src/review/review-risk.service.js';
+import { REVIEW_REPO, type ReviewRepo } from '../../src/review/review-repo.js';
 import { createQuestionnaire, newCase as mkCase } from './fixtures.js';
 import {
   bootstrap,
@@ -675,6 +678,80 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
         WHERE user_id = ${iUser.id} AND project_id = ${elsewhere}`.execute(t.owner);
     }
   });
+
+  it("flags speeding against the median length of the version's completes in the same mode", async () => {
+    const [v] = await rows(
+      sql`SELECT id FROM questionnaire_versions WHERE questionnaire_id = ${qid}`,
+    );
+    const usual = async (n: number, mode: string) => {
+      const ids: string[] = [];
+      for (let k = 0; k < n; k++) {
+        const id = randomUUID();
+        ids.push(id);
+        await sql`INSERT INTO interviews (id, tenant_id, project_id, questionnaire_version_id, mode,
+            interviewer_id, status, disposition, language, answers, state, context, device_id,
+            started_at, submitted_at, active_ms)
+          VALUES (${id}, ${tenant.id}, ${project}, ${v!.id as string}, ${mode}, ${iUser.id}, 'approved',
+            'COMPLETE', 'es', '{}', '{}', '{}', 'dev', DATEADD(day, -1, SYSDATETIMEOFFSET()),
+            DATEADD(day, -1, SYSDATETIMEOFFSET()), ${600_000 + k})`.execute(t.owner);
+      }
+      return ids;
+    };
+    const answers: [string, unknown][] = [
+      ['AGE', 30],
+      ['WORK', 1],
+      ['HOURS', 40],
+      ['OCC', 1],
+    ];
+    const flags = async (id: string) =>
+      j((await rows(sql`SELECT flags FROM interviews WHERE id = ${id}`))[0]!.flags);
+    // The earlier tests' interviews leave the comparison while this one runs (untimed ones
+    // are not compared): it counts only the completes made here.
+    const earlier = await rows(
+      sql`SELECT id, active_ms FROM interviews WHERE questionnaire_version_id = ${v!.id as string}`,
+    );
+    await sql`UPDATE interviews SET active_ms = 0
+      WHERE questionnaire_version_id = ${v!.id as string}`.execute(t.owner);
+    // 2 minutes against completes of 10: 30 s a question passes the fixed rule, and 19
+    // face-to-face completes (with any number by telephone) are too few to compare with.
+    const added = [...(await usual(19, 'CAPI')), ...(await usual(25, 'CATI'))];
+    try {
+      expect((await flags((await interview(answers)).id)).speeding).toBeUndefined();
+      // The twentieth: under 40% of the median is speeding.
+      added.push(...(await usual(1, 'CAPI')));
+      expect((await flags((await interview(answers)).id)).speeding).toBe(30_000);
+    } finally {
+      await sql`DELETE FROM interviews WHERE id IN (${sql.join(added)})`.execute(t.owner);
+      for (const e of earlier)
+        await sql`UPDATE interviews SET active_ms = ${e.active_ms as number}
+          WHERE id = ${e.id as string}`.execute(t.owner);
+    }
+  });
+
+  it("puts each interviewer's first submissions in the review sample up to the minimum", async () => {
+    // No random share: only the minimum (2 by default) picks interviews.
+    await sql`UPDATE projects SET settings = JSON_MODIFY(settings, '$.review',
+        JSON_QUERY(N'{"samplePercent":0}')) WHERE id = ${project}`.execute(t.owner);
+    await sql`UPDATE interviews SET sampled = 0 WHERE interviewer_id = ${iUser.id}`.execute(
+      t.owner,
+    );
+    try {
+      const sampled = [];
+      for (let k = 0; k < 3; k++) {
+        const { id } = await interview([
+          ['AGE', 30 + k],
+          ['WORK', 2],
+        ]);
+        sampled.push(
+          (await rows(sql`SELECT sampled FROM interviews WHERE id = ${id}`))[0]!.sampled,
+        );
+      }
+      expect(sampled).toEqual([true, true, false]);
+    } finally {
+      await sql`UPDATE projects SET settings = JSON_MODIFY(settings, '$.review', NULL)
+        WHERE id = ${project}`.execute(t.owner);
+    }
+  });
 });
 
 /** Fraud-risk score (ADR 0001): the nightly recompute and the queue ordered by risk. */
@@ -791,6 +868,54 @@ describe.skipIf(!configured)('SQL Server: fraud-risk score', () => {
     expect(f.farFromAddress.metres).toBeGreaterThan(5000);
     expect(f.farFromAddress.metres).toBeLessThan(7000);
     expect(f.risk).toBe(30);
+  });
+
+  it("compares a submission's answers with the same interviewer's latest interviews", async () => {
+    const answersOf = (changes: Record<string, unknown>) => ({
+      ...Object.fromEntries(Array.from({ length: 20 }, (_, k) => [`Q${k + 1}`, (k % 3) + 1])),
+      ...changes,
+    });
+    const items = Array.from({ length: 20 }, (_, k) => ({
+      kind: 'question',
+      id: `Q${k + 1}`,
+      name: `Q${k + 1}`,
+      type: 'single',
+      text: { es: '?' },
+      options: [1, 2, 3].map((code) => ({ code, label: { es: String(code) } })),
+    }));
+    const compiled = compile(
+      Questionnaire.parse({
+        id: 'DUP',
+        title: { es: 'Dup' },
+        defaultLanguage: 'es',
+        languages: ['es'],
+        sections: [{ id: 'S', title: { es: 'S' }, items }],
+      }),
+    );
+    const copy = await submitted(null, 3);
+    const other = await submitted(null, 2);
+    await exec(
+      sql`UPDATE interviews SET answers = ${JSON.stringify(answersOf({ Q1: 3 }))} WHERE id = ${copy}`,
+    );
+    // Another interviewer's identical interview is not compared.
+    await exec(sql`UPDATE interviews SET answers = ${JSON.stringify(answersOf({}))},
+        interviewer_id = ${(await createUser(t.owner, tenant.id, [{ role: 'interviewer', projectId: project }])).id}
+      WHERE id = ${other}`);
+    const risk = RiskSettings.parse({});
+    const found = await t.app
+      .get<ReviewRepo>(REVIEW_REPO)
+      .inTenant(tenant.id, (tx) =>
+        t.app
+          .get(ReviewRisk)
+          .nearDuplicateOf(
+            tx,
+            { id: randomUUID(), interviewerId: iUser.id, versionId: version },
+            compiled,
+            answersOf({}),
+            risk,
+          ),
+      );
+    expect(found).toEqual({ percent: 95, of: 20, interview: copy });
   });
 
   it('leaves imprecise fixes out, and flags an interview that ended far from where it started', async () => {

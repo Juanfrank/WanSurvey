@@ -142,6 +142,12 @@ export const RiskSettings = z.object({
    * accuracy) is flagged; null: not checked.
    */
   movedMetres: z.number().int().min(50).max(100_000).nullable().default(500),
+  /**
+   * An interview whose answers match one of the same interviewer's other interviews (same
+   * questionnaire version) on more than this share (%) of the questions is a near duplicate
+   * (Kuriakose and Robbins: 85); 100: not checked.
+   */
+  nearDuplicatePercent: z.number().int().min(50).max(100).default(85),
   weights: z
     .object({
       speeding: z.number().int().min(0).max(100).default(30),
@@ -150,6 +156,7 @@ export const RiskSettings = z.object({
       positionCluster: z.number().int().min(0).max(100).default(35),
       farFromAddress: z.number().int().min(0).max(100).default(30),
       positionMoved: z.number().int().min(0).max(100).default(20),
+      nearDuplicate: z.number().int().min(0).max(100).default(35),
     })
     .prefault({}),
 });
@@ -159,8 +166,20 @@ export const ReviewSettings = z.object({
   risk: RiskSettings.default(RiskSettings.parse({})),
   /** Share of each interviewer's completes picked at random for review (R2). */
   samplePercent: z.number().int().min(0).max(100).default(10),
+  /**
+   * Interviews of each interviewer in the review sample at least: their first submissions
+   * join it until they have this many there, so nobody goes unreviewed because the random
+   * share missed their few interviews; 0: the random share only.
+   */
+  sampleMinPerInterviewer: z.number().int().min(0).max(100).default(2),
   /** Faster than this per answered question is flagged as speeding. */
   speedingMsPerQuestion: z.number().int().min(0).max(600_000).default(1500),
+  /**
+   * A complete interview shorter than this share (%) of the median length of the same version
+   * and mode is flagged as speeding, once there are enough completes to compare with (the
+   * time per question above counts until then, and for other results); 0: only the time per question.
+   */
+  speedingMedianPercent: z.number().int().min(0).max(100).default(40),
   /** The same answer on at least this many grid rows (or consecutive items) is straight-lining. */
   straightlineMinItems: z.number().int().min(2).max(100).default(5),
   /** A rejected interview sends its case back to be interviewed again. */

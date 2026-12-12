@@ -1,4 +1,10 @@
-import { must, type RiskSettings } from '@wansurvey/schema';
+import {
+  isAnswered,
+  isSpecial,
+  stableStringify,
+  type CompiledQuestionnaire,
+} from '@wansurvey/logic';
+import { must, type Question, type RiskSettings } from '@wansurvey/schema';
 import type { Flags } from './flags.js';
 import { baseName } from '../common/text.js';
 
@@ -140,6 +146,101 @@ export function positionMoved(
   return metres > cfg.movedMetres ? { metres } : undefined;
 }
 
+/**
+ * Near duplicates (Kuriakose and Robbins 2016) need enough questions to compare: with a few,
+ * honest respondents of one area agree on most of them by chance.
+ */
+export const MIN_COMPARED = 20;
+
+/** Question types whose answers are compared: closed answers, not texts, dates or times. */
+const COMPARED = new Set<Question['type']>([
+  'single',
+  'multi',
+  'numeric',
+  'grid',
+  'ranking',
+  'scale',
+  'yesno',
+]);
+
+/**
+ * An interview's answers as the near-duplicate check compares them: one entry per answered
+ * question (per row in rosters, per row of a grid), its value written canonically. Personal
+ * questions and open answers are left out.
+ */
+export function answerLeaves(
+  compiled: CompiledQuestionnaire,
+  answers: Record<string, unknown>,
+): Map<string, string> {
+  const types = new Map<string, Question['type']>();
+  const rosters = new Set<string>();
+  for (const n of compiled.nodes) {
+    const def = n.def as { name?: string };
+    if (!def.name) continue;
+    if (n.kind === 'roster') rosters.add(def.name);
+    if (
+      n.kind === 'question' &&
+      COMPARED.has((n.def as Question).type) &&
+      !(n.def as Question).personal
+    )
+      types.set(def.name, (n.def as Question).type);
+  }
+  const out = new Map<string, string>();
+  const walk = (level: Record<string, unknown>, prefix: string) => {
+    for (const [k, v] of Object.entries(level)) {
+      if (rosters.has(k) && Array.isArray(v)) {
+        v.forEach((row, i) => {
+          if (row && typeof row === 'object')
+            walk(row as Record<string, unknown>, `${prefix}${k}[${i + 1}].`);
+        });
+        continue;
+      }
+      const type = types.get(k);
+      if (!type || !isAnswered(v)) continue;
+      if (type === 'grid' && v && typeof v === 'object' && !Array.isArray(v) && !isSpecial(v)) {
+        for (const [row, code] of Object.entries(v as Record<string, unknown>))
+          if (isAnswered(code)) out.set(`${prefix}${k}.${row}`, stableStringify(code));
+        continue;
+      }
+      out.set(prefix + k, stableStringify(v));
+    }
+  };
+  walk(answers, '');
+  return out;
+}
+
+/**
+ * The highest share of matching answers between this interview and any of `others` (the same
+ * interviewer's): of the questions answered in either, those with the same answer in both.
+ * Reported above `nearDuplicatePercent` only, and only over `MIN_COMPARED` questions or more.
+ */
+export function nearDuplicate(
+  mine: Map<string, string>,
+  others: { id: string; leaves: Map<string, string> }[],
+  cfg: Pick<RiskSettings, 'nearDuplicatePercent'>,
+): Flags['nearDuplicate'] | undefined {
+  if (cfg.nearDuplicatePercent >= 100) return undefined;
+  let best: { same: number; of: number; interview: string } | undefined;
+  for (const o of others) {
+    let of = mine.size;
+    let same = 0;
+    for (const [k, v] of o.leaves) {
+      const m = mine.get(k);
+      if (m === undefined) of++;
+      else if (m === v) same++;
+    }
+    if (of < MIN_COMPARED) continue;
+    if (!best || same * best.of > best.same * of) best = { same, of, interview: o.id };
+  }
+  if (!best || best.same * 100 <= cfg.nearDuplicatePercent * best.of) return undefined;
+  return {
+    // One decimal, cut rather than rounded: 85.04% shows as 85.0, never as a 85 it is above.
+    percent: Math.floor((best.same * 1000) / best.of) / 10,
+    of: best.of,
+    interview: best.interview,
+  };
+}
+
 /** The flags that count as fraud signals, with the weight each adds. */
 export function riskOf(flags: Flags, weights: RiskSettings['weights']): number {
   let r = 0;
@@ -149,5 +250,6 @@ export function riskOf(flags: Flags, weights: RiskSettings['weights']): number {
   if (flags.positionCluster) r += weights.positionCluster;
   if (flags.farFromAddress) r += weights.farFromAddress;
   if (flags.positionMoved) r += weights.positionMoved;
+  if (flags.nearDuplicate) r += weights.nearDuplicate;
   return r;
 }

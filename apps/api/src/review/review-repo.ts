@@ -10,6 +10,7 @@ import { instant } from '../db/mssql/instant.js';
 import { MssqlInterviewsTx, type InterviewsTx } from '../interviews/interviews-repo.js';
 import { InterviewsStore } from '../interviews/interviews-store.mssql.js';
 import { REVIEW_DEVICE, ReviewStore } from './review-store.mssql.js';
+import type { DurationMedian } from './flags.js';
 import { low } from '../common/text.js';
 
 /**
@@ -94,6 +95,22 @@ export interface ReviewTx extends InterviewsTx {
     excludeId: string,
     interviews: number,
   ): Promise<{ key: string; ms: number }[]>;
+  /** The answers of an interviewer's latest `interviews` counted interviews of a version. */
+  interviewerAnswers(
+    versionId: string,
+    interviewerId: string,
+    excludeId: string,
+    interviews: number,
+  ): Promise<{ id: string; answers: Record<string, unknown> }[]>;
+  /** How many of an interviewer's other submitted interviews of a project are in the review sample. */
+  sampledCount(projectId: string, interviewerId: string, excludeId: string): Promise<number>;
+  /** The median active time of the latest `interviews` counted completes of a version and mode. */
+  durationMedian(
+    versionId: string,
+    mode: string,
+    excludeId: string,
+    interviews: number,
+  ): Promise<DurationMedian>;
   /** Start fixes no worse than `maxAccuracy` metres (or without a reported accuracy). */
   interviewerPositions(
     projectId: string,
@@ -251,6 +268,20 @@ export class MssqlReviewTx extends MssqlInterviewsTx implements ReviewTx {
 
   dwellSample(versionId: string, excludeId: string, interviews: number) {
     return this.review.dwellSample(this.tx, versionId, excludeId, interviews);
+  }
+  interviewerAnswers(
+    versionId: string,
+    interviewerId: string,
+    excludeId: string,
+    interviews: number,
+  ) {
+    return this.review.interviewerAnswers(this.tx, versionId, interviewerId, excludeId, interviews);
+  }
+  sampledCount(projectId: string, interviewerId: string, excludeId: string) {
+    return this.review.sampledCount(this.tx, projectId, interviewerId, excludeId);
+  }
+  durationMedian(versionId: string, mode: string, excludeId: string, interviews: number) {
+    return this.review.durationMedian(this.tx, versionId, mode, excludeId, interviews);
   }
   interviewerPositions(
     projectId: string,
