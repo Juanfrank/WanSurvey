@@ -261,6 +261,32 @@ export const CleaningSettings = z.object({
 });
 export type CleaningSettings = z.infer<typeof CleaningSettings>;
 
+/**
+ * How interviews and cases are classified for the AAPOR outcome rates (`finalDisposition`,
+ * `interviewOutcome`) and the rates report.
+ */
+export const OutcomeSettings = z
+  .object({
+    /**
+     * An interview that reached its end with at least this share of its applicable questions
+     * answered is complete (1.1).
+     */
+    completeShare: z.number().min(0.01).max(1).default(0.8),
+    /** With at least this share it is partial (1.2); below it, a break-off (2.12). */
+    partialShare: z.number().min(0).max(1).default(0.5),
+    /**
+     * e: the share of the cases of unknown eligibility (3.x) estimated to be eligible, for RR3,
+     * RR4, REF2 and CON2. Null: estimated from the resolved cases, eligible / (eligible +
+     * not eligible).
+     */
+    eligibilityRate: z.number().min(0).max(1).nullable().default(null),
+  })
+  .refine((o) => o.partialShare <= o.completeShare, {
+    message: 'The partial threshold cannot be above the complete one',
+    path: ['partialShare'],
+  });
+export type OutcomeSettings = z.infer<typeof OutcomeSettings>;
+
 export const RetentionSettings = z.object({
   /**
    * Days after a case is finished (or withdrawn) when its personal data is removed: personal
@@ -332,6 +358,8 @@ export const ProjectSettings = z.object({
   fieldwork: FieldworkSettings.default(FieldworkSettings.parse({})),
   /** Personal data retention (slice 13). */
   retention: RetentionSettings.default(RetentionSettings.parse({})),
+  /** Thresholds of complete and partial interviews, and the eligibility rate of the outcome rates. */
+  outcomes: OutcomeSettings.default(OutcomeSettings.parse({})),
   /** Interviewer keyboard shortcuts (slice 13). */
   shortcuts: ShortcutSettings.default(DEFAULT_SHORTCUTS),
   /** The setup wizard's confirmations and skipped steps (ADR 0003). */

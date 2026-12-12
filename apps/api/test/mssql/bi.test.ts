@@ -549,6 +549,40 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: analysis model (bi)', () => {
     }
   });
 
+  it('gives each case its AAPOR code and group, whether it is final, and how it closed', async () => {
+    const [refused, open] = [randomUUID(), randomUUID()];
+    await owner(async (db) => {
+      await sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status, disposition, closure)
+        VALUES (${refused}, ${a.id}, ${a.project}, 'AAPOR-1', '{}', 'finalised', 'REFUSAL', 'expired'),
+               (${open}, ${a.id}, ${a.project}, 'AAPOR-2', '{}', 'assigned', 'CALLBACK', NULL)`.execute(
+        db,
+      );
+      await sql`EXEC bi_refrescar_dimensiones`.execute(db);
+    });
+    const got = await rows<Record<string, unknown>>(
+      sql`SELECT caso_codigo, caso_resultado, resultado_aapor, resultado_grupo, resultado_final, cierre
+          FROM bi_lector_dim_caso WHERE caso_codigo LIKE 'AAPOR-%' ORDER BY caso_codigo`,
+    );
+    expect(got).toEqual([
+      {
+        caso_codigo: 'AAPOR-1',
+        caso_resultado: 'REFUSAL',
+        resultado_aapor: '2.11',
+        resultado_grupo: 'eligible_non_interview',
+        resultado_final: true,
+        cierre: 'expired',
+      },
+      {
+        caso_codigo: 'AAPOR-2',
+        caso_resultado: 'CALLBACK',
+        resultado_aapor: '2.21',
+        resultado_grupo: 'eligible_non_interview',
+        resultado_final: false,
+        cierre: null,
+      },
+    ]);
+  });
+
   it('lets the application refresh one table at a time but read nothing in bi', async () => {
     await app.db.transaction().execute(async (tx) => {
       await sql`EXEC bi_refrescar_vista ${'dim_fila'}`.execute(tx);

@@ -347,7 +347,7 @@ describe.skipIf(!configured)('SQL Server: closing a project', () => {
     await q`UPDATE tenants SET role_permissions = ${JSON.stringify({ supervisor })} WHERE id = ${tenant.id}`;
     try {
       const c = await newCase(t.owner, tenant.id, project, { status: 'finalised' });
-      await q`UPDATE cases SET disposition = 'EXPIRED' WHERE id = ${c}`;
+      await q`UPDATE cases SET disposition = 'EXPIRED', closure = 'expired' WHERE id = ${c}`;
       const url = `/projects/${project}/cases/${c}`;
       expect((await get(sup, url)).body.canReopen).toBe(false);
       expect((await get(pm, url)).body.canReopen).toBe(true);

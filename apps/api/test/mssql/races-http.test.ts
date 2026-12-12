@@ -600,7 +600,9 @@ describe.skipIf(!configured)('SQL Server: races in the field over HTTP', () => {
   it('reopens an expired case once when two managers reopen it at once', async () => {
     const p = await project([{ role: 'project_manager', n: 2 }]);
     const caseId = await newCase(t.owner, tenant.id, p.id, { status: 'finalised' });
-    await sql`UPDATE cases SET disposition = 'EXPIRED' WHERE id = ${caseId}`.execute(t.owner);
+    await sql`UPDATE cases SET disposition = 'EXPIRED', closure = 'expired' WHERE id = ${caseId}`.execute(
+      t.owner,
+    );
     const res = await Promise.all(
       Array.from({ length: 10 }, (_, i) =>
         patch(p.people.project_manager![i % 2]!.session, `/projects/${p.id}/cases/${caseId}`, {

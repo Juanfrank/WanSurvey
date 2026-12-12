@@ -26,6 +26,7 @@ type CaseCols = Pick<
   | 'inclusion_prob'
   | 'base_weight'
   | 'next_contact_at'
+  | 'closure'
 >;
 
 /**
@@ -54,6 +55,7 @@ function caseCore(r: CaseCols) {
     inclusionProb: r.inclusion_prob,
     baseWeight: r.base_weight,
     nextContactAt: r.next_contact_at,
+    closure: r.closure,
   };
 }
 
@@ -82,6 +84,8 @@ export interface CaseRowView {
   dueAt: Date | null;
   /** When the case is due for a callback or appointment, if it is. */
   nextContactAt: Date | null;
+  /** How the case closed without a result of its own (see `CaseFull.closure`). */
+  closure: string | null;
   /** An interview of the case was sent back to its interviewer for corrections. */
   returned: boolean;
   /**
@@ -124,6 +128,12 @@ export interface CaseFull {
   substituteFor: string | null;
   inclusionProb: number | null;
   baseWeight: number | null;
+  /**
+   * How the case was closed when no result of its own closed it (0050): its deadline passed
+   * (`expired`), its questionnaire was completed (`fieldwork_closed`) or its call attempts ran
+   * out (`attempts_exhausted`). Its disposition is then the final one of its history.
+   */
+  closure: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

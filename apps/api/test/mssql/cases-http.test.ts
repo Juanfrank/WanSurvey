@@ -761,10 +761,11 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
     const ids = spec.map(() => randomUUID());
     for (const [i, c] of spec.entries())
       await sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status, assigned_to,
-          assigned_at, attempts, disposition, next_contact_at)
+          assigned_at, attempts, disposition, closure, next_contact_at)
         VALUES (${ids[i]!}, ${tenant.id}, ${other}, ${'F' + i}, '{}', ${c.status}, ${c.who},
           CAST(${c.at} AS datetimeoffset(3)), ${c.attempts},
           ${c.status === 'finalised' ? 'NON_CONTACT' : null},
+          ${c.status === 'finalised' ? 'attempts_exhausted' : null},
           ${i === 0 ? sql`DATEADD(hour, 2, SYSDATETIMEOFFSET())` : null})`.execute(t.owner);
     await sql`INSERT INTO call_attempts (id, tenant_id, project_id, case_id, interviewer_id, started_at)
       VALUES (${randomUUID()}, ${tenant.id}, ${other}, ${ids[0]!}, ${iv3.id}, SYSDATETIMEOFFSET())`.execute(

@@ -14,7 +14,13 @@ import {
   type CompiledQuestionnaire,
   type InterviewOptions,
 } from '@wansurvey/logic';
-import { contactChannelOf, must, type Mode, type ProjectSettings } from '@wansurvey/schema';
+import {
+  contactChannelOf,
+  interviewOutcome,
+  must,
+  type Mode,
+  type ProjectSettings,
+} from '@wansurvey/schema';
 import { AuditService } from '../audit/audit.service.js';
 import { maskContact, maskSample } from '../cases/case-logic.js';
 import { CasesService } from '../cases/cases.service.js';
@@ -408,7 +414,18 @@ export class InterviewsService {
         missing: check.missing.slice(0, 50),
         offPathAnswers: check.offPathAnswers.slice(0, 50),
       });
-    const disposition = status.disposition ?? 'COMPLETE';
+    // Reaching the end makes it complete only with enough of it answered (AAPOR: complete,
+    // partial or break-off by the project's thresholds); an end the questionnaire gives its own
+    // result (screened out, quota full) keeps it.
+    const reached = status.disposition ?? 'COMPLETE';
+    const disposition =
+      reached === 'COMPLETE'
+        ? interviewOutcome(
+            session.completeness(),
+            (await this.cases.settings(t, row.projectId)).outcomes,
+            true,
+          )
+        : reached;
     const extra = {};
     for (const c of this.contributors) Object.assign(extra, await c(t, row));
     const done = await t.markSubmitted(row.id, {
@@ -441,6 +458,37 @@ export class InterviewsService {
         userAgent: writer.respondent.userAgent,
       });
     return { status: done.status, disposition };
+  }
+
+  /**
+   * The outcome of the interview as it stands: the result its questionnaire ended it with
+   * (screened out, quota full), or complete, partial or break-off by the share of the applicable
+   * questions answered on its path and the project's thresholds (`interviewOutcome`). One that
+   * has not reached its end is at most partial.
+   */
+  async outcomeOf(t: InterviewsTx, row: InterviewRow, settings?: ProjectSettings) {
+    const compiled = await this.compiledOf(t, row.questionnaireVersionId);
+    const session = createInterview(compiled, {
+      ...this.engineOptions(row),
+      state: row.state as InterviewOptions['state'],
+    });
+    const status = session.status();
+    if (status.disposition && status.disposition !== 'COMPLETE') return status.disposition;
+    const outcomes = (settings ?? (await this.cases.settings(t, row.projectId))).outcomes;
+    return interviewOutcome(session.completeness(), outcomes, status.state !== 'in_progress');
+  }
+
+  /**
+   * Ends an interview in progress that will not go on (the respondent hung up, or left the web
+   * survey and the case closed): broken off, with its outcome (`outcomeOf`). Returns the outcome,
+   * or null when it was no longer in progress.
+   */
+  async breakOff(t: InterviewsTx, id: string, now: Date, settings?: ProjectSettings) {
+    const row = await t.interview(id, true);
+    if (!row || row.status !== 'in_progress') return null;
+    const disposition = await this.outcomeOf(t, row, settings);
+    await t.breakOff(row.id, disposition, now);
+    return disposition;
   }
 
   /**

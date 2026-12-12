@@ -62,6 +62,8 @@ export interface CasePatch {
   queuePinUserId?: string | null;
   disposition?: string | null;
   status?: string;
+  /** How the case closed without a result of its own (`attempts_exhausted`). */
+  closure?: string;
   updatedAt?: Date;
 }
 
@@ -129,7 +131,6 @@ export interface CatiTx extends InterviewsTx {
     userId: string,
     since: Date,
   ): Promise<{ calls: number; contacts: number; completes: number; talkMs: number }>;
-  breakOff(interviewId: string, disposition: string, now: Date): Promise<void>;
   /** Ends the call of the interview with its disposition and frees the case. */
   closeCallOfInterview(interview: InterviewRow, disposition: string): Promise<void>;
   /** Releases the caller's lock on a case. */
@@ -314,6 +315,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
         ...(p.queuePinUserId !== undefined ? { queue_pin_user_id: p.queuePinUserId } : {}),
         ...(p.disposition !== undefined ? { disposition: p.disposition } : {}),
         ...(p.status ? { status: p.status } : {}),
+        ...(p.closure ? { closure: p.closure } : {}),
         updated_at: p.updatedAt ? instant(p.updatedAt) : ksql<Date>`SYSDATETIMEOFFSET()`,
       })
       .where('id', '=', id)
@@ -472,20 +474,6 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       completes: Number(r?.completes ?? 0),
       talkMs: Number(r?.talk_ms ?? 0),
     };
-  }
-
-  async breakOff(interviewId: string, disposition: string, now: Date) {
-    await this.tx
-      .updateTable('interviews')
-      .set({
-        status: 'broken_off',
-        disposition,
-        ended_at: instant(now),
-        updated_at: instant(now),
-      })
-      .where('id', '=', interviewId)
-      .where('status', '=', 'in_progress')
-      .execute();
   }
 
   async closeCallOfInterview(row: InterviewRow, disposition: string) {

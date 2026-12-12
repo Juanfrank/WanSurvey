@@ -806,3 +806,41 @@ describe('quotas on computed variables and sample fields', () => {
     expect(open(1).endState()).toBeNull();
   });
 });
+
+describe('completeness (AAPOR complete / partial / break-off)', () => {
+  const c = compile(
+    q([
+      single('A'),
+      // Only asked when A is 1: skipped by the routing otherwise, so not applicable.
+      num('B', { showIf: 'A == 1' }),
+      num('C', { required: false }),
+      num('D', { required: false }),
+    ]),
+  );
+
+  it('counts the questions on the path and those answered', () => {
+    const s = createInterview(c, { mode: 'CAWI' });
+    expect(s.completeness()).toEqual({ applicable: 3, answered: 0 });
+    s.setAnswer('A', 1);
+    expect(s.completeness()).toEqual({ applicable: 4, answered: 1 });
+    s.setAnswer('B', 3);
+    expect(s.completeness()).toEqual({ applicable: 4, answered: 2 });
+    s.setAnswer('A', 2);
+    // B left the path with the routing: neither applicable nor answered any more.
+    expect(s.completeness()).toEqual({ applicable: 3, answered: 1 });
+  });
+
+  it('counts "don\'t know" as answered, a refusal as not, and "not applicable" as neither', () => {
+    const s = createInterview(c, { mode: 'CATI' });
+    s.setAnswer('A', 2);
+    s.setSpecial('C', 'DK');
+    s.setSpecial('D', 'RF');
+    expect(s.completeness()).toEqual({ applicable: 3, answered: 2 });
+    // NA is never offered: the routing writes it, as a stored answer.
+    const na = createInterview(c, {
+      mode: 'CATI',
+      state: { answers: { A: 2, C: { $special: 'DK' }, D: { $special: 'NA' } } },
+    });
+    expect(na.completeness()).toEqual({ applicable: 2, answered: 2 });
+  });
+});

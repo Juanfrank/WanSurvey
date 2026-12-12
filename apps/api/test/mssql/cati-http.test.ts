@@ -66,10 +66,10 @@ describe.skipIf(!configured)('SQL Server: telephone interviewing over HTTP', () 
     ((await q.execute(t.owner)) as { rows: Record<string, unknown>[] }).rows;
 
   /** A project of its own per test, with all-day calling hours unless given. */
-  async function setup(cati: object = {}) {
+  async function setup(cati: object = {}, def: object = definition) {
     const project = await createProject(t.owner, tenant.id);
     const qid = await createQuestionnaire(t.owner, tenant.id, project, {
-      definition,
+      definition: def,
       publish: true,
     });
     const hours = (h: object) =>
@@ -411,6 +411,101 @@ describe.skipIf(!configured)('SQL Server: telephone interviewing over HTTP', () 
       status: 'broken_off',
       exit_reason: 'no_time',
       exit_note: 'Dijo que tenía que salir',
+    });
+  });
+
+  it('closes cases with the AAPOR final disposition: interrupted interviews classified, attempts run out', async () => {
+    // Four questions: three answered is 75 %, partial (an interview that stopped is never
+    // complete); one is 25 %, a break-off.
+    const num = (id: string) => ({
+      kind: 'question',
+      id,
+      name: id,
+      type: 'numeric',
+      text: { es: id },
+    });
+    const four = {
+      ...definition,
+      id: 'FOUR',
+      sections: [{ id: 'S', title: { es: 'S' }, items: ['Q1', 'Q2', 'Q3', 'Q4'].map(num) }],
+    };
+    const { project, qid, users, sessions, newCase: mk } = await setup({}, four);
+    const [u] = users;
+    const [me] = sessions;
+    const answer = async (answers: Record<string, number>) => {
+      const a = await post(me!, `/projects/${project}/cati/next`);
+      const att = a.body.attempt.id as string;
+      await post(me!, `/cati/attempts/${att}/outcome`, {
+        outcome: 'answered',
+        interview: { id: randomUUID(), deviceId: 'device-phone-0001', questionnaireId: qid },
+      }).expect(200);
+      await sql`UPDATE interviews SET state = ${JSON.stringify({ answers })}
+        WHERE id = (SELECT interview_id FROM call_attempts WHERE id = ${att})`.execute(t.owner);
+      return { att, caseId: a.body.case.id as string };
+    };
+    // A call now, whatever retry the last one booked.
+    const call = async (outcome: string) => {
+      await sql`UPDATE cases SET next_contact_at = NULL WHERE project_id = ${project}`.execute(
+        t.owner,
+      );
+      const a = await post(me!, `/projects/${project}/cati/next`);
+      expect(a.body.attempt, JSON.stringify(a.body)).toBeDefined();
+      return post(me!, `/cati/attempts/${a.body.attempt.id}/outcome`, { outcome });
+    };
+    const state = async (caseId: string) => {
+      const [c] = await rows(
+        sql`SELECT c.status, c.disposition, c.closure,
+              (SELECT TOP 1 CONCAT(i.status, '/', i.disposition) FROM interviews i WHERE i.case_id = c.id) AS interview
+            FROM cases c WHERE c.id = ${caseId}`,
+      );
+      return c;
+    };
+
+    // Hung up three questions in, refusing: a partial interview, for the call and the case.
+    await mk(u!.id);
+    const partial = await answer({ Q1: 1, Q2: 2, Q3: 3 });
+    const refused = await post(me!, `/cati/attempts/${partial.att}/outcome`, {
+      outcome: 'refusal',
+    });
+    expect(refused.body).toMatchObject({ disposition: 'PARTIAL', final: true });
+    expect(await state(partial.caseId)).toMatchObject({
+      status: 'finalised',
+      disposition: 'PARTIAL',
+      closure: null,
+      interview: 'broken_off/PARTIAL',
+    });
+    const [call1] = await rows(
+      sql`SELECT disposition FROM call_attempts WHERE id = ${partial.att}`,
+    );
+    expect(call1!.disposition).toBe('PARTIAL');
+
+    // One question in, asked to call back, then nobody answers until the attempts run out: the
+    // interview left open is a break-off, and it beats the no-answers.
+    await mk(u!.id);
+    const brief = await answer({ Q1: 1 });
+    await post(me!, `/cati/attempts/${brief.att}/outcome`, {
+      outcome: 'callback',
+      callbackAt: new Date(Date.now() + 60_000).toISOString(),
+    }).expect(200);
+    expect((await call('no_answer')).body).toMatchObject({ final: false });
+    const last = await call('busy');
+    expect(last.body).toMatchObject({ disposition: 'BREAK_OFF', final: true });
+    expect(await state(brief.caseId)).toMatchObject({
+      status: 'finalised',
+      disposition: 'BREAK_OFF',
+      closure: 'attempts_exhausted',
+      interview: 'broken_off/BREAK_OFF',
+    });
+
+    // Nobody ever answers: unknown eligibility (3.13), not an eligible non-contact (2.20).
+    const silent = await mk(u!.id);
+    for (const o of ['no_answer', 'busy'])
+      expect((await call(o)).body).toMatchObject({ final: false });
+    expect((await call('no_answer')).body).toMatchObject({ disposition: 'NO_ANSWER', final: true });
+    expect(await state(silent)).toMatchObject({
+      status: 'finalised',
+      disposition: 'NO_ANSWER',
+      closure: 'attempts_exhausted',
     });
   });
 

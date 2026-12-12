@@ -204,6 +204,26 @@ export class InterviewSession {
     } as const;
   }
 
+  /**
+   * How much of the interview was answered, for the AAPOR complete / partial / break-off
+   * thresholds (`interviewOutcome` in @wansurvey/schema). Applicable: the questions on the path
+   * as the routing leaves it with the answers given (a skipped question is not applicable), less
+   * those answered "not applicable". Answered: with anything other than a refusal, so "don't
+   * know" counts (AAPOR: "answered with other than a refusal or no answer").
+   */
+  completeness(): { applicable: number; answered: number } {
+    let applicable = 0;
+    let answered = 0;
+    for (const e of this.st.path) {
+      if (e.kind !== 'question') continue;
+      const v = this.getAnswer(e.key);
+      if (isSpecial(v) && v.$special === 'NA') continue;
+      applicable++;
+      if (isAnswered(v) && !(isSpecial(v) && v.$special === 'RF')) answered++;
+    }
+    return { applicable, answered };
+  }
+
   // --- answering -----------------------------------------------------------
 
   setAnswer(
