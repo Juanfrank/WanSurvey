@@ -1,0 +1,20 @@
+name: Dependency review
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  # A pull request may not bring in a dependency (npm, pip, actions) with a known advisory of
+  # moderate severity or more, the threshold of `pnpm audit` in CI. It reads the dependency graph
+  # of the base and the head; nothing is installed.
+  review:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          # The result is in the job's summary; commenting would need pull-requests: write.
+          comment-summary-in-pr: never

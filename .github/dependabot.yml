@@ -53,3 +53,14 @@ updates:
     groups:
       images:
         patterns: ['*']
+
+  # The Python packages of the SPSS/Stata round-trip tests, pinned with their hashes.
+  - package-ecosystem: pip
+    directory: /packages/exporters/test
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      python:
+        patterns: ['*']

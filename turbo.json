@@ -9,6 +9,10 @@
     "typecheck": {
       "dependsOn": ["^build"]
     },
+    "test:coverage": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"]
+    },
     "test": {
       "dependsOn": ["^build"],
       "env": [

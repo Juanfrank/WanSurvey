@@ -139,7 +139,10 @@ pnpm --filter @wansurvey/api db:baseline`, and commit `apps/api/mssql/baseline.s
 5. When CI is green on that commit: `git tag -a vX.Y.Z -m "vX.Y.Z"` and `git push origin vX.Y.Z`.
 6. Publish the release on GitHub from the tag, with the text of
    `node scripts/release.mjs notes X.Y.Z` as its notes, and deploy the zip that CI built for that
-   commit ([`appservice-zip.md`](appservice-zip.md)).
+   commit ([`appservice-zip.md`](appservice-zip.md)). The tag's run (job **package**) attests the
+   zip's build provenance and its CycloneDX SBOM (`wansurvey-appservice.cdx.json`, in the same
+   artifact): attach both files to the release, so whoever deploys it can check them with
+   `gh attestation verify`.
 7. Update [`roadmap.md`](roadmap.md): what shipped leaves it (the CHANGELOG has it now), and
    _Now / Next / Later_ is looked at again.
 

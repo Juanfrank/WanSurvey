@@ -9,7 +9,9 @@ permissions:
   contents: read
 
 # Actions are pinned to a full commit SHA (a tag can be moved to other code); the comment names the
-# release, and Dependabot (.github/dependabot.yml) proposes updates.
+# release, and Dependabot (.github/dependabot.yml) proposes updates. No checkout keeps the token in
+# the clone's git config (`persist-credentials: false`): nothing here pushes, and a later step
+# (or a compromised dependency's script) cannot read it from there.
 
 jobs:
   check:
@@ -22,6 +24,7 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24.22.2, cache: pnpm }
@@ -42,10 +45,13 @@ jobs:
       - name: Respondent bundle budget
         run: pnpm --filter @wansurvey/web bundle-budget
       - run: pnpm typecheck
-      # SPSS/Stata files are read back with pyreadstat and pandas (round-trip tests).
+      # SPSS/Stata files are read back with pyreadstat and pandas (round-trip tests): every package
+      # pinned with its hashes, dependencies included, and wheels only (no build scripts run).
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: { python-version: '3.12' }
-      - run: pip install pyreadstat==1.2.8 pandas==2.2.3
+      - run: >-
+          pip install --require-hashes --only-binary=:all:
+          -r packages/exporters/test/requirements.txt
       - run: pnpm test
         env:
           TEST_REDIS_URL: redis://localhost:6379/2
@@ -57,6 +63,20 @@ jobs:
       # date to remove it.
       - name: Dependency audit
         run: pnpm audit --audit-level moderate
+
+  # Unit tests with coverage (V8) of apps/api and packages/*: each has thresholds a little under
+  # its numbers (`coverage.thresholds` in its vitest.config.ts), so coverage cannot drop unnoticed.
+  # Without Redis or pyreadstat, as when the thresholds were measured.
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 24.22.2, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:coverage
 
   # The integration API only grows within v1 (ADR 0001, docs/releasing.md): a pull request may not
   # remove or change what the base branch's document promises. `check` makes sure the committed
@@ -110,6 +130,7 @@ jobs:
           --health-interval 5s --health-retries 20 --health-start-period 20s
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24.22.2, cache: pnpm }
@@ -144,6 +165,7 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24.22.2, cache: pnpm }
@@ -162,13 +184,15 @@ jobs:
   # Service, started from a clean folder against a new database, and kept as an artifact to
   # upload (docs/appservice-zip.md). Only for what can be deployed (pushes to main, tags): a pull
   # request's code never becomes a downloadable package. Its SHA-256 is in the run summary, and
-  # its build provenance is attested (gh attestation verify <zip> -R <owner>/<repo>).
+  # its build provenance is attested (gh attestation verify <zip> -R <owner>/<repo>), as is its
+  # CycloneDX SBOM: what the zip holds, read from the zip itself (docs/releasing.md).
   package:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The attestation: an OIDC token to sign it (Sigstore) and the right to store it.
+      # The attestations (provenance and SBOM): an OIDC token to sign them (Sigstore) and the
+      # right to store them.
       id-token: write
       attestations: write
     services:
@@ -183,6 +207,7 @@ jobs:
           --health-interval 5s --health-retries 20 --health-start-period 20s
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24.22.2, cache: pnpm }
@@ -203,10 +228,28 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: out/wansurvey-appservice.zip
+      # The SBOM lists what is in the zip (the packages under node_modules, with their versions and
+      # licences), not the repository's development tools: the zip is unpacked and read by Syft.
+      - name: Unpack the zip for the SBOM
+        run: |
+          mkdir -p "$RUNNER_TEMP/zip"
+          unzip -q out/wansurvey-appservice.zip -d "$RUNNER_TEMP/zip"
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: ${{ runner.temp }}/zip
+          format: cyclonedx-json
+          output-file: out/wansurvey-appservice.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/wansurvey-appservice.zip
+          sbom-path: out/wansurvey-appservice.cdx.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wansurvey-appservice-${{ github.sha }}
           path: |
             out/wansurvey-appservice.zip
             out/wansurvey-appservice.zip.sha256
+            out/wansurvey-appservice.cdx.json
           retention-days: 30

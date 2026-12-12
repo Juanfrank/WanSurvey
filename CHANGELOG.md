@@ -17,6 +17,7 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Each App Service zip comes with its SBOM.** CI writes `wansurvey-appservice.cdx.json` (CycloneDX: every package in the zip, with its version and licence) next to the zip and attests it, as it attests the zip's provenance; check it with `gh attestation verify wansurvey-appservice.zip -R <owner>/<repo> --predicate-type https://cyclonedx.org/bom`.
 - **Integration API: errors are problem details (RFC 9457).** On `/api/v1/ext/v1` every error is now `application/problem+json` with `type`, `title`, `status` and `detail`, and keeps every member it had (`code`, `message`, `retryAfter`, `issues`), so a client that reads them keeps working. The app's own routes are unchanged. **Upgrade:** an integration that checks for `Content-Type: application/json` on an error should accept `application/problem+json` too.
 - **Integration API: every answer says the key's quota.** The `RateLimit-Policy: "key";q=600;w=60` and `RateLimit: "key";a=<left>;w=<seconds>` header fields (IETF draft 12, «RateLimit header fields for HTTP») tell a client how many requests are left of its minute, the 429 included, so it can slow down before it is refused.
 - **The integration API's contract is checked.** `apps/api/openapi.ext.json` describes the `ext/v1` routes alone (parameters, answers, errors); CI fails when it is not what the routes describe and, on a pull request, when `oasdiff breaking` finds a breaking change from the base branch's file.
