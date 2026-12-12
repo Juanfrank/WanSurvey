@@ -126,6 +126,27 @@ describe('answer controls', () => {
     expect(session.getAnswer('Q_RANK')).toEqual([1, 3, 2]);
   });
 
+  it('a scale of more than 7 points wraps on a narrow question; up to 7 stay in a row', () => {
+    const { q } = setup('CAWI');
+    // 0–10: one row from 34rem of question width, two rows of 6 from 18.375rem, else a list
+    // with the ends' words beside their points (container queries, which jsdom does not apply).
+    const nps = document.querySelector<HTMLElement>('[data-qkey="Q_NPS"] [data-scale]')!;
+    expect(nps.dataset.layout).toBe('responsive');
+    expect(nps.className).toContain('grid-cols-1');
+    expect(nps.className).toContain('@min-[18.375rem]:grid-cols-(--scale-two-rows)');
+    expect(nps.className).toContain('@min-[34rem]:grid-cols-(--scale-row)');
+    expect(nps.style.getPropertyValue('--scale-two-rows')).toBe('repeat(6, minmax(0, 1fr))');
+    expect(nps.style.getPropertyValue('--scale-row')).toBe('repeat(11, minmax(0, 1fr))');
+    const zero = q('Q_NPS').getByLabelText('0 – Nada probable').closest('label')!;
+    expect(zero.textContent).toBe('0Nada probable');
+    const likert = document.querySelector<HTMLElement>('[data-qkey="Q_LIKERT"] [data-scale]')!;
+    expect(likert.dataset.layout).toBe('row');
+    expect(likert.style.gridTemplateColumns).toBe('repeat(5, minmax(0, 1fr))');
+    expect(
+      q('Q_LIKERT').getByLabelText('1 – Muy en desacuerdo').closest('label')!.textContent,
+    ).toBe('1');
+  });
+
   it('ranking keeps the focus on the moved option and announces its new rank', async () => {
     const { user, q } = setup('CAWI');
     const up = () => q('Q_RANK').getByRole('button', { name: 'Move Empleo up' });

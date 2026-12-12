@@ -7,6 +7,11 @@ import { labelTexts } from './questions.js';
 
 /** Grid rows beyond which a grid tires respondents, and scrolls sideways on a phone. */
 export const MAX_GRID_ROWS = 7;
+/**
+ * Points beyond which a scale of buttons is hard to tell apart (0–10 is the usual longest) and
+ * takes several rows on a phone. A slider is not counted: it holds any number of points.
+ */
+export const MAX_SCALE_POINTS = 11;
 
 export const CONSENT_NAME = /consent|recontact|recontacto|autoriza/i;
 export const OTHER_LABEL = /^\s*(otro|otra|otros|otras|other|others)\b|especifi|specify/i;
@@ -20,7 +25,7 @@ export const JOINERS: Record<string, RegExp> = {
 
 /**
  * Warnings about the method rather than the logic: an order effect, an answer that cannot be
- * true, a forced answer, a grid too long for a phone, an "Other" with nowhere to write, a
+ * true, a forced answer, a grid too long for a phone, a scale with too many points, an "Other" with nowhere to write, a
  * double question.
  */
 export function checkMethod(model: Model, node: CompiledNode, add: (d: Diagnostic) => void) {
@@ -94,6 +99,19 @@ export function checkMethod(model: Model, node: CompiledNode, add: (d: Diagnosti
       'rows',
       { rows: gridRows, max: MAX_GRID_ROWS },
     );
+
+  // A scale of buttons with more points than people tell apart, which no phone shows in a row.
+  const scale = q.scale;
+  if (scale && scale.style !== 'slider' && scale.max > scale.min) {
+    const points = Math.floor((scale.max - scale.min) / (scale.step ?? 1)) + 1;
+    if (points > MAX_SCALE_POINTS)
+      warn(
+        'scale_too_many_points',
+        `Scale ${q.name} has ${points} points; more than ${MAX_SCALE_POINTS} are hard to tell apart and take several rows on a phone`,
+        'scale',
+        { points, max: MAX_SCALE_POINTS },
+      );
+  }
 
   // An "Other" option should ask what the other thing is.
   if (!q.answerSetId) {

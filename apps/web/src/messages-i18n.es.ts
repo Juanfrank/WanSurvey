@@ -80,6 +80,8 @@ export const messagesEs: typeof messagesEn = {
       '{{name}} es sensible y obligatoria, y en la web el encuestado no puede dejar de responder',
     grid_too_long:
       'La matriz {{name}} tiene {{rows}} filas; más de {{max}} cuesta responderlas en un teléfono',
+    scale_too_many_points:
+      'La escala {{name}} tiene {{points}} puntos; más de {{max}} cuesta distinguirlos y ocupan varias filas en un teléfono',
     other_without_specify:
       'La opción {{codes}} de {{name}} parece «Otro», pero no pide especificar',
     double_barreled: '{{name}} puede preguntar dos cosas a la vez (las une con «y» u «o»)',

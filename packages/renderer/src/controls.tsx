@@ -606,68 +606,121 @@ export function Scale(p: ControlProps & { scale: NonNullable<Question['scale']> 
   const points: number[] = [];
   for (let n = scale.min; n <= scale.max; n += scale.step ?? 1) points.push(n);
   const name = `${id}-scale`;
+  const layout = scaleLayout(points.length);
+  // On a narrow list the ends' words go with their points instead of under the row.
+  const endWords = (n: number) =>
+    layout.stacks && ((n === scale.min && minLabel) || (n === scale.max && maxLabel)) ? (
+      <span className="ml-2 hidden font-normal @max-[18.375rem]:inline" aria-hidden="true">
+        {n === scale.min ? minLabel : maxLabel}
+      </span>
+    ) : null;
   return (
     <Fieldset heading={p.heading} describedBy={p.describedBy}>
-      {/* One equal column per point across the whole width, so the ends line up with their labels. */}
-      <div
-        className="grid gap-1.5"
-        style={{ gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` }}
-        data-scale={scale.style}
-        data-palette={scale.palette}
-      >
-        {points.map((n) => {
-          const c = scaleColor(scale.palette, n, scale.min, scale.max);
-          const on = value === n;
-          return (
-            <label
-              key={n}
-              className={`relative flex ${p.touch ? 'h-12' : 'h-10 pointer-coarse:h-12'} min-w-0 cursor-pointer items-center justify-center rounded-md border font-medium tabular-nums has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus ${
-                c
-                  ? on
-                    ? 'ring-2 ring-offset-1 ring-slate-900'
-                    : ''
-                  : 'border-slate-300 bg-white has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-on-fill'
-              }`}
-              style={
-                c
-                  ? on
-                    ? { background: c.fill, borderColor: c.border, color: c.ink }
-                    : { background: c.tint, borderColor: c.border }
-                  : undefined
-              }
-            >
-              <input
-                type="radio"
-                name={name}
-                className="sr-only"
-                checked={on}
-                onChange={() => p.onChange(n)}
-                onClick={() => {
-                  if (on) p.onChange(null);
-                }}
-                data-code={String(n)}
-                aria-label={
-                  n === scale.min && minLabel
-                    ? `${n} – ${minLabel}`
-                    : n === scale.max && maxLabel
-                      ? `${n} – ${maxLabel}`
-                      : String(n)
+      <div className="@container">
+        {/* One equal column per point across the whole width, so the ends line up with their labels.
+          A scale of more than 7 points would leave each under 44 px on a phone (0–10: about
+          21 px at 320 px): it takes two rows where they fit, else one point under another. */}
+        <div
+          className={`grid gap-1.5 ${layout.className}`}
+          style={layout.style}
+          data-scale={scale.style}
+          data-palette={scale.palette}
+          data-layout={layout.stacks ? 'responsive' : 'row'}
+        >
+          {points.map((n) => {
+            const c = scaleColor(scale.palette, n, scale.min, scale.max);
+            const on = value === n;
+            return (
+              <label
+                key={n}
+                className={`relative flex ${p.touch ? 'h-12' : 'h-10 pointer-coarse:h-12'} min-w-0 cursor-pointer items-center justify-center rounded-md border font-medium tabular-nums has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus ${
+                  c
+                    ? on
+                      ? 'ring-2 ring-offset-1 ring-slate-900'
+                      : ''
+                    : 'border-slate-300 bg-white has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-600 has-[:checked]:text-on-fill'
+                }`}
+                style={
+                  c
+                    ? on
+                      ? { background: c.fill, borderColor: c.border, color: c.ink }
+                      : { background: c.tint, borderColor: c.border }
+                    : undefined
                 }
-              />
-              {n}
-            </label>
-          );
-        })}
-      </div>
-      {minLabel || maxLabel ? (
-        <div className="mt-1 flex justify-between gap-4 text-sm text-slate-600" aria-hidden="true">
-          <span>{minLabel}</span>
-          <span className="text-right">{maxLabel}</span>
+              >
+                <input
+                  type="radio"
+                  name={name}
+                  className="sr-only"
+                  checked={on}
+                  onChange={() => p.onChange(n)}
+                  onClick={() => {
+                    if (on) p.onChange(null);
+                  }}
+                  data-code={String(n)}
+                  aria-label={
+                    n === scale.min && minLabel
+                      ? `${n} – ${minLabel}`
+                      : n === scale.max && maxLabel
+                        ? `${n} – ${maxLabel}`
+                        : String(n)
+                  }
+                />
+                {n}
+                {endWords(n)}
+              </label>
+            );
+          })}
         </div>
-      ) : null}
+        {minLabel || maxLabel ? (
+          <div
+            className={`mt-1 flex justify-between gap-4 text-sm text-slate-600 ${layout.stacks ? '@max-[18.375rem]:hidden' : ''}`}
+            aria-hidden="true"
+          >
+            <span>{minLabel}</span>
+            <span className="text-right">{maxLabel}</span>
+          </div>
+        ) : null}
+      </div>
       {p.routes ? <ScaleRoutes points={points} routes={p.routes} /> : null}
     </Fieldset>
   );
+}
+
+/** Points a scale keeps in one row at any width (as many as fit a phone's at a squeeze). */
+export const SCALE_ROW_POINTS = 7;
+
+/**
+ * How a scale's points are laid out, by the width of the question (a container query, so the
+ * preview's phone frame shows what a phone does), never under 44 px a point (2.75rem, with
+ * 0.375rem between): up to 7 points, one row; up to 11 (0–10), one row from 34rem (11 points of
+ * 44 px), two rows from 18.375rem (6 columns of 44 px) and below that one point under another;
+ * more than 11, as many columns of 44 px as fit, row after row. The classes are written out in
+ * full for Tailwind to find them.
+ */
+export function scaleLayout(points: number): {
+  className: string;
+  style: Record<string, string>;
+  stacks: boolean;
+} {
+  const row = `repeat(${points}, minmax(0, 1fr))`;
+  if (points <= SCALE_ROW_POINTS)
+    return { className: '', style: { gridTemplateColumns: row }, stacks: false };
+  if (points <= 11)
+    return {
+      className:
+        'grid-cols-1 @min-[18.375rem]:grid-cols-(--scale-two-rows) @min-[34rem]:grid-cols-(--scale-row)',
+      style: {
+        '--scale-row': row,
+        '--scale-two-rows': `repeat(${Math.ceil(points / 2)}, minmax(0, 1fr))`,
+      },
+      stacks: true,
+    };
+  return {
+    className: 'grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))]',
+    style: {},
+    stacks: false,
+  };
 }
 
 /** Runs of scale points that lead to the same place: "0–6 → skips to D7 · 7–10 → next". */

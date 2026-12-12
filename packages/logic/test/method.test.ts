@@ -169,6 +169,27 @@ describe('methodological warnings (item 151)', () => {
     expect(diag(q([grid(8)], { modes: ['CATI'] }), 'grid_too_long')).toHaveLength(0);
   });
 
+  it('a scale of buttons with more than 11 points', () => {
+    const scale = (max: number, style: 'likert' | 'nps' | 'slider' = 'nps', step?: number) =>
+      ({
+        kind: 'question',
+        id: 'S',
+        name: 'S',
+        type: 'scale',
+        text: en('s'),
+        scale: { style, min: 0, max, ...(step ? { step } : {}) },
+      }) as ContainerItem;
+    expect(diag(q([scale(11)]), 'scale_too_many_points')[0]).toMatchObject({
+      severity: 'warning',
+      field: 'scale',
+      msg: { params: { name: 'S', points: 12, max: 11 } },
+    });
+    // 0–10, the usual longest, says nothing; nor a slider, nor a long range in wide steps.
+    expect(diag(q([scale(10)]), 'scale_too_many_points')).toHaveLength(0);
+    expect(diag(q([scale(100, 'slider')]), 'scale_too_many_points')).toHaveLength(0);
+    expect(diag(q([scale(100, 'likert', 10)]), 'scale_too_many_points')).toHaveLength(0);
+  });
+
   it('"Other" with nowhere to write', () => {
     const opts = (otherSpecify?: boolean) => [
       { code: 1, label: en('Bus') },

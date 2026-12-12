@@ -82,6 +82,8 @@ export const messagesEn = {
       '{{name}} is sensitive and required, and web respondents cannot decline to answer',
     grid_too_long:
       'Grid {{name}} has {{rows}} rows; more than {{max}} is hard to answer on a phone',
+    scale_too_many_points:
+      'Scale {{name}} has {{points}} points; more than {{max}} are hard to tell apart and take several rows on a phone',
     other_without_specify:
       'Option {{codes}} of {{name}} looks like "Other" but does not ask to specify',
     double_barreled: '{{name}} may ask two things at once (it joins them with "and" or "or")',

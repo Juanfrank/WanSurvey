@@ -110,3 +110,44 @@ test('an interviewer’s screen of every question type is accessible', async ({ 
     await next.click();
   }
 });
+
+/**
+ * The points of the 0–10 scale of the all-types sample, as the respondent's page lays them out,
+ * and the width of the question they follow (in rem).
+ */
+async function npsPoints(page: Page) {
+  const next = page.getByRole('button', { name: /Siguiente/ });
+  const nps = page.locator('[data-qkey="Q_NPS"]');
+  for (let n = 0; n < 40 && !(await nps.count()); n++) {
+    await answerPage(page);
+    await next.click();
+  }
+  await expect(nps).toBeVisible();
+  return nps.locator('[data-scale]').evaluate((grid) => ({
+    rem:
+      grid.parentElement!.clientWidth /
+      parseFloat(getComputedStyle(document.documentElement).fontSize),
+    points: [...grid.querySelectorAll('label')].map((l) => {
+      const r = l.getBoundingClientRect();
+      return { top: Math.round(r.top), width: r.width, height: r.height };
+    }),
+  }));
+}
+
+for (const width of [320, 390, 1280])
+  test(`a 0–10 scale keeps 44 px points at ${width} px`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 900 });
+    await openAllTypes(page, 'CAWI');
+    const { rem, points } = await npsPoints(page);
+    expect(points).toHaveLength(11);
+    // Every point is a target of at least 44 × 44 px (WCAG 2.5.5, as the rest of the page).
+    expect(points.filter((p) => p.width < 44 || p.height < 44)).toEqual([]);
+    // One row where 11 fit (34rem), two rows of 6 where 6 fit (18.375rem), else one under another.
+    const rows = rem >= 34 ? 1 : rem >= 18.375 ? 2 : 11;
+    expect(new Set(points.map((p) => p.top)).size).toBe(rows);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await expectAccessible(page);
+  });

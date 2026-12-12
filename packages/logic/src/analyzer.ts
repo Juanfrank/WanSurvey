@@ -12,7 +12,7 @@ import { checkQuotas } from './analyzer/quotas.js';
 import { checkPersonalBeforeNotice } from './analyzer/notice.js';
 
 export type { Diagnostic, AnalysisResult } from './analyzer/types.js';
-export { MAX_GRID_ROWS } from './analyzer/method.js';
+export { MAX_GRID_ROWS, MAX_SCALE_POINTS } from './analyzer/method.js';
 
 /** Publish-time static analysis. Publishing is blocked when any diagnostic is an error. */
 export function analyze(questionnaire: Questionnaire): AnalysisResult {
