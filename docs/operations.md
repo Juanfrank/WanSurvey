@@ -57,6 +57,8 @@ API and worker read the same environment (validated at start; see `apps/api/.env
 | `PUBLIC_URL`                                                         | Links in e-mails; the Microsoft redirect                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `MAILER`, `SMTP_URL`, `MAIL_FROM`, `MAIL_WEBHOOK_SECRET`             | E-mail and the bounce webhook                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `SESSION_IDLE_MINUTES`, `SESSION_ABSOLUTE_HOURS`, `LOGIN_RATE_LIMIT` | Session and login limits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `REAUTH_MAX_AGE_MINUTES`                                             | How recent a sign-in must be for a sensitive action (default 10; 1–1440): Microsoft sign-in settings, API keys, webhooks, roles, exports with personal answers. Older, the person signs in again (docs/security.md, "Signing in again for sensitive actions")                                                                                                                                                                                                                                                         |
+| `ENTRA_REQUIRE_MFA`, `ENTRA_AUTH_CONTEXT`                            | Who must bring Microsoft's proof of MFA: `admins` (owners and administrators, the default), `all` or `off`; and an optional authentication context (`c1`…`c99`) that WanSurvey asks Microsoft for and accepts as proof (docs/sso-entra.md, "Two-factor authentication")                                                                                                                                                                                                                                               |
 | `RATE_LIMIT_PER_IP`                                                  | Requests a minute from one address to each route, counted per route (default 5000): a ceiling against floods of one route. The ceiling over all routes together is the next one                                                                                                                                                                                                                                                                                                                                       |
 | `AUTH_FAILURES_PER_IP`                                               | Failed authentications a minute from one address (default 60; 0 off): session cookies that open no session and refused API keys. Past it 429 `TOO_MANY_REQUESTS` without asking the database; sessions and keys accepted lately go on (known to every instance with Redis)                                                                                                                                                                                                                                            |
 | `RATE_LIMIT_PER_IP_TOTAL`                                            | Requests a minute from one address over all routes (default 1200; 0 off), refused with 429 before the body is read. Raise it for a large office or call centre behind one public address (docs/concurrency.md)                                                                                                                                                                                                                                                                                                        |
@@ -250,6 +252,49 @@ With `READ_COMMITTED_SNAPSHOT` on, a read sees the last committed version of a r
 - A person asking for their data: open the case → **Personal data → Download what is held (JSON)**. Asking for erasure: **Erase personal data…** with the request reference. Both are in the audit log (`case.subject_exported`, `case.anonymised`). The audit log cannot be erased, so it keeps only a fingerprint of the reference (`noteSha256`, the SHA-256 of the text as typed, and `noteLength`): keep the reference in your own register of requests, where it can be matched. Likewise, a hand-written rule for assigning cases is kept there as the fields it reads, its length and its fingerprint (`filter.fields`, `filter.length`, `filter.sha256`), since it may quote a person's data.
 - Auditors: `GET /api/v1/audit-log/export?from=…&to=…[&action=…&actorUserId=…][&format=csv|jsonl]` downloads the activity log of a range (up to 366 days) as a stream. It needs the `audit.export` permission (owners by default; roles are configurable under Administration). Each export is recorded twice in the log (`audit.exported`, at the start and at the end with the row count).
 - Exports already downloaded are outside the system; erasure applies to what WanSurvey holds.
+
+## Incident response
+
+When an account, a device, an API key or a secret may be in someone else's hands. Write down what is done and when, as it is done: the times count for the notifications below.
+
+1. **Cut access.** For one person, an owner or administrator deactivates them on the Users page (their sessions end at once). For a whole organisation, or every organisation, end every session and revoke every API key from a shell of the API (App Service: SSH; Docker: `docker compose exec api`), in `apps/api`:
+
+   ```sh
+   node dist/auth/revoke-access.js --org <slug or id> --reason "INC-123: suspected key leak" --dry-run
+   node dist/auth/revoke-access.js --org <slug or id> --reason "INC-123: suspected key leak"
+   node dist/auth/revoke-access.js --all --reason "INC-123: …"
+   ```
+
+   It uses `DATABASE_URL` and prints, per organisation, the sessions and keys it ended (`--dry-run` only counts). Each organisation's audit log gets `auth.access_revoked` with the reason, the counts and the operator (`--operator`, else `$USER`). People sign in again, and Microsoft sign-in or a password with its code still works: reset the password of an account that may be known, or disable it in Entra. Integrations need new keys (`POST /api-keys`). Share links (`POST /projects/:id/share-links/:linkId/revoke`, or the project's Analysis page), open links and invitations to respondents are not touched: revoke those that leaked one by one. A person can end their own other sessions from the Account page.
+
+2. **Rotate what may have leaked.**
+   - `ENCRYPTION_KEY`: as in [Rotating the encryption key](#rotating-the-encryption-key) (the `crypto.rekey` job seals everything again under the new key); read its last paragraph about the index root.
+   - The deployment's `ENTRA_CLIENT_SECRET`, and an organisation's own Microsoft secret (saved on the Organisation page, `PUT /tenant/sso`): create a new one in Entra, save it, then delete the old one in Entra.
+   - Webhook secrets: `POST /webhooks/:id/rotate-secret` (the receiver gets the new one; the old one is honoured a short while).
+   - `MAIL_WEBHOOK_SECRET`, `SMS_WEBHOOK_SECRET`, `SMS_CONNECTION_STRING`, `SMTP_URL`'s password, the database passwords, `VAPID_PRIVATE_KEY` (a new pair makes every browser subscribe again) and Redis' password: in the provider or Key Vault, then restart API and worker.
+
+3. **Find out what happened.** The audit log (Administration → Audit, or as the database owner) holds sign-ins, failures, exports, downloads, role changes and revocations, with address and browser:
+
+   ```sql
+   -- Sign-ins and failures of one person, newest first
+   SELECT at, action, ip, user_agent, details FROM audit_log
+    WHERE tenant_id = @tenant AND actor_user_id = @user AND action LIKE 'auth.%' ORDER BY at DESC;
+   -- Everything from one address
+   SELECT at, tenant_id, actor_user_id, action, target_type, target_id FROM audit_log
+    WHERE ip = @ip ORDER BY at DESC;
+   -- Personal data that left or was seen: exports, downloads, data subject reports
+   SELECT at, actor_user_id, action, details FROM audit_log
+    WHERE tenant_id = @tenant AND action IN ('data.exported', 'data.downloaded', 'case.subject_exported', 'case.pii_viewed', 'audit.exported') AND at >= @since ORDER BY at;
+   -- API keys and webhooks created or changed
+   SELECT at, actor_user_id, action, target_id, details FROM audit_log
+    WHERE tenant_id = @tenant AND (action LIKE 'apikey.%' OR action LIKE 'webhook.%') AND at >= @since;
+   ```
+
+   The API's logs (see «Logs and `LOG_LEVEL`» below) add each request's route and status with its request id. Keep copies of both before the retention removes them.
+
+4. **Tell the people who must know.** The organisation's owners and its data protection officer at once: each organisation is the controller of its surveys' data, and the deployment's operator processes it on their behalf. Where personal data may have been read, changed or lost, the controller notifies the supervisory authority without undue delay and, where feasible, within 72 hours of becoming aware of it (GDPR art. 33, for data of people in the EU), and the people concerned when the risk to them is high (art. 34); Dominican law (Ley 172-13 on personal data) has the controller safeguard the data and answer for its security, so inform the people concerned and, where it applies, the regulator. The legal advice of the organisation decides; the operator gives them the facts: what, since when, whose data, what was done.
+
+5. **Afterwards.** Remove the `ENCRYPTION_KEY_PREVIOUS` once the rotation is complete, check that the keys and secrets replaced no longer work, and write down what to change so that it does not happen again.
 
 ## Monitoring
 
