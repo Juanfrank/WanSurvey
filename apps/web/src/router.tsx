@@ -143,6 +143,18 @@ const waitingRoute = createRoute({
   path: '/waiting',
   component: WaitingPage,
 });
+// The person's own account: where they are signed in.
+const accountRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/account',
+  component: lazyRouteComponent(() => import('./routes/AccountPage.js'), 'AccountPage'),
+});
+// Where Microsoft's sign-in again for a sensitive action comes back to, in its own window.
+const reauthDoneRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reauth-done',
+  component: lazyRouteComponent(() => import('./ui/reauth.js'), 'ReauthDonePage'),
+});
 // Administration: people and roles, teams, the organisation, the activity log.
 const adminRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -355,10 +367,12 @@ const routeTree = rootRoute.addChildren([
   unsubscribeRoute,
   shareRoute,
   setupRoute,
+  reauthDoneRoute,
   infoRoute.addChildren([aboutRoute, privacyRoute, termsRoute]),
   appRoute.addChildren([
     homeRoute,
     waitingRoute,
+    accountRoute,
     previewRoute,
     teamRoute,
     adminRoute.addChildren([

@@ -198,7 +198,7 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
       memberStatus: 'invited',
     });
     await admin`update users set name = email, first_name = null where id = ${user.id}`;
-    const claims = person(email);
+    const claims = person(email, { amr: ['pwd', 'mfa'] });
     const first = await signIn(org.slug, claims);
     const me = await first.agent.get('/api/v1/auth/me');
     expect(me.body.authMethod).toBe('sso');
@@ -483,11 +483,143 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
     const claims = person(owner.email, { amr: ['pwd', 'mfa'] });
     const withMfa = await signIn(org.slug, claims);
     expect((await withMfa.agent.get('/api/v1/tenant')).status).toBe(200);
-    // Same person, Microsoft did not perform MFA this time: WanSurvey's own code is required.
-    const withoutMfa = await signIn(org.slug, { ...claims, amr: ['pwd'] });
-    const blocked = await withoutMfa.agent.get('/api/v1/tenant');
-    expect(blocked.status).toBe(403);
-    expect(blocked.body.code).toBe('MFA_REQUIRED');
+    expect((await withMfa.agent.get('/api/v1/auth/me')).body.mfaState).toBe('ok');
+  });
+
+  it('refuses owners and administrators without proof of MFA from Microsoft (ENTRA_REQUIRE_MFA=admins)', async () => {
+    const org = await ssoTenant();
+    for (const role of ['owner', 'admin'] as const) {
+      const user = await createUser(t.owner, org.id, [{ role }], {
+        email: `${role}-${uuidv7()}@agency.org`,
+      });
+      // Linked first (with MFA), then a sign-in where Microsoft did not perform it.
+      const claims = person(user.email, { amr: ['pwd', 'mfa'] });
+      await signIn(org.slug, claims);
+      const { agent, callback } = await signIn(org.slug, { ...claims, amr: ['pwd'] });
+      expect(callback.headers.location).toBe(`${WEB}/login?sso_error=mfa_required`);
+      expect((await agent.get('/api/v1/auth/me')).status).toBe(401);
+    }
+    // The first sign-in of an invited owner too: refused once the role is known, and nothing of
+    // it kept (the invitation is still to accept, the identity not linked).
+    const invited = await createUser(t.owner, org.id, [{ role: 'owner' }], {
+      email: `inv-${uuidv7()}@agency.org`,
+      memberStatus: 'invited',
+    });
+    const first = await signIn(org.slug, person(invited.email));
+    expect(first.callback.headers.location).toBe(`${WEB}/login?sso_error=mfa_required`);
+    const [m] = await admin`select status from tenant_members where user_id = ${invited.id}`;
+    expect(m!.status).toBe('invited');
+    expect(await admin`select 1 from user_identities where user_id = ${invited.id}`).toEqual([]);
+    const [failed] = await admin`
+      select details from audit_log where tenant_id = ${org.id} and action = 'auth.sso_failed'
+      order by at desc`;
+    expect(failed!.details).toEqual({ code: 'mfa_required' });
+    // Other roles sign in without it (MFA is the directory's to require of them).
+    const field = await createUser(t.owner, org.id, [{ role: 'interviewer' }], {
+      email: `int-${uuidv7()}@agency.org`,
+    });
+    const ok = await signIn(org.slug, person(field.email));
+    expect((await ok.agent.get('/api/v1/auth/me')).body.mfaState).toBe('ok');
+  });
+
+  it('ends a Microsoft session without MFA once its person is made an administrator', async () => {
+    const org = await ssoTenant();
+    const user = await createUser(t.owner, org.id, [{ role: 'interviewer' }], {
+      email: `prom-${uuidv7()}@agency.org`,
+    });
+    const { agent } = await signIn(org.slug, person(user.email));
+    expect((await agent.get('/api/v1/auth/me')).status).toBe(200);
+    await admin`update memberships set role = 'admin' where user_id = ${user.id}`;
+    const me = await agent.get('/api/v1/auth/me');
+    expect(me.status).toBe(401);
+    expect(me.body.code).toBe('SSO_MFA_REQUIRED');
+  });
+
+  describe('signing in again for a sensitive action', () => {
+    /** An owner signed in with Microsoft, and the save of the sign-in settings (sensitive). */
+    async function ownerSession(signInClaims: Record<string, unknown> = {}) {
+      const domain = `reauth-${uuidv7()}.org`;
+      const org = await ssoTenant({ domains: [domain] });
+      const user = await createUser(t.owner, org.id, [{ role: 'owner' }], {
+        email: `own@${domain}`,
+      });
+      const claims = person(user.email, { amr: ['pwd', 'mfa'] });
+      const { agent } = await signIn(org.slug, { ...claims, ...signInClaims });
+      const csrf = (await agent.get('/api/v1/auth/me')).body.csrfToken as string;
+      const save = () =>
+        agent
+          .put('/api/v1/tenant/sso')
+          .set('x-csrf-token', csrf)
+          .send({
+            entraTenantId: org.entraTenantId,
+            clientId: CLIENT_ID,
+            enabled: true,
+            allowedDomains: [domain],
+          });
+      /** Through Microsoft again, as the web app's window does; `extra` goes in the new token. */
+      const reauth = async (extra: Record<string, unknown>) => {
+        const start = await agent
+          .get('/api/v1/auth/sso/reauth')
+          .query({ returnTo: '/reauth-done' });
+        expect(start.status).toBe(302);
+        const p = new URL(start.headers.location!).searchParams;
+        expect(p.get('prompt')).toBe('login');
+        expect(p.get('max_age')).toBe('0');
+        expect(p.get('login_hint')).toBe(user.email);
+        const code = entra.issueCode({
+          claims: { nonce: p.get('nonce'), ...claims, ...extra },
+          codeChallenge: p.get('code_challenge')!,
+          clientId: p.get('client_id')!,
+        });
+        return agent.get('/api/auth/entra/callback').query({ code, state: p.get('state') });
+      };
+      return { org, user, agent, save, reauth };
+    }
+    const now = () => Math.floor(Date.now() / 1000);
+
+    it('without `auth_time` at sign-in, asks first; a fresh one from Microsoft lets it through', async () => {
+      const s = await ownerSession();
+      const refused = await s.save();
+      expect(refused.status).toBe(403);
+      expect(refused.body).toMatchObject({ code: 'REAUTH_REQUIRED', method: 'microsoft' });
+      const back = await s.reauth({ auth_time: now() });
+      expect(back.headers.location).toBe(`${WEB}/reauth-done`);
+      // The same session, not a new one: no new cookie.
+      expect(String(back.headers['set-cookie'] ?? '')).not.toContain('ws_sid=');
+      expect((await s.save()).status).toBe(200);
+      const [entry] = await admin`
+        select details from audit_log where tenant_id = ${s.org.id} and action = 'auth.reauthenticated'`;
+      expect(entry!.details).toEqual({ method: 'sso' });
+    });
+
+    it('a sign-in whose `auth_time` is recent needs nothing more', async () => {
+      const s = await ownerSession({ auth_time: now() });
+      expect((await s.save()).status).toBe(200);
+    });
+
+    it('refuses a token without `auth_time`, or one from before it was asked, or of another account', async () => {
+      const s = await ownerSession();
+      for (const [extra, code] of [
+        [{}, 'reauth_not_fresh'],
+        [{ auth_time: now() - 3600 }, 'reauth_not_fresh'],
+        [{ auth_time: now(), oid: randomUUID() }, 'reauth_wrong_account'],
+        [{ auth_time: now(), amr: ['pwd'] }, 'mfa_required'],
+      ] as const) {
+        const back = await s.reauth(extra);
+        expect(back.headers.location).toBe(`${WEB}/reauth-done?reauth_error=${code}`);
+        // Still signed in, and still asked.
+        expect((await s.save()).body.code).toBe('REAUTH_REQUIRED');
+      }
+    });
+
+    it('is refused to a session that signed in with a password (it enters the password)', async () => {
+      const org = await ssoTenant();
+      const owner = await createUser(t.owner, org.id, [{ role: 'owner' }]);
+      const s = await login(t, owner, org.slug);
+      const r = await s.agent.get('/api/v1/auth/sso/reauth');
+      expect(r.status).toBe(400);
+      expect(r.body.code).toBe('REAUTH_WITH_PASSWORD');
+    });
   });
 
   it('does not ask a Microsoft sign-in to set up the WanSurvey code, even an owner’s', async () => {
@@ -496,8 +628,8 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
       email: `own-${uuidv7()}@agency.org`,
       totp: false,
     });
-    // Microsoft did not report MFA, and the account has no code: still no enrolment here.
-    const { agent } = await signIn(org.slug, person(owner.email));
+    // Microsoft performed MFA, and the account has no code: no enrolment here.
+    const { agent } = await signIn(org.slug, person(owner.email, { amr: ['pwd', 'mfa'] }));
     expect((await agent.get('/api/v1/auth/me')).body.mfaState).toBe('ok');
     expect((await agent.get('/api/v1/tenant')).status).toBe(200);
   });

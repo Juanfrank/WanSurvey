@@ -14,6 +14,10 @@ export const AUDIT_ACTIONS = [
   'auth.logout',
   'auth.tenant_switched',
   'auth.sso_failed',
+  'auth.session_revoked',
+  'auth.other_sessions_revoked',
+  'auth.reauthenticated',
+  'auth.access_revoked',
   'user.terms_accepted',
   'user.provisioned_sso',
   'user.identity_linked',
@@ -163,7 +167,17 @@ export const AUDIT_PRESETS = {
     'webhook.deleted',
     'share_link.revoked',
   ],
-  signins: ['auth.login', 'auth.login_failed', 'auth.logout', 'auth.mfa_failed', 'auth.sso_failed'],
+  signins: [
+    'auth.login',
+    'auth.login_failed',
+    'auth.logout',
+    'auth.mfa_failed',
+    'auth.sso_failed',
+    'auth.session_revoked',
+    'auth.other_sessions_revoked',
+    'auth.reauthenticated',
+    'auth.access_revoked',
+  ],
 } satisfies Record<string, readonly AuditAction[]>;
 
 export type AuditPreset = keyof typeof AUDIT_PRESETS;

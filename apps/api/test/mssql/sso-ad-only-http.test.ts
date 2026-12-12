@@ -106,7 +106,8 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
   });
 
   it('offers no two-step code of its own: Microsoft’s MFA applies', async () => {
-    const user = await createUser(t.owner, org.id, [{ role: 'owner' }], {
+    // A role ENTRA_REQUIRE_MFA=admins lets in without Microsoft's proof of MFA.
+    const user = await createUser(t.owner, org.id, [{ role: 'project_manager' }], {
       email: `owner2fa.${Date.now()}@${COURT}`,
     });
     // A code set up while passwords were on is not asked any more.
@@ -288,7 +289,14 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
     const owner = await createUser(t.owner, org.id, [{ role: 'owner' }], {
       email: `jefa.${Date.now()}@${COURT}`,
     });
-    const { agent } = await button({ oid: randomUUID(), email: owner.email, amr: ['pwd', 'mfa'] });
+    // Microsoft says when the person entered their credentials: saving the settings (a sensitive
+    // action) needs no second sign-in right after.
+    const { agent } = await button({
+      oid: randomUUID(),
+      email: owner.email,
+      amr: ['pwd', 'mfa'],
+      auth_time: Math.floor(Date.now() / 1000),
+    });
     const me = await agent.get('/api/v1/auth/me').expect(200);
     const view = await agent.get('/api/v1/tenant/sso').expect(200);
     expect(view.body).toMatchObject({

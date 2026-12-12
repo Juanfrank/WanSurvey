@@ -1,10 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
   Inject,
+  Param,
+  ParseUUIDPipe,
   Post,
   Req,
   Res,
@@ -20,6 +23,7 @@ import { ZodPipe } from '../common/zod.js';
 import { CONFIG, loadConfig, type AppConfig } from '../config.js';
 import { Tenancy } from '../tenants/tenancy.js';
 import { AuthPasswordReset } from './auth-password-reset.service.js';
+import { AuthSessions } from './auth-sessions.service.js';
 import { AuthTotp } from './auth-totp.service.js';
 import { AuthService, MIN_PASSWORD_LENGTH, type ClientInfo } from './auth.service.js';
 
@@ -38,6 +42,14 @@ const Password = z
   .max(512);
 const TokenPasswordBody = z.object({ token: z.string().min(20).max(512), password: Password });
 const ForgotBody = z.object({ email: z.string().email().max(254) });
+const ReauthBody = z.object({
+  password: z.string().min(1).max(512),
+  /** The authenticator's code, for an account that has one. */
+  code: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
+});
 
 const authLimit = { default: { limit: () => loadConfig().LOGIN_RATE_LIMIT, ttl: 60_000 } };
 
@@ -67,6 +79,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly totp: AuthTotp,
     private readonly passwordReset: AuthPasswordReset,
+    private readonly sessions: AuthSessions,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly tenancy: Tenancy,
   ) {}
@@ -156,6 +169,51 @@ export class AuthController {
   @Get('me')
   me(@Auth() ctx: AuthContext) {
     return this.auth.me(ctx);
+  }
+
+  /**
+   * The person's live sessions in this organisation: when each was opened and last used, how it
+   * signed in, a coarse description of its device, and which one is this. Never a token.
+   */
+  @Get('sessions')
+  listSessions(@Auth() ctx: AuthContext) {
+    return this.sessions.list(ctx);
+  }
+
+  /** Ends one of the person's sessions (this one too: its cookies are then cleared). */
+  @Delete('sessions/:id')
+  @HttpCode(204)
+  async revokeSession(
+    @Auth() ctx: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { current } = await this.sessions.revoke(ctx, id.toLowerCase());
+    if (current) clearSessionCookies(res, this.config);
+  }
+
+  /** "Sign out everywhere else": every session of the person here but this one. */
+  @Post('sessions/revoke-others')
+  @HttpCode(200)
+  revokeOtherSessions(@Auth() ctx: AuthContext) {
+    return this.sessions.revokeOthers(ctx);
+  }
+
+  /**
+   * Signing in again within a password session, for the sensitive actions (403
+   * `REAUTH_REQUIRED`): the password, and the code when the account has one. A Microsoft
+   * session goes through `GET /auth/sso/reauth` instead.
+   */
+  @Throttle(authLimit)
+  @Post('reauth')
+  @HttpCode(204)
+  @ApiBody({ schema: z.toJSONSchema(ReauthBody) as object })
+  async reauth(
+    @Auth() ctx: AuthContext,
+    @Body(new ZodPipe(ReauthBody)) body: z.infer<typeof ReauthBody>,
+  ) {
+    this.passwordsOff();
+    await this.sessions.reauthenticate(ctx, body);
   }
 
   /** The person accepts the terms of use and the confidentiality undertaking (version kept). */

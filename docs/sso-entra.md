@@ -16,6 +16,7 @@ Then, in the new app registration:
 
 - **Certificates & secrets → New client secret.** Copy the secret's **Value**; Microsoft only shows it once.
 - **Token configuration → Add optional claim → ID → `email` and `xms_edov`.** Microsoft does not verify the `email` claim (it is the directory's `mail` attribute, which an administrator of the directory can set to any address). WanSurvey trusts it only when `xms_edov` ("e-mail domain owner verified") is `true`, or when it is the same as `preferred_username` (the user principal name, UPN, which is unique in the directory and always of one of its verified domains). Otherwise WanSurvey goes by the UPN. Without `xms_edov`, people whose e-mail differs from their UPN are therefore known by their UPN: invite them by it, or add the claim.
+- **Token configuration → Add optional claim → ID → `auth_time`.** The time the person last entered their credentials. Signing in again before a sensitive action (below) needs it: without it every such action is refused with `reauth_not_fresh`.
 - **API permissions:** the default delegated `openid`, `profile` and `email` permissions are enough. No admin consent beyond that is needed.
 
 From **Overview**, note the **Directory (tenant) ID** and the **Application (client) ID**.
@@ -73,6 +74,7 @@ PUT /api/v1/tenant/sso
    - `email_not_verified`
    - `account_disabled`
    - `membership_deactivated`
+   - `mfa_required` (the person's roles need proof of MFA and the ID token has none; see below)
 
 **People without a role.** Someone created by their first Microsoft sign-in can sign in but do nothing yet:
 
@@ -80,7 +82,17 @@ PUT /api/v1/tenant/sso
 - Owners and admins get an e-mail, and `GET /api/v1/users` shows the person with `awaitingRole: true`.
 - Once an admin assigns a role, access works immediately; no new sign-in is needed.
 
-**Two-factor authentication.** If the ID token's `amr` claim contains `mfa`, WanSurvey does not ask for its own TOTP code. Otherwise an enrolled user enters the code; nobody who signs in with Microsoft is asked to enrol (only password sign-ins must, every account). Use Entra Conditional Access to require MFA for the WanSurvey app.
+**Two-factor authentication.** WanSurvey counts a Microsoft sign-in as two-factor when the ID token proves it: its `amr` claim contains `mfa`, or, with `ENTRA_AUTH_CONTEXT` set (an authentication context ID such as `c1`), its `acrs` claim contains that context. With `ENTRA_AUTH_CONTEXT`, WanSurvey asks Microsoft for the context on every sign-in (the `claims` request parameter), so a Conditional Access policy that targets the context applies; use it when MFA comes from a policy whose token carries no `amr` (for example certificate-based or passwordless sign-in). `ENTRA_REQUIRE_MFA` decides who must bring that proof:
+
+| `ENTRA_REQUIRE_MFA` | Without proof of MFA                                                                                                                               |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admins` (default)  | Owners and administrators are refused with `mfa_required` (after the account is matched, so the reason is not given to a stranger); others sign in |
+| `all`               | Everybody is refused with `mfa_required`                                                                                                           |
+| `off`               | Nobody is refused; an enrolled user enters their WanSurvey code instead                                                                            |
+
+A person who signed in without proof and is then made an owner or administrator is signed out at their next request (401 `SSO_MFA_REQUIRED`) and must sign in again with MFA; switching to an organisation where they hold such a role is refused the same way (403). Nobody who signs in with Microsoft is asked to enrol a WanSurvey code (only password sign-ins must). Require MFA for the WanSurvey app with Entra Conditional Access: WanSurvey only checks Microsoft's evidence.
+
+**Signing in again for a sensitive action.** Changing these Microsoft sign-in settings, creating an API key, changing webhooks or people's roles, and exporting personal answers need a sign-in of at most `REAUTH_MAX_AGE_MINUTES` (10) ago. The web app then opens Microsoft in a window of its own through `GET /api/v1/auth/sso/reauth?returnTo=…`, which sends the person to Microsoft with `prompt=login` and `max_age=0` (and their UPN as `login_hint`). On return WanSurvey checks that it is the same session and the same Entra identity, that `auth_time` is later than the moment it asked (so the browser cannot skip the new sign-in), and MFA as above; it then records the time and the window closes. A failure comes back to `returnTo` with `?reauth_error=<code>`: `reauth_not_fresh`, `reauth_wrong_account`, `reauth_session_changed`, `mfa_required`, or one of the codes above.
 
 ## 4. The deployment's directory, and Microsoft only (production)
 
@@ -114,7 +126,7 @@ A new installation has no organisation and nobody who could create one. `INITIAL
 INITIAL_ADMIN_USER=ana@agency.org
 ```
 
-- **What it does.** When the API starts (after the migrations) and the database has **no organisation at all**, it creates one from the UPN's domain (named after it: `agency.org`, slug `agency-org`) with Microsoft sign-in on for that domain through the deployment's directory (`ENTRA_*`), and the person as its **owner**, invited, with no password. Their first Microsoft sign-in activates the account and links it to their Entra identity (it is matched by the UPN, which the token carries as `preferred_username`, so an unverified `email` claim cannot claim it); Entra's `mfa` claim stands in for the second factor, otherwise an owner enrols a code as usual. The organisation's name can be changed on the Organisation page; more domains, projects and people are added from the app.
+- **What it does.** When the API starts (after the migrations) and the database has **no organisation at all**, it creates one from the UPN's domain (named after it: `agency.org`, slug `agency-org`) with Microsoft sign-in on for that domain through the deployment's directory (`ENTRA_*`), and the person as its **owner**, invited, with no password. Their first Microsoft sign-in activates the account and links it to their Entra identity (it is matched by the UPN, which the token carries as `preferred_username`, so an unverified `email` claim cannot claim it); as an owner, they need Microsoft's proof of MFA (`amr` with `mfa`, or the `ENTRA_AUTH_CONTEXT` in `acrs`) unless `ENTRA_REQUIRE_MFA=off`, or the sign-in is refused with `mfa_required`. The organisation's name can be changed on the Organisation page; more domains, projects and people are added from the app.
 - **Once.** It does nothing when the person already exists, and when the installation already has organisations it only warns (`INITIAL_ADMIN_USER is ignored`): it is not a way into an existing installation. Remove the setting once the first administrator is in.
 - **Single-tenant installations** (`SINGLE_TENANT=true`, `docs/single-tenant.md`): the organisation it makes is the one the installation serves; the sign-in never asks for the e-mail to find it.
 - **Production and development.** It works the same in both: it needs the four `ENTRA_*` settings (the API refuses to start without them, or with a domain outside `ENTRA_ALLOWED_DOMAINS`), and it needs `DATABASE_ADMIN_URL`, which is set where the migrations run at start (App Service from a zip). Without `DATABASE_ADMIN_URL` (users made by the DBA, `DATABASE_MANAGE_USERS=false`) the API only warns that the setting is ignored, and Microsoft sign-in answers `sso_not_configured` because there is no organisation: the DBA runs `infra/sql/06-initial-admin.sql` instead (the same, in plain T-SQL, as the owner). With separate migration steps (containers), run the API once with the setting or that script, or create the organisation with the demo seed in development.

@@ -23,6 +23,8 @@ export interface SessionRow {
   createdAt: Date;
   lastSeenAt: Date;
   expiresAt: Date;
+  /** When the person last proved who they are in this session (null: not known). */
+  authenticatedAt: Date | null;
   email: string;
   userStatus: string;
   memberStatus: string;
@@ -32,6 +34,15 @@ export interface SessionRow {
   closedProjects: { id: string; closedAt: Date | null }[];
   /** The organisation's draft projects, which do no fieldwork yet (ADR 0003). */
   draftProjects: string[];
+}
+
+/** A live session of the person, as their list of sessions shows it (no token, no hash). */
+export interface OwnSession {
+  id: string;
+  createdAt: Date;
+  lastSeenAt: Date;
+  authMethod: string;
+  userAgent: string | null;
 }
 
 const lower = (s: string | null) => (s === null ? null : s.toLowerCase());
@@ -61,6 +72,7 @@ export class SessionsStore {
         's.created_at',
         's.last_seen_at',
         's.expires_at',
+        's.authenticated_at',
         'u.email',
         'u.status as user_status',
         'm.status as member_status',
@@ -95,6 +107,7 @@ export class SessionsStore {
       createdAt: row.created_at,
       lastSeenAt: row.last_seen_at,
       expiresAt: new Date(row.expires_at),
+      authenticatedAt: row.authenticated_at,
       email: row.email,
       userStatus: row.user_status,
       memberStatus: row.member_status,
@@ -119,6 +132,8 @@ export class SessionsStore {
       ip: string | null;
       userAgent: string | null;
       expiresAt: Date;
+      /** When the person proved who they are (null or absent: not known). */
+      authenticatedAt?: Date | null;
       /** The organisation the person opened last; updated when it differs. */
       lastTenantId?: string | null;
     },
@@ -139,6 +154,7 @@ export class SessionsStore {
         ip: v.ip,
         user_agent: v.userAgent,
         expires_at: instant(v.expiresAt),
+        authenticated_at: v.authenticatedAt ? instant(v.authenticatedAt) : null,
       })
       .execute();
     if (v.lastTenantId?.toLowerCase() !== v.tenantId.toLowerCase())
@@ -166,17 +182,106 @@ export class SessionsStore {
       .execute();
   }
 
-  /** Sets the second-factor state of a session (a code entered, or enrolment done). */
+  /**
+   * Sets the second-factor state of a session (a code entered, or enrolment done); `authenticatedAt`
+   * when that completed a sign-in.
+   */
   async setMfa(
     tx: MssqlTx,
     id: string,
-    v: { state: string; method: string | null },
+    v: { state: string; method: string | null; authenticatedAt?: Date },
   ): Promise<void> {
     await tx
       .updateTable('sessions')
-      .set({ mfa_state: v.state, mfa_method: v.method })
+      .set({
+        mfa_state: v.state,
+        mfa_method: v.method,
+        ...(v.authenticatedAt ? { authenticated_at: instant(v.authenticatedAt) } : {}),
+      })
       .where('id', '=', id)
       .execute();
+  }
+
+  /** Records that the person proved who they are again in this session (re-authentication). */
+  async authenticated(tx: MssqlTx, id: string, at: Date): Promise<void> {
+    await tx
+      .updateTable('sessions')
+      .set({ authenticated_at: instant(at) })
+      .where('id', '=', id)
+      .where('revoked_at', 'is', null)
+      .execute();
+  }
+
+  /**
+   * The person's live sessions in the organisation in context, the most recently used first:
+   * not revoked, not past their end, and used within `idleSince` (an idle one has ended, even if
+   * no request has revoked it yet).
+   */
+  async listOf(tx: MssqlTx, userId: string, now: Date, idleSince: Date): Promise<OwnSession[]> {
+    const rows = await tx
+      .selectFrom('sessions')
+      .select(['id', 'created_at', 'last_seen_at', 'auth_method', 'user_agent'])
+      .where('user_id', '=', userId)
+      .where('revoked_at', 'is', null)
+      .where('expires_at', '>', instant(now))
+      .where('last_seen_at', '>', instant(idleSince))
+      .orderBy('last_seen_at', 'desc')
+      .orderBy('id')
+      .execute();
+    return rows.map((r) => ({
+      id: r.id.toLowerCase(),
+      createdAt: r.created_at,
+      lastSeenAt: r.last_seen_at,
+      authMethod: r.auth_method,
+      userAgent: r.user_agent,
+    }));
+  }
+
+  /** Revokes one of the person's live sessions here; false when there is none of theirs by that id. */
+  async revokeOwn(tx: MssqlTx, userId: string, id: string, at = new Date()): Promise<boolean> {
+    const res = await tx
+      .updateTable('sessions')
+      .set({ revoked_at: instant(at) })
+      .where('id', '=', id)
+      .where('user_id', '=', userId)
+      .where('revoked_at', 'is', null)
+      .executeTakeFirst();
+    return Number(res.numUpdatedRows) === 1;
+  }
+
+  /** Revokes the person's live sessions here but `keepId`; returns how many. */
+  async revokeOthers(tx: MssqlTx, userId: string, keepId: string, at = new Date()) {
+    const res = await tx
+      .updateTable('sessions')
+      .set({ revoked_at: instant(at) })
+      .where('user_id', '=', userId)
+      .where('id', '<>', keepId)
+      .where('revoked_at', 'is', null)
+      .executeTakeFirst();
+    return Number(res.numUpdatedRows);
+  }
+
+  /**
+   * Revokes every live session of the organisation in context (an incident: `ops/revoke-access`);
+   * returns how many. `dryRun`: only counts them.
+   */
+  async revokeTenant(tx: MssqlTx, dryRun: boolean, at = new Date()): Promise<number> {
+    if (dryRun) {
+      const r = await tx
+        .selectFrom('sessions')
+        .select((eb) => eb.fn.countAll<number>().as('n'))
+        .where('revoked_at', 'is', null)
+        .where('expires_at', '>', instant(at))
+        .executeTakeFirst();
+      return Number(r?.n ?? 0);
+    }
+    const res = await tx
+      .updateTable('sessions')
+      .set({ revoked_at: instant(at) })
+      .where('revoked_at', 'is', null)
+      .where('expires_at', '>', instant(at))
+      .executeTakeFirst();
+    return Number(res.numUpdatedRows);
   }
 
   /** Revokes the person's live sessions in the organisation in context; returns how many. */

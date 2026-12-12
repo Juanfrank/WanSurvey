@@ -11,7 +11,12 @@ import {
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { ApiKeyBody } from '@wansurvey/schema';
 import { z } from 'zod';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import {
+  Auth,
+  RequirePermission,
+  RequireRecentAuth,
+  type AuthContext,
+} from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { ApiKeysService } from './api-keys.service.js';
 import { Idempotent } from '../common/idempotency.js';
@@ -33,6 +38,7 @@ export class ApiKeysController {
   @Post()
   @Idempotent()
   @RequirePermission('apikeys.manage')
+  @RequireRecentAuth()
   @ApiBody({ schema: z.toJSONSchema(ApiKeyBody, { unrepresentable: 'any' }) as object })
   create(@Auth() ctx: AuthContext, @Body(new ZodPipe(ApiKeyBody)) body: ApiKeyBody) {
     return this.keys.create(ctx, body);

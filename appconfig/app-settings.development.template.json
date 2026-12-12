@@ -190,6 +190,16 @@
     "slotSetting": false
   },
   {
+    "name": "ENTRA_REQUIRE_MFA",
+    "value": "admins",
+    "slotSetting": false
+  },
+  {
+    "name": "ENTRA_AUTH_CONTEXT",
+    "value": "<OPTIONAL — a Conditional Access authentication context to ask Microsoft for (c1 to c99); its acrs claim then also counts as proof of MFA>",
+    "slotSetting": false
+  },
+  {
     "name": "ENTRA_ALLOWED_DOMAINS",
     "value": "<OPTIONAL — comma-separated e-mail domains the directory serves; empty: those of each organisation; example.org>",
     "slotSetting": false
@@ -217,6 +227,11 @@
   {
     "name": "SESSION_ABSOLUTE_HOURS",
     "value": "12",
+    "slotSetting": false
+  },
+  {
+    "name": "REAUTH_MAX_AGE_MINUTES",
+    "value": "10",
     "slotSetting": false
   },
   {

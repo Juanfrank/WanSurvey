@@ -78,7 +78,14 @@ export class AuthTotp {
         if (step === null)
           throw new UnauthorizedException({ code: 'INVALID_CODE', message: 'Invalid code' });
         await t.enableTotp(ctx.userId, step);
-        await t.setMfa(ctx.sessionId, 'ok', 'totp');
+        // Enrolling to finish a sign-in completes it (the password was just entered); turned on
+        // later, from the menu, it proves nothing new about who is at the keyboard.
+        await t.setMfa(
+          ctx.sessionId,
+          'ok',
+          'totp',
+          ctx.mfaState === 'enroll' ? new Date() : undefined,
+        );
         await this.audit.audited(t, ctx, {
           action: 'auth.mfa_enabled',
           targetType: 'user',
@@ -118,7 +125,8 @@ export class AuthTotp {
         const valid = await t.acceptTotp(ctx.userId, (secretEnc) =>
           totpStep(decryptField(secretEnc, keysOf(this.config), SEALED.totp(ctx.userId)), code),
         );
-        if (valid) await t.setMfa(ctx.sessionId, 'ok', 'totp');
+        // The password and now the code: the person has signed in (`RequireRecentAuth`).
+        if (valid) await t.setMfa(ctx.sessionId, 'ok', 'totp', new Date());
         await this.audit.audited(t, ctx, {
           action: valid ? 'auth.mfa_verified' : 'auth.mfa_failed',
         });

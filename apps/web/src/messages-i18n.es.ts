@@ -228,6 +228,12 @@ export const messagesEs: typeof messagesEn = {
     UNAUTHENTICATED: 'Vuelva a iniciar sesión para continuar.',
     SESSION_EXPIRED: 'Su sesión terminó; vuelva a iniciar sesión.',
     CSRF: 'La página lleva demasiado tiempo abierta: vuelva a cargarla e inténtelo de nuevo.',
+    CROSS_SITE: 'Esta solicitud vino de otro sitio y fue rechazada. Use WanSurvey directamente.',
+    REAUTH_REQUIRED: 'Vuelva a ingresar para hacer esto.',
+    REAUTH_WITH_MICROSOFT: 'Esta sesión ingresó con Microsoft: vuelva a ingresar con Microsoft.',
+    REAUTH_WITH_PASSWORD: 'Esta sesión ingresó con contraseña: escríbala de nuevo.',
+    SSO_MFA_REQUIRED:
+      'Su rol necesita la autenticación multifactor de Microsoft. Pida a su organización que la active y vuelva a ingresar.',
     SETUP_REQUIRED: 'La instalación todavía no está terminada.',
     INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
     ACCOUNT_LOCKED: 'Demasiados intentos fallidos. Inténtelo más tarde.',

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JobsService } from '../../src/jobs/jobs.service.js';
 import { createQuestionnaire, get, newCase, post } from './fixtures.js';
 import {
+  PASSWORD,
   bootstrap,
   configured,
   createProject,
@@ -174,6 +175,36 @@ describe.skipIf(!configured)('SQL Server: personal data in exports', () => {
       (e: { id: string }) => e.id === res.body.id,
     );
     expect(row).toMatchObject({ personal: true });
+  });
+
+  it('asks for a recent sign-in before personal answers leave, not before the rest', async () => {
+    // Signed in long ago (REAUTH_MAX_AGE_MINUTES is 10 by default).
+    const late = await login(
+      t,
+      await createUser(t.owner, tenant.id, [{ role: 'project_manager', projectId: project }]),
+      tenant.slug,
+    );
+    const mine = (await late.agent.get('/api/v1/auth/sessions')).body as { id: string }[];
+    await sql`UPDATE sessions SET authenticated_at = DATEADD(minute, -30, SYSDATETIMEOFFSET())
+              WHERE id = ${mine[0]!.id}`.execute(t.owner);
+    const lean = await post(late, `/projects/${project}/exports`, { format: 'csv' });
+    expect(lean.status, JSON.stringify(lean.body)).toBe(201);
+    const full = await post(late, `/projects/${project}/exports`, {
+      format: 'csv',
+      personalData: 'include',
+    });
+    expect(full.status).toBe(403);
+    expect(full.body).toMatchObject({ code: 'REAUTH_REQUIRED', method: 'password' });
+    const again = await late.agent
+      .post('/api/v1/auth/reauth')
+      .set('x-csrf-token', late.csrf)
+      .send({ password: PASSWORD });
+    expect(again.status, JSON.stringify(again.body)).toBe(204);
+    const now = await post(late, `/projects/${project}/exports`, {
+      format: 'csv',
+      personalData: 'include',
+    });
+    expect(now.status, JSON.stringify(now.body)).toBe(201);
   });
 
   it('the codebook follows the same rule', async () => {

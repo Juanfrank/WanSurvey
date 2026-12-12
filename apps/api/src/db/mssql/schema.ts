@@ -91,6 +91,7 @@ export interface MssqlSchema {
     last_seen_at: Instant;
     expires_at: Given;
     revoked_at: InstantOrNull;
+    authenticated_at: InstantOrNull;
   };
   user_tokens: {
     id: string;

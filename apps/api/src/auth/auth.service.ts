@@ -25,6 +25,7 @@ import { logoUrl } from '../tenants/org-logo.js';
 import type { UserTenant } from '../db/common.js';
 import { byCode } from '../common/sort.js';
 import { Tenancy } from '../tenants/tenancy.js';
+import { entraMfaRequired } from './sso-mfa.js';
 
 export const MIN_PASSWORD_LENGTH = 10;
 
@@ -173,6 +174,20 @@ export class AuthService {
     ) {
       throw this.ssoRequired(target);
     }
+    // A Microsoft session without proof of MFA opens no organisation where the person's roles
+    // need it (ENTRA_REQUIRE_MFA), as signing in there would not.
+    if (
+      ctx.authMethod === 'sso' &&
+      ctx.mfaMethod !== 'entra' &&
+      entraMfaRequired(
+        this.config.ENTRA_REQUIRE_MFA,
+        await this.repo.inTenant(target.id, (t) => t.roles(ctx.userId)),
+      )
+    )
+      throw new ForbiddenException({
+        code: 'SSO_MFA_REQUIRED',
+        message: `${target.name} needs multi-factor authentication with Microsoft for your role`,
+      });
     const totpEnabled = await this.repo.inTenant(
       ctx.tenantId,
       async (t) => {
@@ -203,6 +218,8 @@ export class AuthService {
               : null,
       authMethod: ctx.authMethod === 'sso' ? 'sso' : 'password',
       idpTenant: ctx.idpTenant,
+      // The same person in the same browser: when they last signed in carries over.
+      authenticatedAt: ctx.authenticatedAt ?? null,
       action: 'auth.login',
       client,
     });
@@ -221,6 +238,7 @@ export class AuthService {
       mfaVerifiedBy: MfaMethod | null;
       authMethod: 'password' | 'sso';
       idpTenant?: string | null;
+      authenticatedAt?: Date | null;
       action: AuditEntry['action'];
       client: ClientInfo;
     },
@@ -245,6 +263,11 @@ export class AuthService {
       mfaVerifiedBy: MfaMethod | null;
       authMethod: 'password' | 'sso';
       idpTenant?: string | null;
+      /**
+       * When the person proved who they are: Microsoft's `auth_time`, or what a switch of
+       * organisation carries over. Left out (a password sign-in): now, once nothing more is asked.
+       */
+      authenticatedAt?: Date | null;
       action: AuditEntry['action'];
       client: ClientInfo;
       roles?: string[];
@@ -269,6 +292,13 @@ export class AuthService {
           : 'ok';
     const token = randomToken();
     const csrfToken = randomToken(24);
+    // A sign-in that still waits for a code has not proven the person yet: the code sets it.
+    const authenticatedAt =
+      mfaState !== 'ok'
+        ? null
+        : opts.authenticatedAt === undefined
+          ? new Date()
+          : opts.authenticatedAt;
     await t.openSession(
       {
         tenantId,
@@ -282,6 +312,7 @@ export class AuthService {
         ip: opts.client.ip,
         userAgent: opts.client.userAgent,
         expiresAt: new Date(Date.now() + this.config.SESSION_ABSOLUTE_HOURS * 3600_000),
+        authenticatedAt,
       },
       opts.lastTenantId ?? null,
     );

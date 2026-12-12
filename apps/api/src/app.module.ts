@@ -39,6 +39,7 @@ import { AuthAccounts } from './auth/auth-accounts.service.js';
 import { AuthLockout } from './auth/auth-lockout.service.js';
 import { AuthPasswordReset } from './auth/auth-password-reset.service.js';
 import { AuthTotp } from './auth/auth-totp.service.js';
+import { AuthSessions } from './auth/auth-sessions.service.js';
 import { AuthService } from './auth/auth.service.js';
 import { CapiController } from './capi/capi.controller.js';
 import { CapiService } from './capi/capi.service.js';
@@ -354,6 +355,7 @@ export class AppModule {
         AuthAccounts,
         AuthLockout,
         AuthTotp,
+        AuthSessions,
         AuthPasswordReset,
         AuthService,
         SsoService,

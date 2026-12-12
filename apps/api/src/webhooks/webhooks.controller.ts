@@ -11,7 +11,12 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { Auth, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import {
+  Auth,
+  RequirePermission,
+  RequireRecentAuth,
+  type AuthContext,
+} from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { WEBHOOK_EVENTS } from './outbox.js';
 import { WebhooksService } from './webhooks.service.js';
@@ -48,6 +53,7 @@ export class WebhooksController {
   @Post()
   @Idempotent()
   @RequirePermission('apikeys.manage')
+  @RequireRecentAuth()
   create(@Auth() ctx: AuthContext, @Body(new ZodPipe(Create)) body: z.infer<typeof Create>) {
     return this.svc.create(ctx, body);
   }
@@ -55,6 +61,7 @@ export class WebhooksController {
   @Patch(':id')
   @HttpCode(204)
   @RequirePermission('apikeys.manage')
+  @RequireRecentAuth()
   async update(
     @Auth() ctx: AuthContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -72,6 +79,7 @@ export class WebhooksController {
 
   @Post(':id/rotate-secret')
   @RequirePermission('apikeys.manage')
+  @RequireRecentAuth()
   rotate(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.svc.rotate(ctx, id);
   }

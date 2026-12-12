@@ -21,6 +21,7 @@ import {
   Auth,
   Public,
   RequirePermission,
+  RequireRecentAuth,
   tenantRank,
   type AuthContext,
 } from '../common/auth-context.js';
@@ -33,7 +34,7 @@ import { CONFIG, loadConfig, type AppConfig } from '../config.js';
 import { AUTH_REPO, type AuthRepo, type SsoRow } from './auth-repo.js';
 import type { ClientInfo } from './auth.service.js';
 import { SsoConfigs } from './sso-config.js';
-import { SsoError, SsoService } from './sso.service.js';
+import { safeReturnTo, SsoError, SsoService } from './sso.service.js';
 import { UUID_RE } from '../common/uuid.js';
 
 export const SSO_STATE_COOKIE = 'ws_sso';
@@ -45,6 +46,7 @@ const StartQuery = z.object({
   email: z.string().email().max(254).optional(),
   returnTo: z.string().max(512).optional(),
 });
+const ReauthQuery = z.object({ returnTo: z.string().max(512).optional() });
 const CallbackQuery = z.object({
   code: z.string().min(1).max(4096).optional(),
   state: z.string().min(1).max(256).optional(),
@@ -100,13 +102,37 @@ abstract class SsoCallbackBase {
     res.redirect(302, `${this.config.PUBLIC_URL}/login?sso_error=${encodeURIComponent(code)}`);
   }
 
+  /**
+   * A re-authentication that failed goes back where it was asked from, still signed in, with
+   * `reauth_error=<code>` (the web app's dialog says why); not to the sign-in page.
+   */
+  protected reauthFailRedirect(res: Response, returnTo: string, code: string) {
+    res.clearCookie(SSO_STATE_COOKIE, { path: SSO_COOKIE_PATH });
+    const to = new URL(`${this.config.PUBLIC_URL}${safeReturnTo(returnTo)}`);
+    to.searchParams.set('reauth_error', code);
+    res.redirect(302, to.toString());
+  }
+
   protected async finish(q: z.infer<typeof CallbackQuery>, req: Request, res: Response) {
     let tenantId: string | null = null;
+    let reauthReturn: string | null = null;
     try {
       const st = this.sso.readState(requestCookie(req, SSO_STATE_COOKIE), q.state);
       tenantId = st.tenantId;
+      if (st.reauth) reauthReturn = st.returnTo;
       if (q.error || !q.code)
         throw new SsoError(q.error ? 'microsoft_error' : 'missing_code', st.tenantId);
+      if (st.reauth) {
+        const done = await this.sso.reauthenticate(
+          st,
+          q.code,
+          sessionCookie(req, this.config),
+          client(req),
+        );
+        res.clearCookie(SSO_STATE_COOKIE, { path: SSO_COOKIE_PATH });
+        res.redirect(302, `${this.config.PUBLIC_URL}${done.returnTo}`);
+        return;
+      }
       const result = await this.sso.callback(st, q.code, client(req), () =>
         this.sso.signedInUser(sessionCookie(req, this.config)),
       );
@@ -116,7 +142,8 @@ abstract class SsoCallbackBase {
     } catch (e) {
       if (!(e instanceof SsoError)) throw e;
       await this.sso.recordFailure(e.tenantId ?? tenantId, e.code, client(req));
-      this.failRedirect(res, e.code);
+      if (reauthReturn !== null) this.reauthFailRedirect(res, reauthReturn, e.code);
+      else this.failRedirect(res, e.code);
     }
   }
 }
@@ -145,6 +172,34 @@ export class SsoController extends SsoCallbackBase {
       res.redirect(302, url);
     } catch (e) {
       if (e instanceof SsoError) return this.failRedirect(res, e.code);
+      throw e;
+    }
+  }
+
+  /**
+   * Signing in again with Microsoft within a session opened with it, for the sensitive actions
+   * (403 `REAUTH_REQUIRED`): Microsoft is asked to take the credentials again, and the browser
+   * comes back to `returnTo` (the web app opens this in a window of its own and goes on with the
+   * action once it is done). A session of a password goes through `POST /auth/reauth` instead.
+   */
+  @Throttle(ssoLimit)
+  @Get('reauth')
+  async reauth(
+    @Auth() ctx: AuthContext,
+    @Query(new ZodPipe(ReauthQuery)) q: z.infer<typeof ReauthQuery>,
+    @Res() res: Response,
+  ) {
+    if (ctx.authMethod !== 'sso')
+      throw new BadRequestException({
+        code: 'REAUTH_WITH_PASSWORD',
+        message: 'This session signed in with a password: enter it again',
+      });
+    try {
+      const { url, cookie } = await this.sso.startReauth(ctx, ctx.idpTenant, q.returnTo);
+      res.cookie(SSO_STATE_COOKIE, cookie, { ...this.stateCookieOptions(), maxAge: 10 * 60_000 });
+      res.redirect(302, url);
+    } catch (e) {
+      if (e instanceof SsoError) return this.reauthFailRedirect(res, q.returnTo ?? '/', e.code);
       throw e;
     }
   }
@@ -187,6 +242,7 @@ export class SsoSettingsController {
 
   @Put()
   @RequirePermission('tenant.manage')
+  @RequireRecentAuth()
   @ApiBody({ schema: z.toJSONSchema(SsoSettings, { io: 'input' }) as object })
   async put(
     @Auth() ctx: AuthContext,

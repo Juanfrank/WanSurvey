@@ -14,6 +14,7 @@ import { AuthService, type ClientInfo } from './auth.service.js';
 import { isUniqueViolation, isUuid } from '../db/common.js';
 import { Tenancy } from '../tenants/tenancy.js';
 import { external } from '../common/log.js';
+import { authContextClaims, entraMfaRequired, mfaProven } from './sso-mfa.js';
 
 const STATE_TTL_MS = 10 * 60_000;
 
@@ -29,7 +30,7 @@ export class SsoError extends Error {
 }
 
 /** What survives the round trip to Microsoft, kept in an encrypted httpOnly cookie. */
-interface SsoState {
+export interface SsoState {
   state: string;
   nonce: string;
   verifier: string;
@@ -37,7 +38,15 @@ interface SsoState {
   entraTenantId: string;
   returnTo: string;
   exp: number;
+  /**
+   * A re-authentication of a session already open (`startReauth`): no new session; the person
+   * proves again who they are and the session records when.
+   */
+  reauth?: { sessionId: string; userId: string; startedAt: number };
 }
+
+/** How far a clock may be from Microsoft's (as `jwtVerify` allows for the token's times). */
+const CLOCK_TOLERANCE_MS = 120_000;
 
 export interface EntraClaims extends JWTPayload {
   tid?: string;
@@ -53,6 +62,21 @@ export interface EntraClaims extends JWTPayload {
   name?: string;
   given_name?: string;
   amr?: string[];
+  /** The Conditional Access authentication contexts satisfied (asked for with `claims`). */
+  acrs?: string | string[];
+  /**
+   * When the person last entered their credentials at Microsoft (seconds since the epoch): an
+   * optional claim of the app registration, also sent when the request carries `max_age`.
+   */
+  auth_time?: number;
+}
+
+/** When the claims say the person authenticated (`auth_time`); null when they do not say. */
+export function authTimeOf(claims: Pick<EntraClaims, 'auth_time'>, now = Date.now()): Date | null {
+  const t = claims.auth_time;
+  if (typeof t !== 'number' || !Number.isFinite(t)) return null;
+  // Never later than now: a clock ahead of ours must not make the sign-in look fresher.
+  return new Date(Math.min(t * 1000, now));
 }
 
 /** Only same-site relative paths, so a sign-in can never bounce the browser elsewhere. */
@@ -154,7 +178,42 @@ export class SsoService {
       returnTo: safeReturnTo(input.returnTo),
       exp: Date.now() + STATE_TTL_MS,
     };
+    return this.authorize(config, st);
+  }
+
+  /**
+   * Sends the person signed in with Microsoft back to Microsoft to sign in again, for a sensitive
+   * action (`RequireRecentAuth`): `prompt=login` and `max_age=0` ask Microsoft to take their
+   * credentials again rather than use its own session, and the callback checks that the token's
+   * `auth_time` is after this moment (the browser could drop those parameters on the way).
+   */
+  async startReauth(
+    ctx: { tenantId: string; userId: string; sessionId: string; email: string },
+    idpTenant: string | null,
+    returnTo?: string,
+  ) {
+    const config = await this.configs.forTenant(ctx.tenantId);
+    // Only through the directory that opened the session.
+    if (!config?.enabled || !idpTenant || config.entraTenantId !== idpTenant)
+      throw new SsoError('sso_not_configured', ctx.tenantId);
+    const now = Date.now();
+    const st: SsoState = {
+      state: randomToken(24),
+      nonce: randomToken(24),
+      verifier: randomToken(48),
+      tenantId: config.tenantId,
+      entraTenantId: config.entraTenantId,
+      returnTo: safeReturnTo(returnTo),
+      exp: now + STATE_TTL_MS,
+      reauth: { sessionId: ctx.sessionId, userId: ctx.userId, startedAt: now },
+    };
+    return this.authorize(config, st, { prompt: 'login', max_age: '0', login_hint: ctx.email });
+  }
+
+  /** The authorize URL of a state, and the encrypted cookie that carries the state. */
+  private authorize(config: SsoStartConfig, st: SsoState, extra: Record<string, string> = {}) {
     const url = new URL(`${this.authority(config.entraTenantId)}/oauth2/v2.0/authorize`);
+    const claims = authContextClaims(this.config.ENTRA_AUTH_CONTEXT);
     url.search = new URLSearchParams({
       client_id: config.clientId,
       response_type: 'code',
@@ -165,6 +224,8 @@ export class SsoService {
       nonce: st.nonce,
       code_challenge: pkceChallenge(st.verifier),
       code_challenge_method: 'S256',
+      ...(claims ? { claims } : {}),
+      ...extra,
     }).toString();
     return {
       url: url.toString(),
@@ -181,7 +242,12 @@ export class SsoService {
     } catch {
       throw new SsoError('invalid_state');
     }
-    if (st.state !== state || st.exp < Date.now() || !isUuid(st.tenantId)) {
+    if (
+      st.state !== state ||
+      st.exp < Date.now() ||
+      !isUuid(st.tenantId) ||
+      (st.reauth !== undefined && (!isUuid(st.reauth.sessionId) || !isUuid(st.reauth.userId)))
+    ) {
       throw new SsoError('invalid_state', isUuid(st.tenantId) ? st.tenantId : null);
     }
     return st;
@@ -234,6 +300,7 @@ export class SsoService {
       st,
       (refused) => this.configs.renewedSecret(config, refused),
     );
+    if (st.reauth) throw fail('invalid_state'); // re-authentication goes through `reauthenticate`
     try {
       return await this.signIn(st, config, claims, client, signedInUser);
     } catch (e) {
@@ -242,6 +309,80 @@ export class SsoService {
       if (!isUniqueViolation(e)) throw e;
       return this.signIn(st, config, claims, client, signedInUser);
     }
+  }
+
+  /**
+   * Completes a re-authentication (`startReauth`): the browser's session must be the one that
+   * started it, Microsoft's account the one linked to its person, and the token's `auth_time`
+   * after the start; the person's roles still get no session without proof of MFA where
+   * ENTRA_REQUIRE_MFA asks for it. Then the session records when they signed in.
+   */
+  async reauthenticate(
+    st: SsoState,
+    code: string,
+    sessionCookie: unknown,
+    client: ClientInfo,
+  ): Promise<{ returnTo: string }> {
+    const fail = (c: string) => new SsoError(c, st.tenantId);
+    const reauth = st.reauth;
+    if (!reauth || !(await this.tenancy.allows(st.tenantId))) throw fail('invalid_state');
+    const cookie = parseSessionCookie(sessionCookie);
+    if (!cookie || cookie.tenantId !== st.tenantId) throw fail('reauth_session_changed');
+    const session = await this.repo.session(
+      st.tenantId,
+      sha256Hex(cookie.token),
+      new Date(),
+      this.config.SESSION_IDLE_MINUTES * 60_000,
+      60_000,
+    );
+    if (!session || session.id !== reauth.sessionId || session.userId !== reauth.userId)
+      throw fail('reauth_session_changed');
+    const config = await this.configs.forTenant(st.tenantId);
+    if (
+      !config?.enabled ||
+      !config.clientSecret ||
+      config.entraTenantId !== st.entraTenantId ||
+      session.idpTenant !== config.entraTenantId
+    )
+      throw fail('sso_not_configured');
+    const claims = await this.redeem(
+      config.entraTenantId,
+      config.clientId,
+      config.clientSecret,
+      code,
+      st,
+      (refused) => this.configs.renewedSecret(config, refused),
+    );
+    const at = authTimeOf(claims);
+    // No `auth_time`, or one from before this started: Microsoft did not take the credentials
+    // again (its own session answered), so nothing new is proven.
+    if (!at || at.getTime() < reauth.startedAt - CLOCK_TOLERANCE_MS) throw fail('reauth_not_fresh');
+    const issuer = claims.iss;
+    const subject = claims.oid;
+    if (issuer === undefined || subject === undefined) throw fail('invalid_token');
+    await this.repo.inTenant(
+      st.tenantId,
+      async (t) => {
+        const linked = await t.linked(issuer, subject);
+        if (linked?.userId !== reauth.userId) throw fail('reauth_wrong_account');
+        if (
+          !mfaProven(claims, this.config.ENTRA_AUTH_CONTEXT) &&
+          entraMfaRequired(this.config.ENTRA_REQUIRE_MFA, linked.roles)
+        )
+          throw fail('mfa_required');
+        await t.authenticated(reauth.sessionId, at);
+        await t.audit({
+          action: 'auth.reauthenticated',
+          actorUserId: reauth.userId,
+          targetType: 'user',
+          targetId: reauth.userId,
+          details: { method: 'sso' },
+          ...client,
+        });
+      },
+      reauth.userId,
+    );
+    return { returnTo: st.returnTo };
   }
 
   /** Finds or creates the account of verified claims and opens its session. */
@@ -262,7 +403,12 @@ export class SsoService {
     const subject = claims.oid;
     if (issuer === undefined || subject === undefined) throw fail('invalid_token');
     // Trust Microsoft's MFA: skip WanSurvey's TOTP when the token says MFA was performed.
-    const mfa = Array.isArray(claims.amr) && claims.amr.includes('mfa');
+    const mfa = mfaProven(claims, this.config.ENTRA_AUTH_CONTEXT);
+    // Without that proof, the roles ENTRA_REQUIRE_MFA names get no session: known only now that
+    // the account is found, so checked here and again once its membership is settled.
+    const mfaMissing = (roles: readonly string[]) =>
+      !mfa && entraMfaRequired(this.config.ENTRA_REQUIRE_MFA, roles);
+    const authenticatedAt = authTimeOf(claims);
 
     // The usual case, every morning: an identity already linked, to an active account that is
     // an active member here.
@@ -275,6 +421,7 @@ export class SsoService {
 
     const linked = await this.repo.inTenant(st.tenantId, (t) => t.linked(issuer, subject));
     if (linked && linked.userStatus === 'active' && linked.memberStatus === 'active') {
+      if (mfaMissing(linked.roles)) throw fail('mfa_required');
       const quick = await this.repo.inTenant(
         st.tenantId,
         async (t) => {
@@ -284,6 +431,7 @@ export class SsoService {
             mfaVerifiedBy: mfa ? 'entra' : null,
             authMethod: 'sso',
             idpTenant: config.entraTenantId,
+            authenticatedAt,
             action: 'auth.login',
             client,
             roles: linked.roles,
@@ -413,6 +561,9 @@ export class SsoService {
             ...client,
           });
         }
+        // The roles are known now: without proof of MFA, those that need it are refused (and
+        // what this sign-in did above, an invitation accepted or an identity linked, undone).
+        if (mfaMissing(await t.roles(userId))) throw fail('mfa_required');
         const u = must(await t.credentials(userId), 'the row of the user signing in');
         return { provisioned, totpEnabled: u.totpEnabled };
       },
@@ -424,6 +575,7 @@ export class SsoService {
       mfaVerifiedBy: mfa ? 'entra' : null,
       authMethod: 'sso',
       idpTenant: config.entraTenantId,
+      authenticatedAt,
       action: 'auth.login',
       client,
     });

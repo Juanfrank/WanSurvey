@@ -1,6 +1,7 @@
 import {
   ConflictException,
   createParamDecorator,
+  ForbiddenException,
   SetMetadata,
   type ExecutionContext,
 } from '@nestjs/common';
@@ -39,6 +40,11 @@ export interface AuthContext {
   authMethod: 'password' | 'sso' | 'apikey';
   /** Entra tenant that authenticated an SSO session. */
   idpTenant: string | null;
+  /**
+   * When the person last proved who they are in this session (password and code, or Microsoft's
+   * `auth_time`); null or absent: not known. `RequireRecentAuth` wants it recent.
+   */
+  authenticatedAt?: Date | null;
   csrfToken: string;
   ip: string | null;
   userAgent: string | null;
@@ -141,6 +147,7 @@ export const ALLOW_PENDING_MFA = 'ws:allowPendingMfa';
 export const REQUIRED_PERMISSION = 'ws:permission';
 export const FIELDWORK = 'ws:fieldwork';
 export const AFTER_CLOSE = 'ws:afterClose';
+export const RECENT_AUTH = 'ws:recentAuth';
 
 /** The integration API: authenticated by an API key (bearer), never by a session or cookie. */
 export const ExtApi = () => SetMetadata(EXT_API, true);
@@ -163,6 +170,36 @@ export interface FieldWorkOptions {
  * before the close (the handler decides what is still taken, see `lateUploadAllowed`).
  */
 export const AfterClose = () => SetMetadata(AFTER_CLOSE, true);
+
+/**
+ * A sensitive action: the person must have signed in (password and code, or Microsoft) within
+ * `maxAgeMinutes` (REAUTH_MAX_AGE_MINUTES when left out), or the guard answers 403
+ * `REAUTH_REQUIRED` and the web app asks them to sign in again before trying once more (OWASP
+ * ASVS 5.0, 7.5). Checked after the permission. For an action that is sensitive only with some
+ * of its options, the handler calls `requireRecentAuth` instead.
+ */
+export const RequireRecentAuth = (maxAgeMinutes?: number) =>
+  SetMetadata(RECENT_AUTH, { maxAgeMinutes } satisfies RecentAuthRequirement);
+export interface RecentAuthRequirement {
+  maxAgeMinutes?: number;
+}
+
+/**
+ * Refuses with 403 `REAUTH_REQUIRED` unless the session's person signed in within `maxAgeMinutes`.
+ * An API key has no person to ask: the keys reach no route that asks for this (the integration API
+ * has its own scopes). `method` tells the web app how to ask: their password, or Microsoft.
+ */
+export function requireRecentAuth(ctx: AuthContext, maxAgeMinutes: number, now = new Date()) {
+  if (ctx.authMethod === 'apikey') return;
+  const at = ctx.authenticatedAt;
+  if (at && now.getTime() - at.getTime() <= maxAgeMinutes * 60_000) return;
+  throw new ForbiddenException({
+    code: 'REAUTH_REQUIRED',
+    message: 'Sign in again to do this',
+    method: ctx.authMethod === 'sso' ? 'microsoft' : 'password',
+    maxAgeMinutes,
+  });
+}
 
 /** No session needed (login, password reset, health). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);

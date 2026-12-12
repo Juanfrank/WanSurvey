@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { router } from './router.js';
 import { ConfirmHost } from './ui/confirm.js';
+import { ReauthHost } from './ui/reauth.js';
 import { UpdateBanner } from './ui/UpdateBanner.js';
 import { must } from '@wansurvey/schema';
 
@@ -18,6 +19,7 @@ export function startApp() {
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
         <ConfirmHost />
+        <ReauthHost />
         <UpdateBanner />
       </QueryClientProvider>
     </StrictMode>,

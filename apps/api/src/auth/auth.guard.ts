@@ -21,7 +21,10 @@ import {
   isClosed,
   isDraft,
   notOpen,
+  RECENT_AUTH,
   REQUIRED_PERMISSION,
+  requireRecentAuth,
+  type RecentAuthRequirement,
   type AuthContext,
   type FieldWorkOptions,
   type AuthedRequest,
@@ -41,6 +44,7 @@ import { AUTH_REPO, grantsOf, heldGrantsOf, type AuthRepo } from './auth-repo.js
 import { isUuid } from '../db/common.js';
 import { Tenancy } from '../tenants/tenancy.js';
 import { projectClosed } from '../common/errors.js';
+import { entraMfaRequired } from './sso-mfa.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const TOUCH_INTERVAL_MS = 60_000;
@@ -56,9 +60,21 @@ export function parseSessionCookie(value: unknown): { tenantId: string; token: s
 }
 
 /**
- * Global guard, in order: session (cookie) → idle/absolute expiry → MFA state → CSRF on
- * state-changing requests → permission (tenant-wide or project-scoped). Every endpoint is
- * protected unless marked @Public().
+ * Whether a state-changing request with the session cookie comes from another site, as the
+ * browser says (`Sec-Fetch-Site`). Defence in depth on top of the CSRF token: a page elsewhere
+ * cannot read the token, and its writes are refused even before that is checked. A request
+ * without the header (an older browser, a client that is not a browser) is left to the token.
+ */
+export function crossSiteWrite(method: string, secFetchSite: unknown): boolean {
+  return !SAFE_METHODS.has(method) && secFetchSite === 'cross-site';
+}
+
+/**
+ * Global guard, in order: a write from another site (`Sec-Fetch-Site`) → session (cookie) →
+ * idle/absolute expiry → MFA state (and Microsoft's proof of MFA where ENTRA_REQUIRE_MFA asks for
+ * it) → CSRF on state-changing requests → permission (tenant-wide or project-scoped) → a recent
+ * sign-in for the sensitive actions (`RequireRecentAuth`). Every endpoint is protected unless
+ * marked @Public(); the integration API (`ExtApi`) takes a bearer key instead of all this.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -88,6 +104,13 @@ export class AuthGuard implements CanActivate {
       );
       return true;
     }
+    // Only routes that take the session cookie get here: the public ones (sign-in, respondents,
+    // the mail and SMS providers' webhooks) and the integration API returned above.
+    if (crossSiteWrite(req.method, req.headers['sec-fetch-site']))
+      throw new ForbiddenException({
+        code: 'CROSS_SITE',
+        message: 'This request came from another site',
+      });
     const cookie = sessionCookie(req, this.config);
     const auth =
       typeof cookie === 'string' && parseSessionCookie(cookie)
@@ -105,6 +128,22 @@ export class AuthGuard implements CanActivate {
             : 'Enter your authentication code',
       });
     }
+
+    // A Microsoft session without proof of MFA, of someone whose roles now need it (made an
+    // administrator since signing in, or a session from before the setting): it has ended, and
+    // signing in again is refused until the directory asks for MFA (`mfa_required`).
+    if (
+      auth.authMethod === 'sso' &&
+      auth.mfaMethod !== 'entra' &&
+      entraMfaRequired(
+        this.config.ENTRA_REQUIRE_MFA,
+        (auth.heldGrants ?? auth.memberships).map((g) => g.role),
+      )
+    )
+      throw new UnauthorizedException({
+        code: 'SSO_MFA_REQUIRED',
+        message: 'Your role needs multi-factor authentication with Microsoft; sign in again',
+      });
 
     if (!SAFE_METHODS.has(req.method)) {
       const header = req.headers[CSRF_HEADER];
@@ -150,6 +189,11 @@ export class AuthGuard implements CanActivate {
       // A draft is set up, not worked (ADR 0003).
       if (projectId && fieldwork && !fieldwork.inDraft && isDraft(auth, projectId)) throw notOpen();
     }
+    const recent = this.reflector.getAllAndOverride<RecentAuthRequirement | undefined>(
+      RECENT_AUTH,
+      targets,
+    );
+    if (recent) requireRecentAuth(auth, recent.maxAgeMinutes ?? this.config.REAUTH_MAX_AGE_MINUTES);
     return true;
   }
 
@@ -259,6 +303,7 @@ export class AuthGuard implements CanActivate {
       mfaMethod: session.mfaMethod as AuthContext['mfaMethod'],
       authMethod: session.authMethod as AuthContext['authMethod'],
       idpTenant: session.idpTenant,
+      authenticatedAt: session.authenticatedAt ?? null,
       csrfToken: session.csrfToken,
       ip: req.ip ?? null,
       userAgent: req.headers['user-agent'] ?? null,

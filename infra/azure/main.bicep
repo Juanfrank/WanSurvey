@@ -396,9 +396,11 @@ var settings = union(
     ENTRA_CLIENT_SECRET: kvRef(vault.name, 'entra-client-secret')
     ENTRA_REDIRECT_URI: '${publicUrl}/api/auth/entra/callback'
     ENTRA_AUTO_PROVISION: 'true'
+    ENTRA_REQUIRE_MFA: 'admins'
     SINGLE_TENANT: 'false'
     SESSION_IDLE_MINUTES: '60'
     SESSION_ABSOLUTE_HOURS: '12'
+    REAUTH_MAX_AGE_MINUTES: '10'
     LOGIN_RATE_LIMIT: '10'
     LOGIN_LOCK_AFTER: '10'
     LOGIN_LOCK_MINUTES: '15'

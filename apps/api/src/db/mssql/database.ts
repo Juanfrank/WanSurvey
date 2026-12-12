@@ -188,6 +188,14 @@ export class MssqlDatabase {
     return res.rows.map((r) => r.tenant_id.toLowerCase());
   }
 
+  /**
+   * Every organisation of the database, for an operator's command run by hand (an incident:
+   * `auth/revoke-access.ts`); never for anything that answers a request.
+   */
+  async allTenantIdsForOperator(): Promise<string[]> {
+    return this.allTenantIdsForRetention();
+  }
+
   /** The items whose organisation may be opened here. */
   private async open<T>(items: T[], tenantOf: (item: T) => string | null): Promise<T[]> {
     if (!this.gate) return items;

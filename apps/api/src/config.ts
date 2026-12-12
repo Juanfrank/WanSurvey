@@ -324,6 +324,26 @@ const Env = z.object({
     .default('true')
     .transform((v) => v === 'true'),
   /**
+   * Who must bring proof of multi-factor authentication from Microsoft to sign in with it:
+   * 'admins' (the default: owners and administrators), 'all', or 'off'. The proof is the ID
+   * token's `amr` claim holding `mfa`, or, with ENTRA_AUTH_CONTEXT, its `acrs` claim holding that
+   * authentication context. Without it the sign-in is refused with `mfa_required` (the
+   * organisation turns MFA on for the app with Conditional Access; docs/sso-entra.md).
+   */
+  ENTRA_REQUIRE_MFA: z.enum(['admins', 'all', 'off']).default('admins'),
+  /**
+   * A Conditional Access authentication context (`c1` to `c99`) to ask Microsoft for at every
+   * sign-in (the `claims` parameter); an ID token whose `acrs` claim holds it counts as proof of
+   * MFA for ENTRA_REQUIRE_MFA. Unset: only `amr` counts.
+   */
+  ENTRA_AUTH_CONTEXT: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .regex(/^c[1-9][0-9]?$/, 'An authentication context id, c1 to c99')
+      .optional(),
+  ),
+  /**
    * The deployment's Microsoft directory (App Service settings), used by every organisation
    * that turns Microsoft sign-in on instead of a directory of its own: the organisation is found
    * from the e-mail's domain. ENTRA_CLIENT_SECRET is the secret itself or a Key Vault reference
@@ -401,6 +421,13 @@ const Env = z.object({
   ),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(60),
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().positive().default(12),
+  /**
+   * How recent, in minutes, the person's last sign-in in the session must be for the sensitive
+   * actions (`RequireRecentAuth`: the sign-in settings, API keys, webhooks, roles, exports with
+   * personal data); older, the API answers 403 `REAUTH_REQUIRED` and the web app asks them to
+   * sign in again.
+   */
+  REAUTH_MAX_AGE_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
   /**
    * Days the app may open with no connection on a device since its person last signed in
    * there with the server reachable (offline interviewing, security audit M10). After that
