@@ -84,14 +84,14 @@ describe('About', () => {
     expect(on).not.toMatch(/abc123|production|22\.1\.0/);
   });
 
-  it('says that errors are reported to Application Insights only when they are', () => {
+  it('says that errors and performance are reported to Application Insights only when they are', () => {
     const off =
       text(aboutPage({ ...base, services: {} }, false)) +
       text(privacyPage({ ...base, services: {} }, false));
     expect(off).not.toMatch(/Application Insights/);
     const on = { ...base, services: { errorReporting: true } };
     expect(text(aboutPage(on, false))).toContain(
-      'Technical error reports to Azure Application Insights, without personal data.',
+      'Technical error and performance reports to Azure Application Insights, without personal data.',
     );
     expect(text(privacyPage(on, true))).toMatch(
       /Azure Application Insights \(Microsoft\), que recibe informes técnicos/,
