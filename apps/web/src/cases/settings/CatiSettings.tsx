@@ -44,7 +44,27 @@ export function CatiSettings({ form, setForm }: SettingsBlockProps) {
             }
           />
         </label>
+        <label className="flex flex-col gap-1">
+          <span>{t('cati.settings.minCallWindows')}</span>
+          <input
+            type="number"
+            min={0}
+            max={form.cati.callWindows.length}
+            className={`${controlCls} w-24`}
+            aria-describedby="settings-windows-help"
+            value={form.cati.minCallWindows}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                cati: { ...form.cati, minCallWindows: Number(e.target.value) },
+              })
+            }
+          />
+        </label>
       </div>
+      <FoldedHelp id="settings-windows-help" className="max-w-prose">
+        {t('cati.settings.minCallWindowsHelp')}
+      </FoldedHelp>
       <FoldedHelp id="settings-hours-help" className="max-w-prose">
         {t('cati.settings.hoursHelp')}
       </FoldedHelp>

@@ -21,6 +21,13 @@ export interface Flags {
   positionCluster?: { interviews: number; metres: number };
   /** Metres between the interview's position and the case's geocoded address. */
   farFromAddress?: { metres: number };
+  /** Metres between where the interview started and where it ended (face to face). */
+  positionMoved?: { metres: number };
+  /**
+   * The same interviewer's interview whose answers this one's match most: the share (%) of
+   * the questions answered in either that have the same answer in both, of how many.
+   */
+  nearDuplicate?: { percent: number; of: number; interview: string };
   /** Sum of the weights of the fired risk flags (0–100+); the reviewer sees the flags as reasons. */
   risk?: number;
 }
@@ -34,6 +41,8 @@ export const FLAG_KINDS = [
   'shortPages',
   'positionCluster',
   'farFromAddress',
+  'positionMoved',
+  'nearDuplicate',
 ] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 
@@ -47,6 +56,18 @@ function questionVars(compiled: CompiledQuestionnaire) {
 
 // The last dotted part, without row numbers: `HH[1].AGE` is `AGE`.
 
+/**
+ * Completes of the same questionnaire version and mode needed before an interview's length is
+ * compared with their median: fewer say little about the usual length.
+ */
+export const MIN_MEDIAN_SAMPLE = 20;
+
+/** The median active time of recent completes of the same version and mode, and how many. */
+export interface DurationMedian {
+  n: number;
+  medianMs: number;
+}
+
 export function computeFlags(input: {
   compiled: CompiledQuestionnaire;
   answers: Record<string, unknown>;
@@ -56,16 +77,33 @@ export function computeFlags(input: {
   warningsConfirmed: number;
   doubleEntryDifferences?: number;
   settings: ReviewSettings;
+  /** The interview reached the end as a complete (its length can be compared with others'). */
+  complete?: boolean;
+  /** Other completes of the version and mode, for the speeding check; null: not known. */
+  durationMedian?: DurationMedian | null;
 }): Flags {
   const { compiled, answers, path, settings } = input;
   const flags: Flags = {};
   const qs = questionVars(compiled);
   const onPath = path.filter((k) => qs.has(baseName(k)) && isAnswered(answers[k]));
 
-  // Speeding: active time spread over answered questions.
+  // Speeding. A complete is compared with the median length of the same version and mode
+  // (routing, rosters and the mode's pace make a fixed time per question too strict for some
+  // questionnaires and too loose for others); until there are enough completes, and for other
+  // results, the active time spread over answered questions counts. The flag holds the time
+  // per question either way.
   if (onPath.length >= 3 && input.activeMs > 0) {
     const per = Math.round(input.activeMs / onPath.length);
-    if (per < settings.speedingMsPerQuestion) flags.speeding = per;
+    const m = input.durationMedian;
+    const byMedian =
+      input.complete &&
+      settings.speedingMedianPercent > 0 &&
+      m &&
+      m.n >= MIN_MEDIAN_SAMPLE &&
+      m.medianMs > 0
+        ? input.activeMs < (m.medianMs * settings.speedingMedianPercent) / 100
+        : null;
+    if (byMedian ?? per < settings.speedingMsPerQuestion) flags.speeding = per;
   }
 
   // Straight-lining: a grid with every row on the same code, or a run of single-choice

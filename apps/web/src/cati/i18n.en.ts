@@ -7,6 +7,8 @@ export const catiEn = {
     empty: 'No case can be called now.',
     outside_hours: 'The remaining cases are outside calling hours in their time zone.',
     max_attempts: 'The remaining cases have used all their attempts.',
+    window_tried:
+      'The remaining cases have used their attempts, and wait for a time of the week they have not been called at yet.',
     locked: 'The remaining cases are being called by someone else.',
     not_due: 'The remaining cases are waiting for their next try.',
     not_yours: 'No case of yours can be called now.',
@@ -130,6 +132,7 @@ export const catiEn = {
     locked: 'Someone else is calling',
     not_yours: 'Promised to someone else',
     max_attempts: 'No attempts left',
+    window_tried: 'Waiting for a time of the week not tried yet',
     no_phone: 'No valid number',
     other_mode: 'Being interviewed in another mode',
     not_due: 'Not due yet',
@@ -146,6 +149,9 @@ export const catiEn = {
     hoursHelp:
       'In each respondent’s time zone (the case’s “timezone” field, or the project’s). The same time twice means all day.',
     maxAttempts: 'Attempts per case',
+    minCallWindows: 'Times of the week to try before giving up',
+    minCallWindowsHelp:
+      'A case closes for its attempts only once they fall in this many of the call windows (by default weekday morning (9–13), afternoon (13–17), evening (17–21) and the weekend, in the respondent’s time zone); until then it gets one more attempt in each one not tried. 0: the attempts alone.',
     retry: 'Try again after (minutes)',
     no_answer: 'No answer',
     busy: 'Busy',

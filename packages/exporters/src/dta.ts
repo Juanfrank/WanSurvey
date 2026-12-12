@@ -16,6 +16,18 @@ const DTA_MAX_STRING = 2045;
 const DOUBLE = 65526;
 /** Stata's system missing value `.` for doubles. */
 const MISSING = 0x7fe0000000000000n;
+/**
+ * The extended missing values `.a` to `.z` follow `.`: for doubles, the letter's place (a = 1)
+ * in the sixth byte, so `.d` is 0x7fe0040000000000. Value labels are keyed by 32-bit integers,
+ * where `.` is 2,147,483,621 and `.a` to `.z` the next 26 (the encoding of Stata's `long`).
+ */
+const letterOf = (letter: string) => {
+  const n = letter.charCodeAt(0) - 96;
+  if (letter.length !== 1 || n < 1 || n > 26) throw new Error(`No missing value .${letter}`);
+  return n;
+};
+const extendedDouble = (letter: string) => MISSING + (BigInt(letterOf(letter)) << 40n);
+const extendedLabel = (letter: string) => 2_147_483_621 + letterOf(letter);
 const RESERVED = new Set(
   '_all _b byte _coef _cons double float if in int long _n _N _pi _pred _rc _skip strL using with'.split(
     ' ',
@@ -44,7 +56,9 @@ export function stataNames(names: string[]): string[] {
 /**
  * A Stata dataset in format 118 (Stata 14 and later): little-endian, UTF-8, doubles for
  * numbers, fixed strings, variable labels and value labels. Stata has no declared missing
- * values, so don't know / refused keep their codes and labels. The header needs the rows'
+ * values: the special codes a column names in `extendedMissing` (don't know, refused, not
+ * applicable) are written as extended missing values (`.d`, `.r`, `.n`), labelled there, so
+ * they stay apart but never enter a mean or a regression. The header needs the rows'
  * `stats` (count and text widths: the section offsets follow from them); rows then stream in
  * batches and the value labels come last.
  */
@@ -63,11 +77,22 @@ export function dtaEncoder(
             Math.max(1, must(stats.widths[i], `the width of column ${c.name}`)),
           )
         : 0;
+    // The codes written as extended missing values, and their 64-bit patterns.
+    const extended = new Map<number, bigint>();
+    if (c.type === 'numeric')
+      for (const [code, letter] of c.extendedMissing ?? [])
+        extended.set(code, extendedDouble(letter));
     const labels =
       c.type === 'numeric' && c.valueLabels
-        ? [...c.valueLabels].filter(([v]) => Number.isInteger(v) && Math.abs(v) < 2 ** 31)
+        ? [...c.valueLabels]
+            .map(([v, t]): [number, string] => {
+              const letter = c.extendedMissing?.get(v);
+              return [letter ? extendedLabel(letter) : v, t];
+            })
+            .filter(([v]) => Number.isInteger(v) && Math.abs(v) < 2 ** 31)
+            .sort(([a], [b]) => a - b)
         : [];
-    return { ...c, width, name: must(names[i], `the Stata name of ${c.name}`), labels };
+    return { ...c, width, name: must(names[i], `the Stata name of ${c.name}`), labels, extended };
   });
   const K = cols.length;
   const rowBytes = cols.reduce((n, c) => n + (c.type === 'string' ? c.width : 8), 0);
@@ -167,8 +192,11 @@ export function dtaEncoder(
         const v = row[i];
         if (c.type === 'string')
           b.fixed(v === null || v === undefined ? '' : String(v), c.width, 0);
-        else if (typeof v === 'number' && Number.isFinite(v)) b.f64(v);
-        else b.bits64(MISSING);
+        else if (typeof v === 'number' && Number.isFinite(v)) {
+          const special = c.extended.get(v);
+          if (special === undefined) b.f64(v);
+          else b.bits64(special);
+        } else b.bits64(MISSING);
       });
     return b.result();
   };

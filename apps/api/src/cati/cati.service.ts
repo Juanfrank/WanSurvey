@@ -26,12 +26,15 @@ import { InterviewsService } from '../interviews/interviews.service.js';
 import { CATI_REPO, type AttemptRow, type CatiRepo, type CatiTx } from './cati-repo.js';
 import { DeviceId } from '../interviews/schemas.js';
 import {
+  attemptsUsed,
   caseTimezone,
   eligibleInOrder,
   ineligible,
   lastDigits,
   nextEligible,
+  requiredWindows,
   telLink,
+  windowsOf,
   type QueueCase,
 } from './queue.js';
 import { notFound, orNotFound, projectClosed } from '../common/errors.js';
@@ -155,7 +158,8 @@ export class CatiService implements OnModuleInit {
     if (caseId) {
       const c = await t.callable(projectId, caseId, true);
       if (!c) throw notFound('Case not found or not callable by phone', 'CANNOT_CALL');
-      const reason = ineligible(this.earlyAllowed(this.queueCase(c), now), {
+      const tried = await this.windowsTried(t, [c], settings.cati, tz);
+      const reason = ineligible(this.earlyAllowed(this.queueCase(c, tried.get(c.id)), now), {
         me: ctx.userId,
         now,
         settings: settings.cati,
@@ -175,25 +179,26 @@ export class CatiService implements OnModuleInit {
       questionnaireId,
       userId: ctx.userId,
       pool,
-      maxAttempts: settings.cati.maxAttempts,
+      maxAttempts: settings.cati.maxAttempts + requiredWindows(settings.cati),
       limit: CANDIDATES,
     });
     const options = { me: ctx.userId, now, settings: settings.cati, pool, projectTimezone: tz };
+    const tried = await this.windowsTried(t, rows, settings.cati, tz);
     // Only the chosen case is locked; a case another caller is taking is skipped for the next.
     let c: CaseFull | undefined;
     for (const q of eligibleInOrder(
-      rows.map((r) => this.queueCase(r)),
+      rows.map((r) => this.queueCase(r, tried.get(r.id))),
       options,
     )) {
       const row = await t.lockSkipping(q.id);
-      if (row && !ineligible(this.queueCase(row), options)) {
+      if (row && !ineligible(this.queueCase(row, tried.get(row.id)), options)) {
         c = row;
         break;
       }
     }
     if (!c) {
       const pick = nextEligible(
-        rows.map((r) => this.queueCase(r)),
+        rows.map((r) => this.queueCase(r, tried.get(r.id))),
         options,
       );
       return {
@@ -235,11 +240,12 @@ export class CatiService implements OnModuleInit {
       questionnaireId,
       userId: ctx.userId,
       pool,
-      maxAttempts: settings.cati.maxAttempts,
+      maxAttempts: settings.cati.maxAttempts + requiredWindows(settings.cati),
       limit: CANDIDATES,
     });
     const options = { me: ctx.userId, now, settings: settings.cati, pool, projectTimezone: tz };
-    const queue = rows.map((r) => this.queueCase(r));
+    const tried = await this.windowsTried(t, rows, settings.cati, tz);
+    const queue = rows.map((r) => this.queueCase(r, tried.get(r.id)));
     const pick = nextEligible(queue, options);
     if (!('case' in pick))
       return { next: null, reason: pick.reason, nextAt: await t.upcoming(projectId, ctx.userId) };
@@ -289,7 +295,30 @@ export class CatiService implements OnModuleInit {
     return q.nextContactAt && q.nextContactAt > now ? { ...q, nextContactAt: now } : q;
   }
 
-  private queueCase(r: CaseFull): QueueCase {
+  /**
+   * The call windows each case's attempts fell in, in the respondent's time zone (the case's,
+   * or `projectTimezone`); the call being recorded counts, its attempt row already exists.
+   */
+  private async windowsTried(
+    t: CatiTx,
+    cs: CaseFull[],
+    settings: CatiSettings,
+    projectTimezone: string,
+  ): Promise<Map<string, string[]>> {
+    const times = await t.attemptTimes(cs.map((c) => c.id));
+    return new Map(
+      cs.map((c) => [
+        c.id,
+        windowsOf(
+          times.get(c.id) ?? [],
+          caseTimezone((c.sample as Record<string, unknown>).timezone, projectTimezone),
+          settings,
+        ),
+      ]),
+    );
+  }
+
+  private queueCase(r: CaseFull, windowsTried: string[] = []): QueueCase {
     return {
       id: r.id,
       priority: r.priority,
@@ -303,6 +332,7 @@ export class CatiService implements OnModuleInit {
       callLockUserId: r.callLockUserId,
       callLockUntil: r.callLockUntil,
       timezone: (r.sample as Record<string, unknown>).timezone,
+      windowsTried,
     };
   }
 
@@ -631,7 +661,11 @@ export class CatiService implements OnModuleInit {
       const retry = settings.cati.retryMinutes[body.outcome as keyof CatiSettings['retryMinutes']];
       nextContactAt = new Date(now.getTime() + retry * 60_000);
       // The last allowed attempt without contact ends the case as a non-contact.
-      if (c.attempts + 1 >= settings.cati.maxAttempts) finalCase = true;
+      // With call windows required, it also needs attempts in enough of them (`attemptsUsed`).
+      const tried = requiredWindows(settings.cati)
+        ? ((await this.windowsTried(t, [c], settings.cati, tz)).get(c.id) ?? [])
+        : [];
+      if (attemptsUsed(c.attempts + 1, tried, settings.cati)) finalCase = true;
     }
 
     await t.patchAttempt(a.id, {

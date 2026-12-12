@@ -35,6 +35,10 @@ const table: Table = {
         [-9, 'No responde'],
       ]),
       missing: [-8, -9],
+      extendedMissing: new Map([
+        [-8, 'd'],
+        [-9, 'r'],
+      ]),
       measure: 'nominal',
     },
     { name: 'EDAD', label: '¿Cuántos años tiene?', type: 'numeric', measure: 'scale' },
@@ -212,17 +216,58 @@ describe('export writers', () => {
       'INGRESO',
       'NOMBRE',
     ]);
+    // Don't know is Stata's .d (labelled there), not -8: it never enters a mean.
     expect(out.rows).toEqual([
       ['a1', 1, 34, 1500.5, 'José Peña'],
       ['a2', 2, null, 980, 'Ana María Quispe Huamán de la Cruz'],
-      ['a3', -8, 51, null, ''],
+      ['a3', '.d', 51, null, ''],
     ]);
     expect(out.labels.EDAD).toBe('¿Cuántos años tiene?');
     expect(out.value_labels.SEXO_DEL_ENCUESTADO).toEqual({
       '1': 'Hombre',
       '2': 'Mujer',
-      '-8': 'No sabe',
-      '-9': 'No responde',
+      '.d': 'No sabe',
+      '.r': 'No responde',
     });
+  });
+
+  it('writes special codes to Stata as extended missing values (.d, .r, .n)', () => {
+    const t: Table = {
+      name: 't',
+      columns: [
+        {
+          name: 'x',
+          label: 'x',
+          type: 'numeric',
+          valueLabels: new Map([
+            [1, 'Uno'],
+            [-7, 'No aplica'],
+          ]),
+          missing: [-8, -9, -7],
+          extendedMissing: new Map([
+            [-8, 'd'],
+            [-9, 'r'],
+            [-7, 'n'],
+          ]),
+        },
+      ],
+      rows: [[1], [-8], [-9], [-7], [null]],
+    };
+    const file = Buffer.from(writeDta(t, { now: new Date('2026-10-13T08:00:00Z') }));
+    const at = file.indexOf('<data>') + '<data>'.length;
+    const cells = [0, 1, 2, 3, 4].map((k) => file.readBigUInt64LE(at + 8 * k).toString(16));
+    // The double 1, then .d, .r and .n (the letter's place in the sixth byte), then `.`.
+    expect(cells).toEqual([
+      '3ff0000000000000',
+      '7fe0040000000000',
+      '7fe0120000000000',
+      '7fe00e0000000000',
+      '7fe0000000000000',
+    ]);
+    // The label of -7 is kept on .n (2,147,483,621 + 14 in the value-label table).
+    const lbl = file.indexOf('<lbl>');
+    const n = file.readInt32LE(lbl + 5 + 4 + 129 + 3);
+    const values = [0, 1].map((k) => file.readInt32LE(lbl + 5 + 4 + 132 + 8 + 4 * n + 4 * k));
+    expect(values).toEqual([1, 2_147_483_635]);
   });
 });

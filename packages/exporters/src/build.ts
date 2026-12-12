@@ -1,5 +1,21 @@
-import { isSpecial, questionOptions, type CompiledQuestionnaire } from '@wansurvey/logic';
-import { must, pickText, type LocalizedText, type Question } from '@wansurvey/schema';
+import {
+  createInterview,
+  formatKey,
+  isSpecial,
+  questionOptions,
+  respondentFromCase,
+  type CompiledQuestionnaire,
+  type Frame,
+} from '@wansurvey/logic';
+import {
+  must,
+  pickText,
+  type Answers,
+  type LocalizedText,
+  type Mode,
+  type Question,
+  type SpecialKind,
+} from '@wansurvey/schema';
 import type { Cell, Column, ColumnSource, Table } from './table.js';
 
 /** Orders texts by code unit, as `.sort()` does, but explicit. */
@@ -26,6 +42,12 @@ export interface ExportInterview {
   /** Counts from paradata, when the export includes it. */
   paradata?: { backMoves: number; notes: number; pauses: number; warnings: number };
   flags?: Record<string, unknown>;
+  /**
+   * What the routing read besides the answers: the case's data as the interview stored it and
+   * the link's parameters. Replaying the answers with it tells a question skipped by routing
+   * (not applicable) from one left unanswered.
+   */
+  context?: { case?: Record<string, unknown>; params?: Record<string, string> };
   /** From the sampling selector (S1): the case's role, stratum, π and base weight 1/π. */
   sampling?: {
     role: string | null;
@@ -43,6 +65,11 @@ export interface BuildOptions {
   language?: string;
   /** Answers marked personal are left out unless this is true (people without `pii.view`). */
   personal?: boolean;
+  /**
+   * Questions the interview's routing skipped get the "not applicable" code (NA, -7 by
+   * default) instead of an empty cell. On unless set to false.
+   */
+  notApplicable?: boolean;
 }
 
 /**
@@ -72,6 +99,8 @@ interface Field {
   chain: string[];
   columns: Column[];
   cells(value: unknown): Cell[];
+  /** A question's cells when routing skipped it ("not applicable"); other fields have none. */
+  skipped?: Cell[];
 }
 
 const numericCodes = (codes: (string | number)[]) => codes.every((c) => typeof c === 'number');
@@ -93,6 +122,9 @@ function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boole
     if (typeof s.code === 'number')
       specialLabels.set(s.code, plain(s.label, lang, dflt, String(s.code)));
   const missing = [...specialLabels.keys()];
+  // A questionnaire may code its specials as text; "not applicable" is written only as a number.
+  const naCode: unknown = specialCode('NA');
+  const na = typeof naCode === 'number' ? naCode : null;
   const fields: Field[] = [];
   for (const node of compiled.nodes) {
     // The order a section or block showed its items in (rotation, randomisation): a text.
@@ -150,6 +182,7 @@ function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boole
       if (isSpecial(v)) return specialCode(v.$special);
       return typeof v === 'number' ? v : Number.isFinite(Number(v)) ? Number(v) : String(v);
     };
+    const at = fields.length;
     switch (def.type) {
       case 'single':
       case 'yesno': {
@@ -328,6 +361,11 @@ function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boole
           ],
         });
     }
+    // Skipped by routing: the NA code in every column of the question, as a number or as the
+    // text of the number (as don't know and refused are written in text columns).
+    const question = must(fields[at], `the field of ${name}`);
+    if (na !== null)
+      question.skipped = question.columns.map((c) => (c.type === 'numeric' ? na : String(na)));
     // "Other, specify" text and its code from coding (R6).
     if (opts.some((o) => o.otherSpecify)) {
       fields.push({
@@ -346,8 +384,19 @@ function fieldsOf(compiled: CompiledQuestionnaire, lang: string, personal: boole
       });
     }
   }
+  // Stata's letters for the special codes (dta.ts): .d don't know, .r refused, .n not applicable.
+  const extended = new Map<number, string>();
+  for (const [kind, letter] of Object.entries(STATA_MISSING)) {
+    const c = specialCode(kind);
+    if (typeof c === 'number') extended.set(c, letter);
+  }
+  for (const f of fields)
+    for (const c of f.columns) if (c.type === 'numeric' && c.missing) c.extendedMissing = extended;
   return fields;
 }
+
+/** The Stata extended missing value of each special answer. */
+const STATA_MISSING: Record<SpecialKind, string> = { DK: 'd', RF: 'r', NA: 'n' };
 
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 
@@ -525,6 +574,10 @@ function rosterRows(answers: Record<string, unknown>, chain: string[]) {
   return level;
 }
 
+/** The roster frames of a row: `HH` row 2 is `HH[2].` in an answer key. */
+const framesOf = (chain: string[], idx: number[]): Frame[] =>
+  chain.map((name, k) => ({ name, row: must(idx[k], `the row of ${name}`) }));
+
 /** One table's columns, before any row (the layout the rows follow). */
 export interface TableLayout {
   name: string;
@@ -549,7 +602,8 @@ const chainOf = (k: string, fs: Field[]) => must(fs[0], `a field of roster ${k}`
  *
  * Meta columns, then one or more columns per variable in questionnaire order, the same for
  * every mode (so data from all modes merges). Coded columns carry value labels; don't know /
- * refused keep their codes and are declared missing. Rosters are numbered columns (wide) or a
+ * refused keep their codes and are declared missing, and so does "not applicable", written
+ * where the interview's routing skipped a question (an empty cell is a question left unanswered). Rosters are numbered columns (wide) or a
  * table each (long).
  */
 export class TableBuilder {
@@ -652,11 +706,62 @@ export class TableBuilder {
     return { main: this.frozen.main, rosters };
   }
 
+  /** The questions on the path of the last interview asked about (its rows come together). */
+  private last?: { id: string; keys: ReadonlySet<string> | null };
+
+  /**
+   * The answer keys of the questions on an interview's path: its answers replayed by the logic
+   * engine with the case data and link parameters it stored, against the questionnaire the
+   * export is read against. Null when it cannot be told (not asked for, or the replay failed),
+   * and then nothing is written as not applicable.
+   */
+  private onPath(i: ExportInterview): ReadonlySet<string> | null {
+    if (this.opts.notApplicable === false) return null;
+    if (this.last?.id === i.id) return this.last.keys;
+    let keys: ReadonlySet<string> | null;
+    try {
+      const sample = i.context?.case ?? {};
+      const session = createInterview(this.compiled, {
+        mode: i.mode as Mode,
+        seed: i.id,
+        now: () => new Date(i.startedAt),
+        context: {
+          case: sample,
+          respondent: respondentFromCase(sample),
+          ...(i.context?.params ? { params: i.context.params } : {}),
+        },
+        state: { answers: i.answers as Answers },
+      });
+      keys = new Set(
+        session
+          .trace()
+          .filter((e) => e.kind === 'question' && e.status === 'active')
+          .map((e) => e.key),
+      );
+    } catch {
+      // Answers from an older version the replay cannot take: their empty cells stay empty.
+      keys = null;
+    }
+    this.last = { id: i.id, keys };
+    return keys;
+  }
+
+  /**
+   * A field's cells: its answer's, or "not applicable" when it has none and the routing skipped
+   * the question. The path is replayed only for an interview with such an empty question.
+   */
+  private cellsOf(i: ExportInterview, f: Field, value: unknown, frames: Frame[]): Cell[] {
+    const cells = f.cells(value);
+    if (!f.skipped || cells.some((c) => c !== null)) return cells;
+    const path = this.onPath(i);
+    return path && !path.has(formatKey(frames, f.source)) ? f.skipped : cells;
+  }
+
   /** An interview's row of the main table. */
   mainRow(i: ExportInterview): Cell[] {
     const { coded, wide } = this.frozen ?? this.fix();
     const row: Cell[] = meta(i);
-    for (const f of this.top) row.push(...f.cells(i.answers[f.source]));
+    for (const f of this.top) row.push(...this.cellsOf(i, f, i.answers[f.source], []));
     for (const c of coded) {
       const v = i.answers[c];
       row.push(typeof v === 'number' ? v : null);
@@ -671,7 +776,12 @@ export class TableBuilder {
           rows.set(chain, byIdx);
         }
         const hit = byIdx.get(w.key);
-        row.push(...(hit ? w.f.cells(hit[w.f.source]) : w.f.columns.map(() => null)));
+        // A row the interview does not have stays empty: no person 3 in a household of two.
+        row.push(
+          ...(hit
+            ? this.cellsOf(i, w.f, hit[w.f.source], framesOf(w.f.chain, w.idx))
+            : w.f.columns.map(() => null)),
+        );
       }
     }
     if (this.opts.paradata)
@@ -693,7 +803,7 @@ export class TableBuilder {
       i.id,
       i.caseId,
       ...r.idx,
-      ...fs.flatMap((f) => f.cells(r.row[f.source])),
+      ...fs.flatMap((f) => this.cellsOf(i, f, r.row[f.source], framesOf(f.chain, r.idx))),
     ]);
   }
 

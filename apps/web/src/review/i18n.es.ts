@@ -64,6 +64,8 @@ export const reviewEs: typeof reviewEn = {
     shortPages: 'Preguntas respondidas muy rápido',
     positionCluster: 'Entrevistas iniciadas en el mismo lugar',
     farFromAddress: 'Lejos de la dirección',
+    positionMoved: 'Terminó lejos de donde empezó',
+    nearDuplicate: 'Casi las mismas respuestas que otra entrevista',
   },
   screen: {
     title: 'Revisión · caso {{id}}',
@@ -158,11 +160,16 @@ export const reviewEs: typeof reviewEn = {
     title: 'Revisión',
     sample: 'Muestra aleatoria a revisar (% de las entrevistas de cada entrevistador)',
     speeding: 'Demasiado rápida por debajo de (segundos por pregunta)',
+    speedingMedian:
+      'Demasiado rápida: una completa por debajo de este % de la duración habitual (mediana de 20 o más completas de la misma versión y modo)',
+    sampleMin: 'Primeras entrevistas de cada entrevistador en la muestra de revisión (como mínimo)',
     straight: 'Respuestas en línea desde (ítems con la misma respuesta)',
     shortPageShare:
       'Respuestas rápidas: alertar cuando este % de las preguntas cronometradas se respondió en menos de un cuarto del tiempo habitual',
     clusterMetres: 'Mismo lugar: entrevistas de un entrevistador dentro de estos metros',
     clusterMin: 'Mismo lugar: alertar desde esta cantidad de entrevistas',
+    nearDuplicate:
+      'Casi duplicada: alertar cuando más de este % de las respuestas coincide con otra entrevista del mismo entrevistador',
     rejectReopens: 'Una entrevista rechazada devuelve su caso para entrevistarlo de nuevo',
   },
 };

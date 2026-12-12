@@ -1,8 +1,10 @@
-import { CatiSettings } from '@wansurvey/schema';
+import { callWindowOf, CatiSettings } from '@wansurvey/schema';
 import { describe, expect, it } from 'vitest';
 import {
+  attemptsUsed,
   caseTimezone,
   eligibleInOrder,
+  windowsOf,
   lastDigits,
   telLink,
   ineligible,
@@ -103,6 +105,49 @@ describe('call queue', () => {
       'retry-old',
       'retry-new',
     ]);
+  });
+
+  it('tells the call window of a moment in the respondent’s time zone', () => {
+    const w = settings.callWindows;
+    expect(callWindowOf(now, 'America/Lima', w)).toBe('weekday_morning');
+    // 15:00 UTC is 17:00 in Madrid (evening) and Tuesday 00:00 in Tokyo (in no window).
+    expect(callWindowOf(now, 'Europe/Madrid', w)).toBe('weekday_evening');
+    expect(callWindowOf(now, 'Asia/Tokyo', w)).toBeNull();
+    // Saturday 2026-10-17, 11:00 in Lima.
+    expect(callWindowOf(new Date('2026-10-17T16:00:00Z'), 'America/Lima', w)).toBe('weekend');
+    const at = (h: number) => new Date(Date.UTC(2026, 9, 12, h + 5));
+    expect(windowsOf([at(9), at(10), at(14), at(22)], 'America/Lima', settings)).toEqual([
+      'weekday_morning',
+      'weekday_afternoon',
+    ]);
+  });
+
+  it('serves first, among equal retries, one whose window now has not been tried', () => {
+    const cs = [
+      mk('tried-here', { attempts: 2, lastAttemptAt: ago(300), windowsTried: ['weekday_morning'] }),
+      mk('new-here', { attempts: 2, lastAttemptAt: ago(200), windowsTried: ['weekday_evening'] }),
+      mk('high', { attempts: 2, priority: 1, windowsTried: ['weekday_morning'] }),
+    ];
+    expect(eligibleInOrder(cs, o).map((c) => c.id)).toEqual(['high', 'new-here', 'tried-here']);
+  });
+
+  it('closes a case for its attempts only once they cover the windows asked for', () => {
+    const rotate = { ...o, settings: { ...settings, minCallWindows: 3 } };
+    const three = ['weekday_morning', 'weekday_afternoon', 'weekday_evening'];
+    expect(attemptsUsed(8, three, rotate.settings)).toBe(true);
+    expect(attemptsUsed(8, three.slice(0, 2), rotate.settings)).toBe(false);
+    expect(attemptsUsed(7, three, rotate.settings)).toBe(false);
+    // Off (the default): the attempts alone.
+    expect(attemptsUsed(8, [], settings)).toBe(true);
+    // Past its attempts, a case is called again only in a window it has not tried.
+    const morning = mk('a', { attempts: 8, windowsTried: ['weekday_morning'] });
+    expect(ineligible(morning, rotate)).toBe('window_tried');
+    expect(ineligible({ ...morning, windowsTried: ['weekday_evening'] }, rotate)).toBeNull();
+    expect(ineligible({ ...morning, windowsTried: three }, rotate)).toBe('max_attempts');
+    expect(ineligible(morning, o)).toBe('max_attempts');
+    // Never more windows than the project has.
+    const one = { ...settings, minCallWindows: 3, callWindows: settings.callWindows.slice(0, 1) };
+    expect(attemptsUsed(8, ['weekday_morning'], one)).toBe(true);
   });
 
   it('says why nothing can be called', () => {

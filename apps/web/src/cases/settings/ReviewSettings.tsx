@@ -10,7 +10,9 @@ export function ReviewSettings({ form, setForm }: SettingsBlockProps) {
       {(
         [
           ['sample', 'samplePercent', 1, 0, 100],
+          ['sampleMin', 'sampleMinPerInterviewer', 1, 0, 100],
           ['speeding', 'speedingMsPerQuestion', 1000, 0, 600],
+          ['speedingMedian', 'speedingMedianPercent', 1, 0, 100],
           ['straight', 'straightlineMinItems', 1, 2, 100],
         ] as const
       ).map(([label, key, scale, min, max]) => (
@@ -40,6 +42,7 @@ export function ReviewSettings({ form, setForm }: SettingsBlockProps) {
           ['shortPageShare', 'shortPageShare', 100, 5, 100],
           ['clusterMetres', 'clusterMetres', 1, 5, 5000],
           ['clusterMin', 'clusterMinInterviews', 1, 2, 100],
+          ['nearDuplicate', 'nearDuplicatePercent', 1, 50, 100],
         ] as const
       ).map(([label, key, scale, min, max]) => (
         <label key={key} className="flex items-center gap-2">

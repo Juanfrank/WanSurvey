@@ -27,6 +27,8 @@ export const FLAG_KINDS = [
   'shortPages',
   'positionCluster',
   'farFromAddress',
+  'positionMoved',
+  'nearDuplicate',
 ] as const;
 
 interface QueueRow {
