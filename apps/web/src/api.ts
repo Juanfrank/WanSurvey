@@ -50,7 +50,11 @@ export const csrfToken = (): string | null => readCookie('__Host-ws_csrf') ?? re
 type ApiInit = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
-  /** Lets the request finish while the page is closing (autosave on leave). */
+  /**
+   * Lets the request finish while the page is closing (autosave on leave), when its body fits
+   * the browser's keepalive budget (`KEEPALIVE_MAX_BYTES`); a larger one is sent as a plain
+   * request, which a closing page may cut short.
+   */
   keepalive?: boolean;
   /**
    * A creation the server must not do twice (waves, exports, keys, sample batches...): sent with
@@ -84,6 +88,26 @@ const codeOf = (res: Response): Promise<string | undefined> =>
     .then((b: unknown) => errorBody(b).code)
     .catch(() => undefined);
 
+/**
+ * The most request body, in bytes, this page has in flight with `keepalive` at one time. The
+ * Fetch standard refuses a keepalive request (it fails at once, with no request made) when its
+ * body and those of the page's other keepalive requests still in flight pass 64 KiB together,
+ * which is exactly when the page is closing and the send matters. 60 KB leaves room for
+ * anything else on the page that uses the same budget (`sendBeacon` among them). A larger send
+ * goes without keepalive: it still arrives when the page only goes to the background, and when
+ * the page closes the data waits on the device (the outbox in IndexedDB, or the respondent's
+ * copy) for the next send.
+ */
+export const KEEPALIVE_MAX_BYTES = 60 * 1024;
+let keepaliveInFlight = 0;
+
+/** Takes `bytes` of the keepalive budget if they fit; false (nothing taken) when they do not. */
+function takeKeepalive(bytes: number): boolean {
+  if (keepaliveInFlight + bytes > KEEPALIVE_MAX_BYTES) return false;
+  keepaliveInFlight += bytes;
+  return true;
+}
+
 /** A request with its status and headers (for answers such as 204 with a reason header). */
 export async function apiFull<T = unknown>(
   path: string,
@@ -95,13 +119,17 @@ export async function apiFull<T = unknown>(
   const csrf = csrfToken();
   if (method !== 'GET' && csrf) headers['x-csrf-token'] = csrf;
   if (init.idempotent) headers['idempotency-key'] = newIdempotencyKey();
+  const json = init.body !== undefined ? JSON.stringify(init.body) : undefined;
+  // Measured as sent (UTF-8), not in characters: accents and other scripts take more bytes.
+  const bytes = json === undefined ? 0 : new TextEncoder().encode(json).byteLength;
+  const keepalive = !!init.keepalive && takeKeepalive(bytes);
   const send = () =>
     fetch(`/api/v1${path}`, {
       method,
       headers,
       credentials: 'include',
-      ...(init.keepalive ? { keepalive: true } : {}),
-      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      ...(keepalive ? { keepalive: true } : {}),
+      ...(json !== undefined ? { body: json } : {}),
     });
   // A busy server (503) asks to come back shortly: reads, and writes sent with a key
   // (`idempotent`), are tried again, twice at most, after the time it gives (capped, with a
@@ -110,28 +138,33 @@ export async function apiFull<T = unknown>(
   // are left to the caller.
   const retryAfter = (r: Response) => Number(r.headers.get('retry-after')) || 1;
   let res!: Response;
-  for (let busy = 0, lost = 0, running = 0; ;) {
-    try {
-      res = await send();
-    } catch (e) {
-      if (!init.idempotent || lost++ >= 2) throw e;
-      await pause(1);
-      continue;
+  try {
+    for (let busy = 0, lost = 0, running = 0; ;) {
+      try {
+        res = await send();
+      } catch (e) {
+        if (!init.idempotent || lost++ >= 2) throw e;
+        await pause(1);
+        continue;
+      }
+      if (res.status === 503 && (method === 'GET' || init.idempotent) && busy++ < 2) {
+        await pause(retryAfter(res));
+        continue;
+      }
+      if (
+        res.status === 409 &&
+        init.idempotent &&
+        running++ < 20 &&
+        (await codeOf(res)) === 'IDEMPOTENCY_KEY_IN_FLIGHT'
+      ) {
+        await pause(retryAfter(res));
+        continue;
+      }
+      break;
     }
-    if (res.status === 503 && (method === 'GET' || init.idempotent) && busy++ < 2) {
-      await pause(retryAfter(res));
-      continue;
-    }
-    if (
-      res.status === 409 &&
-      init.idempotent &&
-      running++ < 20 &&
-      (await codeOf(res)) === 'IDEMPOTENCY_KEY_IN_FLIGHT'
-    ) {
-      await pause(retryAfter(res));
-      continue;
-    }
-    break;
+  } finally {
+    // The answer came (or the send failed): the body no longer counts against the budget.
+    if (keepalive) keepaliveInFlight -= bytes;
   }
   const text = await res.text();
   const body: unknown = text ? JSON.parse(text) : null;

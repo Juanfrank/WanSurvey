@@ -74,11 +74,12 @@ export const timeSeconds = (d: string | number | Date) =>
 export const number = (n: number, digits = 0) =>
   n.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
-/** A file size in the regional format: 12,3 KB / 1.5 MB. */
+/** A file size in the regional format: 12,3 KB / 1.5 MB / 2.1 GB. */
 export function fileSize(bytes: number) {
   if (bytes < 1024) return `${number(bytes)} B`;
   if (bytes < 1024 * 1024) return `${number(bytes / 1024, 1)} KB`;
-  return `${number(bytes / (1024 * 1024), 1)} MB`;
+  if (bytes < 1024 ** 3) return `${number(bytes / (1024 * 1024), 1)} MB`;
+  return `${number(bytes / 1024 ** 3, 1)} GB`;
 }
 
 /** A day as the platform writes it by default (8/12/2026), in the regional format. */

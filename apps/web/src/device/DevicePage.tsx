@@ -17,7 +17,8 @@ import {
   startOnDevice,
   syncDevice,
 } from '../interview/device.js';
-import type { DeviceCase } from '../interview/store.js';
+import { keepStorage, type DeviceCase } from '../interview/store.js';
+import { useConfirm } from '../ui/confirm.js';
 import { ShowMoreButton, useShowMore } from '../routes/ShowMore.js';
 import {
   Badge,
@@ -29,6 +30,7 @@ import {
   type Tone,
 } from '../routes/ui.js';
 import { CloudIcon, tone, useOnline } from './status.js';
+import { readyToDownload, StorageNotice, useStorageProtection } from './storage.js';
 import { useProject } from '../queries.js';
 
 interface CaseRow {
@@ -95,6 +97,8 @@ export function DevicePage() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const install = useRef<InstallPrompt | null>(null);
   const [canInstall, setCanInstall] = useState(false);
+  const confirm = useConfirm();
+  const storage = useStorageProtection();
 
   // The clock for deadlines and the stale-sync warning, moved on each minute.
   const [now, setNow] = useState(() => Date.now());
@@ -190,8 +194,11 @@ export function DevicePage() {
   const more = useShowMore(candidates.length);
 
   const download = async () => {
-    setBusy(true);
     setMessage(null);
+    const go = await readyToDownload(confirm, t);
+    void storage.refresh();
+    if (!go) return;
+    setBusy(true);
     try {
       const r = await downloadCases(projectId, [...picked]);
       setMessage({
@@ -214,6 +221,12 @@ export function DevicePage() {
       setBusy(false);
       await refresh();
     }
+  };
+
+  // Asked from the notice's button, so Firefox can show its question to the person.
+  const protect = async () => {
+    await keepStorage();
+    if (!(await storage.refresh()).persisted) setMessage({ key: 'device.storage.refused' });
   };
 
   const open = async (c: DeviceCase) => {
@@ -434,6 +447,7 @@ export function DevicePage() {
           </p>
         </section>
       ))}
+      <StorageNotice protection={storage.protection} onProtect={() => void protect()} />
       {gps ? (
         <p className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-ink-900">
           <strong>{t('device.gpsTitle')}:</strong> {t('device.gpsOn')}. {gps.gpsNotice}

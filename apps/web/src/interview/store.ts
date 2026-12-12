@@ -179,6 +179,38 @@ export async function keepStorage(): Promise<boolean> {
   }
 }
 
+/** Whether the browser promised to keep this site's data, and how much room it uses and has. */
+export interface StorageProtection {
+  /**
+   * True only when the browser said it will not evict the data on its own. False when it did
+   * not, and where it cannot say (no storage manager outside a secure context, or an old
+   * browser): the data may then go under storage pressure or after a long time unvisited.
+   */
+  persisted: boolean;
+  /** Bytes this site uses and may use, when the browser tells (an estimate, often rounded). */
+  usage?: number;
+  quota?: number;
+}
+
+/** Asks the browser, without requesting anything, how safe this site's offline data is. */
+export async function storageProtection(): Promise<StorageProtection> {
+  const manager = storageManager();
+  let persisted = false;
+  try {
+    persisted = (await manager?.persisted?.()) ?? false;
+  } catch {
+    // Some browsers throw in private windows; nothing is promised there.
+  }
+  try {
+    const e = await manager?.estimate?.();
+    if (e?.quota !== undefined && e.usage !== undefined)
+      return { persisted, usage: e.usage, quota: e.quota };
+  } catch {
+    // The estimate is only shown, never needed.
+  }
+  return { persisted };
+}
+
 /** A problem on this device, with a code the interface translates (`apiError.<code>`). */
 export class DeviceError extends Error {
   constructor(

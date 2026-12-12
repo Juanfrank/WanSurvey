@@ -495,7 +495,10 @@ export function useInterview(id: string) {
     setTick((n) => n + 1);
   }, [record, paradata]);
 
-  // Send every few seconds, when back online, and when the page is hidden or closed.
+  // Send every few seconds, when back online, and when the page is hidden or closed. On hiding
+  // the send asks for keepalive, which `api` grants only within the browser's budget
+  // (`KEEPALIVE_MAX_BYTES`): a larger outbox goes as a plain request, and what a closing page
+  // cuts short stays in the outbox for the next send.
   useEffect(() => {
     if (!session) return;
     const timer = setInterval(() => void sync(), jitter(SYNC_EVERY_MS));

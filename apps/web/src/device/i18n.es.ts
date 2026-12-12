@@ -84,6 +84,20 @@ export const deviceEs: typeof deviceEn = {
     clearing: 'Borrando…',
   },
   install: 'Instalar la aplicación',
+  storage: {
+    title: 'Datos sin conexión no protegidos',
+    unprotected:
+      'Este navegador no se ha comprometido a conservar los datos de este sitio: puede borrar los casos descargados y las entrevistas aún no enviadas cuando al dispositivo le falte espacio, o tras unos días sin abrir WanSurvey.',
+    whatToDo:
+      'Instale la aplicación (Instalar la aplicación, o Añadir a la pantalla de inicio en el menú del navegador) y permita el almacenamiento cuando el navegador lo pregunte. Mientras tanto, sincronice a menudo.',
+    allow: 'Permitir el almacenamiento',
+    refused:
+      'El navegador no aceptó proteger los datos. Instale la aplicación y vuelva a intentarlo.',
+    protected: 'Datos sin conexión protegidos: el navegador los conserva hasta que se envían.',
+    usage: 'Se usan {{used}} de {{quota}} disponibles.',
+    confirmTitle: '¿Descargar en un dispositivo no protegido?',
+    downloadAnyway: 'Descargar de todos modos',
+  },
   download: 'Descargar casos',
   downloadHelp:
     'Los casos descargados se pueden entrevistar sin conexión. Cada caso está en un solo dispositivo a la vez.',

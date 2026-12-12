@@ -83,6 +83,19 @@ export const deviceEn = {
     clearing: 'Removing…',
   },
   install: 'Install the app',
+  storage: {
+    title: 'Offline data not protected',
+    unprotected:
+      'This browser has not promised to keep the data of this site: it may delete downloaded cases and interviews not yet sent when the device runs short of space, or after some days without opening WanSurvey.',
+    whatToDo:
+      'Install the app (Install the app, or Add to Home screen in the browser menu) and allow storage when the browser asks. Sync often until then.',
+    allow: 'Allow storage',
+    refused: 'The browser did not agree to protect the data. Install the app and try again.',
+    protected: 'Offline data protected: the browser keeps it until it is sent.',
+    usage: 'Using {{used}} of {{quota}} available.',
+    confirmTitle: 'Download to an unprotected device?',
+    downloadAnyway: 'Download anyway',
+  },
   download: 'Download cases',
   downloadHelp:
     'Downloaded cases can be interviewed with no connection. Each case is on one device at a time.',

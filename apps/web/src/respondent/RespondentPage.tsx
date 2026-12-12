@@ -179,7 +179,7 @@ function RespondentSurvey({ token }: { token: string }) {
     [token],
   );
   const send = useCallback(
-    async (body: unknown): Promise<SyncResult> => {
+    async (body: unknown, keepalive = false): Promise<SyncResult> => {
       const b = body as { deviceId: string; interviews: Record<string, unknown>[] };
       const [first] = b.interviews;
       if (!first) throw new Error('Expected the interview to sync');
@@ -187,6 +187,7 @@ function RespondentSurvey({ token }: { token: string }) {
       return api<SyncResult>(`/public/s/${token}/sync`, {
         method: 'POST',
         body: { deviceId: b.deviceId, ...item },
+        keepalive,
       });
     },
     [token],
@@ -270,7 +271,12 @@ function RespondentSurvey({ token }: { token: string }) {
       let pending = true;
       let acked = -1;
       for (let attempt = 0; pending && attempt < 100; attempt++) {
-        await r.syncer.flush([payload.interview.id], { force: true });
+        // A page in the background may be frozen or closed before the answer comes: the send
+        // asks to outlive it (`api` grants that only within the browser's keepalive budget).
+        await r.syncer.flush([payload.interview.id], {
+          force: true,
+          keepalive: document.visibilityState === 'hidden',
+        });
         // Answered meanwhile on another device: show the survey as the server has it now.
         if (r.syncer.problems.get(payload.interview.id) === 'STALE_STATE')
           return window.location.reload();
@@ -381,9 +387,14 @@ function RespondentSurvey({ token }: { token: string }) {
     setTick((n) => n + 1);
   }, [payload, record, takeTyping]);
 
-  // Leaving the page (or hiding it) keeps what was being typed.
+  // Leaving the page (or hiding it) keeps what was being typed and sends what waits: a phone
+  // may close a page in the background without another event. Hiding then closing raises both
+  // events; the second finds the first's send under way, or nothing left to send.
   useEffect(() => {
-    const keep = () => record(takeTyping());
+    const keep = () => {
+      record(takeTyping());
+      void sync();
+    };
     const hidden = () => document.visibilityState === 'hidden' && keep();
     window.addEventListener('pagehide', keep);
     document.addEventListener('visibilitychange', hidden);
@@ -391,7 +402,7 @@ function RespondentSurvey({ token }: { token: string }) {
       window.removeEventListener('pagehide', keep);
       document.removeEventListener('visibilitychange', hidden);
     };
-  }, [record, takeTyping]);
+  }, [record, takeTyping, sync]);
   // A pause that ends after the page is gone records nothing.
   useEffect(
     () => () => {
@@ -525,7 +536,7 @@ function RespondentSurvey({ token }: { token: string }) {
 const respondentSyncer = (
   store: LocalStore,
   deviceId: string,
-  send: (body: unknown) => Promise<SyncResult>,
+  send: (body: unknown, keepalive: boolean) => Promise<SyncResult>,
 ) => new Syncer(store, deviceId, send, Date.now, RESPONDENT_BATCH);
 
 /** A plain page for respondents: the survey's title and nothing of the staff application. */

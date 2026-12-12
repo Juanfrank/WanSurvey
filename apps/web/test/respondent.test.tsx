@@ -264,3 +264,55 @@ describe('respondent in two tabs (I6)', () => {
     }
   });
 });
+
+describe('respondent page hidden or closed', () => {
+  it('sends what waits with keepalive, once, when the page is hidden and then closed', async () => {
+    const syncs: { keepalive: boolean; ops: { variable?: string; newValue?: unknown }[] }[] = [];
+    let reachable = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        const body = init.body ? JSON.parse(String(init.body)) : null;
+        if (url.includes('/sync')) {
+          // The first answer is written on the device while the server cannot be reached.
+          if (!reachable) throw new TypeError('Failed to fetch');
+          syncs.push({ keepalive: init.keepalive === true, ops: body.ops });
+          const ops = (body as { ops: { seq: number }[] }).ops;
+          return new Response(
+            JSON.stringify({ acks: { 'i-3': ops.at(-1)?.seq ?? 0 }, errors: {}, serverTime: '' }),
+          );
+        }
+        return new Response(
+          JSON.stringify({ ...payload, interview: { ...payload.interview, id: 'i-3' } }),
+        );
+      }),
+    );
+    const router = createRouter({
+      routeTree: appRouter.routeTree,
+      history: createMemoryHistory({ initialEntries: ['/s/tok-hidden-1234567890'] }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByLabelText('Sí'));
+    await waitFor(() =>
+      expect(screen.getByTestId('respondent-save').textContent).toMatch(/conexión|connection/i),
+    );
+    reachable = true;
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pagehide'));
+      await waitFor(() => expect(syncs).toHaveLength(1));
+      expect(syncs[0]!.keepalive).toBe(true);
+      expect(syncs[0]!.ops).toContainEqual(expect.objectContaining({ variable: 'A', newValue: 1 }));
+      // Nothing is sent twice: the second event found the answer sent or on its way.
+      await new Promise((ok) => setTimeout(ok, 200));
+      expect(syncs).toHaveLength(1);
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+    }
+  });
+});

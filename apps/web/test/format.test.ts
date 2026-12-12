@@ -72,6 +72,7 @@ describe('regional format', () => {
     expect(timeOnly(at)).toMatch(/^2:05\sPM$/);
     expect(number(1234567.891, 2)).toBe('1,234,567.89');
     expect(fileSize(1536)).toBe('1.5 KB');
+    expect(fileSize(3 * 1024 ** 3)).toBe('3.0 GB');
 
     await i18next.changeLanguage('en');
     setFormatLocale('en-GB');
