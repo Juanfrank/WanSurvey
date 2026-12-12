@@ -116,6 +116,8 @@ export interface Session {
   agent: ReturnType<typeof request.agent>;
   csrf: string;
   tenantId: string;
+  /** The session cookie's value, for a request that must send it under another name. */
+  sid: string;
 }
 
 /** Signs in through the API, including the second-factor step when the account has one. */
@@ -127,6 +129,11 @@ export async function login(t: MssqlTestApp, user: TestUser, tenant?: string): P
   if (res.status !== 200)
     throw new Error(`login failed: ${res.status} ${JSON.stringify(res.body)}`);
   const csrf = res.body.csrfToken as string;
+  const sid = ([] as string[])
+    .concat(res.headers['set-cookie'] ?? [])
+    .map((c) => /^ws_sid=([^;]*)/.exec(c)?.[1])
+    .find((v) => v !== undefined);
+  if (!sid) throw new Error('login set no session cookie');
   if (res.body.mfaState === 'pending') {
     // Each code works once, and tests sign the same person in many times within 30 seconds.
     await sql`UPDATE users SET totp_last_step = NULL WHERE id = ${user.id}`.execute(t.owner);
@@ -136,7 +143,7 @@ export async function login(t: MssqlTestApp, user: TestUser, tenant?: string): P
       .send({ code: totp(user.totpSecret!) });
     if (v.status !== 204) throw new Error(`2fa failed: ${v.status} ${JSON.stringify(v.body)}`);
   }
-  return { agent, csrf, tenantId: res.body.tenant.id as string };
+  return { agent, csrf, tenantId: res.body.tenant.id as string, sid: decodeURIComponent(sid) };
 }
 
 /** Audit entries of an organisation, oldest first. */

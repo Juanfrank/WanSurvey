@@ -130,7 +130,12 @@ describe.skipIf(!configured)('SQL Server: web surveys by SMS over HTTP', () => {
     const was = { NODE_ENV: config.NODE_ENV, SMS_PROVIDER: config.SMS_PROVIDER };
     Object.assign(config, { NODE_ENV: 'production', SMS_PROVIDER: 'console' });
     try {
-      const refused = await post(pm, `/projects/${project}/waves/${wave}/send`, {});
+      // Production names the session cookie `__Host-ws_sid` (`cookieName`).
+      const refused = await request(t.app.getHttpServer())
+        .post(`/api/v1/projects/${project}/waves/${wave}/send`)
+        .set('Cookie', `__Host-ws_sid=${encodeURIComponent(pm.sid)}`)
+        .set('x-csrf-token', pm.csrf)
+        .send({});
       expect(refused.status).toBe(400);
       expect(refused.body.code).toBe('SMS_NOT_CONFIGURED');
     } finally {
