@@ -44,4 +44,18 @@ describe('managed identity tokens', () => {
     expect(headers[0]).toBe('secret-header');
     expect(a.expiresOnTimestamp).toBeGreaterThan(Date.now() + 3_000_000);
   });
+
+  it('keeps a token per resource: a token of Storage is never handed to Key Vault', async () => {
+    const id = new ManagedIdentity(undefined, {
+      IDENTITY_ENDPOINT: endpoint,
+      IDENTITY_HEADER: 'h',
+    });
+    const before = calls.length;
+    const storage = await id.getToken('https://storage.azure.com/.default');
+    const vault = await id.getToken('https://vault.azure.net/.default');
+    expect(vault.token).not.toBe(storage.token);
+    expect((await id.getToken('https://storage.azure.com/.default')).token).toBe(storage.token);
+    expect(calls.length - before).toBe(2);
+    expect(calls.at(-1)!.searchParams.get('resource')).toBe('https://vault.azure.net/');
+  });
 });

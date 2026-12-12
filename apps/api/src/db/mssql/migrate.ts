@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { must } from '@wansurvey/schema';
 import { sql, type Kysely } from 'kysely';
-import { createMssqlDb, parseMssqlUrl } from './connection.js';
+import { createMssqlDb, mssqlAuthentication, parseMssqlUrl } from './connection.js';
 import { byCode } from '../../common/sort.js';
 import { log } from '../../common/log.js';
 import { sqlNumber } from '../common.js';
@@ -231,14 +231,19 @@ export interface MigrationOptions {
   baseline?: boolean;
 }
 
-/** The user name and password of an `mssql://` URL. */
-function credentialsOf(url: string): { userName: string; password: string } {
-  const c = parseMssqlUrl(url);
-  const o =
-    c.authentication && 'options' in c.authentication
-      ? (c.authentication.options as { userName?: string; password?: string })
-      : {};
-  return { userName: o.userName ?? '', password: o.password ?? '' };
+/**
+ * The user name and password of an `mssql://` URL, and whether it signs in with Microsoft Entra
+ * (then the name is the database user the identity maps to, and there is no password).
+ */
+function credentialsOf(url: string): { userName: string; password: string; entra: boolean } {
+  const entra = mssqlAuthentication(url) !== 'sql';
+  const u = new URL(url);
+  parseMssqlUrl(url); // the same checks as for a connection
+  return {
+    userName: decodeURIComponent(u.username),
+    password: entra ? '' : decodeURIComponent(u.password),
+    entra,
+  };
 }
 const MIGRATIONS = fileURLToPath(new URL('../../../mssql', import.meta.url));
 export const BASELINE_FILE = join(MIGRATIONS, 'baseline.sql');
@@ -392,6 +397,12 @@ export async function runMssqlMigrations(
   const appUser = sqlName('The application user', app.userName);
   const manageUsers = options.manageUsers ?? process.env.DATABASE_MANAGE_USERS !== 'false';
   const password = app.password;
+  // A user of Microsoft Entra is made FROM EXTERNAL PROVIDER (or WITH SID), by someone signed in
+  // with Entra: the DBA, not these migrations (infra/sql/08-entra-app-user.sql).
+  if (manageUsers && app.entra)
+    throw new Error(
+      'DATABASE_URL signs in with Microsoft Entra: the DBA makes its user (infra/sql/08-entra-app-user.sql) and the migrations run with DATABASE_MANAGE_USERS=false',
+    );
   if (manageUsers && !password)
     throw new Error('DATABASE_URL needs the application user’s password');
   const readonlyUrl = options.readonlyUrl ?? (process.env.DATABASE_READONLY_URL || undefined);

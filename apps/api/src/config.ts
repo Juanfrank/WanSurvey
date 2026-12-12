@@ -602,10 +602,15 @@ const Env = z.object({
     }),
   /**
    * Azure Application Insights, App Service's own name for it: the failures on the server's side (an
-   * error nobody handled, a request that ended in 5xx, a job that failed for good) are reported,
-   * without personal data. Off when empty.
+   * error nobody handled, a request that ended in 5xx, a job that failed for good) and a sample of
+   * the other API requests are reported, without personal data. Off when empty.
    */
   APPLICATIONINSIGHTS_CONNECTION_STRING: optionalText(1000),
+  /**
+   * Share of the successful API requests reported to Application Insights, in percent, with
+   * their SQL statements (failures always are). 0: failures only.
+   */
+  APPLICATIONINSIGHTS_SAMPLE_PERCENT: z.coerce.number().min(0).max(100).default(10),
   /** Optional: OpenTelemetry is wired only when configured. */
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional(),
 });

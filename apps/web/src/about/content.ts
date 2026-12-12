@@ -87,8 +87,8 @@ const access = (f: Facts, es: boolean): Section => {
     ...(on(f, 'errorReporting')
       ? [
           es
-            ? 'Informes técnicos de errores a Azure Application Insights, sin datos personales.'
-            : 'Technical error reports to Azure Application Insights, without personal data.',
+            ? 'Informes técnicos de errores y de rendimiento a Azure Application Insights, sin datos personales.'
+            : 'Technical error and performance reports to Azure Application Insights, without personal data.',
         ]
       : []),
   ];
@@ -308,7 +308,7 @@ export function privacyPage(f: Facts, es: boolean): Page {
                 'El proveedor de mensajes SMS, que recibe el número de teléfono y el texto del mensaje.',
               ),
               on(f, 'errorReporting'),
-              'Azure Application Insights (Microsoft), que recibe informes técnicos de los errores del servidor: sin nombres, correos, números, contraseñas ni respuestas, que se eliminan antes de enviarlos.',
+              'Azure Application Insights (Microsoft), que recibe informes técnicos de los errores del servidor y una muestra de sus peticiones (el tipo de operación, su resultado y cuánto tardó): sin nombres, correos, números, contraseñas ni respuestas, que se eliminan antes de enviarlos.',
             ),
             on(f, 'geocoder'),
             'Un servicio de mapas (OpenStreetMap Nominatim) que recibe las direcciones de la muestra para ubicarlas, sin el nombre de la persona.',
@@ -450,7 +450,7 @@ export function privacyPage(f: Facts, es: boolean): Page {
               'The SMS provider, which receives the phone number and the text of the message.',
             ),
             on(f, 'errorReporting'),
-            'Azure Application Insights (Microsoft), which receives technical reports of the server’s errors: names, e-mail addresses, numbers, passwords and answers are removed before they are sent.',
+            'Azure Application Insights (Microsoft), which receives technical reports of the server’s errors and of a sample of its requests (the kind of operation, its result and how long it took): names, e-mail addresses, numbers, passwords and answers are removed before they are sent.',
           ),
           on(f, 'geocoder'),
           'A mapping service (OpenStreetMap Nominatim) that receives the sample’s addresses to place them, without the person’s name.',

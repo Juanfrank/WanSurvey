@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Options } from 'pino-http';
 import { log } from './log.js';
 import { maskTokens } from './mask.js';
+import { requestIdFrom, requestTrace } from './trace.js';
 
 type Req = IncomingMessage & {
   id?: unknown;
@@ -35,17 +35,25 @@ function fields(req: IncomingMessage, res: ServerResponse, val: Record<string, u
  * route without its parameters, status, duration, request id and user id), refused ones (401, 403,
  * 429) at `warn` and failures (5xx) at `error`. Nothing of the request or response is written
  * but that: no body, header, query, cookie or token. The request id comes from `x-request-id`
- * when the front sends a sound one (else a new one) and goes back in the same header.
+ * when the front sends a sound one (else a new one) and goes back in the same header; the line
+ * also carries the request's trace id (`traceId`, common/trace.ts).
  */
 export function requestLogOptions(): Options {
   return {
     logger: log(),
     quietReqLogger: true,
+    // Used only where the request has no id yet: createApp gives each one its id (with its
+    // trace, common/trace.ts) before this logger sees it.
     genReqId: (req, res) => {
-      const h = req.headers['x-request-id'];
-      const id = typeof h === 'string' && /^[\w.-]{1,100}$/.test(h) ? h : randomUUID();
+      const id = requestIdFrom(req.headers['x-request-id']);
       res.setHeader('x-request-id', id);
       return id;
+    },
+    // The request's line also names its trace (the line is written once the response is done,
+    // outside the request's context).
+    customProps: (req) => {
+      const t = requestTrace(req);
+      return t ? { traceId: t.traceId } : {};
     },
     customLogLevel: (req, res, err) =>
       err || res.statusCode >= 500

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { uuidv7 } from 'uuidv7';
 import { readJson } from '../db/mssql/json.js';
 import { enqueueFromAudit } from '../webhooks/outbox.js';
@@ -73,35 +74,44 @@ const SECURITY_ACTIONS =
 export class AuditStore {
   /** Appends an entry inside the caller's tenant transaction so it commits with the change. */
   async record(tx: MssqlTx, tenantId: string, entry: AuditEntry): Promise<void> {
+    const id = uuidv7();
+    const details = JSON.stringify(entry.details ?? {});
     await tx
       .insertInto('audit_log')
       .values({
-        id: uuidv7(),
+        id,
         tenant_id: tenantId,
         action: entry.action,
         actor_user_id: entry.actorUserId ?? null,
         target_type: entry.targetType ?? null,
         target_id: entry.targetId ?? null,
-        details: JSON.stringify(entry.details ?? {}),
+        details,
         ip: entry.ip ?? null,
         user_agent: entry.userAgent ?? null,
       })
       .execute();
     // Some entries are webhook events: written to the outbox in this same transaction.
     await enqueueFromAudit(tx, tenantId, entry);
-    // Security events also go to the log stream (LOG_LEVEL=info): who, what, on what; no details,
-    // address or browser (those stay in the activity log, behind its permission).
-    if (SECURITY_ACTIONS.test(entry.action))
-      log().info(
-        {
-          context: 'Security',
-          action: entry.action,
-          tenantId,
-          ...(entry.actorUserId ? { userId: entry.actorUserId } : {}),
-          ...(entry.targetType ? { targetType: entry.targetType, targetId: entry.targetId } : {}),
-        },
-        `Security: ${entry.action}`,
-      );
+    // A copy of every entry goes to the log stream (LOG_LEVEL=info), and with it to Log Analytics
+    // on Azure: a record kept outside the database it describes, which whoever controls the
+    // database cannot edit. Who, what, on what, and the SHA-256 of the details as stored (UTF-16,
+    // as SQL Server's HASHBYTES('SHA2_256', details) computes it, to check a row against its copy);
+    // not the details, address or browser, which stay in the activity
+    // log behind its permission. Written before the transaction commits: an entry whose
+    // transaction then failed has a copy and no row. Security events are marked as such.
+    const security = SECURITY_ACTIONS.test(entry.action);
+    log().info(
+      {
+        context: security ? 'Security' : 'Audit',
+        auditId: id,
+        action: entry.action,
+        tenantId,
+        ...(entry.actorUserId ? { userId: entry.actorUserId } : {}),
+        ...(entry.targetType ? { targetType: entry.targetType, targetId: entry.targetId } : {}),
+        detailsSha256: createHash('sha256').update(details, 'utf16le').digest('hex'),
+      },
+      `${security ? 'Security' : 'Audit'}: ${entry.action}`,
+    );
   }
 
   /**

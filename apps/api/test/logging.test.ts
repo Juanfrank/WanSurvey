@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   createLogger,
   external,
+  log,
   maskEmail,
   maskEmails,
   parseLogLevel,
@@ -13,6 +14,7 @@ import {
   type LogLevel,
 } from '../src/common/log.js';
 import { requestLogOptions } from '../src/common/logging.js';
+import { parseTraceparent, runWithTrace, traceOf } from '../src/common/trace.js';
 import { loadConfig } from '../src/config.js';
 
 /** Two sinks standing for stdout and stderr, and what each received. */
@@ -224,5 +226,65 @@ describe('request logging', () => {
     const text = JSON.stringify(lines);
     expect(text).not.toContain(token);
     expect(text).toContain('/api/v1/public/s/…/submit');
+  });
+});
+
+describe('lines written during a request', () => {
+  it("name its request id and trace, whoever writes them; the trace is the caller's traceparent", async () => {
+    const { got, out } = sinks();
+    resetLog(createLogger('debug', true, out));
+    const http = pinoHttp(requestLogOptions());
+    const server = createServer((req, res) => {
+      // As createApp does: the trace first, then the request logger, then the handler.
+      runWithTrace(traceOf(req, res, 0), () => {
+        http(req, res);
+        // Written by code that knows nothing of the request (a service, the SQL log), later on.
+        setTimeout(() => {
+          log().info({ context: 'Audit' }, 'something happened');
+          res.end('ok');
+        }, 5);
+      });
+    });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    const { port } = server.address() as AddressInfo;
+    const trace = '4bf92f3577b34da6a3ce929d0e0e4736';
+    let requestId: string | null;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/v1/x`, {
+        headers: { traceparent: `00-${trace}-00f067aa0ba902b7-01`, 'x-request-id': 'front-7' },
+      });
+      requestId = res.headers.get('x-request-id');
+      await res.text();
+      await new Promise((ok) => setTimeout(ok, 50));
+    } finally {
+      await new Promise((ok) => server.close(ok));
+    }
+    log().info('outside any request');
+    const lines = got.stdout.map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(requestId).toBe('front-7');
+    const audit = lines.find((l) => l.msg === 'something happened')!;
+    const request = lines.find((l) => l.route === '/api/v1/x')!;
+    for (const line of [audit, request])
+      expect(line).toMatchObject({ requestId: 'front-7', traceId: trace });
+    // Each field once (the request's own logger already binds its id).
+    expect(got.stdout.find((l) => l.includes('/api/v1/x'))!.match(/"requestId"/g)).toHaveLength(1);
+    const outside = lines.find((l) => l.msg === 'outside any request')!;
+    expect(outside.requestId).toBeUndefined();
+    expect(outside.traceId).toBeUndefined();
+  });
+
+  it('get a new trace when the caller sent none or an unsound one', () => {
+    expect(parseTraceparent('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01')).toEqual({
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      parentId: '00f067aa0ba902b7',
+    });
+    for (const bad of [
+      undefined,
+      'garbage',
+      '00-00000000000000000000000000000000-00f067aa0ba902b7-01',
+      'ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      '00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01',
+    ])
+      expect(parseTraceparent(bad)).toBeNull();
   });
 });

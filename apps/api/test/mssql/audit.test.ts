@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { Writable } from 'node:stream';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOwnerDb } from '../../src/db/mssql/owner-schema.js';
 import { MssqlDatabase } from '../../src/db/mssql/database.js';
 import { runMssqlMigrations } from '../../src/db/mssql/migrate.js';
 import { AuditStore } from '../../src/audit/audit-store.mssql.js';
+import { createLogger, resetLog } from '../../src/common/log.js';
 
 /**
  * The audit log on SQL Server: entries written with the change, read newest first with the
@@ -20,6 +22,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: audit log', () => {
   const stamp = Date.now().toString(36);
   const a = { id: randomUUID(), slug: `ua-${stamp}` };
   const b = { id: randomUUID(), slug: `ub-${stamp}` };
+  const c = { id: randomUUID(), slug: `uc-${stamp}` };
   const ana = randomUUID();
   const luis = randomUUID();
 
@@ -28,7 +31,7 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: audit log', () => {
     app = new MssqlDatabase(APP!, { max: 4 });
     const db = createOwnerDb<Record<string, never>>(ADMIN!, { max: 1 });
     try {
-      for (const x of [a, b])
+      for (const x of [a, b, c])
         await sql`INSERT INTO tenants (id, name, slug) VALUES (${x.id}, ${x.slug}, ${x.slug})`.execute(
           db,
         );
@@ -72,6 +75,53 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: audit log', () => {
       details: {},
     });
     expect(all[0]!.at.getTime()).toBeGreaterThan(all[2]!.at.getTime());
+  });
+
+  it('copies each entry to the log stream, with a fingerprint of its details the database can check', async () => {
+    const lines: string[] = [];
+    const sink = new Writable({
+      write(chunk, _enc, done) {
+        lines.push(...String(chunk).split('\n').filter(Boolean));
+        done();
+      },
+    });
+    resetLog(createLogger('info', true, { stdout: sink, stderr: sink }));
+    try {
+      await write(c.id, {
+        action: 'project.updated',
+        actorUserId: ana,
+        targetType: 'project',
+        targetId: 'P9',
+        ip: '10.9.9.9',
+        userAgent: 'Secret-Browser',
+        details: { name: 'Encuesta ñandú', phone: '+51987654321' },
+      });
+      await write(c.id, { action: 'auth.login', actorUserId: luis });
+    } finally {
+      resetLog();
+    }
+    const copies = lines.map((l) => JSON.parse(l) as Record<string, string>);
+    expect(copies).toHaveLength(2);
+    expect(copies[0]).toMatchObject({
+      level: 'info',
+      context: 'Audit',
+      action: 'project.updated',
+      tenantId: c.id,
+      userId: ana,
+      targetType: 'project',
+      targetId: 'P9',
+      msg: 'Audit: project.updated',
+    });
+    expect(copies[1]).toMatchObject({ context: 'Security', action: 'auth.login', userId: luis });
+    // Neither the details nor the address or browser leave the activity log.
+    expect(lines.join('\n')).not.toMatch(/ñandú|987654321|10\.9\.9\.9|Secret-Browser/);
+    // The row the copy names, and the same SHA-256 computed by SQL Server over the stored details.
+    const rows = await app.withTenant(c.id, (tx) =>
+      sql<{ action: string; h: string }>`SELECT action,
+          LOWER(CONVERT(char(64), HASHBYTES('SHA2_256', details), 2)) AS h
+        FROM audit_log WHERE id = ${copies[0]!.auditId}`.execute(tx),
+    );
+    expect(rows.rows).toEqual([{ action: 'project.updated', h: copies[0]!.detailsSha256 }]);
   });
 
   it('filters by action, actor, target and time, and limits', async () => {

@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
+import { runWithTrace, type TraceContext } from '../src/common/trace.js';
 import { parseConnectionString, scrub, Telemetry } from '../src/observability/app-insights.js';
 
 const KEY = '01234567-89ab-4def-8123-456789abcdef';
@@ -9,6 +10,7 @@ const KEY = '01234567-89ab-4def-8123-456789abcdef';
 interface Envelope {
   name: string;
   iKey: string;
+  sampleRate?: number;
   tags: Record<string, string>;
   data: {
     baseType: string;
@@ -20,6 +22,10 @@ interface Envelope {
       responseCode: string;
       success: boolean;
       duration: string;
+      id: string;
+      type: string;
+      target: string;
+      data: string;
     };
   };
 }
@@ -179,5 +185,155 @@ describe('the reporting', () => {
     for (let i = 0; i < 200; i++) u.trackException(new Error(`failure ${i}`));
     await u.flush();
     expect(received[0]!.body.length).toBe(30);
+  });
+});
+
+describe('sampled requests and their statements', () => {
+  let server: Server | undefined;
+  afterEach(() => {
+    server?.close();
+    server = undefined;
+  });
+  const start = async (samplePercent: number) => {
+    const received: Envelope[] = [];
+    server = createServer((req, res) => {
+      let text = '';
+      req.on('data', (c: Buffer) => (text += c.toString()));
+      req.on('end', () => {
+        received.push(...(JSON.parse(text) as Envelope[]));
+        res.writeHead(200).end('{}');
+      });
+    });
+    await new Promise<void>((ok) => server!.listen(0, '127.0.0.1', ok));
+    const t = new Telemetry();
+    t.init({
+      connectionString: `InstrumentationKey=${KEY};IngestionEndpoint=http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+      role: 'wansurvey-api',
+      version: '1',
+      intervalMs: 0,
+      samplePercent,
+    });
+    return { t, received };
+  };
+  const trace = (sampled: boolean): TraceContext => ({
+    requestId: 'req-1',
+    traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+    spanId: '00f067aa0ba902b7',
+    parentId: '1111111111111111',
+    sampled,
+  });
+
+  it('sends a sampled request with its rate, trace and statements; an unsampled one only if it failed', async () => {
+    const { t, received } = await start(10);
+    expect(t.samplePercent).toBe(10);
+    const sampled = trace(true);
+    runWithTrace(sampled, () =>
+      t.trackDependency({
+        type: 'SQL',
+        target: 'sql.example.org | wansurvey',
+        name: 'SELECT',
+        data: 'select * from cases where id = @1',
+        durationMs: 12,
+        success: true,
+      }),
+    );
+    t.trackRequest({
+      method: 'POST',
+      route: '/api/v1/interviews/sync',
+      status: 200,
+      durationMs: 345,
+      trace: sampled,
+    });
+    // Not sampled: neither the request nor its statements, unless it failed.
+    const other = { ...trace(false), spanId: '2222222222222222' };
+    runWithTrace(other, () =>
+      t.trackDependency({
+        type: 'SQL',
+        target: 'x',
+        name: 'SELECT',
+        data: 'select 1',
+        durationMs: 1,
+        success: true,
+      }),
+    );
+    t.trackRequest({
+      method: 'GET',
+      route: '/api/v1/cases',
+      status: 200,
+      durationMs: 5,
+      trace: other,
+    });
+    t.trackRequest({
+      method: 'GET',
+      route: '/api/v1/cases',
+      status: 503,
+      durationMs: 5,
+      trace: other,
+    });
+    // Outside any request (a job): no statements.
+    t.trackDependency({
+      type: 'SQL',
+      target: 'x',
+      name: 'DELETE',
+      data: 'd',
+      durationMs: 1,
+      success: true,
+    });
+    await t.flush();
+
+    expect(received.map((e) => e.data.baseType)).toEqual([
+      'RemoteDependencyData',
+      'RequestData',
+      'RequestData',
+    ]);
+    const [dep, req, failed] = received;
+    expect(dep!.sampleRate).toBe(10);
+    expect(dep!.tags).toMatchObject({
+      'ai.operation.id': sampled.traceId,
+      'ai.operation.parentId': sampled.spanId,
+    });
+    expect(dep!.data.baseData).toMatchObject({
+      type: 'SQL',
+      target: 'sql.example.org | wansurvey',
+      name: 'SELECT',
+      data: 'select * from cases where id = @1',
+      duration: '00:00:00.012',
+      success: true,
+    });
+    expect(req!.sampleRate).toBe(10);
+    expect(req!.tags).toMatchObject({
+      'ai.operation.id': sampled.traceId,
+      'ai.operation.parentId': sampled.parentId,
+      'ai.operation.name': 'POST /api/v1/interviews/sync',
+    });
+    expect(req!.data.baseData).toMatchObject({
+      id: sampled.spanId,
+      name: 'POST /api/v1/interviews/sync',
+      responseCode: '200',
+      success: true,
+      duration: '00:00:00.345',
+      properties: { requestId: 'req-1' },
+    });
+    // A failure is always sent, and counts as itself (no rate).
+    expect(failed!.sampleRate).toBeUndefined();
+    expect(failed!.data.baseData).toMatchObject({ responseCode: '503', success: false });
+  });
+
+  it('files an exception under the request it happened in', async () => {
+    const { t, received } = await start(0);
+    runWithTrace(trace(false), () => t.trackException(new Error('boom')));
+    await t.flush();
+    expect(received[0]!.tags).toMatchObject({
+      'ai.operation.id': '4bf92f3577b34da6a3ce929d0e0e4736',
+      'ai.operation.parentId': '00f067aa0ba902b7',
+    });
+  });
+
+  it('sends no successful request at 0% (failures only, as before)', async () => {
+    const { t, received } = await start(0);
+    t.trackRequest({ method: 'GET', route: '/r', status: 200, durationMs: 1, trace: trace(false) });
+    t.trackRequest({ method: 'GET', route: '/r', status: 200, durationMs: 1 });
+    await t.flush();
+    expect(received).toEqual([]);
   });
 });

@@ -476,7 +476,12 @@
   },
   {
     "name": "APPLICATIONINSIGHTS_CONNECTION_STRING",
-    "value": "<OPTIONAL — InstrumentationKey=<guid>;IngestionEndpoint=https://<region>.in.applicationinsights.azure.com/: failures of the server are reported to Application Insights, without personal data>",
+    "value": "<OPTIONAL — InstrumentationKey=<guid>;IngestionEndpoint=https://<region>.in.applicationinsights.azure.com/: failures of the server and a sample of requests are reported to Application Insights, without personal data>",
+    "slotSetting": false
+  },
+  {
+    "name": "APPLICATIONINSIGHTS_SAMPLE_PERCENT",
+    "value": "10",
     "slotSetting": false
   },
   {
@@ -502,6 +507,16 @@
   {
     "name": "WEBSITE_HEALTHCHECK_MAXPINGFAILURES",
     "value": "5",
+    "slotSetting": false
+  },
+  {
+    "name": "WEBSITE_SWAP_WARMUP_PING_PATH",
+    "value": "/health",
+    "slotSetting": false
+  },
+  {
+    "name": "WEBSITE_SWAP_WARMUP_PING_STATUSES",
+    "value": "200",
     "slotSetting": false
   }
 ]
