@@ -4,11 +4,19 @@ import * as Tedious from 'tedious';
 import { log } from '../../common/log.js';
 import { checkNotNested } from './tx-scope.js';
 
+/**
+ * How long a new connection's login may take (ms). 30 s, as Microsoft advises for Azure SQL: a
+ * login during a failover, a scale operation or a serverless database's resume can take that
+ * long, and failing it sooner only turns a slow start into an error (and a retry).
+ */
+export const CONNECT_TIMEOUT_MS = 30_000;
+
 export interface MssqlOptions {
   /** Connections in the pool. */
   max?: number;
   /** A statement running longer than this fails (ms); 0: no limit. */
   requestTimeoutMs?: number;
+  /** How long a new connection's login may take (ms); `CONNECT_TIMEOUT_MS` by default. */
   connectTimeoutMs?: number;
   /**
    * How long a statement may wait for a lock (ms). Every statement is sent with
@@ -390,9 +398,11 @@ export function createMssqlDb<DB>(url: string, opts: MssqlOptions = {}): Kysely<
             min: 0,
             max: opts.max ?? 10,
             acquireTimeoutMillis: opts.acquireTimeoutMs ?? 30_000,
-            // A login that hangs is given up after this, and a failed one is tried again after a
-            // second, not every 200 ms (a storm of logins against a database failing over).
-            createTimeoutMillis: 15_000,
+            // A login that hangs is given up after this (once tedious's own connect timeout has
+            // had its say), and a failed one is tried again after a second, not every 200 ms (a
+            // storm of logins against a database failing over). A request that gives up waiting
+            // (`acquireTimeoutMillis`) leaves the login running: the next request gets it.
+            createTimeoutMillis: CONNECT_TIMEOUT_MS + 5_000,
             createRetryIntervalMillis: 1_000,
             // An idle connection is kept 5 minutes (each new one is a TLS login), well within the
             // half hour after which Azure SQL's gateway drops an idle one.
@@ -409,7 +419,7 @@ export function createMssqlDb<DB>(url: string, opts: MssqlOptions = {}): Kysely<
                   ...base.options,
                   appName: opts.appName ?? DEFAULT_APP_NAME,
                   requestTimeout: opts.requestTimeoutMs ?? 30_000,
-                  connectTimeout: opts.connectTimeoutMs ?? 10_000,
+                  connectTimeout: opts.connectTimeoutMs ?? CONNECT_TIMEOUT_MS,
                 },
               }),
             ),

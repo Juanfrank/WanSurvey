@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule, type AppModuleOptions } from './app.module.js';
 import { bodyParsers } from './common/body-limits.js';
+import { SESSION_COOKIE } from './common/cookies.js';
 import { webWorkerIndex } from './cluster/worker.js';
 import { bareClientIp, healthAccess } from './common/health-access.js';
 import { ipRateLimit } from './common/ip-limit.js';
@@ -148,7 +149,7 @@ function setupDocs(app: INestApplication): void {
     .setDescription(
       'HTTP API v1: the paths start with /api/v1. The version above is the product version.',
     )
-    .addCookieAuth('ws_sid')
+    .addCookieAuth(SESSION_COOKIE)
     .addApiKey({ type: 'apiKey', in: 'header', name: 'X-CSRF-Token' }, 'csrf')
     .build();
   SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, doc), {

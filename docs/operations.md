@@ -77,6 +77,8 @@ On Azure App Service from the zip (the production layout): [`docs/azure.md`](azu
 3. Roll out the API and the worker, then the web image.
 4. Check `/health` (database included) and the worker's log line `Worker listening on queue wansurvey`.
 
+Open pages keep the version they loaded: people see a banner offering the new one ("Update now" or "Later"; not during an interview), and get it anyway once they close every tab of the app. Interviewers working offline get it at their next connection.
+
 ## Background jobs
 
 | Job                 | When                                                     | What                                                                                                                                                                                                                                                                                                                                                        |

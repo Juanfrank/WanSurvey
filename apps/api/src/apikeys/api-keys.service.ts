@@ -206,6 +206,8 @@ export class ApiKeysService {
     limitOrThrow(hits.totalHits > KEY_RATE_PER_MINUTE, {
       code: 'RATE_LIMITED',
       message: 'Too many requests for this key',
+      // Seconds until the minute ends; also sent as Retry-After (`ReportingFilter`).
+      retryAfter: Math.max(1, hits.timeToExpire),
     });
 
     const tenantId = row.tenant_id.toLowerCase();

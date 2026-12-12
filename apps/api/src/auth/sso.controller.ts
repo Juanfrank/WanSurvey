@@ -25,7 +25,7 @@ import {
   type AuthContext,
 } from '../common/auth-context.js';
 import { Tenancy } from '../tenants/tenancy.js';
-import { requestCookie, SESSION_COOKIE, setSessionCookies } from '../common/cookies.js';
+import { requestCookie, sessionCookie, setSessionCookies } from '../common/cookies.js';
 import { encryptField } from '../common/crypto.js';
 import { keysOf, SEALED } from '../common/keys.js';
 import { ZodPipe } from '../common/zod.js';
@@ -108,7 +108,7 @@ abstract class SsoCallbackBase {
       if (q.error || !q.code)
         throw new SsoError(q.error ? 'microsoft_error' : 'missing_code', st.tenantId);
       const result = await this.sso.callback(st, q.code, client(req), () =>
-        this.sso.signedInUser(requestCookie(req, SESSION_COOKIE)),
+        this.sso.signedInUser(sessionCookie(req, this.config)),
       );
       res.clearCookie(SSO_STATE_COOKIE, { path: SSO_COOKIE_PATH });
       setSessionCookies(res, this.config, result.cookie, result.csrfToken);

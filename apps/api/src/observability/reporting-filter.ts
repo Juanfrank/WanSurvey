@@ -26,6 +26,9 @@ function isBusy(e: unknown): e is HttpException {
  * 503 BUSY (that, or a lock waited for too long) carries Retry-After; neither is reported, as
  * neither is a fault (the load shedding's own 503s are not either).
  *
+ * A 429 whose body says when to try again (`retryAfter`, seconds: an API key past its minute,
+ * a locked account) also says it in the Retry-After header, which clients and libraries read.
+ *
  * A unique index that refused a row nobody handled (two requests creating the same thing at
  * once: an invitation to the same new address, say) answers 409 DUPLICATE, not 500: the other
  * request won, and reloading shows it. It is still reported, in case it is a bug and not a race.
@@ -55,6 +58,13 @@ export class ReportingFilter extends BaseExceptionFilter {
       return;
     }
     const status = exception instanceof HttpException ? exception.getStatus() : 500;
+    if (status === 429 && host.getType() === 'http') {
+      const body = (exception as HttpException).getResponse();
+      const wait = typeof body === 'object' ? (body as { retryAfter?: unknown }).retryAfter : null;
+      const res = host.switchToHttp().getResponse<Response>();
+      if (typeof wait === 'number' && !res.headersSent)
+        res.setHeader('Retry-After', String(Math.max(1, Math.ceil(wait))));
+    }
     if (status >= 500 && host.getType() === 'http') {
       const req = host.switchToHttp().getRequest<Request>();
       const route = (req.route as { path?: string } | undefined)?.path ?? 'unmatched';

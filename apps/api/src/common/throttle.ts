@@ -3,7 +3,7 @@ import type { ThrottlerStorage } from '@nestjs/throttler';
 import type { ThrottlerStorageRecord } from '@nestjs/throttler/dist/throttler-storage-record.interface.js';
 import { Redis } from 'ioredis';
 import { IS_PUBLIC } from './auth-context.js';
-import { SESSION_COOKIE } from './cookies.js';
+import { HOST_PREFIX, SESSION_COOKIE } from './cookies.js';
 import { ipKey, SlidingCounter } from './ip-limit.js';
 import { credentialHash, isKnownAnywhere, shareCredentialsThrough } from './known-credentials.js';
 import { tooManyRequests } from './errors.js';
@@ -253,7 +253,9 @@ export async function sessionOrIp(
     Reflect.getMetadata(IS_PUBLIC, handler) === true ||
     Reflect.getMetadata(IS_PUBLIC, cls) === true;
   if (isPublic) return ip;
-  const cookie = (req.cookies as Record<string, string> | undefined)?.[SESSION_COOKIE];
+  // Either name (`cookieName`): only a session accepted lately gets its own quota anyway.
+  const cookies = req.cookies as Record<string, string> | undefined;
+  const cookie = cookies?.[`${HOST_PREFIX}${SESSION_COOKIE}`] ?? cookies?.[SESSION_COOKIE];
   return typeof cookie === 'string' && (await isKnownAnywhere(cookie))
     ? `s:${credentialHash(cookie)}`
     : ip;

@@ -41,6 +41,12 @@ export function readCookie(name: string): string | null {
   return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null;
 }
 
+/**
+ * The session's CSRF token. Production names its cookie `__Host-ws_csrf` (a cookie no other
+ * subdomain or plain-HTTP page can set); development and the tests, `ws_csrf`.
+ */
+export const csrfToken = (): string | null => readCookie('__Host-ws_csrf') ?? readCookie('ws_csrf');
+
 type ApiInit = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -86,7 +92,7 @@ export async function apiFull<T = unknown>(
   const method = init.method ?? 'GET';
   const headers: Record<string, string> = { accept: 'application/json' };
   if (init.body !== undefined) headers['content-type'] = 'application/json';
-  const csrf = readCookie('ws_csrf');
+  const csrf = csrfToken();
   if (method !== 'GET' && csrf) headers['x-csrf-token'] = csrf;
   if (init.idempotent) headers['idempotency-key'] = newIdempotencyKey();
   const send = () =>
@@ -254,7 +260,7 @@ export async function upload<T = unknown>(
   method: 'POST' | 'PUT' = 'POST',
 ): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' };
-  const csrf = readCookie('ws_csrf');
+  const csrf = csrfToken();
   if (csrf) headers['x-csrf-token'] = csrf;
   const res = await fetch(`/api/v1${path}`, {
     method,

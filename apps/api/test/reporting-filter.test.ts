@@ -14,6 +14,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Tarn from 'tarn';
 import { PoolBusyError } from '../src/db/mssql/connection.js';
+import { tooManyRequests } from '../src/common/errors.js';
 import { busy } from '../src/db/mssql/database.js';
 import { telemetry } from '../src/observability/app-insights.js';
 import { ReportingFilter } from '../src/observability/reporting-filter.js';
@@ -46,6 +47,14 @@ class BoomController {
   @Get('lock-busy')
   lockBusy(): never {
     throw busy();
+  }
+  @Get('rate-limited')
+  rateLimited(): never {
+    throw tooManyRequests({ code: 'RATE_LIMITED', message: 'Too many', retryAfter: 37 });
+  }
+  @Get('throttled')
+  throttled(): never {
+    throw tooManyRequests({ code: 'RATE_LIMITED', message: 'Too many' });
   }
 }
 
@@ -122,5 +131,16 @@ describe('the server-side failures go to the error reporting', () => {
     }
     await telemetry.flush();
     expect(sent.length).toBe(before);
+  });
+
+  it('says in Retry-After when a 429 that knows it may try again, and nothing when it does not', async () => {
+    const http = app.getHttpServer();
+    const limited = await request(http).get('/rate-limited');
+    expect(limited.status).toBe(429);
+    expect(limited.headers['retry-after']).toBe('37');
+    expect(limited.body).toMatchObject({ code: 'RATE_LIMITED', retryAfter: 37 });
+    const throttled = await request(http).get('/throttled');
+    expect(throttled.status).toBe(429);
+    expect(throttled.headers['retry-after']).toBeUndefined();
   });
 });

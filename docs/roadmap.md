@@ -134,7 +134,8 @@ Outcome: the code base stays cheap to change.
   `react-hooks/exhaustive-deps` warnings (effects that run on purpose when one value changes; each
   needs a look before dependencies are added) and dead code, in
   [`maintenance-plan.md`](maintenance-plan.md).
-- **Dependencies.** Updates wait until they are two weeks old (security fixes excepted). The
+- **Dependencies.** Updates wait until they are two weeks old (security fixes excepted); pnpm
+  itself refuses a younger version (`minimumReleaseAge` in `pnpm-workspace.yaml`). The
   major versions of TypeScript and of any package that has one pending are taken one at a time,
   each with its own commit and the full test run. Dependabot (`.github/dependabot.yml`) follows
   both rules: it proposes a version only once it is two weeks old, and each major version in a

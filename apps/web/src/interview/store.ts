@@ -1,6 +1,7 @@
 import type { ShortcutSettings } from '@wansurvey/schema';
 import { storageManager } from '../browser.js';
 import { deviceKeyOf, exclusive, isSealed, seal, unseal, type Sealed } from './vault.js';
+import { writeTx } from './durable.js';
 /**
  * The interview's copy on this device (IndexedDB): the engine snapshot and an outbox of
  * numbered changes waiting for the server. Every change is written here before the screen
@@ -429,7 +430,7 @@ export class InterviewStore {
             cases.map(([, v]) => this.sealCase(v as DeviceCase)),
           );
           const stores = ['meta', 'interviews', 'outbox', 'versions', 'cases'];
-          const tx = this.db.transaction(stores, 'readwrite');
+          const tx = writeTx(this.db, stores);
           for (const [k, v] of meta) tx.objectStore('meta').put(v, k);
           for (const r of sealedCopies) tx.objectStore('interviews').put(r);
           for (const r of sealedOps) tx.objectStore('outbox').put(r);
@@ -440,7 +441,7 @@ export class InterviewStore {
           // Kept here now: the plain copy goes.
           const present = stores.filter((s) => old.objectStoreNames.contains(s));
           if (present.length) {
-            const clear = old.transaction(present, 'readwrite');
+            const clear = writeTx(old, present);
             for (const s of present) clear.objectStore(s).clear();
             await done(clear);
           }
@@ -456,7 +457,7 @@ export class InterviewStore {
 
   /** This device's id, created once. */
   async deviceId(): Promise<string> {
-    const tx = this.db.transaction('meta', 'readwrite');
+    const tx = writeTx(this.db, 'meta');
     const meta = tx.objectStore('meta');
     let id = (await req(meta.get('deviceId'))) as string | undefined;
     if (!id) {
@@ -489,7 +490,7 @@ export class InterviewStore {
         ...base,
         updatedAt: new Date().toISOString(),
       });
-      const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
+      const tx = writeTx(this.db, ['interviews', 'outbox']);
       tx.objectStore('outbox').delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
       tx.objectStore('interviews').put(row);
       await done(tx);
@@ -504,7 +505,7 @@ export class InterviewStore {
       const next: Record<string, unknown> = { ...cur, ...fields };
       for (const [k, v] of Object.entries(fields)) if (v === undefined) delete next[k];
       const row = await this.sealCopy(next as unknown as LocalInterview);
-      const tx = this.db.transaction('interviews', 'readwrite');
+      const tx = writeTx(this.db, 'interviews');
       tx.objectStore('interviews').put(row);
       await done(tx);
     });
@@ -515,7 +516,7 @@ export class InterviewStore {
   }
 
   async putVersion(v: DeviceVersion): Promise<void> {
-    const tx = this.db.transaction('versions', 'readwrite');
+    const tx = writeTx(this.db, 'versions');
     tx.objectStore('versions').put(v);
     await done(tx);
   }
@@ -528,7 +529,7 @@ export class InterviewStore {
   putCase(c: DeviceCase): Promise<void> {
     return this.locked(async () => {
       const row = await this.sealCase(c);
-      const tx = this.db.transaction('cases', 'readwrite');
+      const tx = writeTx(this.db, 'cases');
       tx.objectStore('cases').put(row);
       await done(tx);
     });
@@ -545,7 +546,7 @@ export class InterviewStore {
       const cur = await this.getCase(id);
       if (!cur) return;
       const row = await this.sealCase({ ...cur, ...fields });
-      const tx = this.db.transaction('cases', 'readwrite');
+      const tx = writeTx(this.db, 'cases');
       tx.objectStore('cases').put(row);
       await done(tx);
     });
@@ -558,7 +559,7 @@ export class InterviewStore {
 
   removeCase(id: string): Promise<void> {
     return this.locked(async () => {
-      const tx = this.db.transaction('cases', 'readwrite');
+      const tx = writeTx(this.db, 'cases');
       tx.objectStore('cases').delete(id);
       await done(tx);
     });
@@ -579,7 +580,7 @@ export class InterviewStore {
       if ((await this.readCopies()).some(hasUnsent))
         throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
       const stores = ['interviews', 'outbox', 'versions', 'cases', 'meta'];
-      const tx = this.db.transaction(stores, 'readwrite');
+      const tx = writeTx(this.db, stores);
       const meta = tx.objectStore('meta');
       const deviceId = (await req(meta.get('deviceId'))) as string | undefined;
       const checked = (await req(meta.get('legacyChecked'))) as string | undefined;
@@ -620,7 +621,7 @@ export class InterviewStore {
       if (copies.some(hasUnsent))
         throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
       const stores = ['interviews', 'outbox', 'versions', 'cases', 'meta'];
-      const tx = this.db.transaction(stores, 'readwrite');
+      const tx = writeTx(this.db, stores);
       for (const c of mine) tx.objectStore('cases').delete(c.caseId);
       for (const l of copies) {
         tx.objectStore('interviews').delete(l.id);
@@ -650,7 +651,7 @@ export class InterviewStore {
   }
 
   async deleteMeta(key: string): Promise<void> {
-    const tx = this.db.transaction('meta', 'readwrite');
+    const tx = writeTx(this.db, 'meta');
     tx.objectStore('meta').delete(key);
     await done(tx);
   }
@@ -680,7 +681,7 @@ export class InterviewStore {
   }
 
   private async setMetaNow(key: string, value: unknown): Promise<void> {
-    const tx = this.db.transaction('meta', 'readwrite');
+    const tx = writeTx(this.db, 'meta');
     tx.objectStore('meta').put(value, key);
     await done(tx);
   }
@@ -708,7 +709,7 @@ export class InterviewStore {
         seq,
         updatedAt: new Date().toISOString(),
       });
-      const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
+      const tx = writeTx(this.db, ['interviews', 'outbox']);
       const outbox = tx.objectStore('outbox');
       for (const r of rows) outbox.put(r);
       tx.objectStore('interviews').put(copy);
@@ -740,7 +741,7 @@ export class InterviewStore {
               ...(version !== undefined ? { base: version } : {}),
             })
           : null;
-      const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
+      const tx = writeTx(this.db, ['interviews', 'outbox']);
       tx.objectStore('outbox').delete(IDBKeyRange.bound([id, 0], [id, upto]));
       if (row) tx.objectStore('interviews').put(row);
       await done(tx);
@@ -756,7 +757,7 @@ export class InterviewStore {
   /** Forgets a submitted interview. */
   remove(id: string): Promise<void> {
     return this.locked(async () => {
-      const tx = this.db.transaction(['interviews', 'outbox'], 'readwrite');
+      const tx = writeTx(this.db, ['interviews', 'outbox']);
       tx.objectStore('interviews').delete(id);
       tx.objectStore('outbox').delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
       await done(tx);

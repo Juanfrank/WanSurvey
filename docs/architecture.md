@@ -46,7 +46,7 @@ A fast-check property test drives random answer sequences and checks that the re
 ## API request lifecycle
 
 ```
-cookie ws_sid=<tenantId>.<token>
+cookie ws_sid=<tenantId>.<token>          (__Host-ws_sid in production)
   → ThrottlerGuard (global; stricter limit on login and 2FA routes)
   → AuthGuard:  session lookup inside withTenant(tenantId)   [RLS]
                 idle/absolute expiry, user still active
@@ -166,7 +166,10 @@ interviewer screen (device copy) ─▶ numbered outbox ─ online ─▶ POST /
 - IndexedDB (`apps/web/src/interview/store.ts`, version 3: one database per person, `wansurvey-u-<user id>`, case data, answers and the outbox sealed with a non-extractable AES-GCM key kept in its `keys` store, `vault.ts`; see docs/security.md, "Offline devices") adds `versions` (compiled questionnaires by version id) and `cases` (downloaded cases with their state: ready, started, queued, done). A local interview can carry `meta` (what is needed to open it offline), `start` (sent until the server has created it) and `submit` (a queued submission).
 - `apps/web/src/interview/device.ts`: download, start on the device, sync everything (changes, then queued submissions, then check-in of finished cases), give back.
 - The My device page (`/projects/$projectId/device`) syncs on arrival, every 30 seconds and when the connection returns, and shows the connection, the last sync and what is waiting.
-- The service worker is generated at build time by a small Vite plugin and registered in production builds only.
+- The service worker is generated at build time by a small Vite plugin and registered in production builds only, and never on a respondent's page (`/s/`, `/o/`, `/f/`, `/u/`: a web survey answers online and needs no offline copy of the app on someone else's device).
+- **A new version waits for the person** (`apps/web/src/sw-update.ts`). The new service worker installs and caches the new shell, then waits: the open pages keep the version they started with, so an interview never changes code half-way. A banner offers "Update now" (the worker takes over and the page reloads) or "Later"; it is not shown on an interview's screen. Leaving every tab of the app also lets the new version in. The app checks for a new version when it comes back to the foreground and every hour. Taking over keeps the previous version's cache (a page still open on it finds its files) and deletes older ones. A page that cannot load one of its files after a deploy (`vite:preloadError`) reloads once, at most every 10 seconds.
+- **A page load waits 3 seconds for the network** (`NAVIGATION_TIMEOUT_MS`), then opens the cached app: on a weak connection (lie-fi) the app opens instead of spinning until the browser gives up.
+- **Writes to IndexedDB are durable** (`apps/web/src/interview/durable.ts`): every `readwrite` transaction of the interview store, the audio store and the key vault asks for `durability: 'strict'`, so a transaction reported complete is on disk. Chrome's default since version 121 (`relaxed`) reports it once the operating system has it, which a power cut or a tablet's battery running out can lose.
 - A closed project leaves the device: the last call of a sync (`POST /interviews/sync` with `projectId` and `projectIds`, the other projects the device holds data of) answers `closedProjects`. Only then, with the changes and queued submissions of that sync already sent, `settleClosedProject` gives the project's cases back and `InterviewStore.purgeProject` removes its cases (personal data included), interview copies, unused questionnaires and sync time, in one transaction that refuses while anything of the project is unsent. What the server no longer takes stays on the device, and My device says so (meta `closed:<projectId>`). Someone who no longer sees the project never opens its device page, so the app also asks on opening (and when the connection returns) which projects the device holds are closed (`sweepClosedProjects`), and syncs those the same way.
 
 ## Closing a project

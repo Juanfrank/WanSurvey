@@ -56,13 +56,13 @@ Production signs in with Microsoft only; these hold where passwords are on:
 
 ## V3 Session management
 
-| Item                      | Status | Notes                                                                                  |
-| ------------------------- | ------ | -------------------------------------------------------------------------------------- |
-| 3.2 Session binding       | ✅     | 256-bit random token; only its SHA-256 is stored                                       |
-| 3.3 Session termination   | ✅     | Idle (60 min) and absolute (12 h) limits; logout and password reset revoke             |
-| 3.4 Cookie-based sessions | ✅     | `httpOnly`, `SameSite=Lax`, `Secure` in production, path `/`                           |
-| 3.5 Token-based sessions  | —      | Not used                                                                               |
-| 3.7 Re-authentication     | ◐      | Sensitive changes need an active, second-factor session; no re-prompt for the password |
+| Item                      | Status | Notes                                                                                                                                                                                                                                       |
+| ------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.2 Session binding       | ✅     | 256-bit random token; only its SHA-256 is stored                                                                                                                                                                                            |
+| 3.3 Session termination   | ✅     | Idle (60 min) and absolute (12 h) limits; logout and password reset revoke                                                                                                                                                                  |
+| 3.4 Cookie-based sessions | ✅     | `httpOnly`, `SameSite=Lax`, `Secure` in production, path `/`; in production the session and CSRF cookies carry the `__Host-` prefix (`__Host-ws_sid`, `__Host-ws_csrf`), so no subdomain and no plain-HTTP page can plant or overwrite them |
+| 3.5 Token-based sessions  | —      | Not used                                                                                                                                                                                                                                    |
+| 3.7 Re-authentication     | ◐      | Sensitive changes need an active, second-factor session; no re-prompt for the password                                                                                                                                                      |
 
 ## V4 Access control
 
@@ -152,11 +152,11 @@ Secrets (TOTP seeds, SSO client secrets, webhook secrets, respondent and share t
 
 ## V14 Configuration
 
-| Item                       | Status | Notes                                                                                                                                                                                                                              |
-| -------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 14.2 Dependencies          | ✅     | `pnpm audit` in CI; new dependencies pinned to versions at least two weeks old; Dependabot proposes weekly updates only once they are two weeks old (security updates at once), actions pinned by commit and base images by digest |
-| 14.4 HTTP security headers | ✅     | CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`, HSTS (production)                                                                                         |
-| 14.5 Request headers       | ✅     | `trust proxy` set to `TRUST_PROXY_HOPS` hops (1 by default) for client addresses; the number per deployment, and keeping the API's port closed to clients, in docs/operations.md («Proxies and timeouts»)                          |
+| Item                       | Status | Notes                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 14.2 Dependencies          | ✅     | `pnpm audit` in CI; new dependencies pinned to versions at least two weeks old, which pnpm enforces (`minimumReleaseAge` in `pnpm-workspace.yaml`), and pnpm refuses a version published with weaker provenance than earlier ones (`trustPolicy: no-downgrade`); Dependabot proposes weekly updates only once they are two weeks old (security updates at once), actions pinned by commit and base images by digest |
+| 14.4 HTTP security headers | ✅     | CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`, HSTS (production)                                                                                                                                                                                                                                                                          |
+| 14.5 Request headers       | ✅     | `trust proxy` set to `TRUST_PROXY_HOPS` hops (1 by default) for client addresses; the number per deployment, and keeping the API's port closed to clients, in docs/operations.md («Proxies and timeouts»)                                                                                                                                                                                                           |
 
 ## Offline devices
 

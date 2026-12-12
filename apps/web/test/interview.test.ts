@@ -43,6 +43,25 @@ describe('interview store', () => {
   });
 });
 
+describe('writes that must survive a power cut', () => {
+  it('asks the browser to put every write on disk before it reports it done', async () => {
+    const opened = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    try {
+      const store = await freshStore();
+      await store.deviceId();
+      await store.record('i1', [answer('A', 1)], snap(1));
+      await store.acknowledge('i1', 1);
+      await store.remove('i1');
+      store.close();
+      const writes = opened.mock.calls.filter(([, mode]) => mode === 'readwrite');
+      expect(writes.length).toBeGreaterThan(3);
+      for (const [, , options] of writes) expect(options).toEqual({ durability: 'strict' });
+    } finally {
+      opened.mockRestore();
+    }
+  });
+});
+
 describe('sync loop', () => {
   it('sends pending changes with the snapshot, drops them when acknowledged, backs off on failure', async () => {
     const store = await freshStore();

@@ -30,4 +30,10 @@ export const uiEn = {
   pageActions: 'Actions of the page',
   /** The in-app confirmation (`useConfirm`) that replaces the browser's. */
   confirm: { title: 'Please confirm' },
+  /** A new version of the app has installed and waits for the person (`UpdateBanner`). */
+  update: {
+    ready: 'A new version of WanSurvey is ready.',
+    apply: 'Update now',
+    later: 'Later',
+  },
 };

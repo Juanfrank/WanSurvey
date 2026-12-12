@@ -21,7 +21,7 @@ GET /api/v1/ext/v1/projects
 Authorization: Bearer wsk_0123456789ab_…
 ```
 
-No cookie and no CSRF header are used; a session cookie is not accepted on these routes and a key is not accepted anywhere else. Every failure to authenticate answers the same `401 INVALID_API_KEY` (unknown, wrong secret, revoked, expired, address not allowed). A key without the route's scope gets `403 MISSING_SCOPE`. A key is limited to 600 requests a minute (`429`); the counters are shared through Redis when it is configured, and per instance otherwise.
+No cookie and no CSRF header are used; a session cookie is not accepted on these routes and a key is not accepted anywhere else. Every failure to authenticate answers the same `401 INVALID_API_KEY` (unknown, wrong secret, revoked, expired, address not allowed). A key without the route's scope gets `403 MISSING_SCOPE`. A key is limited to 600 requests a minute: past it, `429 RATE_LIMITED` with `retryAfter` in the body and the `Retry-After` header, both the seconds until the minute ends; the counters are shared through Redis when it is configured, and per instance otherwise.
 
 | Route                                  | Scope             | Answer                                                                            |
 | -------------------------------------- | ----------------- | --------------------------------------------------------------------------------- |

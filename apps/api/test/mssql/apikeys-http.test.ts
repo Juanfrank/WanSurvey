@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { sql } from 'kysely';
+import { ThrottlerStorage } from '@nestjs/throttler';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newCase } from './fixtures.js';
 import {
@@ -14,6 +15,7 @@ import {
   type MssqlTestApp,
   type Session,
 } from './harness.js';
+import { KEY_RATE_PER_MINUTE } from '../../src/apikeys/api-keys.service.js';
 
 const DAY = 86_400_000;
 
@@ -179,6 +181,26 @@ describe.skipIf(!configured)('SQL Server: integration API keys', () => {
     const { body } = await makeKey();
     expect((await http().get('/api/v1/projects').set(bearer(body.key))).status).toBe(401);
     expect((await http().get('/api/v1/api-keys').set(bearer(body.key))).status).toBe(401);
+  });
+
+  it('says past its minute how long to wait, in Retry-After as well', async () => {
+    const { body } = await makeKey();
+    const store = t.app.get(ThrottlerStorage);
+    // The key's minute used up without 600 requests over HTTP.
+    for (let i = 0; i < KEY_RATE_PER_MINUTE; i++)
+      await store.increment(
+        `key:${String(body.id).toUpperCase()}`,
+        60_000,
+        KEY_RATE_PER_MINUTE,
+        0,
+        'ext',
+      );
+    const res = await http().get('/api/v1/ext/v1/projects').set(bearer(body.key));
+    expect(res.status, JSON.stringify(res.body)).toBe(429);
+    expect(res.body).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(res.body.retryAfter).toBeGreaterThanOrEqual(1);
+    expect(res.body.retryAfter).toBeLessThanOrEqual(60);
+    expect(res.headers['retry-after']).toBe(String(res.body.retryAfter));
   });
 
   it('checks the scope', async () => {

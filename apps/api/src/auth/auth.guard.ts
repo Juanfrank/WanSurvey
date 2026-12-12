@@ -27,7 +27,7 @@ import {
   type AuthedRequest,
   type PermissionRequirement,
 } from '../common/auth-context.js';
-import { CSRF_HEADER, requestCookie, SESSION_COOKIE } from '../common/cookies.js';
+import { CSRF_HEADER, sessionCookie } from '../common/cookies.js';
 import { safeEqual, sha256Hex } from '../common/crypto.js';
 import {
   forgetCredential,
@@ -88,7 +88,7 @@ export class AuthGuard implements CanActivate {
       );
       return true;
     }
-    const cookie = requestCookie(req, SESSION_COOKIE);
+    const cookie = sessionCookie(req, this.config);
     const auth =
       typeof cookie === 'string' && parseSessionCookie(cookie)
         ? await this.checked(context, cookie, () => this.loadSession(req))
@@ -224,7 +224,7 @@ export class AuthGuard implements CanActivate {
   }
 
   private async loadSession(req: AuthedRequest): Promise<AuthContext> {
-    const cookie = parseSessionCookie(requestCookie(req, SESSION_COOKIE));
+    const cookie = parseSessionCookie(sessionCookie(req, this.config));
     if (!cookie)
       throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Sign in required' });
     // Single-tenant mode: a session of another organisation in the database (from before the

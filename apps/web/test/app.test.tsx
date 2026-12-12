@@ -73,6 +73,16 @@ describe('api client', () => {
     expect(calls[1]!.init.credentials).toBe('include');
   });
 
+  it("takes production's __Host- CSRF cookie over a bare one left from before", async () => {
+    const jar = vi
+      .spyOn(document, 'cookie', 'get')
+      .mockReturnValue('ws_csrf=old; __Host-ws_csrf=p%2B2');
+    const calls = mockFetch({ '/x': { body: { ok: true } } });
+    await api('/x', { method: 'POST', body: {} });
+    expect((calls[0]!.init.headers as Record<string, string>)['x-csrf-token']).toBe('p+2');
+    jar.mockRestore();
+  });
+
   it('routes people according to their session', () => {
     expect(nextRouteFor({ mfaState: 'pending', access: { state: 'ok', message: null } })).toBe(
       '/login/2fa',

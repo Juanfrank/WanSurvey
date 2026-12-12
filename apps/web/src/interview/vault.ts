@@ -17,6 +17,7 @@
  * operating system's own disk encryption and screen lock do the rest (docs/security.md,
  * "Offline devices").
  */
+import { writeTx } from './durable.js';
 
 /** A value sealed with the device key: a fresh 96-bit IV and the ciphertext with its tag. */
 export interface Sealed {
@@ -68,7 +69,7 @@ export async function deviceKeyOf(db: IDBDatabase): Promise<CryptoKey> {
   // when two tabs make a key at the same moment, and the other reads that one.
   const key = await newDeviceKey();
   const added = await new Promise<boolean>((resolve, reject) => {
-    const tx = db.transaction('keys', 'readwrite');
+    const tx = writeTx(db, 'keys');
     const r = tx.objectStore('keys').add(key, 'data');
     r.onerror = (e) => {
       if (r.error?.name === 'ConstraintError') {

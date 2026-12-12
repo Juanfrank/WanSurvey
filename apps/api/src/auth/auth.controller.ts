@@ -149,7 +149,7 @@ export class AuthController {
   @HttpCode(204)
   async logout(@Auth() ctx: AuthContext, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(ctx);
-    clearSessionCookies(res);
+    clearSessionCookies(res, this.config);
   }
 
   @AllowPendingMfa()

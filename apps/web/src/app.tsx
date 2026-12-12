@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { router } from './router.js';
 import { ConfirmHost } from './ui/confirm.js';
+import { UpdateBanner } from './ui/UpdateBanner.js';
 import { must } from '@wansurvey/schema';
 
 const queryClient = new QueryClient({
@@ -17,6 +18,7 @@ export function startApp() {
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
         <ConfirmHost />
+        <UpdateBanner />
       </QueryClientProvider>
     </StrictMode>,
   );

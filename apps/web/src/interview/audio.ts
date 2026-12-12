@@ -1,7 +1,8 @@
 import { mediaDevices } from '../browser.js';
-import { readCookie } from '../api.js';
+import { csrfToken } from '../api.js';
 import { currentDeviceUser, DeviceError, dropDatabase, openExisting } from './store.js';
 import { deviceKeyOf, exclusive, openBytes, sealBytes, type Sealed } from './vault.js';
+import { writeTx } from './durable.js';
 
 /**
  * Recording of interviews for quality review (ADR 0001, decision 5), in the browser: only after
@@ -152,7 +153,7 @@ export class IdbSegmentStore implements SegmentStore {
         old.close();
       }
     }
-    const tx = db.transaction(['segments', 'meta'], 'readwrite');
+    const tx = writeTx(db, ['segments', 'meta']);
     for (const r of rows) tx.objectStore('segments').put(r);
     for (const [k, v] of metas) tx.objectStore('meta').put(v, k);
     tx.objectStore('meta').put(new Date().toISOString(), LEGACY_CHECKED);
@@ -179,7 +180,13 @@ export class IdbSegmentStore implements SegmentStore {
     fn: (s: IDBObjectStore) => IDBRequest<T>,
   ): Promise<T> {
     const { db } = await this.open();
-    return request(fn(db.transaction(store, mode).objectStore(store)));
+    return request(
+      fn(
+        (mode === 'readwrite' ? writeTx(db, store) : db.transaction(store, mode)).objectStore(
+          store,
+        ),
+      ),
+    );
   }
   async put(s: Segment) {
     const { key } = await this.open();
@@ -245,7 +252,7 @@ export type PutSegment = (s: Segment, sha256: string) => Promise<{ status: numbe
 
 /** One PUT to the server, as the browser sends it. */
 export const putSegment: PutSegment = async (s, sha256) => {
-  const csrf = readCookie('ws_csrf');
+  const csrf = csrfToken();
   const res = await fetch(`/api/v1/interviews/${s.interviewId}/audio/${s.n}`, {
     method: 'PUT',
     credentials: 'same-origin',

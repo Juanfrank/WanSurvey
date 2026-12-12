@@ -1,10 +1,10 @@
 import * as Tedious from 'tedious';
-import { parseMssqlUrl } from './connection.js';
+import { CONNECT_TIMEOUT_MS, parseMssqlUrl } from './connection.js';
 
 /** How long a health check may take for its answer (ms). */
 export const PROBE_TIMEOUT_MS = 3_000;
 /** How long the probe's own login may take (ms): as the pool's, as a slow login is no outage. */
-const PROBE_CONNECT_TIMEOUT_MS = 10_000;
+const PROBE_CONNECT_TIMEOUT_MS = CONNECT_TIMEOUT_MS;
 
 /**
  * Whether the database answers, on a connection of its own: a health check never waits in the

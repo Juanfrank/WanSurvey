@@ -1,6 +1,14 @@
 packages:
   - 'packages/*'
   - 'apps/*'
+# The two-week rule (docs/roadmap.md, "Dependencies") at install time, not only in Dependabot's
+# proposals: a version is resolved only once it is two weeks old (in minutes), whoever runs
+# `pnpm add` or `pnpm update`; a fix taken early for a high advisory goes in
+# minimumReleaseAgeExclude with its reason. And a package whose new version was published with
+# less trust than the one before (no provenance where it had it) is refused: the sign of a
+# stolen publishing token.
+minimumReleaseAge: 20160
+trustPolicy: no-downgrade
 onlyBuiltDependencies:
   - '@swc/core'
   - '@node-rs/argon2'

@@ -25,4 +25,9 @@ export const uiEs: typeof uiEn = {
   backTo: 'Volver a {{place}}',
   pageActions: 'Acciones de la página',
   confirm: { title: 'Confirme' },
+  update: {
+    ready: 'Hay una versión nueva de WanSurvey lista.',
+    apply: 'Actualizar ahora',
+    later: 'Más tarde',
+  },
 };
