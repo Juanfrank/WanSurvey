@@ -289,6 +289,22 @@ export const analysisEn = {
     sortDesc: 'Highest first',
     sortAsc: 'Lowest first',
   },
+  outcomes: {
+    title: 'Outcome rates (AAPOR)',
+    help: 'Response, cooperation, refusal and contact rates of the AAPOR Standard Definitions (2023), from the final disposition of every case (withdrawn cases are left out). Cases still open count with the disposition their calls and interviews would give them if they closed today. RR3, RR4, REF2 and CON2 count the cases of unknown eligibility by e. The table to download has one row per case.',
+    none: 'No cases yet.',
+    cases_one: '{{count}} case, {{open}} still open (counted provisionally).',
+    cases_other: '{{count}} cases, {{open}} still open (counted provisionally).',
+    eUnknown: 'e: not known yet (no case resolved).',
+    e: {
+      declared: 'e = {{e}}, as declared in the project settings.',
+      resolved_proportion:
+        'e = {{e}}, the share eligible among the cases whose eligibility is known.',
+    },
+    rate: 'Rate',
+    project: 'Project',
+    download: 'Download the final disposition of each case (CSV)',
+  },
   results: {
     title: 'Results',
     questionnaire: 'Questionnaire',

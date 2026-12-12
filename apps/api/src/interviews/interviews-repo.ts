@@ -151,6 +151,8 @@ export interface InterviewsTx extends CasesTx {
   // Interviews
   openInterview(caseId: string): Promise<InterviewRow | null>;
   interview(id: string, lock?: boolean): Promise<InterviewRow | null>;
+  /** Ends an interview still in progress as broken off, with its outcome. */
+  breakOff(interviewId: string, disposition: string, now: Date): Promise<void>;
   takeOver(
     id: string,
     v: { deviceId: string; interviewerId?: string; now: Date },
@@ -270,6 +272,8 @@ export interface InterviewsTx extends CasesTx {
 
 export interface InterviewsRepo {
   inTenant<T>(tenantId: string, fn: (t: InterviewsTx) => Promise<T>): Promise<T>;
+  /** The same transaction as `t`, with the interviews' side (for work that started on cases). */
+  extend(t: CasesTx): InterviewsTx;
 }
 
 // ─── SQL Server ─────────────────────────────────────────────────────────────────────────
@@ -322,6 +326,20 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
 
   handle(): TxHandle {
     return { tx: this.tx, tenantId: this.tenantId };
+  }
+
+  async breakOff(interviewId: string, disposition: string, now: Date) {
+    await this.tx
+      .updateTable('interviews')
+      .set({
+        status: 'broken_off',
+        disposition,
+        ended_at: instant(now),
+        updated_at: instant(now),
+      })
+      .where('id', '=', interviewId)
+      .where('status', '=', 'in_progress')
+      .execute();
   }
 
   async lockCase(projectId: string, id: string) {
@@ -888,6 +906,11 @@ export class MssqlInterviewsRepo implements InterviewsRepo {
     return this.engine.sql.withTenant(tenantId, (tx) =>
       fn(new MssqlInterviewsTx(tx, tenantId, this.cstore, this.store)),
     );
+  }
+
+  extend(t: CasesTx): InterviewsTx {
+    const h = t.connection();
+    return new MssqlInterviewsTx(h.tx, h.tenantId, this.cstore, this.store);
   }
 }
 

@@ -16,6 +16,8 @@ import { CasesStore } from './cases-store.mssql.js';
 import { idOrder } from '../db/mssql/order.js';
 import { OPEN_STATUSES, refreshDue, refreshDueOf } from './due.js';
 import { readJson } from '../db/mssql/json.js';
+import { chunks } from '../common/chunks.js';
+import { decisionsJson } from './final-disposition.js';
 import {
   toCaseRow,
   toRuleView,
@@ -303,12 +305,32 @@ export interface CasesTx {
    * were computed again.
    */
   refreshDue(projectId: string, check?: 'rule' | 'all'): Promise<number>;
-  /** Open cases of the project past their deadline closed as EXPIRED; returns them. */
+  /**
+   * Open cases of the project past their deadline that can close now, locked: not on a device,
+   * not being called, and with no interview in progress except web ones untouched since
+   * `idleBefore` (`abandoned`: classified and broken off before the case closes).
+   */
+  expiryCandidates(
+    projectId: string,
+    now: Date,
+    idleBefore: Date,
+  ): Promise<{ caseIds: string[]; abandoned: string[] }>;
+  /**
+   * Those of `finals` still past their deadline and free closed (`closure` expired) with their
+   * final disposition; returns them.
+   */
   expireDue(
     projectId: string,
     now: Date,
+    finals: Map<string, string>,
   ): Promise<
-    { id: string; assignedTo: string | null; assignedAt: Date | null; dueAt: Date | null }[]
+    {
+      id: string;
+      assignedTo: string | null;
+      assignedAt: Date | null;
+      dueAt: Date | null;
+      disposition: string | null;
+    }[]
   >;
   projectIds(): Promise<string[]>;
   /** Auto-views of personal data already recorded by the person for these cases. */
@@ -573,6 +595,7 @@ export class MssqlCasesTx extends MssqlTxBase implements CasesTx {
         'c.substitute_for',
         'c.inclusion_prob',
         'c.base_weight',
+        'c.closure',
         'c.due_at',
       ])
       .$if(order?.by === 'todo', (b) =>
@@ -656,6 +679,7 @@ export class MssqlCasesTx extends MssqlTxBase implements CasesTx {
       ...(patch.reopen
         ? {
             disposition: null,
+            closure: null,
             assigned_to: null,
             assigned_at: null,
             due_restart_at: ksql<Date>`SYSDATETIMEOFFSET()`,
@@ -957,9 +981,11 @@ export class MssqlCasesTx extends MssqlTxBase implements CasesTx {
       UPDATE cases SET
         status = CASE WHEN assigned_to IS NULL THEN 'fresh' ELSE 'assigned' END,
         assigned_at = CASE WHEN assigned_to IS NULL THEN assigned_at ELSE SYSDATETIMEOFFSET() END,
-        disposition = NULL, attempts = 0, next_contact_at = NULL, updated_at = SYSDATETIMEOFFSET(),
-        due_restart_at = SYSDATETIMEOFFSET()
-      WHERE id = ${id} AND status = 'finalised' AND disposition = 'NON_CONTACT'`.execute(this.tx);
+        disposition = NULL, closure = NULL, attempts = 0, next_contact_at = NULL,
+        updated_at = SYSDATETIMEOFFSET(), due_restart_at = SYSDATETIMEOFFSET()
+      WHERE id = ${id} AND status = 'finalised' AND closure = 'attempts_exhausted'`.execute(
+      this.tx,
+    );
     const done = Number(res.numAffectedRows ?? 0) > 0;
     if (done) await refreshDueOf(this.tx, [id]);
     return done;
@@ -1313,28 +1339,74 @@ export class MssqlCasesTx extends MssqlTxBase implements CasesTx {
     return refreshDue(this.tx, projectId, undefined, { check, wait: check === 'all' });
   }
 
-  async expireDue(projectId: string, now: Date) {
+  async expiryCandidates(projectId: string, now: Date, idleBefore: Date) {
     // Unassigned cases expire too: with a deadline counted from their addition or a date, the
     // period belongs to the case, not to whoever holds it.
-    const res = await ksql<
-      Pick<Selectable<MssqlSchema['cases']>, 'id' | 'assigned_to' | 'assigned_at' | 'due_at'>
-    >`
-      UPDATE c SET status = 'finalised', disposition = 'EXPIRED', next_contact_at = NULL,
-                   updated_at = ${instant(now)}
-      OUTPUT inserted.id, inserted.assigned_to, inserted.assigned_at, inserted.due_at
-      FROM cases c
+    const res = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id'>>`
+      SELECT c.id FROM cases c WITH (UPDLOCK, ROWLOCK)
       WHERE c.project_id = ${projectId} AND c.status IN (${ksql.join([...OPEN_STATUSES])})
         AND c.due_at IS NOT NULL AND c.due_at <= ${instant(now)}
         AND c.checked_out_device IS NULL
         AND (c.call_lock_until IS NULL OR c.call_lock_until < ${instant(now)})
         AND NOT EXISTS (SELECT 1 FROM interviews iv
-                        WHERE iv.case_id = c.id AND iv.status = 'in_progress')`.execute(this.tx);
-    return res.rows.map((r) => ({
-      id: low(r.id),
-      assignedTo: lowOrNull(r.assigned_to),
-      assignedAt: r.assigned_at,
-      dueAt: r.due_at,
-    }));
+                        WHERE iv.case_id = c.id AND iv.status = 'in_progress'
+                          AND NOT (iv.mode = 'CAWI' AND iv.updated_at < ${instant(idleBefore)}))`.execute(
+      this.tx,
+    );
+    const caseIds = res.rows.map((r) => low(r.id));
+    const abandoned: string[] = [];
+    for (const ids of chunks(caseIds, CHUNK)) {
+      const rows = await this.tx
+        .selectFrom('interviews')
+        .select('id')
+        .where('case_id', 'in', ids)
+        .where('status', '=', 'in_progress')
+        .where('mode', '=', 'CAWI')
+        .execute();
+      abandoned.push(...rows.map((r) => low(r.id)));
+    }
+    return { caseIds, abandoned };
+  }
+
+  async expireDue(projectId: string, now: Date, finals: Map<string, string>) {
+    const out: {
+      id: string;
+      assignedTo: string | null;
+      assignedAt: Date | null;
+      dueAt: Date | null;
+      disposition: string | null;
+    }[] = [];
+    for (const part of chunks([...finals], CHUNK)) {
+      const res = await ksql<
+        Pick<
+          Selectable<MssqlSchema['cases']>,
+          'id' | 'assigned_to' | 'assigned_at' | 'due_at' | 'disposition'
+        >
+      >`
+        UPDATE c SET status = 'finalised', disposition = j.d, closure = 'expired',
+                     next_contact_at = NULL, updated_at = ${instant(now)}
+        OUTPUT inserted.id, inserted.assigned_to, inserted.assigned_at, inserted.due_at,
+               inserted.disposition
+        FROM cases c
+        JOIN OPENJSON(${decisionsJson(new Map(part))})
+          WITH (id uniqueidentifier '$.id', d nvarchar(64) '$.d') j ON j.id = c.id
+        WHERE c.project_id = ${projectId} AND c.status IN (${ksql.join([...OPEN_STATUSES])})
+          AND c.due_at IS NOT NULL AND c.due_at <= ${instant(now)}
+          AND c.checked_out_device IS NULL
+          AND (c.call_lock_until IS NULL OR c.call_lock_until < ${instant(now)})
+          AND NOT EXISTS (SELECT 1 FROM interviews iv
+                          WHERE iv.case_id = c.id AND iv.status = 'in_progress')`.execute(this.tx);
+      out.push(
+        ...res.rows.map((r) => ({
+          id: low(r.id),
+          assignedTo: lowOrNull(r.assigned_to),
+          assignedAt: r.assigned_at,
+          dueAt: r.due_at,
+          disposition: r.disposition,
+        })),
+      );
+    }
+    return out;
   }
 
   async projectIds() {

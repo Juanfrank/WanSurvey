@@ -10,6 +10,7 @@ import { DataTable, FilterBar, type ActiveFilter, type DataColumn } from '../rou
 import { useMedia } from '../routes/SideDrawer.js';
 import { fmtNum, fmtPct } from './charts.js';
 import { GoalsSection } from './GoalsSection.js';
+import { OutcomeRatesSection } from './OutcomeRatesSection.js';
 import { calendarDay } from '../format.js';
 import { must } from '@wansurvey/schema';
 
@@ -104,6 +105,8 @@ export function MetricsTab({ projectId }: { projectId: string }) {
   const canReviewQueue = useCan('interviews.review', projectId);
   const canApprove = useCan('interviews.approve', projectId);
   const canReview = canReviewQueue || canApprove;
+  // The project's outcome rates are the team's figures, not one interviewer's.
+  const canTeam = useCan('metrics.team', projectId);
   const [sort, setSort] = useState<{ key: Key; desc: boolean }>({ key: 'completes', desc: true });
   // Cards under 600 px (DataTable): the order is chosen above them.
   const phone = useMedia('(max-width: 599px)');
@@ -388,6 +391,7 @@ export function MetricsTab({ projectId }: { projectId: string }) {
           />
         </>
       )}
+      {canTeam ? <OutcomeRatesSection projectId={projectId} /> : null}
       {/* How the goals stand, under the figures (they are set in the project settings). */}
       <GoalsSection projectId={projectId} />
     </div>

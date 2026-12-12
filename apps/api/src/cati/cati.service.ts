@@ -9,6 +9,7 @@ import { createInterview, respondentFromCase, type CompiledQuestionnaire } from 
 import {
   CALL_OUTCOMES,
   OUTCOME_DISPOSITION,
+  finalDisposition,
   isFinalOutcome,
   must,
   needsCallbackTime,
@@ -18,6 +19,7 @@ import {
 } from '@wansurvey/schema';
 import { z } from 'zod';
 import { CasesService } from '../cases/cases.service.js';
+import { dispositionHistory } from '../cases/final-disposition.js';
 import { RegistryService } from '../registry/registry.service.js';
 import { can, isClosed, lateUploadAllowed, type AuthContext } from '../common/auth-context.js';
 import type { CaseFull } from '../cases/cases-views.js';
@@ -637,6 +639,7 @@ export class CatiService implements OnModuleInit {
     }
     let callbackAt: Date | null = null;
     let finalCase = isFinalOutcome(body.outcome);
+    let exhausted = false;
     let nextContactAt: Date | null = null;
 
     if (needsCallbackTime(body.outcome)) {
@@ -660,12 +663,30 @@ export class CatiService implements OnModuleInit {
     } else if (!finalCase) {
       const retry = settings.cati.retryMinutes[body.outcome as keyof CatiSettings['retryMinutes']];
       nextContactAt = new Date(now.getTime() + retry * 60_000);
-      // The last allowed attempt without contact ends the case as a non-contact.
-      // With call windows required, it also needs attempts in enough of them (`attemptsUsed`).
+      // The last allowed attempt ends the case, with the final disposition of its calls. With
+      // call windows required, it also needs attempts in enough of them (`attemptsUsed`).
       const tried = requiredWindows(settings.cati)
         ? ((await this.windowsTried(t, [c], settings.cati, tz)).get(c.id) ?? [])
         : [];
-      if (attemptsUsed(c.attempts + 1, tried, settings.cati)) finalCase = true;
+      if (attemptsUsed(c.attempts + 1, tried, settings.cati)) {
+        finalCase = true;
+        exhausted = true;
+      }
+    }
+
+    let caseDisposition = disposition;
+    if (finalCase) {
+      // The case ends: a telephone interview still open on it (this call's, or one a callback
+      // left half done) stops here, as partial or break-off by how much was answered; on an
+      // answered call that is the call's own result. The case then takes the final disposition
+      // of everything recorded about it, after the AAPOR hierarchy (`finalDisposition`): an
+      // interview beats a refusal, a refusal a non-contact, a callback a run of no-answers.
+      const open = await t.openInterview(c.id);
+      const broken =
+        open?.mode === 'CATI' ? await this.runtime.breakOff(t, open.id, now, settings) : null;
+      if (interrupted && broken && open?.id === a.interviewId) disposition = broken;
+      const history = (await dispositionHistory(t.handle().tx, [c.id])).get(c.id) ?? [];
+      caseDisposition = finalDisposition([...history, disposition], 'NON_CONTACT');
     }
 
     await t.patchAttempt(a.id, {
@@ -675,20 +696,17 @@ export class CatiService implements OnModuleInit {
       callbackAt,
       endedAt: now,
     });
-    const caseDisposition =
-      finalCase && !isFinalOutcome(body.outcome) && !interrupted ? 'NON_CONTACT' : disposition;
     await t.patchCase(c.id, {
       ...counted,
       disposition: caseDisposition,
       ...(finalCase ? { status: 'finalised' } : {}),
+      ...(exhausted ? { closure: 'attempts_exhausted' } : {}),
       nextContactAt: finalCase ? null : nextContactAt,
       callbackUserId: callbackAt && body.callbackFor === 'me' ? ctx.userId : null,
       callLockUserId: null,
       callLockUntil: null,
       updatedAt: now,
     });
-    if (interrupted && a.interviewId && finalCase)
-      await t.breakOff(a.interviewId, disposition, now);
     if (interrupted && a.interviewId && body.exitReason)
       await t.setExit(a.interviewId, body.exitReason, body.note ?? null);
     await this.event(

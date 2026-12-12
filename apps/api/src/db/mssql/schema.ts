@@ -284,6 +284,8 @@ export interface MssqlSchema {
     due_anchor: InstantOrNull;
     due_rule: string | null;
     due_restart_at: InstantOrNull;
+    /** How a case closed without a result of its own (0050): expired, fieldwork_closed, attempts_exhausted. */
+    closure: string | null;
     created_at: Instant;
     updated_at: Instant;
   };

@@ -243,7 +243,7 @@ test('a supervisor sees the attempts used against the limit; whoever runs the pr
   const id = c!.external_id as string;
   try {
     await db.run(
-      `update cases set status = 'finalised', disposition = 'NON_CONTACT', attempts = ? where id = ?`,
+      `update cases set status = 'finalised', disposition = 'NON_CONTACT', closure = 'attempts_exhausted', attempts = ? where id = ?`,
       [max, c!.id],
     );
     const openCase = async (p: Page, email: string) => {

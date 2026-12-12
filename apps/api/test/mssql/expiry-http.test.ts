@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ExpiryService } from '../../src/cases/expiry.service.js';
-import { setSettings } from './fixtures.js';
+import { createQuestionnaire, setSettings } from './fixtures.js';
 import {
   bootstrap,
   configured,
@@ -98,6 +98,108 @@ describe.skipIf(!configured)('SQL Server: cases expire after their deadline', ()
       .send({ status: 'fresh' });
     expect(reopen.status, JSON.stringify(reopen.body)).toBe(200);
     expect(await row(old)).toMatchObject({ status: 'fresh', disposition: null, assigned_to: null });
+  });
+
+  it('keeps what was learnt about a case when it expires, and classifies web interviews left behind', async () => {
+    const p = await createProject(t.owner, tenant.id);
+    const num = (id: string) => ({
+      kind: 'question',
+      id,
+      name: id,
+      type: 'numeric',
+      text: { es: id },
+    });
+    const qid = await createQuestionnaire(t.owner, tenant.id, p, {
+      publish: true,
+      definition: {
+        id: 'WEB',
+        title: { es: 'Web' },
+        defaultLanguage: 'es',
+        languages: ['es'],
+        sections: [{ id: 'S', title: { es: 'S' }, items: ['Q1', 'Q2', 'Q3', 'Q4'].map(num) }],
+      },
+    });
+    const [v] = (
+      (await sql`SELECT id FROM questionnaire_versions WHERE questionnaire_id = ${qid}`.execute(
+        t.owner,
+      )) as { rows: { id: string }[] }
+    ).rows;
+    const mk = async () => {
+      const id = randomUUID();
+      await sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status, assigned_to, assigned_at)
+        VALUES (${id}, ${tenant.id}, ${p}, ${'W' + id.slice(-6)}, '{}', 'in_progress', ${interviewer.id},
+                DATEADD(day, -10, SYSDATETIMEOFFSET()))`.execute(t.owner);
+      return id;
+    };
+    const web = async (caseId: string, answers: object, idleDays: number) => {
+      const id = randomUUID();
+      await sql`INSERT INTO interviews (id, tenant_id, project_id, case_id, questionnaire_version_id, mode,
+                  language, context, state, answers, device_id, started_at, updated_at)
+        VALUES (${id}, ${tenant.id}, ${p}, ${caseId}, ${v!.id}, 'CAWI', 'es', '{}',
+                ${JSON.stringify({ answers })}, ${JSON.stringify(answers)}, 'web',
+                DATEADD(day, -3, SYSDATETIMEOFFSET()), DATEADD(day, ${-idleDays}, SYSDATETIMEOFFSET()))`.execute(
+        t.owner,
+      );
+      return id;
+    };
+    // Someone at the number asked to call back, and nothing came of it: an eligible
+    // non-contact (2.20), not "expired" (3.90).
+    const called = await mk();
+    await sql`INSERT INTO call_attempts (id, tenant_id, project_id, case_id, interviewer_id, started_at, ended_at, outcome, disposition)
+      VALUES (${randomUUID()}, ${tenant.id}, ${p}, ${called}, ${interviewer.id},
+              DATEADD(day, -5, SYSDATETIMEOFFSET()), DATEADD(day, -5, SYSDATETIMEOFFSET()), 'callback', 'CALLBACK')`.execute(
+      t.owner,
+    );
+    // Web surveys left three questions in (partial) and one in (break-off) two days ago; one
+    // being answered now keeps its case open.
+    const partialCase = await mk();
+    const partial = await web(partialCase, { Q1: 1, Q2: 2, Q3: 3 }, 2);
+    const brokenCase = await mk();
+    const broken = await web(brokenCase, { Q1: 1 }, 2);
+    const activeCase = await mk();
+    const active = await web(activeCase, { Q1: 1 }, 0);
+    const nothing = await mk();
+    await setSettings(t.owner, p, { fieldwork: { caseExpiryDays: 7 } });
+    await expiry.expireAll();
+
+    const state = async (id: string) =>
+      (
+        (await sql`SELECT status, disposition, closure FROM cases WHERE id = ${id}`.execute(
+          t.owner,
+        )) as { rows: { status: string; disposition: string | null; closure: string | null }[] }
+      ).rows[0]!;
+    const interview = async (id: string) =>
+      (
+        (await sql`SELECT status, disposition FROM interviews WHERE id = ${id}`.execute(
+          t.owner,
+        )) as {
+          rows: { status: string; disposition: string | null }[];
+        }
+      ).rows[0]!;
+    expect(await state(called)).toEqual({
+      status: 'finalised',
+      disposition: 'NON_CONTACT',
+      closure: 'expired',
+    });
+    expect(await state(nothing)).toEqual({
+      status: 'finalised',
+      disposition: 'EXPIRED',
+      closure: 'expired',
+    });
+    expect(await interview(partial)).toEqual({ status: 'broken_off', disposition: 'PARTIAL' });
+    expect(await state(partialCase)).toMatchObject({ disposition: 'PARTIAL', closure: 'expired' });
+    expect(await interview(broken)).toEqual({ status: 'broken_off', disposition: 'BREAK_OFF' });
+    expect(await state(brokenCase)).toMatchObject({ disposition: 'BREAK_OFF', closure: 'expired' });
+    expect(await interview(active)).toEqual({ status: 'in_progress', disposition: null });
+    expect((await state(activeCase)).status).toBe('in_progress');
+    // The event says with what it closed.
+    const [ev] = (
+      (await sql`SELECT details FROM case_events WHERE case_id = ${called} AND type = 'expired'`.execute(
+        t.owner,
+      )) as { rows: { details: string }[] }
+    ).rows;
+    expect(JSON.parse(ev!.details)).toMatchObject({ disposition: 'NON_CONTACT' });
+    await sql`UPDATE projects SET settings = '{}' WHERE id = ${p}`.execute(t.owner);
   });
 
   it('counts the deadline in hours when the project sets hours, and hours win over days', async () => {

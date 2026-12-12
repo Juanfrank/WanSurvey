@@ -63,6 +63,7 @@ export class MetricsService {
           backMoves: 0,
           dials: 0,
           cases: emptyCounts(),
+          attempts: emptyCounts(),
           syncLatencyS: [],
         };
         inputs.set(id, x);
@@ -96,10 +97,12 @@ export class MetricsService {
       for (const r of dials) get(r.id).dials = r.n;
     }
 
-    // Cases each interviewer worked in the period (a call or an interview), at their current
-    // disposition.
-    const worked = await t.workedCases(f);
-    for (const r of worked) addDisposition(get(r.id).cases, aaporOf(r.disposition));
+    // The outcome of a case goes to whoever finalised it (AAPOR rates per interviewer: RR1,
+    // REF1); contact and cooperation (CON1, COOP1) to each call or visit, for whoever made it.
+    for (const r of await t.finalisedCases(f))
+      addDisposition(get(r.id).cases, aaporOf(r.disposition), r.n);
+    for (const r of await t.attemptResults(f))
+      addDisposition(get(r.id).attempts, aaporOf(r.disposition), r.n);
 
     if (!q.mode || q.mode === 'CAPI') {
       const latency = await t.syncLatency(f);

@@ -25,16 +25,16 @@ export interface AaporCounts {
 
 export const emptyCounts = (): AaporCounts => ({ I: 0, P: 0, R: 0, NC: 0, O: 0, U: 0, NE: 0 });
 
-/** Adds one case by its AAPOR code ("1.1", "2.12"…); no code counts as unknown eligibility. */
-export function addDisposition(counts: AaporCounts, aapor: string | null | undefined): void {
-  if (!aapor) counts.U++;
-  else if (aapor === '1.1') counts.I++;
-  else if (aapor.startsWith('1.')) counts.P++;
-  else if (aapor.startsWith('2.1')) counts.R++;
-  else if (aapor.startsWith('2.2')) counts.NC++;
-  else if (aapor.startsWith('2.')) counts.O++;
-  else if (aapor.startsWith('3.')) counts.U++;
-  else counts.NE++;
+/** Adds `n` cases (one by default) by their AAPOR code ("1.1", "2.12"…); no code counts as unknown eligibility. */
+export function addDisposition(counts: AaporCounts, aapor: string | null | undefined, n = 1): void {
+  if (!aapor) counts.U += n;
+  else if (aapor === '1.1') counts.I += n;
+  else if (aapor.startsWith('1.')) counts.P += n;
+  else if (aapor.startsWith('2.1')) counts.R += n;
+  else if (aapor.startsWith('2.2')) counts.NC += n;
+  else if (aapor.startsWith('2.')) counts.O += n;
+  else if (aapor.startsWith('3.')) counts.U += n;
+  else counts.NE += n;
 }
 
 const ratio = (a: number, b: number): number | null => (b > 0 ? a / b : null);
@@ -47,6 +47,73 @@ export function aaporRates(c: AaporCounts) {
     coop1: ratio(c.I, c.I + c.P + c.R + c.O),
     ref1: ratio(c.R, all),
     con1: ratio(c.I + c.P + c.R + c.O, all),
+  };
+}
+
+/** How `e` was set: declared in the project settings, or estimated from the resolved cases. */
+export type EligibilityMethod = 'declared' | 'resolved_proportion';
+
+/**
+ * e, the share of the cases of unknown eligibility (3.x) taken to be eligible: the project's own
+ * figure when it declares one, otherwise the proportion eligible among the cases whose
+ * eligibility was resolved, (I + P + R + NC + O) / (I + P + R + NC + O + NE), the default
+ * AAPOR describes ("proportional allocation"). Null when nothing was resolved yet.
+ */
+export function eligibilityRate(
+  c: AaporCounts,
+  declared: number | null,
+): { e: number | null; method: EligibilityMethod } {
+  if (declared !== null) return { e: declared, method: 'declared' };
+  const eligible = c.I + c.P + c.R + c.NC + c.O;
+  return { e: ratio(eligible, eligible + c.NE), method: 'resolved_proportion' };
+}
+
+export const RATE_KEYS = [
+  'rr1',
+  'rr2',
+  'rr3',
+  'rr4',
+  'rr5',
+  'rr6',
+  'coop1',
+  'coop2',
+  'coop3',
+  'coop4',
+  'ref1',
+  'ref2',
+  'ref3',
+  'con1',
+  'con2',
+  'con3',
+] as const;
+export type RateKey = (typeof RATE_KEYS)[number];
+
+/**
+ * Every response, cooperation, refusal and contact rate of the AAPOR Standard Definitions (10th
+ * ed., 2023) from final case counts and `e`. RR1, COOP1, REF1 and CON1 are the ones of
+ * `aaporRates`; the rates with `e` are null while it is unknown. Partial interviews count as
+ * responses in the even-numbered RR and COOP rates; every denominator includes them.
+ */
+export function allAaporRates(c: AaporCounts, e: number | null): Record<RateKey, number | null> {
+  const interviews = c.I + c.P;
+  const known = interviews + c.R + c.NC + c.O;
+  const eU = e === null ? null : e * c.U;
+  const withE = (n: number) => (eU === null ? null : ratio(n, known + eU));
+  const contacted = interviews + c.R + c.O;
+  return {
+    ...aaporRates(c),
+    rr2: ratio(interviews, known + c.U),
+    rr3: withE(c.I),
+    rr4: withE(interviews),
+    rr5: ratio(c.I, known),
+    rr6: ratio(interviews, known),
+    coop2: ratio(interviews, contacted),
+    coop3: ratio(c.I, interviews + c.R),
+    coop4: ratio(interviews, interviews + c.R),
+    ref2: withE(c.R),
+    ref3: ratio(c.R, known),
+    con2: eU === null ? null : ratio(contacted, known + eU),
+    con3: ratio(contacted, known),
   };
 }
 
@@ -96,7 +163,10 @@ export interface InterviewerInput {
   straightlining: number;
   backMoves: number;
   dials: number;
+  /** The final outcome of the cases this interviewer finalised (their last act closed the case). */
   cases: AaporCounts;
+  /** Each of their calls and visits by its own result: contact and cooperation per attempt. */
+  attempts: AaporCounts;
   /** Seconds between an answer on the device and its arrival on the server (CAPI). */
   syncLatencyS: number[];
 }
@@ -132,7 +202,17 @@ export interface InterviewerMetrics {
 export function interviewerMetrics(x: InterviewerInput): InterviewerMetrics {
   const completes = x.completeLengthsMs.length;
   const activeMs = x.completeLengthsMs.reduce((a, b) => a + b, 0);
-  const rates = aaporRates(x.cases);
+  // The outcome rates count each case once, for whoever finalised it; contact and cooperation
+  // count every attempt, for whoever made it (an attempt passed on to a colleague who then
+  // completed the interview is still the first one's contact).
+  const outcome = aaporRates(x.cases);
+  const perAttempt = aaporRates(x.attempts);
+  const rates = {
+    rr1: outcome.rr1,
+    ref1: outcome.ref1,
+    coop1: perAttempt.coop1,
+    con1: perAttempt.con1,
+  };
   const m = mean(x.completeLengthsMs);
   const md = median(x.completeLengthsMs);
   return {

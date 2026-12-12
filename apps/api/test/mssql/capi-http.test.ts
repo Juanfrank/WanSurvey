@@ -2,7 +2,7 @@ import { createInterview, type CompiledQuestionnaire } from '@wansurvey/logic';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createQuestionnaire, ownerQuery } from './fixtures.js';
+import { createQuestionnaire, ownerQuery, setSettings } from './fixtures.js';
 import {
   bootstrap,
   configured,
@@ -201,6 +201,95 @@ describe.skipIf(!configured)('SQL Server: offline face-to-face interviewing', ()
     expect(sub.status, JSON.stringify(sub.body)).toBe(200);
     const [c] = await q`SELECT status, disposition FROM cases WHERE id = ${caseId}`;
     expect(c).toMatchObject({ status: 'finalised', disposition: 'COMPLETE' });
+  });
+
+  it('submits as complete, partial or break-off by the share of questions answered (AAPOR)', async () => {
+    // Four optional questions: an interview can reach the end with any of them unanswered.
+    const p = await createProject(t.owner, tenant.id);
+    const opt = (id: string) => ({
+      kind: 'question',
+      id,
+      name: id,
+      type: 'numeric',
+      required: false,
+      text: { es: id },
+    });
+    await createQuestionnaire(t.owner, tenant.id, p, {
+      publish: true,
+      definition: {
+        ...definition,
+        id: 'OPT',
+        sections: [{ id: 'S', title: { es: 'S' }, items: ['Q1', 'Q2', 'Q3', 'Q4'].map(opt) }],
+      },
+    });
+    const who = await createUser(t.owner, tenant.id, [{ role: 'interviewer', projectId: p }]);
+    const field = await login(t, who);
+    const submit = async (answered: string[]) => {
+      const caseId = randomUUID();
+      await q`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status, assigned_to)
+        VALUES (${caseId}, ${tenant.id}, ${p}, ${'O' + caseId.slice(-6)}, '{}', 'assigned', ${who.id})`;
+      const co = (
+        await post(field, `/projects/${p}/capi/checkout`, { deviceId: device, caseIds: [caseId] })
+      ).body as Checkout;
+      const c = co.cases[0]!;
+      const id = randomUUID();
+      const startedAt = new Date().toISOString();
+      const s = createInterview(
+        co.versions.find((x) => x.id === c.questionnaireVersionId)!.compiled,
+        {
+          mode: 'CAPI',
+          language: 'es',
+          seed: id,
+          now: () => new Date(startedAt),
+          context: { case: c.context.case },
+        },
+      );
+      for (const k of ['Q1', 'Q2', 'Q3', 'Q4']) {
+        if (answered.includes(k)) s.setAnswer(k, 1);
+        s.next();
+      }
+      expect(s.status().state).toBe('completed');
+      const ops = s.drainEvents().map((e, i) => ({
+        seq: i + 1,
+        kind: 'answer' as const,
+        variable: e.key,
+        oldValue: e.oldValue,
+        newValue: e.newValue,
+        at: startedAt,
+        source: e.source,
+        reason: e.reason ?? null,
+      }));
+      const start = {
+        caseId,
+        questionnaireVersionId: c.questionnaireVersionId,
+        mode: 'CAPI',
+        language: 'es',
+        startedAt,
+      };
+      await post(field, '/interviews/sync', {
+        deviceId: device,
+        interviews: [{ id, start, ops, state: s.state() }],
+      }).expect(200);
+      const sub = await post(field, `/interviews/${id}/submit`, {
+        deviceId: device,
+        seq: ops.length,
+        path: s.pathKeys(),
+      });
+      expect(sub.status, JSON.stringify(sub.body)).toBe(200);
+      const [iv] = await q`SELECT disposition FROM interviews WHERE id = ${id}`;
+      const [k] = await q`SELECT status, disposition FROM cases WHERE id = ${caseId}`;
+      expect(k!.status).toBe('finalised');
+      expect(k!.disposition).toBe(iv!.disposition);
+      return sub.body.disposition as string;
+    };
+    expect(await submit(['Q1', 'Q2', 'Q3', 'Q4'])).toBe('COMPLETE');
+    // 75 %: below the default 80 % for a complete, above 50 % for a partial.
+    expect(await submit(['Q1', 'Q2', 'Q3'])).toBe('PARTIAL');
+    expect(await submit(['Q1'])).toBe('BREAK_OFF');
+    // The project sets its own thresholds.
+    await setSettings(t.owner, p, { outcomes: { completeShare: 0.7, partialShare: 0.2 } });
+    expect(await submit(['Q1', 'Q2', 'Q3'])).toBe('COMPLETE');
+    expect(await submit(['Q1'])).toBe('PARTIAL');
   });
 
   it('twenty interviews done offline all arrive and finalise in one sync', async () => {

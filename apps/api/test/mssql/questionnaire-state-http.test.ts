@@ -112,6 +112,14 @@ describe.skipIf(!configured)('SQL Server: questionnaire state', () => {
 
   it('completing closes the pending cases, and the web link goes on with the continuation', async () => {
     const pending = await newCase(q1, 'fresh');
+    // A case that was called: it keeps what the calls learnt (AAPOR), not FIELDWORK_CLOSED.
+    const called = await newCase(q1, 'assigned');
+    await sql`UPDATE cases SET disposition = 'BUSY' WHERE id = ${called}`.execute(t.owner);
+    await sql`INSERT INTO call_attempts (id, tenant_id, project_id, case_id, interviewer_id, started_at, ended_at, outcome, disposition)
+      VALUES (${randomUUID()}, ${tenant.id}, ${project}, ${called}, ${interviewer.id},
+              SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET(), 'voicemail', 'ANSWERING_MACHINE')`.execute(
+      t.owner,
+    );
     // The continuation must be another active questionnaire of the project.
     expect((await setState(pm, q1, { state: 'completed', successorId: q1 })).body.code).toBe(
       'BAD_SUCCESSOR',
@@ -124,8 +132,22 @@ describe.skipIf(!configured)('SQL Server: questionnaire state', () => {
     expect(done.status, JSON.stringify(done.body)).toBe(200);
     expect(done.body).toMatchObject({ state: 'completed', successorId: q2 });
     expect(done.body.casesClosed).toBeGreaterThanOrEqual(1);
-    const [c] = await rows(sql`SELECT status, disposition FROM cases WHERE id = ${pending}`);
-    expect(c).toMatchObject({ status: 'finalised', disposition: 'FIELDWORK_CLOSED' });
+    const [c] = await rows(
+      sql`SELECT status, disposition, closure FROM cases WHERE id = ${pending}`,
+    );
+    expect(c).toMatchObject({
+      status: 'finalised',
+      disposition: 'FIELDWORK_CLOSED',
+      closure: 'fieldwork_closed',
+    });
+    const [k] = await rows(
+      sql`SELECT status, disposition, closure FROM cases WHERE id = ${called}`,
+    );
+    expect(k).toMatchObject({
+      status: 'finalised',
+      disposition: 'ANSWERING_MACHINE',
+      closure: 'fieldwork_closed',
+    });
     // Interviews in progress were left alone.
     const inProgress = await rows(
       sql`SELECT COUNT(*) AS n FROM cases WHERE questionnaire_id = ${q1} AND status = 'in_progress'`,

@@ -25,6 +25,8 @@ import {
   type VersionView,
 } from './questionnaires-views.js';
 import { low, lowOrNull } from '../common/text.js';
+import { chunks } from '../common/chunks.js';
+import { decisionsJson, finalDispositions } from '../cases/final-disposition.js';
 export type { ApprovalView, CommentView, LibraryItemView, QuestionnaireView, VersionView };
 
 /**
@@ -129,7 +131,10 @@ export interface QuestionnairesTx {
     successorId: string | null;
     stateChangedAt: Date | null;
   }>;
-  /** Closes the pending cases (FIELDWORK_CLOSED) and records it; returns how many. */
+  /**
+   * Closes the pending cases (`closure` fieldwork_closed, with the final disposition of their
+   * history) and records it; returns how many.
+   */
   closePendingCases(id: string, actorUserId: string): Promise<number>;
   scenarios(
     id: string,
@@ -522,30 +527,53 @@ export class MssqlQuestionnairesTx extends MssqlTxBase implements Questionnaires
   }
 
   async closePendingCases(id: string, actorUserId: string) {
-    const res = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id'>>`
-      UPDATE c SET status = 'finalised', disposition = 'FIELDWORK_CLOSED',
-                   next_contact_at = NULL, updated_at = SYSDATETIMEOFFSET()
-      OUTPUT inserted.id
-      FROM cases c
+    // Locked first, then each closed with the final disposition of its history (a refusal or a
+    // no-answer is kept; FIELDWORK_CLOSED, 3.90, only when nothing was recorded).
+    const pending = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id'>>`
+      SELECT c.id FROM cases c WITH (UPDLOCK, ROWLOCK)
       WHERE c.questionnaire_id = ${id} AND c.status IN ('fresh', 'assigned')
         AND c.checked_out_device IS NULL
         AND NOT EXISTS (SELECT 1 FROM interviews iv
                         WHERE iv.case_id = c.id AND iv.status = 'in_progress')`.execute(this.tx);
-    if (res.rows.length)
+    const finals = await finalDispositions(
+      this.tx,
+      pending.rows.map((r) => low(r.id)),
+      'FIELDWORK_CLOSED',
+    );
+    const closed: { id: string; disposition: string | null }[] = [];
+    for (const part of chunks([...finals], 1000)) {
+      const done = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id' | 'disposition'>>`
+        UPDATE c SET status = 'finalised', disposition = j.d, closure = 'fieldwork_closed',
+                     next_contact_at = NULL, updated_at = SYSDATETIMEOFFSET()
+        OUTPUT inserted.id, inserted.disposition
+        FROM cases c
+        JOIN OPENJSON(${decisionsJson(new Map(part))})
+          WITH (id uniqueidentifier '$.id', d nvarchar(64) '$.d') j ON j.id = c.id
+        WHERE c.questionnaire_id = ${id} AND c.status IN ('fresh', 'assigned')
+          AND c.checked_out_device IS NULL
+          AND NOT EXISTS (SELECT 1 FROM interviews iv
+                          WHERE iv.case_id = c.id AND iv.status = 'in_progress')`.execute(this.tx);
+      closed.push(...done.rows);
+    }
+    if (closed.length)
       await this.tx
         .insertInto('case_events')
         .values(
-          res.rows.map((c) => ({
+          closed.map((c) => ({
             id: randomUUID(),
             tenant_id: this.tenantId,
             case_id: c.id,
             actor_user_id: actorUserId,
             type: 'closed',
-            details: JSON.stringify({ questionnaireId: id, reason: 'questionnaire_completed' }),
+            details: JSON.stringify({
+              questionnaireId: id,
+              reason: 'questionnaire_completed',
+              disposition: c.disposition,
+            }),
           })),
         )
         .execute();
-    return res.rows.length;
+    return closed.length;
   }
 
   async scenarios(id: string) {

@@ -618,15 +618,24 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
         db,
       ),
     );
+    const names = ['old', 'recent', 'device', 'locked', 'open', 'web', 'webnow'];
     const ids = await app.withTenant(a.id, (tx) =>
       seedCases(
         tx,
         a.id,
         project,
-        ['old', 'recent', 'device', 'locked', 'open'].map((n) => ({ externalId: n })),
+        names.map((n) => ({ externalId: n })),
       ),
     );
-    const [old, recent, device, locked, open] = ids as [string, string, string, string, string];
+    const [old, recent, device, locked, open, web, webnow] = ids as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
     await owner(async (db) => {
       for (const id of ids)
         await sql`UPDATE cases SET status = 'assigned', assigned_to = ${me}, assigned_at = DATEADD(day, -10, SYSDATETIMEOFFSET()),
@@ -638,36 +647,66 @@ describe.skipIf(!ADMIN || !APP)('SQL Server: interviews and CATI', () => {
         db,
       );
     });
-    await app.withTenant(a.id, (tx) =>
-      seedInterview(tx, a.id, {
-        id: randomUUID(),
-        projectId: project,
-        caseId: open,
-        questionnaireVersionId: versionId,
-        mode: 'CAPI',
-        interviewerId: me,
-      }),
+    // A face-to-face interview holds its case; a web one only while it is being answered.
+    const interview = (caseId: string, mode: string) =>
+      app.withTenant(a.id, (tx) =>
+        seedInterview(tx, a.id, {
+          id: randomUUID(),
+          projectId: project,
+          caseId,
+          questionnaireVersionId: versionId,
+          mode,
+          interviewerId: mode === 'CAWI' ? null : me,
+        }),
+      );
+    await interview(open, 'CAPI');
+    const abandoned = (await interview(web, 'CAWI')).id;
+    await interview(webnow, 'CAWI');
+    await owner((db) =>
+      sql`UPDATE interviews SET updated_at = DATEADD(day, -2, SYSDATETIMEOFFSET()) WHERE id = ${abandoned}`.execute(
+        db,
+      ),
     );
-    const expired = await app.withTenant(a.id, (tx) =>
-      casesTx(tx, a.id).expireDue(project, new Date()),
-    );
+    const now = new Date();
+    const { candidates, expired } = await app.withTenant(a.id, async (tx) => {
+      const t = casesTx(tx, a.id);
+      const candidates = await t.expiryCandidates(
+        project,
+        now,
+        new Date(now.getTime() - 86_400_000),
+      );
+      // Closed with the final disposition each was given; the web case still has its interview
+      // in progress (nobody broke it off here), so it stays open.
+      const expired = await t.expireDue(
+        project,
+        now,
+        new Map(candidates.caseIds.map((id) => [id, id === old ? 'NO_ANSWER' : 'EXPIRED'])),
+      );
+      return { candidates, expired };
+    });
+    expect(new Set(candidates.caseIds)).toEqual(new Set([old, web]));
+    expect(candidates.abandoned).toEqual([abandoned]);
     expect(expired.map((e) => e.id)).toEqual([old]);
-    expect(expired[0]!.assignedTo).toBe(me);
+    expect(expired[0]).toMatchObject({ assignedTo: me, disposition: 'NO_ANSWER' });
     const states = await app.withTenant(a.id, (tx) =>
       tx
         .selectFrom('cases')
-        .select(['external_id', 'status', 'disposition'])
+        .select(['external_id', 'status', 'disposition', 'closure'])
         .where('project_id', '=', project)
         .execute(),
     );
     expect(
-      Object.fromEntries(states.map((c) => [c.external_id, c.disposition ?? c.status])),
+      Object.fromEntries(
+        states.map((c) => [c.external_id, c.closure ? `${c.disposition}/${c.closure}` : c.status]),
+      ),
     ).toEqual({
-      old: 'EXPIRED',
+      old: 'NO_ANSWER/expired',
       recent: 'assigned',
       device: 'assigned',
       locked: 'assigned',
       open: 'assigned',
+      web: 'assigned',
+      webnow: 'assigned',
     });
   });
 

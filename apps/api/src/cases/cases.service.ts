@@ -40,11 +40,13 @@ import type { Assignee } from './cases-repo.js';
 import { chunks } from '../common/chunks.js';
 import { badFilter, notFound, orNotFound, projectClosed } from '../common/errors.js';
 
-/** Closed as a non-contact once its call attempts ran out. */
-const exhausted = (
-  c: { status: string; disposition: string | null; attempts: number },
-  max: number,
-) => c.status === 'finalised' && c.disposition === 'NON_CONTACT' && c.attempts >= max;
+/** Closed once its call attempts ran out (with the final disposition of its calls). */
+const exhausted = (c: { status: string; closure: string | null; attempts: number }, max: number) =>
+  c.status === 'finalised' && c.closure === 'attempts_exhausted' && c.attempts >= max;
+
+/** Closed by its deadline or with its questionnaire: reopened as a fresh case. */
+const closedWithoutResult = (c: { status: string; closure: string | null }) =>
+  c.status === 'finalised' && (c.closure === 'expired' || c.closure === 'fieldwork_closed');
 
 /** Cases are neither handed out nor taken in a closed project: fieldwork is over (409). */
 export function assertFieldOpen(ctx: AuthContext, projectId: string) {
@@ -653,11 +655,7 @@ export class CasesService {
         canReopenAttempts:
           exhausted(c, settings.cati.maxAttempts) && manager && !isClosed(ctx, projectId),
         // An expired case (or one closed with its questionnaire) reopened as a fresh one: the same.
-        canReopen:
-          c.status === 'finalised' &&
-          (c.disposition === 'EXPIRED' || c.disposition === 'FIELDWORK_CLOSED') &&
-          manager &&
-          !isClosed(ctx, projectId),
+        canReopen: closedWithoutResult(c) && manager && !isClosed(ctx, projectId),
       };
     });
   }
@@ -694,10 +692,7 @@ export class CasesService {
       await t.lockSample(projectId, caseId);
       const before = await this.loadCase(t, ctx, projectId, caseId);
       // An expired case, or one closed with its questionnaire, is reopened as a fresh one.
-      const reopen =
-        body.status === 'fresh' &&
-        before.status === 'finalised' &&
-        (before.disposition === 'EXPIRED' || before.disposition === 'FIELDWORK_CLOSED');
+      const reopen = body.status === 'fresh' && closedWithoutResult(before);
       // Reopening a case is for whoever runs the project, and only while fieldwork goes on.
       if (reopen && !can(ctx.memberships, MANAGE_PROJECT, projectId))
         throw new ForbiddenException({

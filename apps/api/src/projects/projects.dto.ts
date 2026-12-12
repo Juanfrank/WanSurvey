@@ -11,6 +11,7 @@ import {
   FieldworkSettings,
   Mode,
   NoticeSettings,
+  OutcomeSettings,
   PapiSettings,
   PublishApprovalSettings,
   RetentionSettings,
@@ -60,6 +61,7 @@ export const ProjectPatch = ProjectFields.partial().extend({
       review: ReviewSettings,
       fieldwork: FieldworkSettings,
       retention: RetentionSettings,
+      outcomes: OutcomeSettings,
       shortcuts: ShortcutSettings,
     })
     .partial()
