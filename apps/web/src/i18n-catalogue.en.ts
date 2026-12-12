@@ -117,8 +117,6 @@ export const catalogueEn = {
         'Microsoft did not confirm your e-mail address for your organisation. Ask your administrator to add you with your Microsoft user name.',
       account_disabled: 'This account is disabled.',
       membership_deactivated: 'Your access to this organisation has been removed.',
-      mfa_required:
-        'Your role needs multi-factor authentication (MFA) with Microsoft, and Microsoft did not report it. Ask your organisation’s Microsoft administrator to require MFA for WanSurvey (Conditional Access), then sign in again.',
       generic: 'Microsoft sign-in failed.',
     },
   },

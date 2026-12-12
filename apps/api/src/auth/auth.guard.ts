@@ -44,7 +44,6 @@ import { AUTH_REPO, grantsOf, heldGrantsOf, type AuthRepo } from './auth-repo.js
 import { isUuid } from '../db/common.js';
 import { Tenancy } from '../tenants/tenancy.js';
 import { projectClosed } from '../common/errors.js';
-import { entraMfaRequired } from './sso-mfa.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const TOUCH_INTERVAL_MS = 60_000;
@@ -71,8 +70,7 @@ export function crossSiteWrite(method: string, secFetchSite: unknown): boolean {
 
 /**
  * Global guard, in order: a write from another site (`Sec-Fetch-Site`) → session (cookie) →
- * idle/absolute expiry → MFA state (and Microsoft's proof of MFA where ENTRA_REQUIRE_MFA asks for
- * it) → CSRF on state-changing requests → permission (tenant-wide or project-scoped) → a recent
+ * idle/absolute expiry → MFA state → CSRF on state-changing requests → permission (tenant-wide or project-scoped) → a recent
  * sign-in for the sensitive actions (`RequireRecentAuth`). Every endpoint is protected unless
  * marked @Public(); the integration API (`ExtApi`) takes a bearer key instead of all this.
  */
@@ -132,22 +130,6 @@ export class AuthGuard implements CanActivate {
             : 'Enter your authentication code',
       });
     }
-
-    // A Microsoft session without proof of MFA, of someone whose roles now need it (made an
-    // administrator since signing in, or a session from before the setting): it has ended, and
-    // signing in again is refused until the directory asks for MFA (`mfa_required`).
-    if (
-      auth.authMethod === 'sso' &&
-      auth.mfaMethod !== 'entra' &&
-      entraMfaRequired(
-        this.config.ENTRA_REQUIRE_MFA,
-        (auth.heldGrants ?? auth.memberships).map((g) => g.role),
-      )
-    )
-      throw new UnauthorizedException({
-        code: 'SSO_MFA_REQUIRED',
-        message: 'Your role needs multi-factor authentication with Microsoft; sign in again',
-      });
 
     if (!SAFE_METHODS.has(req.method)) {
       const header = req.headers[CSRF_HEADER];

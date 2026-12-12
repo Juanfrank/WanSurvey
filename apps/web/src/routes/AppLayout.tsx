@@ -140,12 +140,7 @@ export function AppLayout() {
   useEffect(() => setNavOpen(false), [location.pathname, phone]);
 
   useEffect(() => {
-    // A Microsoft session without proof of MFA, of a role that needs it: the sign-in page says why.
-    if (me.error instanceof ApiError && me.error.status === 401)
-      void navigate({
-        to: '/login',
-        search: me.error.code === 'SSO_MFA_REQUIRED' ? { sso_error: 'mfa_required' } : {},
-      });
+    if (me.error instanceof ApiError && me.error.status === 401) void navigate({ to: '/login' });
     if (me.data) {
       const target = nextRouteFor(me.data);
       if (target && target !== location.pathname) void navigate({ to: target });

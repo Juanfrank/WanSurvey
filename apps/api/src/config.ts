@@ -324,26 +324,6 @@ const Env = z.object({
     .default('true')
     .transform((v) => v === 'true'),
   /**
-   * Who must bring proof of multi-factor authentication from Microsoft to sign in with it:
-   * 'admins' (the default: owners and administrators), 'all', or 'off'. The proof is the ID
-   * token's `amr` claim holding `mfa`, or, with ENTRA_AUTH_CONTEXT, its `acrs` claim holding that
-   * authentication context. Without it the sign-in is refused with `mfa_required` (the
-   * organisation turns MFA on for the app with Conditional Access; docs/sso-entra.md).
-   */
-  ENTRA_REQUIRE_MFA: z.enum(['admins', 'all', 'off']).default('admins'),
-  /**
-   * A Conditional Access authentication context (`c1` to `c99`) to ask Microsoft for at every
-   * sign-in (the `claims` parameter); an ID token whose `acrs` claim holds it counts as proof of
-   * MFA for ENTRA_REQUIRE_MFA. Unset: only `amr` counts.
-   */
-  ENTRA_AUTH_CONTEXT: z.preprocess(
-    (v) => (v === '' ? undefined : v),
-    z
-      .string()
-      .regex(/^c[1-9][0-9]?$/, 'An authentication context id, c1 to c99')
-      .optional(),
-  ),
-  /**
    * The deployment's Microsoft directory (App Service settings), used by every organisation
    * that turns Microsoft sign-in on instead of a directory of its own: the organisation is found
    * from the e-mail's domain. ENTRA_CLIENT_SECRET is the secret itself or a Key Vault reference

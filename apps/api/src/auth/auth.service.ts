@@ -25,7 +25,6 @@ import { logoUrl } from '../tenants/org-logo.js';
 import type { UserTenant } from '../db/common.js';
 import { byCode } from '../common/sort.js';
 import { Tenancy } from '../tenants/tenancy.js';
-import { entraMfaRequired } from './sso-mfa.js';
 
 export const MIN_PASSWORD_LENGTH = 10;
 
@@ -174,20 +173,6 @@ export class AuthService {
     ) {
       throw this.ssoRequired(target);
     }
-    // A Microsoft session without proof of MFA opens no organisation where the person's roles
-    // need it (ENTRA_REQUIRE_MFA), as signing in there would not.
-    if (
-      ctx.authMethod === 'sso' &&
-      ctx.mfaMethod !== 'entra' &&
-      entraMfaRequired(
-        this.config.ENTRA_REQUIRE_MFA,
-        await this.repo.inTenant(target.id, (t) => t.roles(ctx.userId)),
-      )
-    )
-      throw new ForbiddenException({
-        code: 'SSO_MFA_REQUIRED',
-        message: `${target.name} needs multi-factor authentication with Microsoft for your role`,
-      });
     const totpEnabled = await this.repo.inTenant(
       ctx.tenantId,
       async (t) => {

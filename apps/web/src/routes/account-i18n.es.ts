@@ -47,8 +47,6 @@ export const accountEs: typeof accountEn = {
       reauth_wrong_account: 'Ingresó con otra cuenta de Microsoft que la de esta sesión.',
       reauth_session_changed:
         'Su sesión cambió mientras tanto. Recargue la página e inténtelo de nuevo.',
-      mfa_required:
-        'Microsoft no informó la autenticación multifactor que su rol necesita. Pida a su organización que la exija.',
       generic: 'No se pudo volver a ingresar. Inténtelo de nuevo.',
     },
   },

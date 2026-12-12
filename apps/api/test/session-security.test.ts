@@ -1,40 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { crossSiteWrite } from '../src/auth/auth.guard.js';
-import { authContextClaims, entraMfaRequired, mfaProven } from '../src/auth/sso-mfa.js';
 import { authTimeOf } from '../src/auth/sso.service.js';
 import { requireRecentAuth, type AuthContext } from '../src/common/auth-context.js';
 import { describeDevice } from '../src/common/user-agent.js';
 
 /** The pieces of session security that need no database (their HTTP side: test/mssql). */
-describe('proof of MFA in a Microsoft sign-in', () => {
-  it('is `amr` holding `mfa`, or `acrs` holding the authentication context asked for', () => {
-    expect(mfaProven({ amr: ['pwd', 'mfa'] }, undefined)).toBe(true);
-    expect(mfaProven({ amr: ['pwd'] }, undefined)).toBe(false);
-    expect(mfaProven({}, undefined)).toBe(false);
-    // acrs counts only when a context was asked for, and only that one.
-    expect(mfaProven({ amr: ['pwd'], acrs: ['c1'] }, undefined)).toBe(false);
-    expect(mfaProven({ amr: ['pwd'], acrs: ['c1'] }, 'c1')).toBe(true);
-    expect(mfaProven({ amr: ['pwd'], acrs: 'c1' }, 'c1')).toBe(true);
-    expect(mfaProven({ amr: ['pwd'], acrs: ['c2'] }, 'c1')).toBe(false);
-    expect(mfaProven({ amr: 'mfa' }, undefined)).toBe(false); // not a list: not Microsoft's shape
-  });
-
-  it('asks for the authentication context with the `claims` parameter', () => {
-    expect(authContextClaims(undefined)).toBeNull();
-    expect(JSON.parse(authContextClaims('c3')!)).toEqual({
-      id_token: { acrs: { essential: true, value: 'c3' } },
-    });
-  });
-
-  it('is required of owners and administrators by default, of everyone with `all`, of nobody with `off`', () => {
-    expect(entraMfaRequired('admins', ['owner'])).toBe(true);
-    expect(entraMfaRequired('admins', ['interviewer', 'admin'])).toBe(true);
-    expect(entraMfaRequired('admins', ['project_manager'])).toBe(false);
-    expect(entraMfaRequired('admins', [])).toBe(false);
-    expect(entraMfaRequired('all', [])).toBe(true);
-    expect(entraMfaRequired('off', ['owner'])).toBe(false);
-  });
-
+describe('the time of a Microsoft sign-in', () => {
   it('reads `auth_time` (seconds), never later than now', () => {
     const now = Date.UTC(2026, 11, 12, 10);
     expect(authTimeOf({ auth_time: now / 1000 - 60 }, now)).toEqual(new Date(now - 60_000));

@@ -229,8 +229,6 @@ export const messagesEn = {
     REAUTH_REQUIRED: 'Sign in again to do this.',
     REAUTH_WITH_MICROSOFT: 'This session signed in with Microsoft: sign in again with Microsoft.',
     REAUTH_WITH_PASSWORD: 'This session signed in with a password: enter it again.',
-    SSO_MFA_REQUIRED:
-      'Your role needs multi-factor authentication with Microsoft. Ask your organisation to turn it on, then sign in again.',
     SETUP_REQUIRED: 'The installation is not finished yet.',
     INVALID_CREDENTIALS: 'The e-mail or password is not correct.',
     ACCOUNT_LOCKED: 'Too many failed attempts. Try again later.',

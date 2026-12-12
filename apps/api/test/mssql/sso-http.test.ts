@@ -486,53 +486,22 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
     expect((await withMfa.agent.get('/api/v1/auth/me')).body.mfaState).toBe('ok');
   });
 
-  it('refuses owners and administrators without proof of MFA from Microsoft (ENTRA_REQUIRE_MFA=admins)', async () => {
+  it('lets owners and administrators in without proof of MFA: that is the directory’s policy', async () => {
+    // Whether Microsoft asks for a second factor is decided by the organisation (Conditional
+    // Access in its directory); WanSurvey does not refuse a sign-in for want of it.
     const org = await ssoTenant();
     for (const role of ['owner', 'admin'] as const) {
       const user = await createUser(t.owner, org.id, [{ role }], {
         email: `${role}-${uuidv7()}@agency.org`,
       });
-      // Linked first (with MFA), then a sign-in where Microsoft did not perform it.
-      const claims = person(user.email, { amr: ['pwd', 'mfa'] });
-      await signIn(org.slug, claims);
-      const { agent, callback } = await signIn(org.slug, { ...claims, amr: ['pwd'] });
-      expect(callback.headers.location).toBe(`${WEB}/login?sso_error=mfa_required`);
-      expect((await agent.get('/api/v1/auth/me')).status).toBe(401);
+      const { agent, callback } = await signIn(org.slug, person(user.email, { amr: ['pwd'] }));
+      expect(callback.headers.location).not.toContain('sso_error');
+      const me = await agent.get('/api/v1/auth/me');
+      expect(me.status).toBe(200);
+      // Signed in; someone who set up a WanSurvey code still enters it when Microsoft reports
+      // no MFA, as before.
+      expect(me.body.mfaState).toBe(user.totpSecret ? 'pending' : 'ok');
     }
-    // The first sign-in of an invited owner too: refused once the role is known, and nothing of
-    // it kept (the invitation is still to accept, the identity not linked).
-    const invited = await createUser(t.owner, org.id, [{ role: 'owner' }], {
-      email: `inv-${uuidv7()}@agency.org`,
-      memberStatus: 'invited',
-    });
-    const first = await signIn(org.slug, person(invited.email));
-    expect(first.callback.headers.location).toBe(`${WEB}/login?sso_error=mfa_required`);
-    const [m] = await admin`select status from tenant_members where user_id = ${invited.id}`;
-    expect(m!.status).toBe('invited');
-    expect(await admin`select 1 from user_identities where user_id = ${invited.id}`).toEqual([]);
-    const [failed] = await admin`
-      select details from audit_log where tenant_id = ${org.id} and action = 'auth.sso_failed'
-      order by at desc`;
-    expect(failed!.details).toEqual({ code: 'mfa_required' });
-    // Other roles sign in without it (MFA is the directory's to require of them).
-    const field = await createUser(t.owner, org.id, [{ role: 'interviewer' }], {
-      email: `int-${uuidv7()}@agency.org`,
-    });
-    const ok = await signIn(org.slug, person(field.email));
-    expect((await ok.agent.get('/api/v1/auth/me')).body.mfaState).toBe('ok');
-  });
-
-  it('ends a Microsoft session without MFA once its person is made an administrator', async () => {
-    const org = await ssoTenant();
-    const user = await createUser(t.owner, org.id, [{ role: 'interviewer' }], {
-      email: `prom-${uuidv7()}@agency.org`,
-    });
-    const { agent } = await signIn(org.slug, person(user.email));
-    expect((await agent.get('/api/v1/auth/me')).status).toBe(200);
-    await admin`update memberships set role = 'admin' where user_id = ${user.id}`;
-    const me = await agent.get('/api/v1/auth/me');
-    expect(me.status).toBe(401);
-    expect(me.body.code).toBe('SSO_MFA_REQUIRED');
   });
 
   describe('signing in again for a sensitive action', () => {
@@ -603,7 +572,6 @@ describe.skipIf(!configured)('SQL Server: Microsoft Entra ID sign-in', () => {
         [{}, 'reauth_not_fresh'],
         [{ auth_time: now() - 3600 }, 'reauth_not_fresh'],
         [{ auth_time: now(), oid: randomUUID() }, 'reauth_wrong_account'],
-        [{ auth_time: now(), amr: ['pwd'] }, 'mfa_required'],
       ] as const) {
         const back = await s.reauth(extra);
         expect(back.headers.location).toBe(`${WEB}/reauth-done?reauth_error=${code}`);

@@ -106,7 +106,6 @@ describe.skipIf(!configured)('SQL Server: Microsoft-only sign-in', () => {
   });
 
   it('offers no two-step code of its own: Microsoft’s MFA applies', async () => {
-    // A role ENTRA_REQUIRE_MFA=admins lets in without Microsoft's proof of MFA.
     const user = await createUser(t.owner, org.id, [{ role: 'project_manager' }], {
       email: `owner2fa.${Date.now()}@${COURT}`,
     });

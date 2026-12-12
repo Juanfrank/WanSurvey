@@ -44,8 +44,6 @@ export const accountEn = {
         'Microsoft did not ask for your credentials again. Try again; if it keeps happening, ask your administrator to add the auth_time claim to the WanSurvey app registration.',
       reauth_wrong_account: 'You signed in with another Microsoft account than this session’s.',
       reauth_session_changed: 'Your session changed meanwhile. Reload the page and try again.',
-      mfa_required:
-        'Microsoft did not report multi-factor authentication, which your role needs. Ask your organisation to require it.',
       generic: 'The sign-in again did not go through. Try again.',
     },
   },

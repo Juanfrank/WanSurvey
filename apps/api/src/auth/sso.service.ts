@@ -14,7 +14,6 @@ import { AuthService, type ClientInfo } from './auth.service.js';
 import { isUniqueViolation, isUuid } from '../db/common.js';
 import { Tenancy } from '../tenants/tenancy.js';
 import { external } from '../common/log.js';
-import { authContextClaims, entraMfaRequired, mfaProven } from './sso-mfa.js';
 
 const STATE_TTL_MS = 10 * 60_000;
 
@@ -62,8 +61,6 @@ export interface EntraClaims extends JWTPayload {
   name?: string;
   given_name?: string;
   amr?: string[];
-  /** The Conditional Access authentication contexts satisfied (asked for with `claims`). */
-  acrs?: string | string[];
   /**
    * When the person last entered their credentials at Microsoft (seconds since the epoch): an
    * optional claim of the app registration, also sent when the request carries `max_age`.
@@ -213,7 +210,6 @@ export class SsoService {
   /** The authorize URL of a state, and the encrypted cookie that carries the state. */
   private authorize(config: SsoStartConfig, st: SsoState, extra: Record<string, string> = {}) {
     const url = new URL(`${this.authority(config.entraTenantId)}/oauth2/v2.0/authorize`);
-    const claims = authContextClaims(this.config.ENTRA_AUTH_CONTEXT);
     url.search = new URLSearchParams({
       client_id: config.clientId,
       response_type: 'code',
@@ -224,7 +220,6 @@ export class SsoService {
       nonce: st.nonce,
       code_challenge: pkceChallenge(st.verifier),
       code_challenge_method: 'S256',
-      ...(claims ? { claims } : {}),
       ...extra,
     }).toString();
     return {
@@ -314,8 +309,7 @@ export class SsoService {
   /**
    * Completes a re-authentication (`startReauth`): the browser's session must be the one that
    * started it, Microsoft's account the one linked to its person, and the token's `auth_time`
-   * after the start; the person's roles still get no session without proof of MFA where
-   * ENTRA_REQUIRE_MFA asks for it. Then the session records when they signed in.
+   * after the start. Then the session records when they signed in.
    */
   async reauthenticate(
     st: SsoState,
@@ -365,11 +359,6 @@ export class SsoService {
       async (t) => {
         const linked = await t.linked(issuer, subject);
         if (linked?.userId !== reauth.userId) throw fail('reauth_wrong_account');
-        if (
-          !mfaProven(claims, this.config.ENTRA_AUTH_CONTEXT) &&
-          entraMfaRequired(this.config.ENTRA_REQUIRE_MFA, linked.roles)
-        )
-          throw fail('mfa_required');
         await t.authenticated(reauth.sessionId, at);
         await t.audit({
           action: 'auth.reauthenticated',
@@ -403,11 +392,9 @@ export class SsoService {
     const subject = claims.oid;
     if (issuer === undefined || subject === undefined) throw fail('invalid_token');
     // Trust Microsoft's MFA: skip WanSurvey's TOTP when the token says MFA was performed.
-    const mfa = mfaProven(claims, this.config.ENTRA_AUTH_CONTEXT);
-    // Without that proof, the roles ENTRA_REQUIRE_MFA names get no session: known only now that
-    // the account is found, so checked here and again once its membership is settled.
-    const mfaMissing = (roles: readonly string[]) =>
-      !mfa && entraMfaRequired(this.config.ENTRA_REQUIRE_MFA, roles);
+    // Whether to ask for MFA is the organisation's policy, set in its directory (Conditional
+    // Access); WanSurvey does not require it of Microsoft sign-ins.
+    const mfa = Array.isArray(claims.amr) && claims.amr.includes('mfa');
     const authenticatedAt = authTimeOf(claims);
 
     // The usual case, every morning: an identity already linked, to an active account that is
@@ -421,7 +408,6 @@ export class SsoService {
 
     const linked = await this.repo.inTenant(st.tenantId, (t) => t.linked(issuer, subject));
     if (linked && linked.userStatus === 'active' && linked.memberStatus === 'active') {
-      if (mfaMissing(linked.roles)) throw fail('mfa_required');
       const quick = await this.repo.inTenant(
         st.tenantId,
         async (t) => {
@@ -561,9 +547,6 @@ export class SsoService {
             ...client,
           });
         }
-        // The roles are known now: without proof of MFA, those that need it are refused (and
-        // what this sign-in did above, an invitation accepted or an identity linked, undone).
-        if (mfaMissing(await t.roles(userId))) throw fail('mfa_required');
         const u = must(await t.credentials(userId), 'the row of the user signing in');
         return { provisioned, totpEnabled: u.totpEnabled };
       },
