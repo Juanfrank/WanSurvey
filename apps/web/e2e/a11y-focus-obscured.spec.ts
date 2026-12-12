@@ -13,6 +13,8 @@ async function focusPlace(dialog: Locator) {
   return dialog.evaluate((d) => {
     const el = document.activeElement;
     if (!el || !d.contains(el)) return { inside: false } as const;
+    // The dialog itself takes the focus on its way round; it is no field to keep in view.
+    if (el === d) return null;
     const head = d.querySelector(':scope > [data-dialog-head]');
     const foot = d.querySelector(':scope > [data-sticky-footer]');
     if (head?.contains(el) || foot?.contains(el)) return null;

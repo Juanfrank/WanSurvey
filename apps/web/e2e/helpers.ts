@@ -5,6 +5,20 @@ import { expect, type CDPSession, type Locator, type Page } from '@playwright/te
 export const PASSWORD = 'demo-password-123';
 export const PM = 'project.manager@demo.wansurvey.test';
 
+/**
+ * Downloads the cases ticked on My device. Chromium decides alone whether to keep a site's data
+ * (`navigator.storage.persist()`, by how much the site was used), so a test cannot tell
+ * beforehand whether the app will ask to download to an unprotected device: when it asks, the
+ * test says yes.
+ */
+export async function downloadSelected(page: Page) {
+  await page.getByRole('button', { name: 'Download selected' }).click();
+  const ask = page.getByRole('dialog', { name: 'Download to an unprotected device?' });
+  const done = page.getByTestId('device-message').filter({ hasText: /downloaded/ });
+  await expect(ask.or(done)).toBeVisible();
+  if (await ask.isVisible()) await ask.getByRole('button', { name: 'Download anyway' }).click();
+}
+
 export async function login(page: Page, email = PM) {
   await page.goto('/login');
   await page.getByLabel('E-mail').fill(email);

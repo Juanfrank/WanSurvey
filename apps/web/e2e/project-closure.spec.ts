@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures.js';
 import { connectDb } from './db.js';
 import {
+  downloadSelected,
   PM,
   expectAccessible,
   gotoTab,
@@ -36,7 +37,7 @@ test('closing a project warns first, hides it from field roles and clears their 
     await expect(iv.getByRole('heading', { name: 'My device' })).toBeVisible();
     const box = iv.getByTestId('download-list').getByRole('checkbox').last();
     await box.check();
-    await iv.getByRole('button', { name: 'Download selected' }).click();
+    await downloadSelected(iv);
     await expect(iv.getByTestId('device-message')).toContainText('1 case downloaded.');
     await expect(iv.getByTestId('device-cases').locator('tbody tr')).toHaveCount(1);
 

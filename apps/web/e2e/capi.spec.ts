@@ -1,6 +1,13 @@
 import { expect, test, type Page } from './fixtures.js';
 import { connectDb, marks } from './db.js';
-import { expectAccessible, login, resultsSection, shot, pickOrganisation } from './helpers.js';
+import {
+  downloadSelected,
+  expectAccessible,
+  login,
+  resultsSection,
+  shot,
+  pickOrganisation,
+} from './helpers.js';
 
 const INTERVIEWER = 'interviewer@demo.wansurvey.test';
 const SUPERVISOR = 'supervisor@demo.wansurvey.test';
@@ -48,7 +55,7 @@ test('download cases, interview offline after a reload, and everything arrives o
     const n = await boxes.count();
     for (let i = n - 3; i < n; i++) await boxes.nth(i).check();
     const checkout = page.waitForResponse((r) => r.url().includes('/capi/checkout'));
-    await page.getByRole('button', { name: 'Download selected' }).click();
+    await downloadSelected(page);
     // The device's copy holds only the personal fields the questionnaire uses (the first name
     // it greets with): no surname, no contacts.
     const copy = (await (await checkout).json()) as {
@@ -149,7 +156,7 @@ test('download cases, interview offline after a reload, and everything arrives o
     const box = page.getByTestId('download-list').getByRole('checkbox').last();
     const kept = (await box.getAttribute('aria-label'))!.replace('Download case ', '');
     await box.check();
-    await page.getByRole('button', { name: 'Download selected' }).click();
+    await downloadSelected(page);
     await expect(page.getByTestId('device-message')).toContainText('1 case downloaded.');
 
     // The supervisor sees, on the live dashboard, who holds cases on a device and when it last
@@ -215,7 +222,7 @@ test('a device marked lost deletes its offline data and signs out (M10)', async 
     await expect(box).toBeVisible();
     const caseRef = (await box.getAttribute('aria-label'))!.replace('Download case ', '');
     await box.check();
-    await page.getByRole('button', { name: 'Download selected' }).click();
+    await downloadSelected(page);
     await expect(page.getByTestId('device-message')).toContainText('1 case downloaded.');
     const store = await userDb(db, INTERVIEWER);
     const [held] = await db.all(`select checked_out_device from cases where external_id = ?`, [
