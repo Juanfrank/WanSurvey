@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { callWindowOf, type CallWindow } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createQuestionnaire, get, newCase, newContact, post, setSettings } from './fixtures.js';
@@ -259,6 +260,58 @@ describe.skipIf(!configured)('SQL Server: telephone interviewing over HTTP', () 
       'appointment',
       'busy',
     ]);
+  });
+
+  it('keeps a case past its attempts until they cover the call windows asked for', async () => {
+    const callWindows: CallWindow[] = [
+      { id: 'wk', days: 'weekdays', from: '00:00', to: '00:00' },
+      { id: 'we', days: 'weekend', from: '00:00', to: '00:00' },
+    ];
+    const {
+      project,
+      users,
+      sessions,
+      newCase: mk,
+    } = await setup({
+      maxAttempts: 1,
+      minCallWindows: 2,
+      callWindows,
+    });
+    const [me] = sessions;
+    const caseId = await mk(users[0]!.id);
+    const a = await post(me!, `/projects/${project}/cati/next`);
+    expect(a.body.case.id).toBe(caseId);
+    const first = await post(me!, `/cati/attempts/${a.body.attempt.id}/outcome`, {
+      outcome: 'no_answer',
+    });
+    // Its one attempt is made, in one window of the two.
+    expect(first.body).toMatchObject({ final: false });
+    await sql`UPDATE cases SET next_contact_at = NULL WHERE id = ${caseId}`.execute(t.owner);
+    const again = await post(me!, `/projects/${project}/cati/next`);
+    expect(again.status).toBe(204);
+    expect(again.headers['x-queue-reason']).toBe('window_tried');
+    // Another case, past its attempt with a call on the other kind of day: now is a window
+    // it has not tried, so it is called once more, and that call closes it.
+    const weekday = callWindowOf(new Date(), 'America/Lima', callWindows) === 'wk';
+    const other = weekday ? '2026-10-17T16:00:00Z' : '2026-10-14T16:00:00Z';
+    const second = await mk(users[0]!.id);
+    await sql`INSERT INTO call_attempts (id, tenant_id, project_id, case_id, interviewer_id,
+        started_at, ended_at, outcome, disposition)
+      VALUES (${randomUUID()}, ${tenant.id}, ${project}, ${second}, ${users[0]!.id},
+        CAST(${other} AS datetimeoffset(3)), CAST(${other} AS datetimeoffset(3)), 'no_answer', 'NO_ANSWER')`.execute(
+      t.owner,
+    );
+    await sql`UPDATE cases SET attempts = 1, disposition = 'NO_ANSWER' WHERE id = ${second}`.execute(
+      t.owner,
+    );
+    const b = await post(me!, `/projects/${project}/cati/next`);
+    expect(b.body.case?.id, JSON.stringify(b.body)).toBe(second);
+    const last = await post(me!, `/cati/attempts/${b.body.attempt.id}/outcome`, {
+      outcome: 'no_answer',
+    });
+    expect(last.body).toMatchObject({ final: true });
+    const [fin] = await rows(sql`SELECT status, attempts FROM cases WHERE id = ${second}`);
+    expect(fin).toMatchObject({ status: 'finalised', attempts: 2 });
   });
 
   it('lists callbacks with who booked them, and calls one now within the queue rules', async () => {

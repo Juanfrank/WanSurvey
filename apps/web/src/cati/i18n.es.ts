@@ -8,6 +8,8 @@ export const catiEs: typeof catiEn = {
     empty: 'Ahora no hay casos para llamar.',
     outside_hours: 'Los casos restantes están fuera del horario de llamadas en su zona horaria.',
     max_attempts: 'Los casos restantes ya usaron todos sus intentos.',
+    window_tried:
+      'Los casos restantes ya usaron sus intentos y esperan un horario de la semana en que aún no se los llamó.',
     locked: 'Otra persona está llamando a los casos restantes.',
     not_due: 'Los casos restantes esperan su próximo intento.',
     not_yours: 'Ahora no tiene casos para llamar.',
@@ -131,6 +133,7 @@ export const catiEs: typeof catiEn = {
     locked: 'Otra persona está llamando',
     not_yours: 'Prometida a otra persona',
     max_attempts: 'Sin intentos disponibles',
+    window_tried: 'Espera un horario aún no probado',
     no_phone: 'Sin número válido',
     other_mode: 'En entrevista por otro modo',
     not_due: 'Aún no corresponde',
@@ -147,6 +150,9 @@ export const catiEs: typeof catiEn = {
     hoursHelp:
       'En la zona horaria de cada entrevistado (el campo “timezone” del caso, o la del proyecto). La misma hora dos veces significa todo el día.',
     maxAttempts: 'Intentos por caso',
+    minCallWindows: 'Horarios de la semana a probar antes de cerrar',
+    minCallWindowsHelp:
+      'Un caso se cierra por intentos solo cuando estos cayeron en esta cantidad de franjas (por defecto mañana de días hábiles (9–13), tarde (13–17), noche (17–21) y fin de semana, en la zona horaria del entrevistado); hasta entonces recibe un intento más en cada una no probada. 0: solo los intentos.',
     retry: 'Volver a intentar después de (minutos)',
     no_answer: 'No contesta',
     busy: 'Ocupado',

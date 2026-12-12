@@ -88,6 +88,8 @@ export interface CatiTx extends InterviewsTx {
   callable(projectId: string, caseId: string, lock: boolean): Promise<CaseFull | null>;
   /** The best eligible candidates by the SQL order. */
   candidates(f: QueueFilter): Promise<CaseFull[]>;
+  /** When each call of these cases started, by case (for the call windows tried). */
+  attemptTimes(caseIds: string[]): Promise<Map<string, Date[]>>;
   /**
    * Locks one case, skipping it when another transaction holds it or when it is no longer
    * callable by phone at all (as `callable`).
@@ -248,6 +250,23 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
   async candidates(f: QueueFilter) {
     const rows = await this.cati.candidates(this.tx, f);
     return rows.map((r) => toCase(r));
+  }
+
+  async attemptTimes(caseIds: string[]) {
+    const out = new Map<string, Date[]>();
+    // SQL Server takes at most 2,100 parameters in a statement: the queue reads 200 cases.
+    for (let k = 0; k < caseIds.length; k += 1000) {
+      const rows = await this.tx
+        .selectFrom('call_attempts')
+        .select(['case_id', 'started_at'])
+        .where('case_id', 'in', caseIds.slice(k, k + 1000))
+        .execute();
+      for (const r of rows) {
+        const id = low(r.case_id);
+        out.set(id, [...(out.get(id) ?? []), r.started_at]);
+      }
+    }
+    return out;
   }
 
   async lockSkipping(id: string) {
