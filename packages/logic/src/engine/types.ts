@@ -2,13 +2,17 @@ import type { AnswerValue, Answers, Mode } from '@wansurvey/schema';
 import type { CompiledNode } from '../model.js';
 import type { Frame } from '../keys.js';
 
+/**
+ * What an interview knows besides its answers. Each part may be absent or undefined: contexts
+ * come from parsed scenarios and stored interviews, whose optional members may hold undefined.
+ */
 export interface InterviewContext {
-  case?: Record<string, unknown>;
-  interviewer?: Record<string, unknown>;
-  project?: Record<string, unknown>;
-  respondent?: Record<string, unknown>;
+  case?: Record<string, unknown> | undefined;
+  interviewer?: Record<string, unknown> | undefined;
+  project?: Record<string, unknown> | undefined;
+  respondent?: Record<string, unknown> | undefined;
   /** The link's parameters (`?sede=2`); questions with that `urlParam` take them. */
-  params?: Record<string, string>;
+  params?: Record<string, string> | undefined;
 }
 
 /** Answers quota questions; the server counts completes per cell. */
