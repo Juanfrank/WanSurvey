@@ -140,3 +140,43 @@ describe('DataTable: cardAction (R2)', () => {
     expect(screen.getByRole('button', { name: 'Assign a role' })).toBeTruthy();
   });
 });
+
+describe('Dialog: the focused field clear of the sticky bars (WCAG 2.4.11)', () => {
+  it('keeps scroll padding as tall as the sticky heading and footer, and none for bars that scroll', () => {
+    // jsdom lays nothing out: the heading and the footer are given a height, and sticking.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.hasAttribute('data-dialog-head')
+        ? 60
+        : this.hasAttribute('data-sticky-footer')
+          ? 50
+          : 0;
+    });
+    const computed = window.getComputedStyle.bind(window);
+    let headSticks = true;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = computed(el, pseudo);
+      const sticky =
+        el.hasAttribute('data-sticky-footer') ||
+        (headSticks && el.hasAttribute('data-dialog-head'));
+      return sticky ? ({ ...style, position: 'sticky' } as CSSStyleDeclaration) : style;
+    });
+    const dialog = () => screen.getByRole('dialog', { hidden: true });
+    const { unmount } = render(
+      <Dialog title="Long form" onClose={() => {}} footer={<button type="button">Save</button>}>
+        <input aria-label="Field" />
+      </Dialog>,
+    );
+    expect(dialog().style.scrollPaddingBlock).toBe('68px 58px');
+    unmount();
+    // From 640 px with no `header` the heading scrolls away with the body: nothing to clear.
+    headSticks = false;
+    render(
+      <Dialog title="Short form" onClose={() => {}}>
+        <input aria-label="Field" />
+      </Dialog>,
+    );
+    expect(dialog().style.scrollPaddingBlock).toBe('0px 0px');
+  });
+});

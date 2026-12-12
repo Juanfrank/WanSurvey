@@ -98,6 +98,36 @@ export function Dialog({
       row,
     );
   });
+  // The box in the middle scrolls under its sticky heading and footer, which would hide a field
+  // the keyboard moves the focus to (WCAG 2.2, 2.4.11 Focus Not Obscured). The box keeps that
+  // much scroll padding at each end (technique C43), so the browser scrolls a focused field
+  // clear of the bars. Measured, not fixed: a title on two lines, a `header` and a stacked
+  // footer change their height, and the heading sticks only on a phone or with a `header`.
+  const hasFooter = !!footer;
+  const hasHeader = !!header;
+  useEffect(() => {
+    const d = ref.current;
+    if (!d || side) return;
+    const measure = () => {
+      const bar = (selector: string) => {
+        const el = d.querySelector<HTMLElement>(`:scope > ${selector}`);
+        return el && getComputedStyle(el).position === 'sticky' ? el.offsetHeight : 0;
+      };
+      // A little more than the bars, so the focus ring around the field shows too.
+      const top = bar('[data-dialog-head]');
+      const bottom = bar('[data-sticky-footer]');
+      d.style.scrollPaddingBlock = `${top ? top + FOCUS_ROOM : 0}px ${bottom ? bottom + FOCUS_ROOM : 0}px`;
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(d);
+    for (const el of d.querySelectorAll(
+      ':scope > [data-dialog-head], :scope > [data-sticky-footer]',
+    ))
+      observer.observe(el);
+    return () => observer.disconnect();
+  }, [side, hasFooter, hasHeader]);
   const name = closeLabel ?? t('common.close');
   const heading = (
     <div className="flex items-start justify-between gap-3">
@@ -174,6 +204,7 @@ export function Dialog({
           <div
             className={`z-10 mt-[calc(-1*var(--dp))] ${edge} bg-white pt-(--dp) max-sm:sticky max-sm:top-0 max-sm:mt-0 max-sm:mb-4 max-sm:border-b max-sm:border-slate-200 max-sm:pt-[calc(0.75rem+env(safe-area-inset-top))] max-sm:pb-3 ${header ? 'sticky top-[calc(-1*var(--dp))] mb-4 border-b border-slate-200 pb-3' : ''}`}
             data-sticky-header={header ? '' : undefined}
+            data-dialog-head=""
           >
             {heading}
             {header}
@@ -200,6 +231,9 @@ export function Dialog({
     </dialog>
   );
 }
+
+/** Room left beyond a sticky bar for the focus ring of the field scrolled to it, in px. */
+const FOCUS_ROOM = 8;
 
 /** The footer stacked on a phone: the buttons at the whole width, the main one (the last) on top. */
 const stackCls = 'max-sm:flex-col-reverse max-sm:items-stretch';

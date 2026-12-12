@@ -17,6 +17,7 @@ and each tag marks the commit that closes a stage of the work, with that commit'
 
 ## [Unreleased]
 
+- **Accessibility: the field with the focus is no longer hidden under a dialog's title or buttons.** On a phone a dialog keeps its title at the top and its buttons at the bottom; moving through a long dialog with a keyboard could leave the focused field under one of them (WCAG 2.2, 2.4.11). The dialog now scrolls each field clear of both.
 - **My device says when offline data is not protected.** When the browser has not promised to keep the site's data (it may then delete downloaded cases and unsent interviews when space runs short, or after days without a visit), the My device page says so, with what to do (install the app, allow storage) and an «Allow storage» button, and shows the space used. Downloading cases to such a device asks for confirmation first.
 - **Sending when the page is hidden no longer fails on a large outbox.** Browsers refuse a `keepalive` send past 64 KiB, which made the send on hiding or closing the page fail exactly when it mattered. The app now asks for `keepalive` only while its bodies stay under 60 KB; a larger send goes as a normal request, and what does not arrive stays on the device for the next sync.
 - **Web surveys send the answers when the page is hidden or closed.** Before, a respondent who switched apps or closed the tab left the latest answers only in the browser until they came back; now they are sent at once (with `keepalive`, within the same limit), once.

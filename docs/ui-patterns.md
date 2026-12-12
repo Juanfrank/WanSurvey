@@ -457,6 +457,9 @@ instead of a form card above the list or a form at the bottom of the page. `wide
   stays at the bottom. The ✕ is always there on a phone (named by `closeLabel`, or "Close").
 - **Tablet and up:** a dialog in the middle is at most `100dvh - 2rem` high and scrolls inside,
   so its `footer` is always in view.
+- **The focused field is never under the bars.** A dialog in the middle keeps scroll padding as
+  tall as its sticky title and footer (measured, as they change height), so a field the keyboard
+  moves to scrolls clear of them (WCAG 2.4.11). A piece put in a dialog needs nothing for it.
 - **The actions go in `footer`,** not at the end of the body, where a long body hides them. A
   form's submit button there links to it with `form="<form id>"` (see `DistributeDialog`). A
   piece that has its own buttons and is put in a drawer by another screen (the sample import,
