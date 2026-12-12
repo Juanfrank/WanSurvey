@@ -1,4 +1,4 @@
-import { ManagedIdentity } from '../exports/storage.js';
+import { ManagedIdentity } from './managed-identity.js';
 import { external } from './log.js';
 
 /**

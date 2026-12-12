@@ -3,6 +3,7 @@ import { performance } from 'node:perf_hooks';
 import pino, { type Logger } from 'pino';
 import { webWorkerIndex } from '../cluster/worker.js';
 import { scrub } from './scrub.js';
+import { currentTrace } from './trace.js';
 
 /**
  * How much the application writes to its output (the App Service log stream), from least to
@@ -145,6 +146,17 @@ export function createLogger(
       base: base ?? undefined,
       timestamp: pino.stdTimeFunctions.isoTime,
       formatters: { level: (label) => ({ level: label }) },
+      // Every line written while a request is under way names it (common/trace.ts), whoever
+      // writes it: the request's own logger already binds its id, so it is not written twice.
+      mixin(_obj, _level, logger) {
+        const t = currentTrace();
+        if (!t) return {};
+        const bound = logger.bindings();
+        return {
+          ...('requestId' in bound ? {} : { requestId: t.requestId }),
+          ...('traceId' in bound ? {} : { traceId: t.traceId }),
+        };
+      },
       // Every message is written cleaned, whoever writes it: e-mail addresses masked, and the
       // numbers, quoted values and credentials that database and provider errors quote removed,
       // as for Application Insights. Also inside the object given first (an error, its message).

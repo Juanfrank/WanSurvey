@@ -51,6 +51,30 @@ jobs:
       - name: Dependency audit
         run: pnpm audit --audit-level moderate
 
+  # The Azure infrastructure (infra/azure/*.bicep): built to an ARM template and linted with the
+  # rules of infra/azure/bicepconfig.json (an error fails the job; Bicep also checks each resource's
+  # properties against its API version). The Bicep CLI is a pinned release checked by its SHA-256,
+  # not whatever `az bicep install` finds that day. No what-if: that needs an Azure sign-in, which
+  # this workflow does not hold (docs/azure.md, "Checking a change before deploying it").
+  bicep:
+    runs-on: ubuntu-latest
+    env:
+      BICEP_VERSION: v0.49.2
+      BICEP_SHA256: 0ab9de90c2493f206f8281bae74f9ee2d5ed3605548dab1adf41fef185e1f7c5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Bicep CLI
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/bicep" "https://github.com/Azure/bicep/releases/download/$BICEP_VERSION/bicep-linux-x64"
+          echo "$BICEP_SHA256  $RUNNER_TEMP/bicep" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bicep"
+      - name: Build and lint
+        run: |
+          for f in infra/azure/*.bicep; do
+            "$RUNNER_TEMP/bicep" build "$f" --stdout > /dev/null
+            "$RUNNER_TEMP/bicep" lint "$f"
+          done
+
   # Every API test that needs a database, on a real SQL Server (docs/roadmap.md): the T-SQL
   # migrations, the isolation by organisation, and the application over HTTP. The tests that
   # need no database run in `check`.

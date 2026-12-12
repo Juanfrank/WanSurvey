@@ -9,9 +9,11 @@ import {
   type ContainerClient,
   type RequestPolicyFactory,
 } from '@azure/storage-blob';
-import { must } from '@wansurvey/schema';
 import type { AppConfig } from '../config.js';
 import { external } from '../common/log.js';
+import { ManagedIdentity } from '../common/managed-identity.js';
+
+export { ManagedIdentity };
 
 /** A file being written; `done` makes it visible, `abort` leaves nothing behind. */
 export interface StorageWriter {
@@ -70,47 +72,6 @@ export function blobServiceClient(
   });
   pipeline.factories.push(tryTimeout(tryTimeoutMs));
   return new BlobServiceClient(url, pipeline);
-}
-
-/**
- * The app's managed identity, as a token credential for the Storage SDK: tokens from App
- * Service's identity endpoint (IDENTITY_ENDPOINT, IDENTITY_HEADER), or from the instance
- * metadata service elsewhere in Azure; kept until five minutes before they expire. (What
- * @azure/identity's ManagedIdentityCredential does, without its MSAL dependency.)
- */
-export class ManagedIdentity {
-  private cached?: { token: string; expiresOnTimestamp: number };
-
-  constructor(
-    private readonly clientId?: string,
-    private readonly env: NodeJS.ProcessEnv = process.env,
-  ) {}
-
-  async getToken(scopes: string | string[]) {
-    if (this.cached && this.cached.expiresOnTimestamp - Date.now() > 5 * 60_000) return this.cached;
-    const scope = Array.isArray(scopes) ? must(scopes[0], 'a scope to ask a token for') : scopes;
-    const resource = scope.replace(/\/\.default$/, '/');
-    const endpoint = this.env.IDENTITY_ENDPOINT;
-    const url = new URL(endpoint ?? 'http://169.254.169.254/metadata/identity/oauth2/token');
-    url.searchParams.set('resource', resource);
-    url.searchParams.set('api-version', endpoint ? '2019-08-01' : '2018-02-01');
-    if (this.clientId) url.searchParams.set('client_id', this.clientId);
-    const done = external('managed-identity', 'token');
-    const res = await fetch(url, {
-      headers: endpoint
-        ? { 'X-IDENTITY-HEADER': this.env.IDENTITY_HEADER ?? '' }
-        : { Metadata: 'true' },
-      signal: AbortSignal.timeout(10_000),
-    }).catch((e: unknown) => {
-      done('error', e);
-      throw e;
-    });
-    done(res.status);
-    if (!res.ok) throw new Error(`Managed identity token: HTTP ${res.status}`);
-    const body = (await res.json()) as { access_token: string; expires_on: string | number };
-    this.cached = { token: body.access_token, expiresOnTimestamp: Number(body.expires_on) * 1000 };
-    return this.cached;
-  }
 }
 
 /** Azure Blob Storage, through the app's managed identity (or a connection string: Azurite). */

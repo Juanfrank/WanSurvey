@@ -97,6 +97,7 @@ What each step needs now:
 | `04-check-permissions.sql`                                             | the owner                 | none                                    |
 | `05-drop-users.sql`                                                    | the owner or the DBA      | `ALTER ANY LOGIN` to drop the login too |
 | `06-initial-admin.sql`                                                 | the owner or the DBA      | none                                    |
+| `08-entra-app-user.sql` (Azure SQL Database)                           | the Entra administrator   | none                                    |
 
 On Azure SQL Database no step needs a server permission (contained users).
 
@@ -236,6 +237,12 @@ are safe to repeat:
   roles and permissions and checks the
   least-privilege rules (no role, nothing on schemas, no write on the audit log; the reader sees only
   the `bi_` objects). It fails with a `FAIL` line if a permission was changed outside the migrations.
+- `08-entra-app-user.sql`: on Azure SQL Database, makes the read/write user for the app's managed
+  identity instead of one with a password (`CREATE USER … WITH SID = <client id>, TYPE = E`), so the
+  app signs in with Microsoft Entra (`DATABASE_URL=mssql://wansurvey_app@<server>/wansurvey?authentication=managed-identity`,
+  [`docs/azure.md`](../../docs/azure.md#database-sign-in-with-microsoft-entra)). Run by the server's
+  Entra administrator; then migrate with `DATABASE_MANAGE_USERS=false`, which grants it as any
+  read/write user.
 - `05-drop-users.sql`: removes a user (to retire the reader) and its server login of the same name;
   refuses the read/write user. **A login belongs to the server**: it is kept if it is also a user of
   another database, has a server role or permission, or when you say so (`@dropLogin = 0`).

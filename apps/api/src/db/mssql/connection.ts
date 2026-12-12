@@ -2,6 +2,8 @@ import { Kysely, MssqlDialect, type DatabaseConnection, type Driver } from 'kyse
 import * as Tarn from 'tarn';
 import * as Tedious from 'tedious';
 import { log } from '../../common/log.js';
+import { ManagedIdentity } from '../../common/managed-identity.js';
+import { telemetry } from '../../observability/app-insights.js';
 import { checkNotNested } from './tx-scope.js';
 
 /**
@@ -71,26 +73,72 @@ export function isPoolBusy(e: unknown): boolean {
 }
 
 /**
+ * How a URL signs in (`authentication=`): with the user's SQL password (the default, `sql`), or
+ * with Microsoft Entra and no password: `managed-identity` (the app on Azure, with its identity:
+ * `clientId=` or AZURE_CLIENT_ID for a user-assigned one) or `azure-active-directory-default`
+ * (whoever is signed in where it runs, `az login` included: how a DBA runs the migrations once
+ * SQL logins are off).
+ */
+export const MSSQL_AUTHENTICATIONS = [
+  'sql',
+  'managed-identity',
+  'azure-active-directory-default',
+] as const;
+export type MssqlAuthentication = (typeof MSSQL_AUTHENTICATIONS)[number];
+
+/** The sign-in of an `mssql://` URL (`authentication=`, `sql` when absent). */
+export function mssqlAuthentication(url: string): MssqlAuthentication {
+  const v = new URL(url).searchParams.get('authentication') ?? 'sql';
+  if (!(MSSQL_AUTHENTICATIONS as readonly string[]).includes(v))
+    throw new Error(
+      `authentication=${v} is not one of ${MSSQL_AUTHENTICATIONS.join(', ')} in the database URL`,
+    );
+  return v as MssqlAuthentication;
+}
+
+/**
  * `mssql://user:password@host:1433/database?encrypt=true&trustServerCertificate=false`:
  * encrypted by default, and the certificate checked unless told otherwise (a local container
  * has a self-signed one).
+ *
+ * With Microsoft Entra (`authentication=managed-identity`, see `MSSQL_AUTHENTICATIONS`) the URL
+ * holds no password, and its user is only the name of the database user the identity maps to
+ * (`mssql://wansurvey_app@server.database.windows.net/wansurvey?authentication=managed-identity`),
+ * which the migrations grant to; the server knows the identity by its token.
  */
-export function parseMssqlUrl(url: string): Tedious.ConnectionConfiguration {
+export function parseMssqlUrl(
+  url: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Tedious.ConnectionConfiguration {
   const u = new URL(url);
   if (u.protocol !== 'mssql:') throw new Error('An mssql:// URL is required');
   const flag = (name: string, fallback: boolean) => {
     const v = u.searchParams.get(name);
     return v === null ? fallback : v === 'true';
   };
+  const how = mssqlAuthentication(url);
+  if (how !== 'sql' && u.password)
+    throw new Error(
+      `A database URL with authentication=${how} signs in with Microsoft Entra: it holds no password`,
+    );
+  const clientId = u.searchParams.get('clientId') || env.AZURE_CLIENT_ID || undefined;
+  const authentication: Tedious.ConnectionAuthentication =
+    how === 'managed-identity'
+      ? // The app's own identity client (as for Blob Storage and Key Vault): its tokens are kept
+        // until shortly before they expire, and every new connection of the pool reuses them.
+        { type: 'token-credential', options: { credential: new ManagedIdentity(clientId, env) } }
+      : how === 'azure-active-directory-default'
+        ? { type: 'azure-active-directory-default', options: { clientId } }
+        : {
+            type: 'default',
+            options: {
+              userName: decodeURIComponent(u.username),
+              password: decodeURIComponent(u.password),
+            },
+          };
   return {
     server: u.hostname,
-    authentication: {
-      type: 'default',
-      options: {
-        userName: decodeURIComponent(u.username),
-        password: decodeURIComponent(u.password),
-      },
-    },
+    authentication,
     options: {
       port: u.port ? Number(u.port) : 1433,
       database: decodeURIComponent(u.pathname.replace(/^\//, '')) || undefined,
@@ -376,15 +424,28 @@ export function loggingErrors(c: Tedious.Connection): Tedious.Connection {
 /** A Kysely instance on SQL Server (tedious), pooled with tarn. */
 export function createMssqlDb<DB>(url: string, opts: MssqlOptions = {}): Kysely<DB> {
   const base = parseMssqlUrl(url);
+  const target = `${base.server} | ${base.options?.database ?? ''}`;
   return new Kysely<DB>({
     // LOG_LEVEL=debug: each statement and its duration, never its values (they are parameters;
-    // the text holds only placeholders), cut short and on one line.
+    // the text holds only placeholders), cut short and on one line. The same, as a dependency of
+    // the request under way, to Application Insights when that request is sampled.
     log: (event) => {
       const l = log();
-      if (!l.isLevelEnabled('debug')) return;
+      const debug = l.isLevelEnabled('debug');
+      if (!debug && !telemetry.enabled) return;
       const text = event.query.sql.replace(/\s+/g, ' ').trim();
       const ms = Math.round(event.queryDurationMillis);
       const sqlText = text.length > 300 ? `${text.slice(0, 300)}…` : text;
+      telemetry.trackDependency({
+        type: 'SQL',
+        target,
+        // Its kind (SELECT, INSERT, EXEC…) names it; the text is in `data`.
+        name: /^(\w+)/.exec(text)?.[1]?.toUpperCase() ?? 'SQL',
+        data: sqlText,
+        durationMs: event.queryDurationMillis,
+        success: event.level !== 'error',
+      });
+      if (!debug) return;
       if (event.level === 'error')
         l.debug({ context: 'SQL', ms, sql: sqlText, failed: true }, `SQL failed after ${ms} ms`);
       else l.debug({ context: 'SQL', ms, sql: sqlText }, `SQL ${ms} ms`);

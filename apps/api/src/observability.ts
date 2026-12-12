@@ -4,7 +4,7 @@ import { telemetry } from './observability/app-insights.js';
 import { VERSION } from './version.js';
 
 /**
- * Error reporting (Azure Application Insights, when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set) and
+ * Telemetry (Azure Application Insights, when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set) and
  * the handlers of what nobody handled. `role` names the process in Application Insights.
  */
 export function initObservability(config: AppConfig, role: 'api' | 'worker' = 'api'): void {
@@ -17,9 +17,12 @@ export function initObservability(config: AppConfig, role: 'api' | 'worker' = 'a
         connectionString: config.APPLICATIONINSIGHTS_CONNECTION_STRING,
         role: `wansurvey-${role}`,
         version: VERSION,
+        samplePercent: config.APPLICATIONINSIGHTS_SAMPLE_PERCENT,
       })
     )
-      logger.log('Failures are reported to Application Insights (without personal data)');
+      logger.log(
+        `Failures and ${config.APPLICATIONINSIGHTS_SAMPLE_PERCENT}% of requests are reported to Application Insights (without personal data)`,
+      );
     else
       logger.warn('APPLICATIONINSIGHTS_CONNECTION_STRING is not a connection string: no reporting');
   }
