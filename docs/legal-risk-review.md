@@ -198,6 +198,17 @@ se arreglaron en esta revisión.
 - **Qué hacer.** _Desarrollo:_ plazo configurable del registro (por ejemplo 24 meses) con un
   trabajo de purga con permisos propios; guardar un **registro de supresiones** para volver a
   aplicarlas tras una restauración. _Organización:_ fijar los plazos y documentarlos.
+- **Actualización (infraestructura de Azure).** `infra/azure/main.bicep` fija ahora la
+  restauración a un punto en el tiempo en 30 días (`sqlBackupRetentionDays`) y añade copias de
+  **retención larga**: semanales 8 semanas, mensuales 12 meses y anuales **5 años**
+  (`sqlLtrWeeks`, `sqlLtrMonths`, `sqlLtrYears`). Una persona cuyos datos se suprimen sigue en
+  esas copias hasta que caducan: con los valores por defecto, hasta 5 años. Los audios y
+  archivos de exportación borrados se pueden recuperar durante 7 días (borrado temporal del
+  almacenamiento, `storageSoftDeleteDays`), así que la supresión de una grabación es completa a
+  los 7 días. Además, cada entrada del registro de auditoría se copia (sin detalles, IP ni
+  navegador) al área de trabajo de Log Analytics, y la auditoría de SQL va al mismo sitio; ambas
+  se guardan `auditRetentionDays` (365 por defecto). _Organización:_ confirmar con el área
+  jurídica estos plazos (pueden ponerse a 0) e incluirlos en el aviso de privacidad.
 
 ## 10. Sin términos de uso ni compromiso de confidencialidad del personal
 

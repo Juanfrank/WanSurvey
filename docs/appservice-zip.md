@@ -188,6 +188,45 @@ a profile secret.
 4. Check `https://<app>/health`, sign in, and look at **Log stream** for errors (`LOG_LEVEL` and
    keeping the logs: `docs/operations.md`, "Logs and `LOG_LEVEL`").
 
+Uploading to the production app restarts it: for the half minute or so the new version takes to
+start, requests fail or wait. The staging slot avoids that.
+
+### Releasing through the staging slot
+
+`infra/azure/main.bicep` makes a slot `staging` (`enableStagingSlot`, on by default): a second copy
+of the app on the same plan, with the same identity and the same settings (none is a slot setting:
+both are production, on the same database). A release goes to the slot, warms up there and is
+swapped in; the address never stops answering.
+
+1. Migrations first, with the new zip, as always (`docs/azure.md`, "Migrations"). **They must be
+   backward compatible**: until the swap, and for the moment of it, the running version uses the
+   new schema. Add tables, columns (nullable or with a default), indexes and procedures; rename or
+   drop only in a later release, once no running version reads the old name
+   ([`docs/releasing.md`](releasing.md#upgrades-and-the-database)).
+2. Start the slot and deploy to it:
+   `az webapp start -g <group> -n <name> --slot staging`, then
+   `az webapp deploy -g <group> -n <name> --slot staging --src-path wansurvey-appservice.zip --type zip`.
+3. Swap: `az webapp deployment slot swap -g <group> -n <name> --slot staging --target-slot production`.
+   App Service first starts the slot's instance with production's settings and waits until it
+   answers `WEBSITE_SWAP_WARMUP_PING_PATH` (`/health`, database included) with one of
+   `WEBSITE_SWAP_WARMUP_PING_STATUSES` (`200`); a version that cannot start is never swapped in
+   (the swap fails and production is untouched). Then the front end routes to it, and the previous
+   version gets SIGTERM in the slot (the graceful shutdown above).
+4. Check production (`/health`, sign in, the log), then **stop the slot**:
+   `az webapp stop -g <group> -n <name> --slot staging`. It now holds the previous version, which
+   would otherwise keep running its scheduled jobs against the new schema. Going back is the same
+   swap again (start the slot first), as long as the migrations of the new release are backward
+   compatible with it too.
+
+During the swap two processes run on the same database. Each scheduled job takes the application
+lock `wansurvey-job:<job>` first (`docs/operations.md`, "Background jobs"), so a job never runs in
+both at once; e-mail sends are fenced by their lease, and each process keeps its own rate limits in
+memory for that moment. Both processes share the plan's memory (two `NODE_OPTIONS` heaps on a P0v3's
+4 GB): swap outside the busiest hours, and the pools of both count against the database's sessions
+(`docs/operations.md`, "Pool size and concurrency"). If the warm-up fails with 404 although the app
+started, the platform pinged from an address outside `HEALTH_ALLOWED_IPS`: the log has
+`health: address not in HEALTH_ALLOWED_IPS` with the address to add.
+
 ## Limits of one process on one instance
 
 - **CPU**: one process uses one vCPU for requests and jobs. Heavy jobs run one at a time and yield
@@ -217,9 +256,10 @@ a profile secret.
   dispatch picks up where it was.
 - **Rate limits** are counted in memory: correct with one process, and reset on restart; with
   `WEB_CONCURRENCY` above 1, counted by each process.
-- **No slots swap without care**: a staging slot is a second process on the same database; it may
-  run (the application lock keeps its scheduled jobs from running twice), but do not start two
-  production instances (scale-out needs Redis and the worker again).
+- **Slots**: a staging slot is a second process on the same database; it may run (the application
+  lock keeps its scheduled jobs from running twice), and is stopped between releases ("Releasing
+  through the staging slot" above), but do not start two production instances (scale-out needs
+  Redis and the worker again).
 
 ## Setting names
 

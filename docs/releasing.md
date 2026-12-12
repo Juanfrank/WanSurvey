@@ -79,7 +79,10 @@ any release can be upgraded to any later release of the same major version in on
 is no downgrade: to go back, restore the backup taken before the upgrade and deploy the old
 zip. A migration that cannot run while the old version is still serving (a column that is
 dropped or tightened) is done in two releases: the first adds and starts using the new shape,
-the second removes the old one, and the CHANGELOG says so.
+the second removes the old one, and the CHANGELOG says so. Every migration has to be of the
+first kind on App Service with the staging slot (`docs/appservice-zip.md`, "Releasing through
+the staging slot"): the migrations run before the new version is swapped in, so the version
+still serving runs on the new schema for a while, and is the one to swap back to.
 
 ## The changelog
 
