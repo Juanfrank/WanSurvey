@@ -27,11 +27,13 @@ test('records visits without an interview offline, sends them, and the case show
     await page.getByRole('link', { name: 'My device', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'My device' })).toBeVisible();
 
-    // Two cases on the device.
+    // Two cases on the device: not the first ones (other specs interview HH0001) nor the last
+    // three (capi.spec downloads those); the refused one stays closed, the other is given back.
     const boxes = page.getByTestId('download-list').getByRole('checkbox');
     await expect(boxes.first()).toBeVisible();
-    await boxes.nth(0).check();
-    await boxes.nth(1).check();
+    const n = await boxes.count();
+    await boxes.nth(n - 5).check();
+    await boxes.nth(n - 4).check();
     await downloadSelected(page);
     await expect(page.getByTestId('device-message')).toContainText('2 cases downloaded.');
     const rows = page.getByTestId('device-cases').locator('tbody tr');
@@ -92,6 +94,10 @@ test('records visits without an interview offline, sends them, and the case show
     await expect(page.getByTestId('visits-waiting')).toBeHidden();
     await expect(rows).toHaveCount(1);
     await expect(nobodyRow.getByTestId('visits')).toHaveAttribute('data-unsent', '0');
+    // Given back, so the other specs find the device and the case as they left them.
+    await page.getByRole('button', { name: `More actions for case ${nobody}` }).click();
+    await page.getByRole('menuitem', { name: `Give back ${nobody}` }).click();
+    await expect(rows).toHaveCount(0);
 
     const recorded = await db.all(
       `select c.external_id, a.mode, a.outcome, a.disposition, a.note from call_attempts a
