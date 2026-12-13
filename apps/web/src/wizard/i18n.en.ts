@@ -95,6 +95,17 @@ export const wizardEn = {
   testIn: 'Test in {{mode}}',
   testHint:
     'Each link opens the questionnaire’s preview in that mode. Go through the interview as a respondent would, then come back and confirm.',
+  unsaved: {
+    title: 'Changes not saved',
+    text: 'This step has changes that are not saved yet. What should happen to them?',
+    stay: 'Keep editing',
+    discard: 'Discard changes',
+    save: 'Save and go on',
+    saveButton: 'Save settings',
+    saved: 'Settings saved.',
+    nothing: 'There are no changes to save.',
+    pending: 'There are changes not saved.',
+  },
   basics: {
     title: 'Time zone, languages and modes',
     help: 'They can be changed while the project is a draft. The list of steps follows the modes.',

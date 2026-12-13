@@ -95,6 +95,17 @@ export const wizardEs: typeof wizardEn = {
   testIn: 'Probar en {{mode}}',
   testHint:
     'Cada enlace abre la vista previa del cuestionario en ese modo. Recorra la entrevista como lo haría un encuestado, luego vuelva y confirme.',
+  unsaved: {
+    title: 'Cambios sin guardar',
+    text: 'Este paso tiene cambios que aún no se guardaron. ¿Qué hacemos con ellos?',
+    stay: 'Seguir editando',
+    discard: 'Descartar cambios',
+    save: 'Guardar y seguir',
+    saveButton: 'Guardar ajustes',
+    saved: 'Ajustes guardados.',
+    nothing: 'No hay cambios que guardar.',
+    pending: 'Hay cambios sin guardar.',
+  },
   basics: {
     title: 'Zona horaria, idiomas y modos',
     help: 'Se pueden cambiar mientras el proyecto es un borrador. La lista de pasos sigue a los modos.',

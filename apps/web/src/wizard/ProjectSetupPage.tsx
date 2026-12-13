@@ -14,7 +14,7 @@ import {
   type SetupStepStatus,
   must,
 } from '@wansurvey/schema';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { AssignmentsTab } from '../cases/AssignmentsTab.js';
@@ -45,6 +45,14 @@ import {
 } from './hooks.js';
 import { queryKeys, useProject, useSaveMutation } from '../queries.js';
 import type { Project } from '../types/project.js';
+import { Dialog } from '../ui/Dialog.js';
+import {
+  SaveTogether,
+  UnsavedContext,
+  useSaveTogether,
+  useUnsaved,
+  type PendingForm,
+} from './unsaved.js';
 
 const STATE_TONE: Record<SetupState, Tone> = {
   done: 'success',
@@ -126,13 +134,51 @@ export function ProjectSetupPage() {
   const [listOpen, setListOpen] = useState(false);
   const [note, setNote] = useNote();
   const [error, setError] = useNote();
-  const go = (s: SetupStep, keepNote = false) => {
+  const move = (s: SetupStep, keepNote = false) => {
     moved.current = true;
     setListOpen(false);
     if (!keepNote) setNote(null);
     setError(null);
     setChosen(s);
   };
+  // The step's forms with changes not saved: leaving the step asks first (save, drop or stay).
+  const [pending, setPending] = useState<Record<string, PendingForm>>({});
+  const unsaved = useMemo(
+    () => ({
+      set: (key: string, form: PendingForm | null) =>
+        setPending((cur) => {
+          if (form) return { ...cur, [key]: form };
+          if (!(key in cur)) return cur;
+          const { [key]: _gone, ...rest } = cur;
+          return rest;
+        }),
+    }),
+    [],
+  );
+  const dirty = Object.keys(pending).length > 0;
+  const [leaving, setLeaving] = useState<SetupStep | null>(null);
+  const [savingAll, setSavingAll] = useState(false);
+  /** Saves every form of the step with changes, one after the other; false if one failed. */
+  const saveAll = async () => {
+    setSavingAll(true);
+    try {
+      for (const form of Object.values(pending)) if (!(await form.save())) return false;
+      return true;
+    } finally {
+      setSavingAll(false);
+    }
+  };
+  const go = (s: SetupStep, keepNote = false) => {
+    if (dirty && s !== current) return setLeaving(s);
+    move(s, keepNote);
+  };
+  // Closing or reloading the page with changes not saved: the browser asks.
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [dirty]);
   useEffect(() => {
     if (!current) return;
     if (search.step !== current)
@@ -306,15 +352,20 @@ export function ProjectSetupPage() {
               ) : null}
             </Card>
             {can[current] ? (
-              <StepBody
-                // Each step starts from its own state (a settings form left unsaved stays behind).
-                key={current}
-                step={current}
-                project={p}
-                setup={setup.data}
-                onGo={go}
-                statusOf={statusOf}
-              />
+              <UnsavedContext.Provider value={unsaved}>
+                <StepBody
+                  // Each step starts from its own state; leaving one with changes asks first.
+                  key={current}
+                  step={current}
+                  project={p}
+                  setup={setup.data}
+                  onGo={go}
+                  statusOf={statusOf}
+                  dirty={dirty}
+                  saveAll={saveAll}
+                  savingAll={savingAll}
+                />
+              </UnsavedContext.Provider>
             ) : (
               <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
                 {whoCan(t, STEP_PERMISSION[current])}
@@ -378,6 +429,46 @@ export function ProjectSetupPage() {
           </section>
         </div>
       )}
+      {leaving ? (
+        <Dialog
+          title={t('wizard.unsaved.title')}
+          onClose={() => setLeaving(null)}
+          stackFooter
+          footer={
+            <>
+              <Button type="button" variant="secondary" onClick={() => setLeaving(null)}>
+                {t('wizard.unsaved.stay')}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  for (const form of Object.values(pending)) form.discard();
+                  setLeaving(null);
+                  move(leaving);
+                }}
+              >
+                {t('wizard.unsaved.discard')}
+              </Button>
+              <Button
+                type="button"
+                busy={savingAll}
+                onClick={() => {
+                  const to = leaving;
+                  void saveAll().then((ok) => {
+                    setLeaving(null);
+                    if (ok) move(to);
+                  });
+                }}
+              >
+                {t('wizard.unsaved.save')}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm">{t('wizard.unsaved.text')}</p>
+        </Dialog>
+      ) : null}
     </div>
   );
 }
@@ -503,12 +594,19 @@ function StepBody({
   setup,
   onGo,
   statusOf,
+  dirty,
+  saveAll,
+  savingAll,
 }: {
   step: SetupStep;
   project: Project;
   setup: SetupStatus | undefined;
   onGo(s: SetupStep): void;
   statusOf(s: SetupStep): SetupStepStatus | undefined;
+  /** A form of the step has changes not saved. */
+  dirty: boolean;
+  saveAll(): Promise<boolean>;
+  savingAll: boolean;
 }) {
   const { t } = useTranslation();
   const projectId = project.id;
@@ -542,16 +640,20 @@ function StepBody({
   switch (step) {
     case 'settings':
       return (
-        <div className="flex flex-col gap-4">
-          <Basics project={project} />
-          <Card>
-            <SettingsTab
-              project={project}
-              topic="fieldwork"
-              only={['fieldwork', 'privacy', 'cleaning']}
-            />
-          </Card>
-        </div>
+        // One button saves both forms (the time zone, languages and modes, and the settings).
+        <SaveTogether>
+          <div className="flex flex-col gap-4">
+            <Basics project={project} />
+            <Card>
+              <SettingsTab
+                project={project}
+                topic="fieldwork"
+                only={['fieldwork', 'privacy', 'cleaning']}
+              />
+            </Card>
+            <SaveAllBar dirty={dirty} saveAll={saveAll} saving={savingAll} />
+          </div>
+        </SaveTogether>
       );
     case 'members':
       return <ProjectPeople projectId={projectId} />;
@@ -683,6 +785,22 @@ function Basics({ project }: { project: Project }) {
   const codesOk =
     codes.length > 0 && codes.every((c) => /^[a-zA-Z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c));
   const zones = useZones();
+  const savedModes = MODES.filter(
+    (m) => !project.modesEnabled.length || project.modesEnabled.includes(m),
+  );
+  const dirty =
+    draft &&
+    (timezone.trim() !== (project.timezone ?? 'UTC') ||
+      codes.join(',') !== project.languages.join(',') ||
+      modes.join(',') !== savedModes.join(','));
+  const together = useSaveTogether();
+  // What is wrong before sending (said under the form), or null.
+  const invalid = () =>
+    !modes.length
+      ? 'wizard.basics.modesRequired'
+      : !codesOk
+        ? 'wizard.basics.languagesInvalid'
+        : null;
   const save = useSaveMutation({
     mutationFn: () =>
       api<Project>(`/projects/${project.id}`, {
@@ -703,12 +821,33 @@ function Basics({ project }: { project: Project }) {
           : p,
       );
       setError(null);
-      setMessage({ key: 'wizard.basics.saved' });
+      // Saved with the step's one button, that button says so.
+      if (!together) setMessage({ key: 'wizard.basics.saved' });
     },
     invalidate: [['projects']],
     onError: (e) => {
       setMessage(null);
       setError({ error: e });
+    },
+  });
+  useUnsaved('project-basics', dirty, {
+    save: async () => {
+      const wrong = invalid();
+      if (wrong) {
+        setError({ key: wrong });
+        return false;
+      }
+      setError(null);
+      return save.mutateAsync().then(
+        () => true,
+        () => false,
+      );
+    },
+    discard: () => {
+      setTimezone(project.timezone ?? 'UTC');
+      setLanguages(project.languages.join(', '));
+      setModes(savedModes);
+      setError(null);
     },
   });
   if (!draft)
@@ -734,8 +873,8 @@ function Basics({ project }: { project: Project }) {
         onSubmit={(e) => {
           e.preventDefault();
           setMessage(null);
-          if (!modes.length) return setError({ key: 'wizard.basics.modesRequired' });
-          if (!codesOk) return setError({ key: 'wizard.basics.languagesInvalid' });
+          const wrong = invalid();
+          if (wrong) return setError({ key: wrong });
           setError(null);
           save.mutate();
         }}
@@ -800,9 +939,11 @@ function Basics({ project }: { project: Project }) {
           ))}
         </fieldset>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" busy={save.isPending}>
-            {t('common.save')}
-          </Button>
+          {together ? null : (
+            <Button type="submit" busy={save.isPending}>
+              {t('common.save')}
+            </Button>
+          )}
           <p role="status" aria-live="polite">
             {message}
           </p>
@@ -910,5 +1051,43 @@ function OpenStep({
       </div>
       <ErrorText>{error}</ErrorText>
     </Card>
+  );
+}
+
+/** The Settings step's one save button, for both of its forms. */
+function SaveAllBar({
+  dirty,
+  saveAll,
+  saving,
+}: {
+  dirty: boolean;
+  saveAll(): Promise<boolean>;
+  saving: boolean;
+}) {
+  const { t } = useTranslation();
+  const [note, setNote] = useNote();
+  // A new change makes "Settings saved." old news.
+  useEffect(() => {
+    if (dirty) setNote(null);
+  }, [dirty, setNote]);
+  return (
+    <div className="flex flex-wrap items-center gap-3" data-testid="setup-save-all">
+      <Button
+        type="button"
+        busy={saving}
+        onClick={() => {
+          setNote(null);
+          if (!dirty) return setNote({ key: 'wizard.unsaved.nothing' });
+          void saveAll().then((ok) => {
+            if (ok) setNote({ key: 'wizard.unsaved.saved' });
+          });
+        }}
+      >
+        {t('wizard.unsaved.saveButton')}
+      </Button>
+      <p role="status" aria-live="polite" className="text-sm">
+        {note || (dirty ? t('wizard.unsaved.pending') : null)}
+      </p>
+    </div>
   );
 }

@@ -34,6 +34,7 @@ import { RetentionSettings } from './settings/RetentionSettings.js';
 import { ReviewSettings } from './settings/ReviewSettings.js';
 import { RevealSetting } from './settings/RevealSetting.js';
 import { ShortcutSettings } from './settings/ShortcutSettings.js';
+import { useSaveTogether, useUnsaved } from '../wizard/unsaved.js';
 
 /** Per-project switches: automatic personal data for interviewers, and the assignment mode. */
 export function SettingsTab({
@@ -50,6 +51,7 @@ export function SettingsTab({
   const qc = useQueryClient();
   const [form, setForm] = useState<ProjectSettings>(project.settings);
   const [message, setMessage] = useNote();
+  const together = useSaveTogether();
   const sampleFields = useSampleFields(project.id);
   useEffect(() => setForm(project.settings), [project.settings]);
   const save = useSaveMutation({
@@ -63,9 +65,23 @@ export function SettingsTab({
     onSuccess: async (p) => {
       qc.setQueryData(queryKeys.project(project.id), p);
       await qc.invalidateQueries({ queryKey: ['cases', project.id] });
-      setMessage({ key: 'cases.settings.saved' });
+      // Saved with the setup step's one button, that button says so.
+      if (!together) setMessage({ key: 'cases.settings.saved' });
     },
     setNote: setMessage,
+  });
+  // In the project setup: changes not saved are reported, so leaving the step asks first; on the
+  // Settings step one button saves this form and the one above it.
+  const withoutSetup = ({ setup: _setup, ...rest }: ProjectSettings) => rest;
+  const dirty =
+    JSON.stringify(withoutSetup(form)) !== JSON.stringify(withoutSetup(project.settings));
+  useUnsaved('project-settings', dirty, {
+    save: () =>
+      save.mutateAsync().then(
+        () => true,
+        () => false,
+      ),
+    discard: () => setForm(project.settings),
   });
   const canWeb =
     useCan('cawi.waves', project.id) &&
@@ -118,9 +134,11 @@ export function SettingsTab({
           {column(blocks.slice(half))}
         </div>
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={save.isPending}>
-            {t('cases.settings.save')}
-          </Button>
+          {together ? null : (
+            <Button type="submit" disabled={save.isPending}>
+              {t('cases.settings.save')}
+            </Button>
+          )}
           <p role="status" aria-live="polite">
             {message}
           </p>

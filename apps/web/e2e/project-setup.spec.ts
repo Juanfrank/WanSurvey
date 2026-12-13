@@ -99,13 +99,19 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await page.getByText('Which one to choose?').click();
   await expect(page.getByTestId('basis-guide')).toContainText('Legitimate interest');
   await shot(page, 'setup-lawful-basis');
-  await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.getByText('Settings saved.')).toBeVisible();
-  await expect(step(page, 'Settings')).toHaveAttribute('data-state', 'done');
+  // Leaving the step with a change not saved asks first: kept editing, then saved and on.
+  await expect(page.getByTestId('setup-save-all')).toContainText('There are changes not saved.');
+  await actions(page).getByRole('button', { name: 'Continue' }).click();
+  const leave = page.getByRole('dialog', { name: 'Changes not saved' });
+  await leave.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(leave).toHaveCount(0);
+  await expect(heading(page, 'Settings')).toBeVisible();
+  await actions(page).getByRole('button', { name: 'Continue' }).click();
+  await leave.getByRole('button', { name: 'Save and go on' }).click();
 
   // 2. Members: an interviewer for the calls.
-  await actions(page).getByRole('button', { name: 'Continue' }).click();
   await expect(heading(page, 'Members')).toBeFocused();
+  await expect(step(page, 'Settings')).toHaveAttribute('data-state', 'done');
   await page.getByRole('button', { name: '+ Add a user' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a user' });
   await dialog
