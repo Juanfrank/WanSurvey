@@ -20,8 +20,23 @@ function localiseWith(t: TFunction, group: string, m: WithMsg): string {
   });
 }
 
-/** Text of an analyzer diagnostic in the interface language. */
-export const localiseDiagnostic = (t: TFunction, d: WithMsg) => localiseWith(t, 'diag', d);
+/** Parameters of the analyzer's messages that are value types (`number`, `string`…). */
+const TYPE_PARAMS = new Set(['a', 'b', 'got', 'declared']);
+
+/**
+ * Text of an analyzer diagnostic in the interface language, its value types in words ("No se
+ * puede comparar un número con un texto", not "number con string").
+ */
+export function localiseDiagnostic(t: TFunction, d: WithMsg): string {
+  if (!d.msg?.params) return localiseWith(t, 'diag', d);
+  const params = Object.fromEntries(
+    Object.entries(d.msg.params).map(([k, v]) => [
+      k,
+      TYPE_PARAMS.has(k) && typeof v === 'string' ? t(`diagType.${v}`, { defaultValue: v }) : v,
+    ]),
+  );
+  return localiseWith(t, 'diag', { ...d, msg: { ...d.msg, params } });
+}
 
 /** Text of a scenario check (publish dialog, scenarios panel). */
 export const localiseCheck = (t: TFunction, c: WithMsg) => localiseWith(t, 'scenarioCheck', c);

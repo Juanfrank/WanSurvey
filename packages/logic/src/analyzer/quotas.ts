@@ -1,6 +1,7 @@
 import { must } from '@wansurvey/schema';
 import type { Model } from '../model.js';
 import { typecheck } from '../typecheck.js';
+import { syntaxMessage } from './expressions.js';
 import type { Diagnostic } from './types.js';
 
 export function checkQuotas(
@@ -16,7 +17,7 @@ export function checkQuotas(
         severity: 'error',
         code: 'syntax',
         message: error.message,
-        msg: { id: 'syntax', params: { at: error.span.start + 1 } },
+        msg: syntaxMessage(error),
         field,
         span: error.span,
       });

@@ -376,6 +376,26 @@ describe('outline drag and drop', () => {
 describe('condition builder', () => {
   const vars = variablesOf(draft(), 'en');
 
+  it('says a Spanish "y" is written "and", puts it right, and opens the logic guide', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<ConditionBuilder label="When" value="A == 1" variables={vars} onChange={onChange} />);
+    await user.click(screen.getByRole('button', { name: 'Edit as expression' }));
+    const box = screen.getByRole('textbox', { name: 'When' });
+    await user.clear(box);
+    await user.type(box, 'A == 1 y B > 2');
+    expect(
+      screen.getByText('Write “and” instead of “y”: the logic uses and, or and not (near “y”).'),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Change “y” to “and”' }));
+    expect(onChange).toHaveBeenLastCalledWith('A == 1 and B > 2');
+    expect((box as HTMLTextAreaElement).value).toBe('A == 1 and B > 2');
+    await user.click(screen.getByRole('button', { name: 'Logic language guide' }));
+    expect(
+      within(screen.getByTestId('logic-guide')).getByText('AGE between 18 and 65'),
+    ).toBeTruthy();
+  });
+
   it('edits a condition as rows and as an expression', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

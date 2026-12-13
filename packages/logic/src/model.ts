@@ -13,7 +13,7 @@ import { SKIP_END, SKIP_END_ROW } from '@wansurvey/schema/constants';
 import { NAMESPACES, RESERVED_IDENTIFIERS, type Node, type Span } from './ast.js';
 import { walkAst } from './astWalk.js';
 import type { TypeTag } from './functions.js';
-import { KEYWORDS } from './lexer.js';
+import { KEYWORDS, type LogicSyntaxError } from './lexer.js';
 import { tryParse } from './parser.js';
 import { own } from './values.js';
 import { byCode } from './compare.js';
@@ -27,7 +27,7 @@ export type NodeDef = Section | Block | Roster | Question | StaticText | Compute
 export interface CompiledExpr {
   src: string;
   ast: Node | null;
-  error?: { message: string; span: Span };
+  error?: { message: string; span: Span; msg?: LogicSyntaxError['msg'] };
   /** Root variables read: top-level names, or the outermost roster for roster-row variables. */
   roots: string[];
   /** Every variable name referenced (before normalisation). */
@@ -168,7 +168,11 @@ export function buildModel(questionnaire: Questionnaire): Model {
       : {
           src,
           ast: null,
-          error: { message: r.error.message, span: r.error.span },
+          error: {
+            message: r.error.message,
+            span: r.error.span,
+            ...(r.error.msg ? { msg: r.error.msg } : {}),
+          },
           roots: [],
           refs: [],
         };

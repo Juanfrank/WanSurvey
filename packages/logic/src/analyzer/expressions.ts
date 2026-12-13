@@ -2,7 +2,19 @@ import { must } from '@wansurvey/schema';
 import { type CompiledNode, type Model, nodeExpressions } from '../model.js';
 import { type StaticType, typecheck } from '../typecheck.js';
 import { own } from '../values.js';
+import type { LogicSyntaxError } from '../lexer.js';
 import type { Diagnostic } from './types.js';
+
+/**
+ * A syntax error as a translatable message: what is wrong (`syntax_word`: "write `and` instead
+ * of `y`"…) and where (`at`, from 1). An error with no reason of its own says only where.
+ */
+export function syntaxMessage(error: Pick<LogicSyntaxError, 'span' | 'msg'>) {
+  const at = error.span.start + 1;
+  return error.msg
+    ? { id: error.msg.id, params: { ...error.msg.params, at } }
+    : { id: 'syntax', params: { at } };
+}
 
 /** Which nodes may an expression attached to `node` read? Earlier ones (and its own answer for checks). */
 export function checkForwardRefs(
@@ -71,7 +83,7 @@ export function checkExpressions(
         severity: 'error',
         code: 'syntax',
         message: error.message,
-        msg: { id: 'syntax', params: { at: error.span.start + 1 } },
+        msg: syntaxMessage(error),
         itemId: node.id,
         field,
         span: error.span,

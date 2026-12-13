@@ -8,10 +8,16 @@ export interface Token {
   span: Span;
 }
 
+/**
+ * A syntax error: the English message, where it is, and a translatable form of it (an id,
+ * `diag.<id>` in the app catalogues, and its parameters), so the designer can say it in the
+ * interface language.
+ */
 export class LogicSyntaxError extends Error {
   constructor(
     message: string,
     public readonly span: Span,
+    public readonly msg?: { id: string; params?: Record<string, string | number> },
   ) {
     super(message);
     this.name = 'LogicSyntaxError';
@@ -91,7 +97,12 @@ export function tokenize(src: string): Token[] {
           i++;
         }
       }
-      if (i >= src.length) throw new LogicSyntaxError('Unterminated string', { start, end: i });
+      if (i >= src.length)
+        throw new LogicSyntaxError(
+          'Unterminated string',
+          { start, end: i },
+          { id: 'syntax_unterminated', params: { quote } },
+        );
       i++;
       tokens.push({ type: 'str', value, span: { start, end: i } });
       continue;
@@ -118,7 +129,11 @@ export function tokenize(src: string): Token[] {
       tokens.push({ type: 'punct', value: ch, span: { start, end: i } });
       continue;
     }
-    throw new LogicSyntaxError(`Unexpected character '${ch}'`, { start, end: start + 1 });
+    throw new LogicSyntaxError(
+      `Unexpected character '${ch}'`,
+      { start, end: start + 1 },
+      { id: 'syntax_character', params: { found: ch } },
+    );
   }
   tokens.push({ type: 'eof', value: '', span: { start: src.length, end: src.length } });
   return tokens;

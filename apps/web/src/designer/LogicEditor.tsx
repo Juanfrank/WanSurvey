@@ -26,6 +26,7 @@ import { flatten, isSection, locate, type Draft, type TreeNode } from './tree.js
 import { nodeLabel, nodeName, type VarOption } from './vars.js';
 import { dispositionLabel } from '../i18n-messages.js';
 import { Suggest } from './Suggest.js';
+import { LogicGuideLink, SyntaxFix, syntaxErrorText } from './LogicGuide.js';
 import { expressionSuggestions } from './suggest.js';
 
 /** A free expression (formula, prefill, option filter) with live syntax checking. */
@@ -59,10 +60,7 @@ export function ExpressionField({
   const unknown = parsed?.ok ? unknownNames(src, known) : [];
   const error =
     parsed && !parsed.ok
-      ? t('designer.cond.syntax', {
-          message: parsed.error.message,
-          at: parsed.error.span.start + 1,
-        })
+      ? syntaxErrorText(t, parsed.error, src)
       : unknown.length
         ? t('designer.cond.unknown', { names: unknown.join(', ') })
         : null;
@@ -83,9 +81,14 @@ export function ExpressionField({
         onChange={(v) => onChange(v.trim() ? v : undefined)}
       />
       <Hint id={`${id}-hint`}>
-        {hint ?? t('designer.cond.exprHelp')} {t('designer.suggest.hint')}
+        {hint ?? t('designer.cond.exprHelp')} {t('designer.suggest.hint')} <LogicGuideLink />
       </Hint>
       <FieldError id={`${id}-err`}>{error}</FieldError>
+      {parsed && !parsed.ok ? (
+        <div>
+          <SyntaxFix error={parsed.error} src={src} onFix={(next) => onChange(next)} />
+        </div>
+      ) : null}
     </div>
   );
 }

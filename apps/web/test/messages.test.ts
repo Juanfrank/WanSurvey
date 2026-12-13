@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import i18next from 'i18next';
 import { ApiError } from '../src/api.js';
-import { localiseError } from '../src/i18n-messages.js';
+import { localiseDiagnostic, localiseError } from '../src/i18n-messages.js';
 import { messagesEn, messagesEs } from '../src/messages-i18n.js';
 
 const logic = (file: string) =>
@@ -25,7 +25,7 @@ function idsIn(files: string[], pattern = MSG_ID): string[] {
 describe('message catalogues', () => {
   const groups = {
     diag: [
-      ...idsIn(['typecheck.ts', 'analyzer.ts']),
+      ...idsIn(['typecheck.ts', 'analyzer.ts', 'lexer.ts', 'parser.ts']),
       ...idsIn(['analyzer.ts'], QUESTION_ERR),
       ...idsIn(['model.ts'], MODEL_CODE),
     ],
@@ -70,5 +70,24 @@ describe('message catalogues', () => {
     } finally {
       await i18next.changeLanguage('en');
     }
+  });
+});
+
+describe('analyzer messages in Spanish', () => {
+  it('name value types in words, not as the engine calls them', async () => {
+    const t = i18next.createInstance();
+    await t.init({ lng: 'es', resources: { es: { translation: messagesEs } } });
+    expect(
+      localiseDiagnostic(t.t, {
+        message: 'Cannot compare number with string',
+        msg: { id: 'cannot_compare', params: { a: 'number', b: 'string' } },
+      }),
+    ).toBe('No se puede comparar un número con un texto');
+    expect(
+      localiseDiagnostic(t.t, {
+        message: "Write 'and' instead of 'y'",
+        msg: { id: 'syntax_word', params: { word: 'y', use: 'and', at: 8 } },
+      }),
+    ).toBe('Escriba «and» en lugar de «y»: la lógica usa and (y), or (o) y not (no)');
   });
 });

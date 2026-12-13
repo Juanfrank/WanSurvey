@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate, evaluateCondition } from '../src/evaluator.js';
 import { LogicSyntaxError } from '../src/lexer.js';
-import { parse } from '../src/parser.js';
+import { parse, tryParse } from '../src/parser.js';
 import { mapScope } from './helpers.js';
 import type { Value } from '../src/values.js';
 
@@ -42,6 +42,50 @@ describe('parser', () => {
     } catch (e) {
       expect((e as LogicSyntaxError).span.start).toBe(3);
     }
+  });
+
+  it('says what each syntax error is in a form the interface translates', () => {
+    const error = (src: string) => {
+      const r = tryParse(src);
+      if (r.ok) throw new Error(`${src} parsed`);
+      return { msg: r.error.msg, at: r.error.span.start };
+    };
+    expect(error('A2 >').msg).toEqual({ id: 'syntax_end' });
+    expect(error('"abc').msg).toEqual({ id: 'syntax_unterminated', params: { quote: '"' } });
+    expect(error('A2 @ 1').msg).toEqual({ id: 'syntax_character', params: { found: '@' } });
+    expect(error('f(1').msg).toEqual({
+      id: 'syntax_expected_end',
+      params: { expected: ')', found: '' },
+    });
+    expect(error('Q in ()').msg?.id).toBe('syntax_in_empty');
+    expect(error('1 < 2 < 3').msg?.id).toBe('syntax_chained');
+  });
+
+  it('names the word to write for a Spanish y / o / no, without taking them as variables', () => {
+    const error = (src: string) => {
+      const r = tryParse(src);
+      if (r.ok) throw new Error(`${src} parsed`);
+      return { msg: r.error.msg, at: r.error.span.start };
+    };
+    expect(error('A2 > 2 y A1 == 1')).toEqual({
+      msg: { id: 'syntax_word', params: { word: 'y', use: 'and' } },
+      at: 7,
+    });
+    expect(error('A1 == 1 O A1 == 2').msg).toEqual({
+      id: 'syntax_word',
+      params: { word: 'O', use: 'or' },
+    });
+    expect(error('A between 1 y 5').msg).toEqual({
+      id: 'syntax_word',
+      params: { word: 'y', use: 'and' },
+    });
+    expect(error('no A1 == 1')).toEqual({
+      msg: { id: 'syntax_word', params: { word: 'no', use: 'not' } },
+      at: 0,
+    });
+    // Variables of those names still read as variables.
+    expect(ev('Y + O', { Y: 1, O: 2 })).toBe(3);
+    expect(ev('NO == 1', { NO: 1 })).toBe(true);
   });
 
   it('never uses eval', () => {

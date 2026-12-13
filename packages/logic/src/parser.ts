@@ -27,6 +27,14 @@ export function tryParse(
 
 const COMPARISON = new Set(['==', '!=', '<', '<=', '>', '>=']);
 
+/**
+ * Spanish connectives people write for the language's own (`y` for `and`, `o` for `or`, `no` for
+ * `not`). They are not taken as aliases: `Y`, `O` and `NO` can be variable names, and a device
+ * still running an older version would not read them. Where one can only be meant as the
+ * connective (between two complete conditions), the error names the word to write instead.
+ */
+const SPANISH_WORDS: Record<string, string> = { y: 'and', e: 'and', o: 'or', u: 'or' };
+
 /** Deepest nesting of brackets, calls, `not` and signs; deeper input is a syntax error. */
 const MAX_NESTING = 200;
 
@@ -41,6 +49,7 @@ class Parser {
       throw new LogicSyntaxError(
         `Expression is nested too deeply (more than ${MAX_NESTING} levels)`,
         this.peek().span,
+        { id: 'syntax_nesting', params: { max: MAX_NESTING } },
       );
     }
     try {
@@ -81,13 +90,40 @@ class Parser {
   private expectPunct(value: string): Token {
     const t = this.peek();
     if (t.type !== 'punct' || t.value !== value) {
-      throw new LogicSyntaxError(`Expected '${value}' but found ${describe(t)}`, t.span);
+      throw new LogicSyntaxError(`Expected '${value}' but found ${describe(t)}`, t.span, {
+        id: t.type === 'eof' ? 'syntax_expected_end' : 'syntax_expected',
+        params: { expected: value, found: t.value },
+      });
     }
     return this.next();
   }
   expectEof(): void {
     const t = this.peek();
-    if (t.type !== 'eof') throw new LogicSyntaxError(`Unexpected ${describe(t)}`, t.span);
+    if (t.type !== 'eof') throw this.unexpected(t);
+  }
+
+  /**
+   * A token where the expression should have ended or gone on with an operator. A Spanish
+   * connective there (`A1 == 1 y A2 == 2`) cannot be a variable, so the error says what to write;
+   * so does `no` read as a variable and followed by a condition (`no A1 == 1`).
+   */
+  private unexpected(t: Token): LogicSyntaxError {
+    const use = t.type === 'ident' ? SPANISH_WORDS[t.value.toLowerCase()] : undefined;
+    if (use)
+      return new LogicSyntaxError(`Write '${use}' instead of '${t.value}'`, t.span, {
+        id: 'syntax_word',
+        params: { word: t.value, use },
+      });
+    const before = this.tokens[this.pos - 1];
+    if (before?.type === 'ident' && before.value.toLowerCase() === 'no' && t.type === 'ident')
+      return new LogicSyntaxError(`Write 'not' instead of '${before.value}'`, before.span, {
+        id: 'syntax_word',
+        params: { word: before.value, use: 'not' },
+      });
+    return new LogicSyntaxError(`Unexpected ${describe(t)}`, t.span, {
+      id: 'syntax_unexpected',
+      params: { found: t.value },
+    });
   }
 
   parseExpression(): Node {
@@ -147,7 +183,12 @@ class Parser {
       this.next();
       const low = this.parseAdditive();
       if (!this.isKeyword('and')) {
-        throw new LogicSyntaxError("Expected 'and' in 'between … and …'", this.peek().span);
+        const t = this.peek();
+        if (t.type === 'ident' && SPANISH_WORDS[t.value.toLowerCase()] === 'and')
+          throw this.unexpected(t);
+        throw new LogicSyntaxError("Expected 'and' in 'between … and …'", t.span, {
+          id: 'syntax_between',
+        });
       }
       this.next();
       const high = this.parseAdditive();
@@ -170,7 +211,11 @@ class Parser {
       this.isKeyword('in') ||
       this.isKeyword('between')
     ) {
-      throw new LogicSyntaxError('Comparisons cannot be chained; combine them with and/or', t.span);
+      throw new LogicSyntaxError(
+        'Comparisons cannot be chained; combine them with and/or',
+        t.span,
+        { id: 'syntax_chained' },
+      );
     }
   }
 
@@ -183,7 +228,10 @@ class Parser {
       } while (this.eatPunct(','));
     }
     const close = this.expectPunct(')');
-    if (list.length === 0) throw new LogicSyntaxError("'in' needs at least one value", close.span);
+    if (list.length === 0)
+      throw new LogicSyntaxError("'in' needs at least one value", close.span, {
+        id: 'syntax_in_empty',
+      });
     this.rejectChainedComparison();
     return {
       type: 'in',
@@ -248,6 +296,7 @@ class Parser {
           throw new LogicSyntaxError(
             `Expected a field name after '.' but found ${describe(t)}`,
             t.span,
+            { id: 'syntax_field', params: { found: t.value } },
           );
         }
         node = {
@@ -283,7 +332,10 @@ class Parser {
         if (t.value === 'true' || t.value === 'false')
           return { type: 'bool', value: t.value === 'true', span: t.span };
         if (t.value === 'null') return { type: 'null', span: t.span };
-        throw new LogicSyntaxError(`Unexpected '${t.value}'`, t.span);
+        throw new LogicSyntaxError(`Unexpected '${t.value}'`, t.span, {
+          id: 'syntax_unexpected',
+          params: { found: t.value },
+        });
       case 'ident': {
         if (this.isPunct('(')) {
           this.next();
@@ -309,11 +361,17 @@ class Parser {
           this.expectPunct(')');
           return inner;
         }
-        throw new LogicSyntaxError(`Unexpected '${t.value}'`, t.span);
+        throw new LogicSyntaxError(`Unexpected '${t.value}'`, t.span, {
+          id: 'syntax_unexpected',
+          params: { found: t.value },
+        });
       case 'eof':
-        throw new LogicSyntaxError('Unexpected end of expression', t.span);
+        throw new LogicSyntaxError('Unexpected end of expression', t.span, { id: 'syntax_end' });
       default:
-        throw new LogicSyntaxError(`Unexpected ${describe(t)}`, t.span);
+        throw new LogicSyntaxError(`Unexpected ${describe(t)}`, t.span, {
+          id: 'syntax_unexpected',
+          params: { found: t.value },
+        });
     }
   }
 }

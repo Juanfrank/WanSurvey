@@ -7,6 +7,19 @@ export const messagesEn = {
   diag: {
     // expressions
     syntax: 'The expression cannot be read (at character {{at}})',
+    syntax_word: 'Write “{{use}}” instead of “{{word}}”: the logic uses and, or and not',
+    syntax_end: 'The expression ends too soon: a value or a question is missing at the end',
+    syntax_unterminated: 'A text in quotes is not closed: add the closing {{quote}}',
+    syntax_character: 'The character “{{found}}” cannot be used here',
+    syntax_expected: '“{{expected}}” is missing before “{{found}}”',
+    syntax_expected_end: '“{{expected}}” is missing at the end',
+    syntax_unexpected: '“{{found}}” is not expected here',
+    syntax_between: 'Write “between … and …”, for example AGE between 18 and 65',
+    syntax_chained:
+      'Comparisons cannot be chained: join them with and (AGE > 1 and AGE < 5) or use between',
+    syntax_in_empty: '“in” needs at least one value in its brackets',
+    syntax_field: 'A field name is missing after the full stop',
+    syntax_nesting: 'The expression nests too many brackets (more than {{max}})',
     unknown_variable: 'Unknown variable {{name}}',
     unknown_function: 'Unknown function {{name}}()',
     arity: '{{name}}() takes {{expected}} argument(s), not {{got}}',
@@ -28,7 +41,7 @@ export const messagesEn = {
     multi_compare: 'Multiple-choice answers cannot be compared directly; use contains() or in (…)',
     date_subtract: 'Dates cannot be subtracted; use datediff(a, b, "days")',
     needs_numbers: '{{what}} needs numbers, not {{got}}',
-    cannot_compare: 'A {{a}} cannot be compared with a {{b}}',
+    cannot_compare: '{{a}} cannot be compared with {{b}}',
     unknown_code: 'Code {{code}} is not an answer of {{name}}',
     self_reference: 'Computed variable {{name}} refers to itself',
     forward_reference: 'Refers to {{name}}, which is asked later',
@@ -36,7 +49,7 @@ export const messagesEn = {
     missing_pipe: 'The text shows {{pipe}}, which does not exist',
     pipe_syntax: 'An insertion in the {{lang}} text is not closed or not valid',
     roster_count_number: 'The number of rows must be a number',
-    formula_type: 'The formula gives a {{got}}, but {{name}} is declared as {{declared}}',
+    formula_type: 'The formula gives {{got}}, but {{name}} is declared as {{declared}}',
     computed_cycle: 'Computed variables depend on each other in a circle: {{cycle}}',
     // routing
     unknown_skip_target: 'The skip goes to {{target}}, which does not exist',
@@ -98,6 +111,19 @@ export const messagesEn = {
       '{{name}} shows {{fields}} before the information notice: whoever opens the link sees it',
     quota_target_over_max:
       'The target of quota {{name}} ({{target}}) is above its maximum ({{max}})',
+  },
+  /** Value types named in the messages above (`{{a}}`, `{{got}}`…), as a reader says them. */
+  diagType: {
+    number: 'a number',
+    string: 'a text',
+    boolean: 'a yes/no (true or false)',
+    date: 'a date',
+    code: 'an answer code',
+    array: 'a multiple answer',
+    roster: 'a roster',
+    row: 'a roster row',
+    null: 'an empty value (null)',
+    any: 'a value',
   },
   scenarioCheck: {
     add_row: 'Step {{n}}: add a row to {{name}}',

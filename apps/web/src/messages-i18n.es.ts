@@ -3,6 +3,20 @@ import type { messagesEn } from './messages-i18n.en.js';
 export const messagesEs: typeof messagesEn = {
   diag: {
     syntax: 'La expresión no se puede leer (en el carácter {{at}})',
+    syntax_word:
+      'Escriba «{{use}}» en lugar de «{{word}}»: la lógica usa and (y), or (o) y not (no)',
+    syntax_end: 'La expresión termina antes de tiempo: falta un valor o una pregunta al final',
+    syntax_unterminated: 'Falta cerrar un texto entre comillas: agregue la {{quote}} final',
+    syntax_character: 'El carácter «{{found}}» no se puede usar aquí',
+    syntax_expected: 'Falta «{{expected}}» antes de «{{found}}»',
+    syntax_expected_end: 'Falta «{{expected}}» al final',
+    syntax_unexpected: 'No se esperaba «{{found}}» aquí',
+    syntax_between: 'Escriba «between … and …», por ejemplo EDAD between 18 and 65',
+    syntax_chained:
+      'No se pueden encadenar comparaciones: únalas con and (EDAD > 1 and EDAD < 5) o use between',
+    syntax_in_empty: '«in» necesita al menos un valor entre los paréntesis',
+    syntax_field: 'Falta el nombre del campo después del punto',
+    syntax_nesting: 'La expresión tiene demasiados paréntesis anidados (más de {{max}})',
     unknown_variable: 'Variable desconocida {{name}}',
     unknown_function: 'Función desconocida {{name}}()',
     arity: '{{name}}() recibe {{expected}} argumento(s), no {{got}}',
@@ -96,6 +110,18 @@ export const messagesEs: typeof messagesEn = {
     personal_pipe_before_notice:
       '{{name}} muestra {{fields}} antes del aviso informativo: lo ve quien abra el enlace',
     quota_target_over_max: 'La meta de la cuota {{name}} ({{target}}) supera su máximo ({{max}})',
+  },
+  diagType: {
+    number: 'un número',
+    string: 'un texto',
+    boolean: 'un sí/no (verdadero o falso)',
+    date: 'una fecha',
+    code: 'un código de respuesta',
+    array: 'una respuesta múltiple',
+    roster: 'un roster',
+    row: 'una fila de roster',
+    null: 'un valor vacío (null)',
+    any: 'un valor',
   },
   scenarioCheck: {
     add_row: 'Paso {{n}}: agregar una fila a {{name}}',
