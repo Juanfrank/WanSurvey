@@ -70,9 +70,11 @@ export const casesEn = {
       'No finished case is older than {{count}} day yet: nothing would be removed tonight.',
     retentionPreviewNone_other:
       'No finished case is older than {{count}} days yet: nothing would be removed tonight.',
-    basisTitle: 'Lawful basis for calling and visiting',
+    basisTitle: 'Lawful basis for contacting people',
     basisHelp:
-      'Nothing is called or downloaded to a device until the basis for that channel is declared (that of e-mail and SMS is also in the web settings). Choose with your legal area; it is recorded in the audit log.',
+      'Through a channel nothing is called, downloaded to a device or sent until its basis is declared (that of e-mail and SMS is also in the web settings). Only the channels of the project’s modes are listed. Choose with your legal area; it is recorded in the audit log.',
+    basisNotNeeded:
+      'This project uses paper forms only: the system calls nobody, downloads no cases to devices and sends no invitations, so there is no contact basis to declare here.',
     basisPhone: 'Telephone calls',
     basisVisit: 'Face-to-face visits',
     basisWeb: 'Web invitations (e-mail and SMS)',
@@ -81,6 +83,8 @@ export const casesEn = {
     basisNoneVisit: 'Not declared (nothing can be downloaded)',
     basisMissing:
       'No basis is declared for this channel: the interviewers cannot start. Choose one above.',
+    basisMissingWeb:
+      'No basis is declared for this channel: no invitations can be sent by e-mail or SMS. Choose one above.',
     retentionNoneShort: 'No period: personal data is kept for ever.',
     retentionNone:
       'Personal data is kept until someone deletes it. Most data protection laws ask for a period tied to the purpose of the survey.',
@@ -657,12 +661,15 @@ export const casesEn = {
     help: 'Why a telephone interview can be closed before its end. The same list is offered on every call of the project.',
     required: 'A reason is required to close an interrupted call',
     label: 'Reason {{n}} ({{lang}})',
+    newReason: 'New reason',
     add: 'Add a reason',
   },
   settings: {
     title: 'Project settings',
     sections: 'Settings topics',
     section: 'Section:',
+    unusedModes:
+      'Modes this project does not use: {{modes}}. Their settings are not shown; modes are chosen when setting up the project, while it is a draft.',
     groups: {
       modes: 'Modes',
       operation: 'Operation',

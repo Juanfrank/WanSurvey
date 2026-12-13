@@ -427,6 +427,22 @@ Both views share the screen's draft, the folded areas and the confirmation befor
 points out a sensitive permission given), so turning a tablet does not lose a change. A switch
 is named as the matrix's tick box (`Reviewer: See personal data`, plus "(changed)").
 
+## Only the project's modes, only to who can act
+
+A setting, warning or figure that belongs to a mode shows only in projects that run that mode
+(`modes.ts`: `usesMode`, `projectModes`; a project with no modes stored runs them all, as the
+API's setup checks read it). A face-to-face and web project is not told that its interviewers
+cannot start for want of a legal basis for calls, and its overview has no "Callbacks due now".
+The project settings list the topics of its modes and name the others in one note ("Modes this
+project does not use: Phone, Paper"); translation fields follow the project's languages; a mode
+filter of the project's data offers its modes (and one already chosen). Calls: the callbacks
+figures, handing bounced e-mails to the phone. Visits: the devices card. Unassigned cases: phone
+and face to face only (`assignsCases`).
+
+Advice about configuration ("set the fieldwork dates", "set a retention period") is for who can
+change it (`projects.update`), with a link to the setting. Someone who only reads the project (a
+client) gets the fact, as information, or nothing.
+
 ## Row actions: MoreMenu
 
 ```tsx

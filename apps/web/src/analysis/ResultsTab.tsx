@@ -22,6 +22,7 @@ import { fmtNum, fmtPct } from './charts.js';
 import { ToplineItems, type ToplineItem } from './Topline.js';
 import { calendarDay, dayPlain } from '../format.js';
 import { must } from '@wansurvey/schema';
+import { useModeChoices } from '../modes.js';
 import { useSaveMutation } from '../queries.js';
 
 export interface DataFilters {
@@ -200,6 +201,7 @@ export function DataFilterFields({
 }) {
   const { t } = useTranslation();
   const qs = useDataQuestionnaires(projectId);
+  const modeChoices = useModeChoices(projectId, value.mode);
   const [whereVar, whereCodes] = (value.where ?? ':').split(':');
   const questionnaires = qs.data ?? [];
   const firstQuestionnaire = questionnaires[0];
@@ -232,7 +234,7 @@ export function DataFilterFields({
           onChange={(e) => onChange({ ...value, mode: e.target.value })}
         >
           <option value="">{t('analysis.metrics.anyMode')}</option>
-          {(['CATI', 'CAPI', 'CAWI', 'PAPI'] as const).map((m) => (
+          {modeChoices.map((m) => (
             <option key={m} value={m}>
               {t(`analysis.modes.${m}`)}
             </option>

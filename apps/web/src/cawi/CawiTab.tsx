@@ -15,7 +15,8 @@ import { InfoTip } from '../cases/samplingControls.js';
 import { maskLink } from './linkParams.js';
 import { Button, Drawer, type MenuEntry } from '../routes/ui.js';
 import { DataTable, type DataColumn } from '../routes/DataTable.js';
-import { queryKeys, useSaveMutation } from '../queries.js';
+import { queryKeys, useProject, useSaveMutation } from '../queries.js';
+import { usesMode } from '../modes.js';
 import { useConfirm } from '../ui/confirm.js';
 
 interface TemplateRow {
@@ -396,6 +397,8 @@ function WavesSection({
   const [filter, setFilter] = useState('');
   const [reminders, setReminders] = useState('3, 7');
   const [toCati, setToCati] = useState(false);
+  // Handing bounced e-mails to the telephone team only where the project calls.
+  const calls = usesMode(useProject(projectId).data?.modesEnabled, 'CATI');
   const [expires, setExpires] = useState('');
   const [channel, setChannel] = useState<'email' | 'sms' | 'links'>('email');
   const [linksOf, setLinksOf] = useState<string | null>(null);
@@ -417,7 +420,7 @@ function WavesSection({
             .filter(Boolean)
             .map(Number)
             .filter((n) => Number.isInteger(n) && n > 0),
-          bouncesToCati: toCati,
+          bouncesToCati: calls && toCati,
           channel,
           ...(expires ? { linksExpireAt: endOfDay(expires) } : {}),
         },
@@ -713,7 +716,7 @@ function WavesSection({
                 </label>
               ))}
             </fieldset>
-            {channel === 'email' || channel === 'sms' ? (
+            {calls && (channel === 'email' || channel === 'sms') ? (
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
