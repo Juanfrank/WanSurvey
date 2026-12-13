@@ -54,16 +54,32 @@ const toneCls: Record<RouteHint['tone'], string> = {
   end: 'border-red-200 bg-red-50 text-red-ink-800',
 };
 
-/** The route of an answer, shown at the right of its option. */
+/** The route of an answer, after its label (see OptionText) or its run of scale points. */
 function RouteTag({ hint }: { hint: RouteHint | undefined }) {
   if (!hint) return null;
   return (
     <span
-      className={`ml-auto shrink-0 rounded-full border px-2 py-0.5 text-xs ${toneCls[hint.tone]}`}
+      className={`max-w-full rounded-full border px-2 py-0.5 text-xs ${toneCls[hint.tone]}`}
       data-route={hint.tone}
     >
       <span aria-hidden>→ </span>
       {hint.text}
+    </span>
+  );
+}
+
+/**
+ * An option's label and, for interviewers, where it leads. The label keeps the width: a route
+ * that does not fit beside it goes on the line below. A route that may not shrink would leave
+ * the label a letter wide on a phone (labels may break anywhere, see styles.css), one letter
+ * under another.
+ */
+function OptionText({ label, hint }: { label: string; hint: RouteHint | undefined }) {
+  if (!hint) return <span>{label}</span>;
+  return (
+    <span className="flex grow flex-wrap items-center gap-x-3 gap-y-1" data-option-text>
+      <span className="grow">{label}</span>
+      <RouteTag hint={hint} />
     </span>
   );
 }
@@ -84,7 +100,7 @@ const inputCls =
 function Code({ code, show }: { code: string | number; show: boolean }) {
   if (!show) return null;
   return (
-    <span className="min-w-8 rounded bg-slate-100 px-1.5 py-0.5 text-center font-mono text-sm text-slate-700">
+    <span className="min-w-8 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-center font-mono text-sm text-slate-700">
       {code}
     </span>
   );
@@ -304,7 +320,7 @@ export function SingleChoice(p: ControlProps) {
             <input
               type="radio"
               name={name}
-              className={buttons ? 'sr-only' : 'size-4 accent-indigo-600'}
+              className={buttons ? 'sr-only' : 'size-4 shrink-0 accent-indigo-600'}
               value={String(o.code)}
               checked={selected !== null && String(selected) === String(o.code)}
               onChange={() => p.onChange(o.code)}
@@ -315,8 +331,7 @@ export function SingleChoice(p: ControlProps) {
               data-code={String(o.code)}
             />
             <Code code={o.code} show={p.showCodes} />
-            <span>{o.label}</span>
-            <RouteTag hint={p.routes?.[String(o.code)]} />
+            <OptionText label={o.label} hint={p.routes?.[String(o.code)]} />
           </label>
         ))}
       </div>
@@ -351,7 +366,7 @@ export function MultiChoice(p: ControlProps) {
           <label key={String(o.code)} className={optionBox(p.touch)}>
             <input
               type="checkbox"
-              className="size-4 accent-indigo-600"
+              className="size-4 shrink-0 accent-indigo-600"
               checked={has(o.code)}
               aria-invalid={p.invalid || undefined}
               onChange={() => toggle(o)}

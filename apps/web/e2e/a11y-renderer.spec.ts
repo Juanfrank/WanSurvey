@@ -151,3 +151,43 @@ for (const width of [320, 390, 1280])
     );
     await expectAccessible(page);
   });
+
+/**
+ * On a phone, where each answer leads ("→ next question") goes under an option's label when it
+ * does not fit beside it: the label keeps the width and does not fold letter by letter.
+ */
+for (const width of [320, 390])
+  test(`an interviewer’s options keep their labels whole beside their routes at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await login(page);
+    await page.getByRole('link', { name: 'Open the preview' }).click();
+    // The household sample, as the CATI interviewer sees it: A4_MARITAL branches.
+    const current = page.locator('[data-qkey]').first();
+    const intro = page.locator('[data-qkey="A0_CONSENT_TEXT"]');
+    await intro.focus();
+    await page.keyboard.press('Enter');
+    for (const v of ['1', '40', '2']) {
+      await page.keyboard.type(v);
+      await page.keyboard.press('Control+Enter');
+    }
+    await expect(current).toHaveAttribute('data-qkey', 'A4_MARITAL');
+    const rows = current.locator('[data-option-text]');
+    await expect(rows).toHaveCount(3);
+    for (const row of await rows.all()) {
+      const box = await row.evaluate((el) => {
+        const label = el.firstElementChild!.getBoundingClientRect();
+        const route = el.lastElementChild!.getBoundingClientRect();
+        const line = parseFloat(getComputedStyle(el.firstElementChild!).lineHeight);
+        return {
+          lines: Math.round(label.height / line),
+          overlap: label.right > route.left && label.bottom > route.top,
+        };
+      });
+      expect(box).toEqual({ lines: 1, overlap: false });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });

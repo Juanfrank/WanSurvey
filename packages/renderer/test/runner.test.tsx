@@ -49,6 +49,23 @@ describe('InterviewRunner (interviewer modes)', () => {
     expect(routes).toEqual(['→ next question', '→ ends: refusal']);
   });
 
+  it('lets a route that does not fit beside its option go under the label, never squeeze it', async () => {
+    const { user } = setup('CATI', { narrow: true });
+    await user.keyboard('{Enter}');
+    // jsdom lays nothing out: the e2e test a11y-renderer measures it at 320 and 390 px. Here,
+    // the label and its route share a wrapping row where the label grows and the route may
+    // shrink, so a phone puts the route on the next line instead of folding the label.
+    const rows = [...document.querySelectorAll('[data-option-text]')];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.className).toMatch(/\bflex-wrap\b/);
+      const [label, route] = [...row.children];
+      expect(label!.className).toMatch(/\bgrow\b/);
+      expect(route!.getAttribute('data-route')).not.toBeNull();
+      expect(route!.className).not.toMatch(/shrink-0/);
+    }
+  });
+
   it('shows no routes to respondents', async () => {
     const { user } = setup('CAWI', { narrow: true });
     await user.keyboard('{Enter}');
