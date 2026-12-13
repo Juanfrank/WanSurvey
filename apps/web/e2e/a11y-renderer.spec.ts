@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures.js';
-import { expectAccessible, login, previewSetup } from './helpers.js';
+import { expectAccessible, login, previewSetup, shot } from './helpers.js';
 
 /**
  * Every question type, as respondents see it, passes axe (contrast included) before and after
@@ -190,4 +190,5 @@ for (const width of [320, 390])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
+    await shot(page, `interview-routes-${width}`, { fullPage: false });
   });

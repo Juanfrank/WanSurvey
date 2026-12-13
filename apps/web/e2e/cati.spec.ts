@@ -252,7 +252,7 @@ test('a supervisor sees the attempts used against the limit; whoever runs the pr
       await p.getByLabel('Search id or sample data').fill(id);
       await p.getByRole('button', { name: `Open case ${id}`, exact: true }).click();
       const d = p.getByRole('dialog', { name: `Case ${id}` });
-      await expect(d.getByTestId('case-attempts')).toHaveText(`${max} attempts of ${max} allowed`);
+      await expect(d.getByTestId('case-attempts')).toHaveText(`${max} calls of ${max} allowed`);
       return d;
     };
     // The supervisor sees the limit reached, but reopening is not theirs to do.

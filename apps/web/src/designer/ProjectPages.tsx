@@ -1224,14 +1224,14 @@ export function ModeChips({ modes }: { modes: readonly string[] }) {
     <span
       // On a phone's card the modes wrap between them, never inside one.
       className="inline-block whitespace-nowrap rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-ink-800 max-[599px]:whitespace-normal max-[599px]:[&>span]:whitespace-nowrap"
+      // Named in words (Phone · Web), not by the codes the field team may not know.
       title={modes.map((m) => t(`designer.modeNames.${m}`)).join(' · ')}
       data-testid="mode-chips"
     >
       {modes.map((m, i) => (
         <span key={m}>
           {i ? <span aria-hidden="true"> · </span> : null}
-          {m}
-          <span className="sr-only"> ({t(`designer.modeNames.${m}`)})</span>
+          {t(`designer.modeShort.${m}`, { defaultValue: m })}
         </span>
       ))}
     </span>

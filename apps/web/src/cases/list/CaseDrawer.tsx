@@ -106,6 +106,7 @@ export function CaseDrawer({
     ],
   });
 
+  const calls = c ? (c.attempts ?? 0) - (c.visits?.length ?? 0) : 0;
   const header = c ? (
     <div className="flex flex-col gap-2 text-sm" data-testid="case-header">
       <div className="flex flex-wrap items-center gap-2">
@@ -120,11 +121,13 @@ export function CaseDrawer({
               })}
             </span>
           ) : null,
-          c.attempts ? (
+          // Its phone calls against the calls allowed: the visits without an interview also
+          // count among its attempts, but they have their own limit, shown with them below.
+          calls > 0 ? (
             <span key="attempts" data-testid="case-attempts">
               {c.maxAttempts
-                ? t('cases.detail.attemptsOf', { count: c.attempts, max: c.maxAttempts })
-                : t('cases.detail.attempts', { count: c.attempts })}
+                ? t('cases.detail.attemptsOf', { count: calls, max: c.maxAttempts })
+                : t('cases.detail.attempts', { count: calls })}
             </span>
           ) : null,
           c.assignedName ? (

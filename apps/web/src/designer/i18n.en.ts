@@ -55,6 +55,13 @@ export const designerEn = {
     failed: 'The project could not be created. Try again.',
   },
   modes: 'Modes',
+  modeShort: {
+    CATI: 'Phone',
+    CAPI: 'Face to face',
+    CAWI: 'Web',
+    PAPI: 'Paper',
+    LIKERT: 'Likert scale',
+  },
   modeNames: {
     CATI: 'Phone',
     CAPI: 'Face to face',

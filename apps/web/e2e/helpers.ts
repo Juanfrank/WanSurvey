@@ -448,9 +448,16 @@ export async function shot(page: Page, name: string, opts: { fullPage?: boolean 
     await expect(html).toHaveAttribute('lang', 'es');
     await page.waitForTimeout(150);
   }
+  // A dialog shows over what is on screen: a full-page picture of a page scrolled under it
+  // drew the fixed parts (side menu, backdrop) shifted from the rest.
+  const modal = await page.evaluate(() =>
+    [...document.querySelectorAll('dialog[open]:modal, [aria-modal="true"]')].some((d) =>
+      d.checkVisibility(),
+    ),
+  );
   await page.screenshot({
     path: `${process.env.SCREENSHOTS}/${name}.png`,
-    fullPage: opts.fullPage ?? true,
+    fullPage: !modal && (opts.fullPage ?? true),
     // Transitions under way are shown at their end: a progress bar caught mid-way read
     // "100 % complete" over a bar 70 % full.
     animations: 'disabled',

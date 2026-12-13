@@ -298,10 +298,7 @@ test('a questionnaire takes its modes at creation (Q1)', async ({ page }) => {
   await page.goBack();
   const row = page.getByRole('row').filter({ hasText: 'Phone and web' });
   const chips = row.getByTestId('mode-chips');
-  await expect(chips).toContainText('CATI');
-  await expect(chips).toContainText('CAWI');
-  await expect(chips).not.toContainText('CAPI');
-  await expect(chips).not.toContainText('PAPI');
+  await expect(chips).toHaveText('Phone · Web');
 
   // Its actions: paper forms are off (not a paper questionnaire), rename, then delete.
   await page.getByRole('button', { name: 'Actions for Phone and web' }).click();

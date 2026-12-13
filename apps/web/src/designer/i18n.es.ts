@@ -52,6 +52,13 @@ export const designerEs: typeof designerEn = {
     failed: 'No se pudo crear el proyecto. Inténtelo de nuevo.',
   },
   modes: 'Modos',
+  modeShort: {
+    CATI: 'Teléfono',
+    CAPI: 'Presencial',
+    CAWI: 'Web',
+    PAPI: 'Papel',
+    LIKERT: 'Escala Likert',
+  },
   modeNames: {
     CATI: 'Teléfono',
     CAPI: 'Presencial',

@@ -974,8 +974,8 @@ function ResumeCard({
       {t('interview.resumed.answered', { count })}
     </>
   );
-  // On a phone the card is one line (its title, an ⓘ with where it stopped, and its buttons),
-  // so the question and Back / Next still fit on the first screen.
+  // On a phone the card is short (its title, an ⓘ with where it stopped, and its buttons), so
+  // the question and Back / Next still fit on the first screen.
   return (
     <section
       aria-label={t('interview.resumed.title')}
@@ -1010,16 +1010,22 @@ function ResumeCard({
           <q className="whitespace-pre-wrap">{note}</q>
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
+      {/* On a phone the ✕ closes the title's line, at its right, and the jump takes the line
+          under it: side by side they did not fit and the ✕ fell alone onto a third line. */}
+      <div className="flex flex-wrap gap-2 max-sm:contents">
         {lastAnswered ? (
-          <button type="button" className={smallBtn} onClick={() => onJump(lastAnswered)}>
+          <button
+            type="button"
+            className={`${smallBtn} max-sm:order-2 max-sm:w-full`}
+            onClick={() => onJump(lastAnswered)}
+          >
             {t('interview.resumed.lastAnswer')}
           </button>
         ) : null}
-        {/* On a phone a 44 px ✕ (named "Continue here"), so the card keeps to one line. */}
+        {/* On a phone a 44 px ✕ (named "Continue here"). */}
         <button
           type="button"
-          className={`${smallBtn} max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:p-0`}
+          className={`${smallBtn} max-sm:order-1 max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:p-0`}
           title={t('interview.resumed.dismiss')}
           onClick={onDismiss}
         >
