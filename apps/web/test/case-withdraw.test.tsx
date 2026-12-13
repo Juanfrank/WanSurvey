@@ -120,3 +120,88 @@ describe('withdrawing a case from its panel', () => {
     );
   });
 });
+
+describe('correcting the sample from the case panel', () => {
+  it('sends only what changed, numbers as numbers, and asks to show personal data first', async () => {
+    const user = userEvent.setup();
+    const calls: { path: string; method: string; body?: unknown }[] = [];
+    let reveal = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        const path = url.replace('/api/v1', '');
+        calls.push({
+          path,
+          method,
+          body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+        });
+        if (path.endsWith('?reveal=pii')) reveal = true;
+        let body: unknown = [];
+        if (path === '/auth/me') body = me;
+        else if (path.startsWith('/projects/p/cases/c1'))
+          body = {
+            ...theCase,
+            sample: { city: 'Lima', age: 30, name: reveal ? 'Ana' : '•••' },
+            pii: { masked: !reveal, canReveal: !reveal, auto: false },
+            history: [
+              {
+                type: 'edited',
+                details: {
+                  sample: { city: { from: 'Lma', to: 'Lima' }, name: { personal: true } },
+                },
+                at: '2026-12-01T00:00:00Z',
+                actor: 'PM',
+              },
+            ],
+          };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    const fields = [
+      { name: 'city', label: 'City', type: 'text' as const, pii: false },
+      { name: 'age', label: null, type: 'number' as const, pii: false },
+      { name: 'name', label: 'Name', type: 'text' as const, pii: true },
+    ];
+    const router = createRouter({
+      routeTree: createRootRoute({
+        component: () => (
+          <CaseDrawer projectId="p" caseId="c1" fields={fields} onClose={() => {}} />
+        ),
+      }),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    // The history says what a field said before; a personal one is only named.
+    await screen.findByText(/City: «Lma» → «Lima»; Name \(personal data\)/);
+    await user.click(await screen.findByRole('button', { name: 'Correct…' }));
+    let form = screen.getByTestId('sample-edit');
+    // Hidden personal data is shown first, not typed over blind.
+    const name = within(form).getByLabelText(/^Name/);
+    expect((name as HTMLInputElement).disabled).toBe(true);
+    await user.click(within(form).getByRole('button', { name: 'Show personal data' }));
+    await waitFor(() =>
+      expect(
+        (within(screen.getByTestId('sample-edit')).getByLabelText(/^Name/) as HTMLInputElement)
+          .disabled,
+      ).toBe(false),
+    );
+    form = screen.getByTestId('sample-edit');
+    await user.clear(within(form).getByLabelText(/^City/));
+    await user.type(within(form).getByLabelText(/^City/), 'Cusco');
+    await user.clear(within(form).getByLabelText(/^age/));
+    await user.type(within(form).getByLabelText(/^age/), '31');
+    await user.click(within(form).getByRole('button', { name: 'Save the corrections' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+        sample: { city: 'Cusco', age: 31 },
+      }),
+    );
+  });
+});

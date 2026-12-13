@@ -307,6 +307,21 @@ export const casesEn = {
     withdrawn: 'Withdrawn',
   },
   detail: {
+    edit: {
+      open: 'Correct…',
+      help: "Correct this case's sample data. Each change is kept in the history with the value before; for personal data only the field that changed is noted.",
+      revealToEdit: 'To correct personal data, show it first (it is logged).',
+      showFirst: 'Personal data hidden: show it to correct it.',
+      notYours: 'Personal data: your role does not see it, so it cannot correct it either.',
+      erased: "This case's personal data was erased and is not written again.",
+      notNumber: 'Type a number.',
+      contacts:
+        'Contact phones, e-mails and addresses are not corrected here: import the file again in the Sampling selector with “Update their sample data and contacts”.',
+      save: 'Save the corrections',
+      saved: 'The corrections were saved.',
+      changed: '{{field}}: {{from}} → {{to}}',
+      personalChanged: '{{field}} (personal data)',
+    },
     manage: 'Manage the case',
     onDevice: 'Downloaded to an interviewer’s device since {{time}}.',
     forceRelease: 'Free from the device',

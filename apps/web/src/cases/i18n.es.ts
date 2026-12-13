@@ -313,6 +313,21 @@ export const casesEs: typeof casesEn = {
     withdrawn: 'Retirado',
   },
   detail: {
+    edit: {
+      open: 'Corregir…',
+      help: 'Corrija los datos de la muestra de este caso. Cada cambio queda en el historial, con el valor anterior; de un dato personal solo se anota qué campo cambió.',
+      revealToEdit: 'Para corregir un dato personal, primero muéstrelo (queda en la auditoría).',
+      showFirst: 'Dato personal oculto: muéstrelo para corregirlo.',
+      notYours: 'Dato personal: su rol no lo ve, así que tampoco puede corregirlo.',
+      erased: 'Los datos personales de este caso se borraron y no se vuelven a escribir.',
+      notNumber: 'Escriba un número.',
+      contacts:
+        'Los teléfonos, correos y direcciones de contacto no se corrigen aquí: vuelva a importar el archivo en Selector muestral con «Actualizar sus datos de muestra y contactos».',
+      save: 'Guardar las correcciones',
+      saved: 'Se guardaron las correcciones.',
+      changed: '{{field}}: {{from}} → {{to}}',
+      personalChanged: '{{field}} (dato personal)',
+    },
     manage: 'Gestionar el caso',
     onDevice: 'Descargado al dispositivo de un entrevistador desde {{time}}.',
     forceRelease: 'Liberar del dispositivo',
