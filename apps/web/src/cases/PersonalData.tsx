@@ -9,7 +9,7 @@ import { dayPlain } from '../format.js';
 import { useSaveMutation } from '../queries.js';
 
 /** Saves an access request's answer as a JSON file. */
-function saveJson(data: unknown, name: string) {
+export function saveJson(data: unknown, name: string) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
   );

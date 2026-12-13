@@ -11,6 +11,7 @@ export const adminEn = {
   apiKeys: 'API keys',
   webhooks: 'Webhooks',
   peopleRegistry: 'People registry',
+  privacy: 'Privacy requests',
   roles: 'Roles and permissions',
   /** The badge of a page that may be seen but not changed; its (i) says who changes it. */
   readOnly: 'Read only',
@@ -18,6 +19,20 @@ export const adminEn = {
     people: 'People and access',
     organisation: 'Organisation',
     security: 'Security and integrations',
+  },
+  privacyPage: {
+    intro:
+      'When a person asks what the organisation holds about them, or asks for it to be erased, find them here by phone or e-mail: every project, the no-contact list, the participation history and e-mail suppressions are searched, and everything is downloaded as one JSON file to give them. The search is logged.',
+    notAllowed:
+      'This search covers the whole organisation: it needs personal data and every case of every project, and the people registry. Ask an administrator of the organisation for it.',
+    contactHint: 'Type the phone with its country code (for example +1 809 555 0101).',
+    found_one: '{{count}} case found',
+    found_other: '{{count}} cases found',
+    alsoFound:
+      'The file was downloaded. It also has {{noContact}} no-contact entries, {{participations}} participations and {{suppressions}} e-mail suppressions.',
+    eraseHow:
+      'To erase their personal data, open each case and use “Erase personal data…” in its Personal data section.',
+    caseIn: 'Case {{id}} in {{project}}',
   },
   home: {
     title: 'Overview',

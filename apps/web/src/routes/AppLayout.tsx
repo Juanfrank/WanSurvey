@@ -20,6 +20,7 @@ import { adminMenuGroups } from '../admin/sections.js';
 import {
   BuildingIcon,
   CardIcon,
+  LockIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -44,6 +45,7 @@ const ADMIN_ICONS: Record<string, (p: { className?: string }) => ReactNode> = {
   roles: ShieldIcon,
   organisation: BuildingIcon,
   peopleRegistry: CardIcon,
+  privacy: LockIcon,
   audit: HistoryIcon,
   apiKeys: KeyIcon,
   webhooks: LinkIcon,

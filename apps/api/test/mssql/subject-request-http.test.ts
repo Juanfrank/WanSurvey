@@ -132,6 +132,7 @@ describe.skipIf(!configured)('SQL Server: organisation-wide access request', () 
       [
         'projectId',
         'projectName',
+        'caseId',
         'case',
         'contacts',
         'interviews',
@@ -141,6 +142,7 @@ describe.skipIf(!configured)('SQL Server: organisation-wide access request', () 
         'personalDataViews',
       ].sort(),
     );
+    expect(one.caseId.toLowerCase()).toBe(cases.sealed!.toLowerCase());
     expect(one.contacts[0].value).toBe(PHONE);
     expect(res.body.noContact).toHaveLength(1);
     expect(res.body.noContact[0]).toMatchObject({ value: PHONE, reason: 'complaint' });

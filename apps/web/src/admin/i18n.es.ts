@@ -11,12 +11,27 @@ export const adminEs: typeof adminEn = {
   apiKeys: 'Claves de API',
   webhooks: 'Webhooks',
   peopleRegistry: 'Registro de personas',
+  privacy: 'Solicitudes de privacidad',
   roles: 'Roles y permisos',
   readOnly: 'Solo lectura',
   groups: {
     people: 'Personas y acceso',
     organisation: 'Organización',
     security: 'Seguridad e integraciones',
+  },
+  privacyPage: {
+    intro:
+      'Cuando una persona pide saber qué datos suyos guarda la organización, o que se borren, búsquela aquí por su teléfono o correo: se buscan todos los proyectos, la lista de no contactar, el historial de participación y los correos suprimidos, y se descarga todo en un archivo JSON para entregárselo. La búsqueda queda en la auditoría.',
+    notAllowed:
+      'Esta búsqueda abarca toda la organización: necesita ver los datos personales y todos los casos de todos los proyectos, y el registro de personas. Pídasela a un administrador de la organización.',
+    contactHint: 'Escriba el teléfono con su código de país (por ejemplo, +1 809 555 0101).',
+    found_one: 'Se encontró {{count}} caso',
+    found_other: 'Se encontraron {{count}} casos',
+    alsoFound:
+      'El archivo se descargó. También tiene {{noContact}} entradas en la lista de no contactar, {{participations}} participaciones y {{suppressions}} correos suprimidos.',
+    eraseHow:
+      'Para borrar sus datos personales, abra cada caso y use «Borrar datos personales…» en su sección Datos personales.',
+    caseIn: 'Caso {{id}} en {{project}}',
   },
   home: {
     title: 'Resumen',

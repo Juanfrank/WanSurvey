@@ -535,6 +535,8 @@ export class PrivacyService implements OnModuleInit, OnApplicationBootstrap {
       cases.push({
         projectId: f.projectId,
         projectName: f.projectName,
+        // So the organisation's privacy page can open the case, to erase it there.
+        caseId: f.caseId,
         ...(await this.caseHeld(t, c)),
       });
       await this.audit.audited(t, ctx, {

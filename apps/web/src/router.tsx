@@ -209,6 +209,14 @@ const adminRegistryRoute = createRoute({
   path: 'registry',
   component: lazyRouteComponent(() => import('./admin/RegistryPage.js'), 'RegistryPage'),
 });
+const adminPrivacyRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'privacy',
+  component: lazyRouteComponent(
+    () => import('./admin/PrivacyRequestsPage.js'),
+    'PrivacyRequestsPage',
+  ),
+});
 const adminWebhooksRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'webhooks',
@@ -384,6 +392,7 @@ const routeTree = rootRoute.addChildren([
       adminAuditRoute,
       adminApiKeysRoute,
       adminRegistryRoute,
+      adminPrivacyRoute,
       adminWebhooksRoute,
     ]),
     projectsRoute,
