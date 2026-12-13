@@ -1,6 +1,9 @@
 import type { designerEn } from './i18n.en.js';
 
 export const designerEs: typeof designerEn = {
+  projectClosed:
+    'Este proyecto se cerró: los roles de campo (encuestadores, supervisores y revisores) ya no lo ven. Si necesita seguir trabajando en él, pida a quien lo administra que lo reabra.',
+  backToProjects: 'Volver a Proyectos',
   loading: 'Cargando el cuestionario…',
   loadFailed: 'No se pudo cargar el cuestionario.',
   projects: 'Proyectos',
@@ -227,12 +230,33 @@ export const designerEs: typeof designerEn = {
     continuesIn: 'continúa en {{name}}',
     completeTitle: 'Cerrar el trabajo de campo de «{{name}}»',
     completeHelp:
-      'No acepta nuevas respuestas en ningún formato. Sus casos pendientes (que no se estén entrevistando) se cierran como «Trabajo de campo cerrado»; las entrevistas ya empezadas aún se pueden enviar.',
+      'No acepta nuevas respuestas en ningún formato. Sus casos pendientes se cierran con el resultado que ya tengan registrado (por ejemplo, un rechazo) o, si no tienen ninguno, como «Trabajo de campo cerrado». Las entrevistas ya empezadas aún se pueden enviar.',
     successor: 'Continuar en (opcional)',
     noSuccessor: '— ninguno: la encuesta termina —',
     successorHelp:
       'Solo enlaces web: quien abra el enlace del proyecto, o un enlace aún no empezado, responde este cuestionario en su lugar.',
     completeConfirm: 'Cerrar trabajo de campo',
+    completeCases_zero: 'No hay casos pendientes que cerrar.',
+    completeCases_one: 'Se cerrará {{count}} caso pendiente.',
+    completeCases_other: 'Se cerrarán {{count}} casos pendientes.',
+    completeKeptOpen_one:
+      '{{count}} caso sigue abierto porque está en el dispositivo de un encuestador o tiene una entrevista en curso: se cierra cuando esa entrevista se envíe.',
+    completeKeptOpen_other:
+      '{{count}} casos siguen abiertos porque están en dispositivos de encuestadores o tienen una entrevista en curso: se cierran cuando esas entrevistas se envíen.',
+    completeReopen:
+      'Si después reabre el cuestionario, podrá elegir si reabre también estos casos; si no, quedan cerrados.',
+    reopenTitle: 'Reabrir el trabajo de campo de «{{name}}»',
+    reopenHelp:
+      'El cuestionario vuelve a aceptar respuestas en todos sus formatos y sus enlaces web vuelven a abrir.',
+    reopenCases_one: 'Reabrir también el caso que cerró el cierre',
+    reopenCases_other: 'Reabrir también los {{count}} casos que cerró el cierre',
+    reopenCasesHint_one:
+      'Vuelve a quien lo tenía asignado, o a los casos sin asignar, con un plazo nuevo desde hoy. Si no lo marca, queda cerrado; puede reabrirlo luego desde su ficha en Casos.',
+    reopenCasesHint_other:
+      'Vuelven a quien los tenía asignados, o a los casos sin asignar, con un plazo nuevo desde hoy. Si no lo marca, quedan cerrados; puede reabrir cada uno luego desde su ficha en Casos.',
+    reopenNoCases: 'El cierre no dejó casos cerrados que reabrir.',
+    reopenedWithCases_one: 'Se reabrió {{name}} y {{count}} caso.',
+    reopenedWithCases_other: 'Se reabrió {{name}} y {{count}} casos.',
     banner: {
       disabled:
         'Este cuestionario está deshabilitado: nadie puede empezar a llenarlo, en ningún formato.',

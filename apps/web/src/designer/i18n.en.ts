@@ -4,6 +4,9 @@
 export const PIPE_EXAMPLES = { a: '{{Q1}}', b: '{{Q1 | label}}', c: '{{case.city}}' };
 
 export const designerEn = {
+  projectClosed:
+    'This project was closed: field roles (interviewers, supervisors and reviewers) no longer see it. If you need to keep working on it, ask whoever runs it to reopen it.',
+  backToProjects: 'Back to Projects',
   loading: 'Loading the questionnaire…',
   loadFailed: 'The questionnaire could not be loaded.',
   projects: 'Projects',
@@ -227,12 +230,33 @@ export const designerEn = {
     continuesIn: 'continues in {{name}}',
     completeTitle: 'Close fieldwork for “{{name}}”',
     completeHelp:
-      'It takes no new fills in any mode. Its pending cases (not being interviewed) close as “Fieldwork closed”; interviews already started can still be sent.',
+      'It takes no new fills in any mode. Its pending cases close with the result they already have (a refusal, for one) or, when they have none, as “Fieldwork closed”. Interviews already started can still be sent.',
     successor: 'Continue in (optional)',
     noSuccessor: '— none: the survey ends —',
     successorHelp:
       'Only web links: whoever opens the project’s link, or a link not yet started, answers this questionnaire instead.',
     completeConfirm: 'Close fieldwork',
+    completeCases_zero: 'There are no pending cases to close.',
+    completeCases_one: '{{count}} pending case will close.',
+    completeCases_other: '{{count}} pending cases will close.',
+    completeKeptOpen_one:
+      '{{count}} case stays open because it is on an interviewer’s device or has an interview in progress: it closes when that interview is sent.',
+    completeKeptOpen_other:
+      '{{count}} cases stay open because they are on interviewers’ devices or have interviews in progress: they close when those interviews are sent.',
+    completeReopen:
+      'If you reopen the questionnaire later, you can choose to reopen these cases too; otherwise they stay closed.',
+    reopenTitle: 'Reopen fieldwork for “{{name}}”',
+    reopenHelp:
+      'The questionnaire takes answers again in all its modes and its web links open again.',
+    reopenCases_one: 'Also reopen the case the closing closed',
+    reopenCases_other: 'Also reopen the {{count}} cases the closing closed',
+    reopenCasesHint_one:
+      'It goes back to whoever held it, or to the unassigned cases, with a new period from today. Left unticked, it stays closed; you can reopen it later from its panel in Cases.',
+    reopenCasesHint_other:
+      'They go back to whoever held them, or to the unassigned cases, with a new period from today. Left unticked, they stay closed; you can reopen each later from its panel in Cases.',
+    reopenNoCases: 'The closing left no closed cases to reopen.',
+    reopenedWithCases_one: '{{name}} and {{count}} case were reopened.',
+    reopenedWithCases_other: '{{name}} and {{count}} cases were reopened.',
     banner: {
       disabled: 'This questionnaire is disabled: nobody can start filling it, in any mode.',
       completed: 'Fieldwork for this questionnaire is closed: it takes no new answers.',

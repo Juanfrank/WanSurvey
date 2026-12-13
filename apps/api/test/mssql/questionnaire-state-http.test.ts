@@ -181,4 +181,41 @@ describe.skipIf(!configured)('SQL Server: questionnaire state', () => {
       ]),
     );
   });
+
+  it('says what closing closes, and reopening may give those cases back', async () => {
+    const q3 = await createQuestionnaire(t.owner, tenant.id, project, { publish: true });
+    const free = await newCase(q3, 'fresh');
+    const held = await newCase(q3, 'assigned');
+    const busy = await newCase(q3, 'assigned');
+    expect((await start(busy, q3)).status).toBe(200);
+    const closing = () => pm.agent.get(`${base()}/questionnaires/${q3}/closing`);
+    expect((await iv.agent.get(`${base()}/questionnaires/${q3}/closing`)).status).toBe(403);
+    expect((await closing().expect(200)).body).toEqual({
+      closable: 2,
+      keptOpen: 1,
+      closedCases: 0,
+    });
+    const done = await setState(pm, q3, { state: 'completed' }).expect(200);
+    expect(done.body.casesClosed).toBe(2);
+    expect((await closing().expect(200)).body).toMatchObject({ closable: 0, closedCases: 2 });
+
+    // Reopened without asking: the cases stay closed.
+    await setState(pm, q3, { state: 'active' }).expect(200);
+    expect((await closing().expect(200)).body.closedCases).toBe(2);
+    // Closed and reopened again, asking for them: they go back to whoever held them.
+    await setState(pm, q3, { state: 'completed' }).expect(200);
+    const back = await setState(pm, q3, { state: 'active', reopenCases: true }).expect(200);
+    expect(back.body.casesReopened).toBe(2);
+    const after = await rows(
+      sql`SELECT id, status, disposition, closure FROM cases WHERE id IN (${free}, ${held})`,
+    );
+    const by = (id: string) => after.find((r) => String(r.id).toLowerCase() === id);
+    expect(by(free)).toMatchObject({ status: 'fresh', disposition: null, closure: null });
+    expect(by(held)).toMatchObject({ status: 'assigned', disposition: null, closure: null });
+    const [audit] = await rows(
+      sql`SELECT TOP 1 details FROM audit_log WHERE target_id = ${q3}
+          AND action = 'questionnaire.enabled' ORDER BY at DESC, id DESC`,
+    );
+    expect(JSON.parse(String(audit!.details))).toMatchObject({ casesReopened: 2 });
+  });
 });

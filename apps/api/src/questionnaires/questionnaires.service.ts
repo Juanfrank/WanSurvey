@@ -16,8 +16,8 @@ import {
   Questionnaire,
 } from '@wansurvey/schema';
 import { AuditService } from '../audit/audit.service.js';
-import { type AuthContext, can } from '../common/auth-context.js';
-import { notFound, orNotFound } from '../common/errors.js';
+import { type AuthContext, can, isClosed } from '../common/auth-context.js';
+import { notFound, orNotFound, projectClosed } from '../common/errors.js';
 import { trimUnderscores } from '../common/text.js';
 import { checkDraft } from './publish-checks.js';
 import {
@@ -442,6 +442,9 @@ export class QuestionnairesService {
   setState(ctx: AuthContext, projectId: string, qid: string, body: StateBodyInput) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const before = await this.questionnaire(t, projectId, qid);
+      // Cases go back to fieldwork only while the project's fieldwork goes on.
+      if (body.reopenCases && isClosed(ctx, projectId))
+        throw projectClosed('This project is closed: reopen the project first');
       const successorId = body.state === 'completed' ? body.successorId : null;
       if (successorId) {
         const next = await t.sibling(projectId, successorId);
@@ -454,6 +457,11 @@ export class QuestionnairesService {
       const row = await t.setState(qid, body.state, successorId);
       // Completing closes what is still pending; what is being interviewed is left to finish.
       const closed = body.state === 'completed' ? await t.closePendingCases(qid, ctx.userId) : 0;
+      // Reopening its fieldwork leaves those cases closed unless they are asked back too.
+      const reopened =
+        body.state === 'active' && before.state === 'completed' && body.reopenCases
+          ? await t.reopenClosedCases(qid, ctx.userId)
+          : 0;
       await this.audit.audited(t, ctx, {
         action:
           body.state === 'disabled'
@@ -463,9 +471,26 @@ export class QuestionnairesService {
               : 'questionnaire.enabled',
         targetType: 'questionnaire',
         targetId: qid,
-        details: { from: before.state, successorId, casesClosed: closed },
+        details: {
+          from: before.state,
+          successorId,
+          casesClosed: closed,
+          ...(reopened ? { casesReopened: reopened } : {}),
+        },
       });
-      return { ...row, casesClosed: closed };
+      return { ...row, casesClosed: closed, casesReopened: reopened };
+    });
+  }
+
+  /**
+   * Before closing or reopening a questionnaire's fieldwork: how many cases closing closes now,
+   * how many it leaves open (on a device or being interviewed), and how many an earlier closing
+   * closed and are still closed (what reopening may reopen).
+   */
+  closing(ctx: AuthContext, projectId: string, qid: string) {
+    return this.repo.inTenant(ctx.tenantId, async (t) => {
+      await this.questionnaire(t, projectId, qid);
+      return t.closing(qid);
     });
   }
 

@@ -368,6 +368,87 @@ describe.skipIf(!configured)('SQL Server: closing a project', () => {
     }
   });
 
+  it('closing gives pending cases their final disposition; reopening gives them back', async () => {
+    const free = await newCase(t.owner, tenant.id, project);
+    const held = await newCase(t.owner, tenant.id, project, { holder: ivUser.id });
+    // A visit without an interview (recorded on a device) counts in the case's history.
+    await q`INSERT INTO call_attempts (id, tenant_id, project_id, case_id, interviewer_id,
+        started_at, ended_at, disposition, mode)
+      VALUES (${randomUUID()}, ${tenant.id}, ${project}, ${held}, ${ivUser.id},
+        SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET(), 'REFUSAL', 'CAPI')`;
+    // A case with a callback planned: reopening gives it back with its result and callback.
+    const called = await newCase(t.owner, tenant.id, project, { holder: ivUser.id });
+    await q`UPDATE cases SET disposition = 'NO_ANSWER', next_contact_at = '2027-01-05T10:00:00Z'
+      WHERE id = ${called}`;
+    // A case being interviewed is left to finish.
+    const busy = await newCase(t.owner, tenant.id, project, { holder: ivUser.id });
+    const v = await q`SELECT TOP 1 id FROM questionnaire_versions WHERE questionnaire_id = ${qid}`;
+    await q`INSERT INTO interviews (id, tenant_id, project_id, case_id, questionnaire_version_id,
+        mode, status, language, answers, context, device_id)
+      VALUES (${randomUUID()}, ${tenant.id}, ${project}, ${busy}, ${v[0]!.id}, 'CAPI',
+        'in_progress', 'es', '{}', '{}', 'dev-busy')`;
+    const before = await get(pm, `/projects/${project}/closeout`).expect(200);
+    expect(before.body.casesToClose).toBeGreaterThanOrEqual(3);
+    expect(before.body.casesKeptOpen).toBeGreaterThanOrEqual(1);
+    expect(before.body.casesClosedByClosing).toBe(0);
+
+    const closed = await close();
+    expect(closed.body.casesClosed).toBe(before.body.casesToClose);
+    try {
+      const rows = await q`SELECT id, status, disposition, closure FROM cases
+        WHERE id IN (${free}, ${held}, ${busy}, ${called})`;
+      const by = (id: string) => rows.find((r) => String(r.id).toLowerCase() === id)!;
+      expect(by(free)).toMatchObject({
+        status: 'finalised',
+        disposition: 'FIELDWORK_CLOSED',
+        closure: 'project_closed',
+      });
+      // The refusal of the visit is kept as the final disposition.
+      expect(by(held)).toMatchObject({ status: 'finalised', disposition: 'REFUSAL' });
+      expect(by(busy).status).toBe('assigned');
+      expect(by(called)).toMatchObject({ status: 'finalised', disposition: 'NO_ANSWER' });
+      const [ev] =
+        await q`SELECT details FROM case_events WHERE case_id = ${free} AND type = 'closed'`;
+      expect(ev!.details).toMatchObject({ reason: 'project_closed' });
+      // The outcome rates count them as final; the live results count only finalised cases.
+      const rates = await get(pm, `/projects/${project}/metrics/outcomes`).expect(200);
+      expect(rates.body.open).toBe(before.body.casesKeptOpen);
+      const after = await get(pm, `/projects/${project}/closeout`).expect(200);
+      expect(after.body.casesClosedByClosing).toBe(before.body.casesToClose);
+      expect(after.body.casesToClose).toBe(0);
+    } finally {
+      const back = await reopen();
+      expect(back.body.casesReopened).toBe(before.body.casesToClose);
+    }
+    const again = await q`SELECT id, status, disposition, closure, assigned_to FROM cases
+      WHERE id IN (${free}, ${held})`;
+    for (const r of again) {
+      expect(r.closure).toBeNull();
+      expect(r.disposition).toBeNull();
+    }
+    const heldRow = again.find((r) => String(r.id).toLowerCase() === held)!;
+    const [calledRow] = await q`SELECT status, disposition, next_contact_at FROM cases
+      WHERE id = ${called}`;
+    expect(calledRow).toMatchObject({ status: 'assigned', disposition: 'NO_ANSWER' });
+    expect(new Date(calledRow!.next_contact_at as string).toISOString()).toBe(
+      '2027-01-05T10:00:00.000Z',
+    );
+    expect(heldRow.status).toBe('assigned');
+    expect(String(heldRow.assigned_to).toLowerCase()).toBe(ivUser.id);
+    await q`DELETE FROM interviews WHERE case_id = ${busy}`;
+  });
+
+  it('the live results count only finalised cases, not the provisional result of open ones', async () => {
+    const open = await newCase(t.owner, tenant.id, project, { holder: ivUser.id });
+    await q`UPDATE cases SET disposition = 'NO_ANSWER' WHERE id = ${open}`;
+    const done = await newCase(t.owner, tenant.id, project, { status: 'finalised' });
+    await q`UPDATE cases SET disposition = 'LANGUAGE_BARRIER' WHERE id = ${done}`;
+    const snap = await get(pm, `/projects/${project}/live/snapshot`).expect(200);
+    expect(snap.body.field.byDisposition.LANGUAGE_BARRIER).toBe(1);
+    expect(snap.body.field.byDisposition.NO_ANSWER).toBeUndefined();
+    await q`UPDATE cases SET status = 'withdrawn' WHERE id IN (${open}, ${done})`;
+  });
+
   it('reopening a project is for whoever runs it', async () => {
     await close();
     try {

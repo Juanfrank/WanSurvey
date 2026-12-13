@@ -50,9 +50,10 @@ const exhausted = (c: { status: string; closure: string | null; attempts: number
  */
 const attemptLimit = (s: ProjectSettings) => Math.min(s.cati.maxAttempts, s.capi.maxVisits);
 
-/** Closed by its deadline or with its questionnaire: reopened as a fresh case. */
+/** Closed by its deadline, with its questionnaire or with the project: reopened as a fresh case. */
 const closedWithoutResult = (c: { status: string; closure: string | null }) =>
-  c.status === 'finalised' && (c.closure === 'expired' || c.closure === 'fieldwork_closed');
+  c.status === 'finalised' &&
+  (c.closure === 'expired' || c.closure === 'fieldwork_closed' || c.closure === 'project_closed');
 
 /** Cases are neither handed out nor taken in a closed project: fieldwork is over (409). */
 export function assertFieldOpen(ctx: AuthContext, projectId: string) {

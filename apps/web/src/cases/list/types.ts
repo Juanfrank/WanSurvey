@@ -36,6 +36,11 @@ export interface CaseDetail extends CaseRow {
   maxVisits?: number;
   /** Closed after its last call attempt, and the caller may give it a new round. */
   canReopenAttempts?: boolean;
-  /** An expired case may be reopened by the caller (whoever runs the project). */
+  /**
+   * A case closed without a result (expired, or with its questionnaire's or the project's
+   * fieldwork) may be reopened by the caller (whoever runs the project).
+   */
   canReopen?: boolean;
+  /** How it closed without a result: `expired`, `fieldwork_closed`, `project_closed`, … */
+  closure?: string | null;
 }

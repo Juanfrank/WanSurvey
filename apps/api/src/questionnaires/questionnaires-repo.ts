@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { must } from '@wansurvey/schema';
-import { sql as ksql, type Selectable } from 'kysely';
+import { sql as ksql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import type { AuditEntry } from '../audit/audit.service.js';
 import { AuditStore } from '../audit/audit-store.mssql.js';
@@ -9,7 +9,6 @@ import type { MssqlTx } from '../db/mssql/database.js';
 import { parseProject } from '../projects/projects-store.mssql.js';
 import { toProjectView } from '../projects/projects-views.js';
 import { MssqlTxBase } from '../db/mssql/tx-base.js';
-import type { MssqlSchema } from '../db/mssql/schema.js';
 import { instant } from '../db/mssql/instant.js';
 import { QuestionnaireStore } from './questionnaire-store.mssql.js';
 import { readJson } from '../db/mssql/json.js';
@@ -25,8 +24,12 @@ import {
   type VersionView,
 } from './questionnaires-views.js';
 import { low, lowOrNull } from '../common/text.js';
-import { chunks } from '../common/chunks.js';
-import { decisionsJson, finalDispositions } from '../cases/final-disposition.js';
+import {
+  closedBy,
+  closePendingCases,
+  closingCounts,
+  reopenClosedCases,
+} from '../cases/fieldwork-closure.js';
 export type { ApprovalView, CommentView, LibraryItemView, QuestionnaireView, VersionView };
 
 /**
@@ -136,6 +139,13 @@ export interface QuestionnairesTx {
    * history) and records it; returns how many.
    */
   closePendingCases(id: string, actorUserId: string): Promise<number>;
+  /** Reopens the cases its fieldwork closing closed and are still closed; returns how many. */
+  reopenClosedCases(id: string, actorUserId: string): Promise<number>;
+  /**
+   * What closing its fieldwork would do now (cases that close, cases left open because they are
+   * on a device or being interviewed) and how many cases a closing closed and are still closed.
+   */
+  closing(id: string): Promise<{ closable: number; keptOpen: number; closedCases: number }>;
   scenarios(
     id: string,
   ): Promise<{ id: string; name: string; scenario: unknown; updatedAt: Date }[]>;
@@ -526,54 +536,30 @@ export class MssqlQuestionnairesTx extends MssqlTxBase implements Questionnaires
     };
   }
 
-  async closePendingCases(id: string, actorUserId: string) {
-    // Locked first, then each closed with the final disposition of its history (a refusal or a
-    // no-answer is kept; FIELDWORK_CLOSED, 3.90, only when nothing was recorded).
-    const pending = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id'>>`
-      SELECT c.id FROM cases c WITH (UPDLOCK, ROWLOCK)
-      WHERE c.questionnaire_id = ${id} AND c.status IN ('fresh', 'assigned')
-        AND c.checked_out_device IS NULL
-        AND NOT EXISTS (SELECT 1 FROM interviews iv
-                        WHERE iv.case_id = c.id AND iv.status = 'in_progress')`.execute(this.tx);
-    const finals = await finalDispositions(
-      this.tx,
-      pending.rows.map((r) => low(r.id)),
-      'FIELDWORK_CLOSED',
-    );
-    const closed: { id: string; disposition: string | null }[] = [];
-    for (const part of chunks([...finals], 1000)) {
-      const done = await ksql<Pick<Selectable<MssqlSchema['cases']>, 'id' | 'disposition'>>`
-        UPDATE c SET status = 'finalised', disposition = j.d, closure = 'fieldwork_closed',
-                     next_contact_at = NULL, updated_at = SYSDATETIMEOFFSET()
-        OUTPUT inserted.id, inserted.disposition
-        FROM cases c
-        JOIN OPENJSON(${decisionsJson(new Map(part))})
-          WITH (id uniqueidentifier '$.id', d nvarchar(64) '$.d') j ON j.id = c.id
-        WHERE c.questionnaire_id = ${id} AND c.status IN ('fresh', 'assigned')
-          AND c.checked_out_device IS NULL
-          AND NOT EXISTS (SELECT 1 FROM interviews iv
-                          WHERE iv.case_id = c.id AND iv.status = 'in_progress')`.execute(this.tx);
-      closed.push(...done.rows);
-    }
-    if (closed.length)
-      await this.tx
-        .insertInto('case_events')
-        .values(
-          closed.map((c) => ({
-            id: randomUUID(),
-            tenant_id: this.tenantId,
-            case_id: c.id,
-            actor_user_id: actorUserId,
-            type: 'closed',
-            details: JSON.stringify({
-              questionnaireId: id,
-              reason: 'questionnaire_completed',
-              disposition: c.disposition,
-            }),
-          })),
-        )
-        .execute();
-    return closed.length;
+  closePendingCases(id: string, actorUserId: string) {
+    return closePendingCases(this.tx, {
+      tenantId: this.tenantId,
+      actorUserId,
+      scope: { questionnaireId: id },
+      closure: 'fieldwork_closed',
+    });
+  }
+
+  reopenClosedCases(id: string, actorUserId: string) {
+    return reopenClosedCases(this.tx, {
+      tenantId: this.tenantId,
+      actorUserId,
+      scope: { questionnaireId: id },
+      closure: 'fieldwork_closed',
+    });
+  }
+
+  async closing(id: string) {
+    const scope = { questionnaireId: id };
+    return {
+      ...(await closingCounts(this.tx, scope)),
+      closedCases: await closedBy(this.tx, scope, 'fieldwork_closed'),
+    };
   }
 
   async scenarios(id: string) {

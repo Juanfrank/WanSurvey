@@ -10,6 +10,7 @@ import { wordsLocale } from '../format.js';
 import { setupKey, stepsLeft, useSetupStatus } from '../wizard/hooks.js';
 import { queryKeys, useSaveMutation } from '../queries.js';
 import { useConfirm } from '../ui/confirm.js';
+import { useCan } from '../ui/useCan.js';
 
 type Status = 'draft' | 'active' | 'closed' | 'archived';
 type Action = 'activate' | 'close' | 'reopen' | 'archive' | 'restore' | 'backToDraft';
@@ -42,6 +43,22 @@ interface Closeout {
   /** People whose only roles here are field roles: they stop seeing the project once closed. */
   fieldPeople?: number;
   closedAt?: string | null;
+  /** Pending cases that closing closes now (with their final disposition). */
+  casesToClose?: number;
+  /** Open cases closing leaves open: on a device or being interviewed. */
+  casesKeptOpen?: number;
+  /** Cases the project's closing closed and are still closed (reopening gives them back). */
+  casesClosedByClosing?: number;
+  /** Until when the latest export's file can be downloaded (null: kept, or no export). */
+  lastExportAvailableUntil?: string | null;
+}
+
+/** A line of the checklist: what it says, whether it needs attention, and where to fix it. */
+interface Item {
+  key: string;
+  text: string;
+  open: boolean;
+  link?: { tab: string; text: string };
 }
 
 /**
@@ -55,6 +72,9 @@ export function ProjectStatusSection({ project }: { project: Project }) {
   const [message, setMessage] = useNote();
   const [error, setError] = useNote();
   const status = (project.status in MOVES ? project.status : 'draft') as Status;
+  // Whoever can review here gets a link to the queue; the others are told who can.
+  const canReview = useCan('interviews.review', project.id);
+  const canExport = useCan('exports.run', project.id);
   const closeout = useQuery({
     queryKey: ['closeout', project.id],
     queryFn: () => api<Closeout>(`/projects/${project.id}/closeout`),
@@ -65,19 +85,29 @@ export function ProjectStatusSection({ project }: { project: Project }) {
   const left = status === 'draft' ? stepsLeft(setup.data) : [];
   const move = useSaveMutation({
     mutationFn: ({ to, force }: { to: Status; force?: boolean }) =>
-      api<Project>(`/projects/${project.id}`, {
+      api<Project & { casesClosed?: number; casesReopened?: number }>(`/projects/${project.id}`, {
         method: 'PATCH',
         body: { status: to, ...(force ? { force: true } : {}) },
       }),
     onSuccess: async (p) => {
-      qc.setQueryData(queryKeys.project(project.id), p);
+      const { casesClosed, casesReopened, ...row } = p;
+      qc.setQueryData(queryKeys.project(project.id), row);
       setError(null);
-      setMessage({
-        key: 'analysis.lifecycle.changed',
-        vars: { status: { key: `app.projectStatus.${p.status}` } },
-      });
+      const status = { key: `app.projectStatus.${p.status}` };
+      setMessage(
+        casesClosed
+          ? { key: 'analysis.lifecycle.changedClosed', vars: { status, count: casesClosed } }
+          : casesReopened
+            ? { key: 'analysis.lifecycle.changedReopened', vars: { status, count: casesReopened } }
+            : { key: 'analysis.lifecycle.changed', vars: { status } },
+      );
     },
-    invalidate: [['projects'], ['closeout', project.id], setupKey(project.id)],
+    invalidate: [
+      ['projects'],
+      ['closeout', project.id],
+      setupKey(project.id),
+      ['cases', project.id],
+    ],
     onError: (e) => {
       setMessage(null);
       setError({ error: e });
@@ -87,13 +117,45 @@ export function ProjectStatusSection({ project }: { project: Project }) {
     new Date(iso).toLocaleDateString(wordsLocale(i18n.language), { dateStyle: 'medium' });
   const c = closeout.data;
   // Items that still need attention are marked; the rest are plain.
-  const items: { key: string; text: string; open: boolean }[] = c
+  // The latest export's file is deleted after a few days: not "done" for good.
+  const expiresOn = c?.lastExportAvailableUntil ? date(c.lastExportAvailableUntil) : null;
+  const items: Item[] = c
     ? [
         {
           key: 'openCases',
           text: t('analysis.lifecycle.openCases', { count: c.openCases }),
           open: c.openCases > 0,
         },
+        // What closing does to them, said before; once closed, what reopening gives back.
+        ...(status === 'active' && c.casesToClose
+          ? [
+              {
+                key: 'casesToClose',
+                text: t('analysis.lifecycle.casesToClose', { count: c.casesToClose }),
+                open: true,
+              },
+            ]
+          : []),
+        ...(status === 'active' && c.casesKeptOpen
+          ? [
+              {
+                key: 'casesKeptOpen',
+                text: t('analysis.lifecycle.casesKeptOpen', { count: c.casesKeptOpen }),
+                open: true,
+              },
+            ]
+          : []),
+        ...(status === 'closed' && c.casesClosedByClosing
+          ? [
+              {
+                key: 'casesClosedByClosing',
+                text: t('analysis.lifecycle.casesClosedByClosing', {
+                  count: c.casesClosedByClosing,
+                }),
+                open: false,
+              },
+            ]
+          : []),
         {
           key: 'openInterviews',
           text: t('analysis.lifecycle.openInterviews', { count: c.openInterviews }),
@@ -101,19 +163,34 @@ export function ProjectStatusSection({ project }: { project: Project }) {
         },
         {
           key: 'pendingReview',
-          text: t('analysis.lifecycle.pendingReview', { count: c.pendingReview }),
+          // Pending reviews stay as they are when the project closes; who can still finish
+          // them then is said (see analysis.lifecycle.pendingReviewClosing).
+          text: c.pendingReview
+            ? `${t('analysis.lifecycle.pendingReview', { count: c.pendingReview })}. ${t(
+                status === 'active'
+                  ? 'analysis.lifecycle.pendingReviewClosing'
+                  : 'analysis.lifecycle.pendingReviewClosed',
+              )}`
+            : t('analysis.lifecycle.pendingReview', { count: 0 }),
           open: c.pendingReview > 0,
+          ...(c.pendingReview && canReview
+            ? { link: { tab: 'review', text: t('analysis.lifecycle.reviewQueue') } }
+            : {}),
         },
         {
           key: 'exports',
           text:
             c.exportsDone && c.lastExportAt
-              ? t('analysis.lifecycle.exportsDone', {
+              ? `${t('analysis.lifecycle.exportsDone', {
                   count: c.exportsDone,
                   date: date(c.lastExportAt),
-                })
+                })}${expiresOn ? `. ${t('analysis.lifecycle.exportsExpire', { date: expiresOn })}` : ''}`
               : t('analysis.lifecycle.noExport'),
-          open: !c.exportsDone,
+          // Files that will be deleted are not a final copy: kept open until downloaded.
+          open: !c.exportsDone || !!expiresOn,
+          ...(canExport
+            ? { link: { tab: 'exports', text: t('analysis.lifecycle.exportsLink') } }
+            : {}),
         },
         {
           key: 'activeShareLinks',
@@ -175,6 +252,31 @@ export function ProjectStatusSection({ project }: { project: Project }) {
     };
   };
 
+  /**
+   * Closing or archiving, confirmed with what it does now: the open cases that close (and the
+   * ones left open), the reviews left pending, and export files that will be deleted.
+   */
+  const closeAsk = (action: 'close' | 'archive') =>
+    [
+      t(`analysis.lifecycle.confirm.${action}`, { name: project.name }),
+      action === 'close' && c?.casesToClose
+        ? t('analysis.lifecycle.casesToClose', { count: c.casesToClose })
+        : '',
+      action === 'close' && c?.casesKeptOpen
+        ? t('analysis.lifecycle.casesKeptOpen', { count: c.casesKeptOpen })
+        : '',
+      action === 'close' && c?.pendingReview
+        ? `${t('analysis.lifecycle.pendingReview', { count: c.pendingReview })}. ${t(
+            'analysis.lifecycle.pendingReviewClosing',
+          )}`
+        : '',
+      action === 'archive' && expiresOn
+        ? t('analysis.lifecycle.archiveExports', { date: expiresOn })
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
   return (
     <section
       aria-labelledby="lifecycle-title"
@@ -205,7 +307,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
         >
           <h4 className="font-medium">{t('analysis.lifecycle.effects.title')}</h4>
           <ul className="list-disc pl-5 text-sm">
-            {(['fieldwork', 'web', 'access', 'devices', 'stays'] as const).map((k) => (
+            {(['fieldwork', 'cases', 'web', 'access', 'devices', 'stays'] as const).map((k) => (
               <li key={k} data-effect={k}>
                 {t(`analysis.lifecycle.effects.${k}`)}
               </li>
@@ -255,7 +357,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
                     })
                   : t('wizard.activate.confirmUnknown')
                 : m.action === 'close' || m.action === 'archive'
-                  ? t(`analysis.lifecycle.confirm.${m.action}`, { name: project.name })
+                  ? closeAsk(m.action)
                   : null;
               if (m.action === 'backToDraft') {
                 if (!(await confirm(backToDraftAsk()))) return;
@@ -266,7 +368,7 @@ export function ProjectStatusSection({ project }: { project: Project }) {
             {t(`analysis.lifecycle.actions.${m.action}`)}
           </Button>
         ))}
-        <p role="status" aria-live="polite">
+        <p role="status" aria-live="polite" data-testid="lifecycle-message">
           {message}
         </p>
       </div>
@@ -285,7 +387,22 @@ export function ProjectStatusSection({ project }: { project: Project }) {
                   >
                     {it.open ? '!' : '✓'}
                   </span>
-                  {it.text}
+                  <span>
+                    {it.text}
+                    {it.link ? (
+                      <>
+                        {' '}
+                        <Link
+                          to="/projects/$projectId"
+                          params={{ projectId: project.id }}
+                          search={{ tab: it.link.tab }}
+                          className="touch-link text-indigo-ink-700 underline"
+                        >
+                          {it.link.text}
+                        </Link>
+                      </>
+                    ) : null}
+                  </span>
                 </li>
               ))}
             </ul>

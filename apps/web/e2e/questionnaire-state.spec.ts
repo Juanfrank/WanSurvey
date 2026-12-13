@@ -38,6 +38,10 @@ test('a questionnaire is disabled, enabled again, and completed with a continuat
   await actions();
   await page.getByRole('menuitem', { name: 'Close fieldwork…' }).click();
   const dialog = page.getByRole('dialog', { name: `Close fieldwork for “${name}”` });
+  // How many cases close (a new questionnaire has none).
+  await expect(dialog.getByTestId('complete-cases')).toContainText(
+    'There are no pending cases to close.',
+  );
   await dialog
     .getByRole('combobox', { name: 'Continue in (optional)' })
     .selectOption({ label: 'Household questionnaire' });
@@ -66,6 +70,9 @@ test('a questionnaire is disabled, enabled again, and completed with a continuat
   // Reopened, then removed.
   await actions();
   await page.getByRole('menuitem', { name: 'Reopen' }).click();
+  const reopen = page.getByRole('dialog', { name: `Reopen fieldwork for “${name}”` });
+  await expect(reopen).toContainText('The closing left no closed cases to reopen.');
+  await reopen.getByRole('button', { name: 'Reopen', exact: true }).click();
   await expect(row.getByTestId('q-state')).not.toContainText('Fieldwork closed');
   await actions();
   await page.getByRole('menuitem', { name: 'Delete…' }).click();

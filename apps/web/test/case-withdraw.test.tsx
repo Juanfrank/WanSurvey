@@ -47,7 +47,7 @@ const theCase = {
   checkedOutAt: '2026-12-02T09:00:00Z',
 };
 
-function mockFetch() {
+function mockFetch(shown: Record<string, unknown> = theCase) {
   const calls: { path: string; method: string; body?: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -62,7 +62,7 @@ function mockFetch() {
       let body: unknown = [];
       if (path === '/auth/me') body = me;
       else if (path === '/projects/p/cases/c1')
-        body = method === 'PATCH' ? { ...theCase, status: 'withdrawn' } : theCase;
+        body = method === 'PATCH' ? { ...theCase, status: 'withdrawn' } : shown;
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );
@@ -118,5 +118,26 @@ describe('withdrawing a case from its panel', () => {
     expect((await screen.findByTestId('misidentified-final')).textContent).toMatch(
       /cannot be undone/,
     );
+  });
+
+  it('names the reopening after how the case closed: only an expired one is "expired"', async () => {
+    const closed = { ...theCase, status: 'finalised', checkedOutAt: null, canReopen: true };
+    mockFetch({ ...closed, closure: 'fieldwork_closed', disposition: 'FIELDWORK_CLOSED' });
+    renderDrawer();
+    expect(await screen.findByRole('button', { name: 'Reopen the case' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reopen the expired case' })).toBeNull();
+  });
+
+  it('calls an expired case expired when it offers to reopen it', async () => {
+    mockFetch({
+      ...theCase,
+      status: 'finalised',
+      checkedOutAt: null,
+      canReopen: true,
+      closure: 'expired',
+      disposition: 'EXPIRED',
+    });
+    renderDrawer();
+    expect(await screen.findByRole('button', { name: 'Reopen the expired case' })).toBeTruthy();
   });
 });

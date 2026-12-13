@@ -61,12 +61,20 @@ test('closing a project warns first, hides it from field roles and clears their 
     await expect(
       status.getByTestId('closeout').locator('li[data-item="fieldPeople"]'),
     ).toContainText('stop seeing the project');
+    // What happens to the pending cases is said too: they close, and reopening opens them.
+    await expect(
+      status.getByTestId('closeout').locator('li[data-item="casesToClose"]'),
+    ).toContainText('as “Fieldwork closed”');
     await shot(page, 'project-close-warnings');
     await expectAccessible(page);
     await status.getByRole('button', { name: 'Close the project' }).click();
     await acceptConfirm(page, 'field roles stop seeing the project');
     await expect(status.getByTestId('project-status-current')).toContainText('Closed');
     await expect(status.getByTestId('project-closed-note')).toContainText('Closed on');
+    await expect(status.getByTestId('lifecycle-message')).toContainText('pending case');
+    await expect(
+      status.getByTestId('closeout').locator('li[data-item="casesClosedByClosing"]'),
+    ).toContainText('reopening the project opens');
     await shot(page, 'project-closed');
 
     // The interviewer no longer sees the project. Opening the app, the device sends what it
@@ -97,6 +105,7 @@ test('closing a project warns first, hides it from field roles and clears their 
     // Reopening gives the access back.
     await status.getByRole('button', { name: 'Reopen' }).click();
     await expect(status.getByTestId('project-status-current')).toContainText('Active');
+    await expect(status.getByTestId('lifecycle-message')).toContainText('open again');
     await iv.goto('/projects');
     await expect(iv.getByRole('main').getByRole('link', { name: PROJECT })).toBeVisible();
   } finally {
@@ -104,6 +113,12 @@ test('closing a project warns first, hides it from field roles and clears their 
     await db.run(`update projects set status = 'active', closed_at = null where id = ?`, [
       projectId,
     ]);
+    // Should the test stop before reopening, the cases the closing closed are opened again.
+    await db.run(
+      `update cases set status = case when assigned_to is null then 'fresh' else 'assigned' end,
+         closure = null where project_id = ? and closure = 'project_closed'`,
+      [projectId],
+    );
     await db.end();
   }
 });

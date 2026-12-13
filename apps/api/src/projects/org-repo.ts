@@ -11,6 +11,12 @@ import {
   type TenantRow,
 } from './projects-store.mssql.js';
 import { refreshDue } from '../cases/due.js';
+import {
+  closedBy,
+  closePendingCases,
+  closingCounts,
+  reopenClosedCases,
+} from '../cases/fieldwork-closure.js';
 import { toProjectView, type ProjectView } from './projects-views.js';
 
 export type { Closeout, ProjectView, SetupFacts };
@@ -93,6 +99,15 @@ export interface OrgTx {
   removeLogo(id: string): Promise<ProjectView | null>;
   /** What is still open in the project, before it is closed or archived. */
   closeout(id: string): Promise<Closeout>;
+  /**
+   * What closing the project would do to its open cases now: how many close, how many stay
+   * open (on a device or being interviewed); and how many its closing closed and are still closed.
+   */
+  closing(id: string): Promise<{ closable: number; keptOpen: number; closedCases: number }>;
+  /** Closes the project's pending cases (`closure` project_closed); returns how many. */
+  closePendingCases(id: string, actorUserId: string): Promise<number>;
+  /** Reopens the cases the project's closing closed; returns how many. */
+  reopenClosedCases(id: string, actorUserId: string): Promise<number>;
   /** What the setup wizard's computed steps read (ADR 0003). */
   setupFacts(id: string): Promise<SetupFacts>;
   /** Changes `settings.setup` under a lock on the project; false when there is no project. */
@@ -222,6 +237,32 @@ class MssqlOrgTx extends MssqlTxBase implements OrgTx {
 
   closeout(id: string) {
     return this.projectsStore.closeout(this.tx, id);
+  }
+
+  async closing(id: string) {
+    const scope = { projectId: id };
+    return {
+      ...(await closingCounts(this.tx, scope)),
+      closedCases: await closedBy(this.tx, scope, 'project_closed'),
+    };
+  }
+
+  closePendingCases(id: string, actorUserId: string) {
+    return closePendingCases(this.tx, {
+      tenantId: this.tenantId,
+      actorUserId,
+      scope: { projectId: id },
+      closure: 'project_closed',
+    });
+  }
+
+  reopenClosedCases(id: string, actorUserId: string) {
+    return reopenClosedCases(this.tx, {
+      tenantId: this.tenantId,
+      actorUserId,
+      scope: { projectId: id },
+      closure: 'project_closed',
+    });
   }
 
   setupFacts(id: string) {

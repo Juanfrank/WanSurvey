@@ -185,6 +185,10 @@ export const auditLogEn = {
   },
   /** Names of the detail fields; a field not listed shows its own name. */
   fields: {
+    answer: 'Answer',
+    valuesWithheld: 'Values',
+    casesClosed: 'Cases closed',
+    casesReopened: 'Cases reopened',
     projectId: 'Project',
     caseId: 'Case',
     externalId: 'Case code',
@@ -248,6 +252,7 @@ export const auditLogEn = {
   },
   /** Recorded values shown in words; any other value is shown as it is. */
   values: {
+    personal: 'not copied: the question holds personal data',
     organisation: 'whole organisation',
     submitted: 'submitted',
     in_review: 'in review',
