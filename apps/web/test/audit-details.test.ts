@@ -1,7 +1,12 @@
 import i18next from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AUDIT_ACTIONS, AUDIT_PRESETS } from '../src/admin/audit-actions.js';
-import { actionLabel, describeDetails, type DescribeContext } from '../src/admin/audit-details.js';
+import {
+  actionLabel,
+  describeDetails,
+  entryLabel,
+  type DescribeContext,
+} from '../src/admin/audit-details.js';
 
 const ANA = '0b6f3c1e-1111-4a2b-8c3d-000000000001';
 const PROJECT = '0b6f3c1e-2222-4a2b-8c3d-000000000002';
@@ -31,6 +36,21 @@ describe('audit log in words', () => {
       expect(missing, lng).toEqual([]);
     }
     await i18next.changeLanguage('es');
+  });
+
+  it('says a project status change as what it did, and its values in words', () => {
+    expect(entryLabel(c.t, 'project.updated', { status: 'archived' })).toBe('Archivó un proyecto');
+    expect(entryLabel(c.t, 'project.updated', { status: 'closed' })).toBe('Cerró un proyecto');
+    expect(entryLabel(c.t, 'project.updated', { name: 'Otro' })).toBe('Cambió un proyecto');
+    expect(describeDetails('project.updated', { status: 'archived' }, c)).toEqual([
+      { label: 'Estado', value: 'archivado' },
+    ]);
+    expect(describeDetails('project.opened_unready', { missing: ['settings', 'test'] }, c)).toEqual(
+      [{ label: 'Pasos pendientes', value: 'Ajustes, Prueba' }],
+    );
+    expect(
+      describeDetails('case.disposition_set', { disposition: 'COMPLETE' }, c)[0]!.value,
+    ).not.toBe('COMPLETE');
   });
 
   it('quick filters only name actions the log records', () => {

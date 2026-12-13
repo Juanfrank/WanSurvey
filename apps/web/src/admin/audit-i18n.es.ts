@@ -186,6 +186,7 @@ export const auditLogEs: typeof auditLogEn = {
     webhook: 'Webhook',
   },
   fields: {
+    missing: 'Pasos pendientes',
     projectId: 'Proyecto',
     caseId: 'Caso',
     externalId: 'Código del caso',
@@ -247,7 +248,17 @@ export const auditLogEs: typeof auditLogEn = {
     cases: 'Casos',
     scope: 'Alcance',
   },
+  projectStatus: {
+    draft: 'Volvió un proyecto a borrador',
+    active: 'Abrió o reabrió un proyecto',
+    closed: 'Cerró un proyecto',
+    archived: 'Archivó un proyecto',
+  },
   values: {
+    draft: 'borrador',
+    active: 'activo',
+    closed: 'cerrado',
+    archived: 'archivado',
     organisation: 'toda la organización',
     submitted: 'enviada',
     in_review: 'en revisión',

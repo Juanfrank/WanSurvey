@@ -185,6 +185,7 @@ export const auditLogEn = {
   },
   /** Names of the detail fields; a field not listed shows its own name. */
   fields: {
+    missing: 'Steps not done',
     projectId: 'Project',
     caseId: 'Case',
     externalId: 'Case code',
@@ -247,7 +248,17 @@ export const auditLogEn = {
     scope: 'Scope',
   },
   /** Recorded values shown in words; any other value is shown as it is. */
+  projectStatus: {
+    draft: 'Took a project back to draft',
+    active: 'Opened or reopened a project',
+    closed: 'Closed a project',
+    archived: 'Archived a project',
+  },
   values: {
+    draft: 'draft',
+    active: 'active',
+    closed: 'closed',
+    archived: 'archived',
     organisation: 'whole organisation',
     submitted: 'submitted',
     in_review: 'in review',
