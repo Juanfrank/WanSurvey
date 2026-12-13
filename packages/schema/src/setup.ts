@@ -89,4 +89,10 @@ export interface SetupStatus {
   ready: boolean;
   /** The first step that is not done, where the wizard opens (null when all are). */
   next: SetupStep | null;
+  /**
+   * What is still to do that does not stop fieldwork from opening, said before and after it
+   * opens: open cases nobody holds (left out when the project hands cases from a pool, or does
+   * not call nor visit), and web outreach prepared but not sent yet.
+   */
+  pending?: { unassigned: number; unsentWaves: number };
 }

@@ -103,7 +103,10 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await expect(languages).toContainText('es');
   await page.getByRole('combobox', { name: '+ Add a language…' }).selectOption('en');
   await expect(languages.getByRole('listitem')).toHaveCount(2);
-  await languages.getByRole('button', { name: /^Remove / }).last().click();
+  await languages
+    .getByRole('button', { name: /^Remove / })
+    .last()
+    .click();
   await expect(languages.getByRole('listitem')).toHaveCount(1);
   await page.getByLabel('Fieldwork starts').fill('2027-01-11');
   await page.getByLabel('Fieldwork ends').fill('2027-02-26');
@@ -241,9 +244,19 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await expect(page.getByText('Every required step is done: fieldwork can open.')).toBeVisible();
   await shot(page, 'setup-open');
   await page.getByRole('button', { name: 'Open fieldwork', exact: true }).click();
+  // Asked first: what starts, and what stays as it is.
+  const opening = page.getByRole('dialog', { name: /^Open fieldwork of / });
+  await expect(opening).toContainText('the call queue serves cases to interviewers');
+  await expect(opening).toContainText('the setup no longer changes them');
+  await opening.getByRole('button', { name: 'Open fieldwork', exact: true }).click();
   await expect(page.getByTestId('setup-opened')).toHaveText(
     'Fieldwork is open: the project is active.',
   );
+  await expect(
+    page
+      .getByTestId('setup-next-steps')
+      .getByRole('link', { name: 'Follow fieldwork on the project’s page' }),
+  ).toBeVisible();
   await expect(step(page, 'Open fieldwork')).toHaveAttribute('data-state', 'done');
 
   // The project is active: no banner on its page, and its status says so.

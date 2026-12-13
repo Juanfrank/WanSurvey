@@ -29,7 +29,7 @@ import {
   type QPanel,
   type QuestionnaireRow,
 } from '../designer/ProjectPages.js';
-import { localiseError, useNote } from '../i18n-messages.js';
+import { localiseError, modeLabel, useNote } from '../i18n-messages.js';
 import { useMe } from '../routes/AppLayout.js';
 import { PageHeader } from '../routes/PageHeader.js';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
@@ -46,6 +46,8 @@ import {
 import { queryKeys, useProject, useSaveMutation } from '../queries.js';
 import type { Project } from '../types/project.js';
 import { Dialog } from '../ui/Dialog.js';
+import { useConfirm } from '../ui/confirm.js';
+import { wordsLocale } from '../format.js';
 import {
   JumpContext,
   SaveTogether,
@@ -1168,8 +1170,50 @@ function OpenStep({
 }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
+  const confirm = useConfirm();
   const [error, setError] = useNote();
   const [message, setMessage] = useNote();
+  const modes = project.modesEnabled.length ? project.modesEnabled : [...MODES];
+  const pending = setup?.pending;
+  const startsOn = project.settings.fieldwork.startsOn;
+  // Today's day (UTC): enough to tell a start date still to come.
+  const today = new Date().toISOString().slice(0, 10);
+  /**
+   * Opening cannot be taken back from here: what starts, what stays as it is, and what is still
+   * to do without stopping it, are said first.
+   */
+  const ask = () => {
+    const starts = (['CATI', 'CAPI', 'CAWI', 'PAPI'] as const).filter((m) => modes.includes(m));
+    const later = [
+      pending?.unassigned ? t('wizard.open.pending.unassigned', { count: pending.unassigned }) : '',
+      pending?.unsentWaves
+        ? t('wizard.open.pending.unsentWaves', { count: pending.unsentWaves })
+        : '',
+      startsOn && startsOn > today
+        ? t('wizard.open.pending.startsLater', {
+            date: new Date(`${startsOn}T12:00:00Z`).toLocaleDateString(wordsLocale(i18n.language), {
+              dateStyle: 'long',
+              timeZone: 'UTC',
+            }),
+          })
+        : '',
+    ].filter(Boolean);
+    const list = (items: string[]) => items.map((x) => `• ${x}`).join('\n');
+    return confirm({
+      title: t('wizard.open.confirm.title', { name: project.name }),
+      message: [
+        t('wizard.open.confirm.starts'),
+        list(starts.map((m) => t(`wizard.open.confirm.mode.${m}`))),
+        t('wizard.open.confirm.fixed', {
+          timezone: project.timezone ?? 'UTC',
+          languages: project.languages.join(', '),
+          modes: modes.map((m) => modeLabel(t, m)).join(', '),
+        }),
+        ...(later.length ? [t('wizard.open.confirm.pending'), list(later)] : []),
+      ].join('\n\n'),
+      confirmLabel: t('wizard.open.button'),
+    });
+  };
   const open = useSaveMutation({
     mutationFn: () =>
       api<Project>(`/projects/${project.id}`, { method: 'PATCH', body: { status: 'active' } }),
@@ -1189,6 +1233,45 @@ function OpenStep({
           {message ||
             t('wizard.open.already', { status: t(`app.projectStatus.${project.status}`) })}
         </p>
+        {project.status === 'active' ? (
+          // What comes next, each one a click away.
+          <div className="flex flex-col gap-1" data-testid="setup-next-steps">
+            <h3 className="font-semibold">{t('wizard.open.next.title')}</h3>
+            <ul className="flex flex-col gap-1">
+              {pending?.unsentWaves ? (
+                <li>
+                  <button
+                    type="button"
+                    className="touch-link font-medium text-indigo-ink-700 underline"
+                    onClick={() => onGo('web')}
+                  >
+                    {t('wizard.open.next.send', { count: pending.unsentWaves })}
+                  </button>
+                </li>
+              ) : null}
+              {pending?.unassigned ? (
+                <li>
+                  <button
+                    type="button"
+                    className="touch-link font-medium text-indigo-ink-700 underline"
+                    onClick={() => onGo('assignment')}
+                  >
+                    {t('wizard.open.next.assign', { count: pending.unassigned })}
+                  </button>
+                </li>
+              ) : null}
+              <li>
+                <Link
+                  to="/projects/$projectId"
+                  params={{ projectId: project.id }}
+                  className="touch-link font-medium text-indigo-ink-700 underline"
+                >
+                  {t('wizard.open.next.follow')}
+                </Link>
+              </li>
+            </ul>
+          </div>
+        ) : null}
       </Card>
     );
   return (
@@ -1229,7 +1312,9 @@ function OpenStep({
           type="button"
           busy={open.isPending}
           disabled={!setup?.ready}
-          onClick={() => open.mutate()}
+          onClick={async () => {
+            if (await ask()) open.mutate();
+          }}
         >
           {t('wizard.open.button')}
         </Button>

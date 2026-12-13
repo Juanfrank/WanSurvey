@@ -67,6 +67,8 @@ export interface SetupFacts {
   /** Open cases (not finished nor withdrawn) that nobody holds. */
   unassigned: number;
   waves: number;
+  /** Waves prepared and not sent (or, links only, whose links are not made). */
+  unsentWaves: number;
   activeOpenLinks: number;
 }
 
@@ -245,6 +247,7 @@ export class ProjectsStore {
       cases: number;
       unassigned: number;
       waves: number;
+      unsentWaves: number;
       activeOpenLinks: number;
     }>`
       SELECT
@@ -252,6 +255,8 @@ export class ProjectsStore {
         (SELECT COUNT(*) FROM cases WHERE project_id = ${projectId}
           AND status IN ('fresh', 'assigned', 'in_progress') AND assigned_to IS NULL) AS unassigned,
         (SELECT COUNT(*) FROM waves WHERE project_id = ${projectId}) AS waves,
+        (SELECT COUNT(*) FROM waves WHERE project_id = ${projectId}
+          AND status = 'draft') AS unsentWaves,
         (SELECT COUNT(*) FROM open_links WHERE project_id = ${projectId}
           AND active = 1) AS activeOpenLinks`.execute(tx);
     const roles = await sql<
@@ -282,6 +287,7 @@ export class ProjectsStore {
       cases: Number(c.cases),
       unassigned: Number(c.unassigned),
       waves: Number(c.waves),
+      unsentWaves: Number(c.unsentWaves),
       activeOpenLinks: Number(c.activeOpenLinks),
     };
   }

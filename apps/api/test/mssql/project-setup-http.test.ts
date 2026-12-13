@@ -184,7 +184,7 @@ describe.skipIf(!configured)('SQL Server: project setup wizard', () => {
     s = await status(id);
     expect(stateOf(s)).toMatchObject({ settings: 'done', members: 'done', questionnaire: 'todo' });
     expect(missingOf(s, 'questionnaire')).toEqual(['modes']);
-    await createQuestionnaire(t.owner, tenant.id, id, { publish: true });
+    const everyMode = await createQuestionnaire(t.owner, tenant.id, id, { publish: true });
     // An enabled open link makes the web step.
     await sql`INSERT INTO open_links (id, tenant_id, project_id, questionnaire_id, slug)
       VALUES (${randomUUID()}, ${tenant.id}, ${id}, ${phoneOnly}, ${'ol' + randomUUID().slice(0, 8)})`.execute(
@@ -221,6 +221,18 @@ describe.skipIf(!configured)('SQL Server: project setup wizard', () => {
     s = (await post(pm, `/projects/${id}/setup/test/confirm`)).body as SetupStatus;
     expect(stateOf(s)).toMatchObject({ sample: 'done', assignment: 'skipped', test: 'done' });
     expect(s).toMatchObject({ ready: true, next: 'open' });
+    // What does not stop the opening is still said: a case nobody holds (skipping the step does
+    // not hand it out), and an outreach prepared but not sent.
+    expect(s.pending).toEqual({ unassigned: 1, unsentWaves: 0 });
+    await post(pm, `/projects/${id}/waves`, {
+      name: 'Ola 1',
+      questionnaireId: everyMode,
+      reminderDays: [],
+    }).expect(201);
+    expect((await status(id)).pending).toEqual({ unassigned: 1, unsentWaves: 1 });
+    // Cases handed out from a pool are not waiting for anyone.
+    await patch(pm, `/projects/${id}`, { settings: { assignmentMode: 'pool' } }).expect(200);
+    expect((await status(id)).pending).toEqual({ unassigned: 0, unsentWaves: 1 });
     const actions = await auditActions(t.owner, tenant.id);
     expect(actions).toEqual(
       expect.arrayContaining(['project.setup_skipped', 'project.setup_unconfirmed']),

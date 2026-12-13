@@ -180,7 +180,12 @@ sync of its interviews is refused, web invitations and reminders are not sent, i
 open links answer "not open yet", and paper data entry is refused. Each of these answers 409
 `PROJECT_NOT_OPEN` (ADR 0003). Handing cases out and preparing waves still work.
 
-The setup wizard (`GET /projects/:id/setup`) lists what is still missing. Opening the project
+The setup wizard (`GET /projects/:id/setup`) lists what is still missing, and in `pending` what
+is still to do without stopping the opening (open cases nobody holds, unless cases are handed out
+from a pool; outreach not sent). Its last step asks before opening: what starts in each of the
+project's modes, that the time zone, languages and modes stay as they are, and those pending
+items with a start date still to come; once open, it offers the next steps (send the outreach,
+assign the cases, follow fieldwork on the project's page). Opening the project
 (`PATCH /projects/:id` with `status: "active"`) waits until every required step is done (409
 `PROJECT_NOT_READY`, with the `missing` steps); someone with `projects.update` may open it anyway
 with `force: true`, and the activity log keeps the steps that were missing

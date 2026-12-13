@@ -31,6 +31,9 @@ import type { OrgTx, ProjectView, SetupFacts } from './org-repo.js';
  * - sample: `cases`; web: `wave_or_link`; assignment: `cases` (no cases yet) or `unassigned`;
  * - calling, devices, paper, test: `confirm`; open: `steps` (required steps missing) or
  *   `confirmation` (ready, waiting to be opened).
+ *
+ * `pending` is what does not stop the opening but is still to do: cases nobody holds (a step
+ * confirmed or skipped does not make them held) and outreach not sent.
  */
 
 type ProjectFacts = Pick<ProjectView, 'status' | 'modesEnabled' | 'settings'>;
@@ -152,7 +155,12 @@ export function computeSetup(
     open.state = 'todo';
     open.missing = [ready ? 'confirmation' : 'steps'];
   }
-  return { steps, ready, next: steps.find((x) => x.state === 'todo')?.step ?? null };
+  const pending = {
+    unassigned:
+      (uses('CATI') || uses('CAPI')) && s.assignmentMode !== 'pool' ? facts.unassigned : 0,
+    unsentWaves: uses('CAWI') ? facts.unsentWaves : 0,
+  };
+  return { steps, ready, next: steps.find((x) => x.state === 'todo')?.step ?? null, pending };
 }
 
 /** A web survey only: it may run on an open link alone, without a sample (ADR 0003). */

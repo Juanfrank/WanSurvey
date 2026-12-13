@@ -153,6 +153,38 @@ export const wizardEn = {
     button: 'Open fieldwork',
     opened: 'Fieldwork is open: the project is active.',
     already: 'The project is {{status}}: fieldwork is not a draft any more.',
+    confirm: {
+      title: 'Open fieldwork of {{name}}?',
+      starts: 'Opening it starts fieldwork:',
+      mode: {
+        CATI: 'the call queue serves cases to interviewers;',
+        CAPI: 'devices download their cases and send the interviews;',
+        CAWI: 'web links and the open link open the survey, and outreach can be sent;',
+        PAPI: 'paper forms can be keyed.',
+      },
+      fixed:
+        'These stay as they are: time zone {{timezone}}, languages {{languages}} and modes {{modes}}; the setup no longer changes them.',
+      pending: 'Still to do, without stopping the opening:',
+    },
+    pending: {
+      unassigned_one: '{{count}} case not assigned: nobody works on it until it is assigned.',
+      unassigned_other:
+        '{{count}} cases not assigned: nobody works on them until they are assigned.',
+      unsentWaves_one:
+        '{{count}} outreach not sent: no invitation goes out until “Send now” is pressed.',
+      unsentWaves_other:
+        '{{count}} outreach not sent: no invitation goes out until “Send now” is pressed.',
+      startsLater:
+        'The project’s dates start fieldwork on {{date}}; opened now, work can start today.',
+    },
+    next: {
+      title: 'Next steps',
+      send_one: 'Send the outreach ({{count}} not sent)',
+      send_other: 'Send the outreach ({{count}} not sent)',
+      assign_one: 'Assign the case not assigned',
+      assign_other: 'Assign the {{count}} cases not assigned',
+      follow: 'Follow fieldwork on the project’s page',
+    },
   },
   banner: {
     text_one: 'Setup: {{count}} step left before fieldwork opens.',

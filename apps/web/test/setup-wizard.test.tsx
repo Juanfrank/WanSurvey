@@ -235,15 +235,51 @@ describe('project setup wizard', () => {
     await screen.findByRole('heading', { level: 2, name: 'Test' });
   });
 
-  it('opens fieldwork when every required step is done', async () => {
+  it('opens fieldwork when every required step is done, once confirmed, and says what comes next', async () => {
     const user = userEvent.setup();
-    const setup = { ...statusAt(['CATI'], 'open'), ready: true };
-    const calls = mockFetch({ project: project(['CATI']), setup });
-    renderAt('/projects/p/setup');
+    const setup = {
+      ...statusAt(['CATI', 'CAWI'], 'open'),
+      ready: true,
+      pending: { unassigned: 4, unsentWaves: 1 },
+    };
+    const draft = project(['CATI', 'CAWI']);
+    draft.settings.fieldwork.startsOn = '2999-12-20';
+    const calls = mockFetch({ project: draft, setup });
+    renderAt(
+      '/projects/p/setup',
+      <>
+        <ProjectSetupPage />
+        <ConfirmHost />
+      </>,
+    );
     await screen.findByRole('heading', { level: 2, name: 'Open fieldwork' });
     await user.click(screen.getByRole('button', { name: 'Open fieldwork' }));
+    // What starts, what stays, and what is still to do without stopping it.
+    const ask = await screen.findByRole('dialog', { name: 'Open fieldwork of Household 2027?' });
+    expect(ask.textContent).toMatch(/the call queue serves cases/);
+    expect(ask.textContent).toMatch(/web links and the open link open the survey/);
+    expect(ask.textContent).not.toMatch(/devices download/);
+    expect(ask.textContent).toMatch(
+      /time zone America\/Lima, languages es and modes Phone.*, Web.*the setup no longer changes them/,
+    );
+    expect(ask.textContent).toMatch(/4 cases not assigned/);
+    expect(ask.textContent).toMatch(/1 outreach not sent/);
+    expect(ask.textContent).toMatch(/start fieldwork on December 20, 2999/);
+    await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Open fieldwork' }));
+    const again = await screen.findByRole('dialog', { name: 'Open fieldwork of Household 2027?' });
+    await user.click(within(again).getByRole('button', { name: 'Open fieldwork' }));
     await screen.findByText('Fieldwork is open: the project is active.');
     expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ status: 'active' });
+    // Next: send the outreach, assign the cases (both steps of the wizard), follow fieldwork.
+    const next = await screen.findByTestId('setup-next-steps');
+    expect(
+      within(next).getByRole('button', { name: 'Send the outreach (1 not sent)' }),
+    ).toBeTruthy();
+    await user.click(within(next).getByRole('button', { name: 'Assign the 4 cases not assigned' }));
+    await screen.findByRole('heading', { level: 2, name: 'Assignment' });
   });
 
   it('shows a step the person cannot do with its state and who can do it', async () => {
