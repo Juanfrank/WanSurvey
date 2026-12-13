@@ -63,7 +63,7 @@ describe('the exports page', () => {
   it('says files are deleted and when, and links the final disposition of each case', async () => {
     renderTab('project_manager');
     expect((await screen.findByTestId('exports-expiry')).textContent).toMatch(
-      /Each file is deleted a few days after it is made.*download it and keep it/,
+      /Files are deleted after a few days.*download them/,
     );
     expect(await screen.findByText(/^deleted on /)).toBeTruthy();
     const finals = screen.getByTestId('exports-dispositions');

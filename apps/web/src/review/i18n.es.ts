@@ -40,7 +40,7 @@ export const reviewEs: typeof reviewEn = {
     order: 'Orden',
     more_one: 'Mostrar {{n}} más ({{count}} restante)',
     more_other: 'Mostrar {{n}} más ({{count}} restantes)',
-    capped: 'Se listan las {{n}} primeras: acote la cola con los filtros para llegar al resto.',
+    capped: 'Se listan las {{n}} primeras; use los filtros para ver el resto.',
     personCount_one: '{{count}} entrevista',
     personCount_other: '{{count}} entrevistas',
     personFlagged_one: '{{count}} con alertas',
@@ -83,9 +83,9 @@ export const reviewEs: typeof reviewEn = {
     issues_other: '{{count}} preguntas con advertencias, notas, comentarios o cambios',
     onlyIssues: 'Mostrar solo esas',
     entriesDiffer_one:
-      'Las dos digitaciones del formulario en papel difieren en {{count}} respuesta. Resuélvala en “Diferencias de doble digitación” (formularios en papel) antes de aprobar.',
+      'Las dos digitaciones difieren en {{count}} respuesta. Resuélvala en “Diferencias de doble digitación” antes de aprobar.',
     entriesDiffer_other:
-      'Las dos digitaciones del formulario en papel difieren en {{count}} respuestas. Resuélvalas en “Diferencias de doble digitación” (formularios en papel) antes de aprobar.',
+      'Las dos digitaciones difieren en {{count}} respuestas. Resuélvalas en “Diferencias de doble digitación” antes de aprobar.',
     changes_one: '{{count}} cambio',
     changes_other: '{{count}} cambios',
     correction: 'Respuesta corregida: antes {{from}}, ahora {{to}} · {{by}}, {{date}}',
@@ -107,14 +107,11 @@ export const reviewEs: typeof reviewEn = {
     },
     reopenConfirm: '¿Reabrir esta entrevista aprobada? Vuelve a la cola de revisión.',
     returnTitle: 'Devolver al entrevistador',
-    returnHelp: 'Indique qué corregir; el entrevistador lo verá junto a la entrevista.',
+    returnHelp: 'Indique qué corregir; el entrevistador lo verá.',
     rejectTitle: 'Rechazar definitivamente',
-    rejectHelp:
-      'Se conserva para la auditoría pero no entra en los datos. Indique el motivo (obligatorio).',
-    rejectFinal:
-      'No se puede deshacer: la entrevista sale de los datos para siempre y el caso queda cerrado.',
-    rejectFinalReopens:
-      'No se puede deshacer: la entrevista sale de los datos para siempre. El caso vuelve al campo para entrevistarlo de nuevo.',
+    rejectHelp: 'Queda en la auditoría, fuera de los datos. Indique el motivo.',
+    rejectFinal: 'No se puede deshacer: sale de los datos y el caso queda cerrado.',
+    rejectFinalReopens: 'No se puede deshacer: sale de los datos. El caso vuelve al campo.',
     rejectButton: 'Rechazar definitivamente',
     done: 'Estado cambiado a {{status}}.',
     correctTitle: 'Corregir {{key}}',
@@ -123,10 +120,10 @@ export const reviewEs: typeof reviewEn = {
     corrected: 'Corregido. {{cleared}}',
     cleared: 'Respuestas quitadas por el nuevo recorrido: {{keys}}.',
     restored: 'Respuestas recuperadas: {{keys}}.',
-    keys: 'Teclas: A aprueba · D devuelve · ? las muestra. Rechazar no tiene tecla.',
+    keys: 'Teclas: A aprueba · D devuelve',
     keyOf: { approved: 'a', returned: 'd' },
     undo: 'Deshacer la aprobación',
-    undone: 'Aprobación deshecha: la entrevista vuelve a estar en revisión.',
+    undone: 'Aprobación deshecha: vuelve a revisión.',
     next: 'Siguiente en la cola →',
     queueEmpty: 'No quedan entrevistas por revisar en la cola.',
   },
@@ -173,15 +170,15 @@ export const reviewEs: typeof reviewEn = {
     sample: 'Muestra aleatoria a revisar (% de las entrevistas de cada entrevistador)',
     speeding: 'Demasiado rápida por debajo de (segundos por pregunta)',
     speedingMedian:
-      'Demasiado rápida: una completa por debajo de este % de la duración habitual (mediana de 20 o más completas de la misma versión y modo)',
-    sampleMin: 'Primeras entrevistas de cada entrevistador en la muestra de revisión (como mínimo)',
+      'Demasiado rápida: completa por debajo de este % de la duración mediana (de 20+ completas iguales)',
+    sampleMin: 'Primeras entrevistas de cada entrevistador siempre en la muestra',
     straight: 'Respuestas en línea desde (ítems con la misma respuesta)',
     shortPageShare:
-      'Respuestas rápidas: alertar cuando este % de las preguntas cronometradas se respondió en menos de un cuarto del tiempo habitual',
+      'Respuestas rápidas: % de preguntas respondidas en menos de ¼ del tiempo habitual',
     clusterMetres: 'Mismo lugar: entrevistas de un entrevistador dentro de estos metros',
     clusterMin: 'Mismo lugar: alertar desde esta cantidad de entrevistas',
     nearDuplicate:
-      'Casi duplicada: alertar cuando más de este % de las respuestas coincide con otra entrevista del mismo entrevistador',
+      'Casi duplicada: % de respuestas iguales a otra entrevista del mismo entrevistador',
     rejectReopens: 'Una entrevista rechazada devuelve su caso para entrevistarlo de nuevo',
   },
 };

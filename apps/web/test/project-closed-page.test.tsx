@@ -65,7 +65,7 @@ describe('a project the person can no longer open', () => {
       </QueryClientProvider>,
     );
     const note = await screen.findByTestId('project-unavailable');
-    expect(note.textContent).toMatch(/This project was closed: field roles .* no longer see it/);
+    expect(note.textContent).toMatch(/Project closed: field roles no longer see it/);
     expect(within(note).getByRole('link', { name: 'Back to Projects' }).getAttribute('href')).toBe(
       '/projects',
     );

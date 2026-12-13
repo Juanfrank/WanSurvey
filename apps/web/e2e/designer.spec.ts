@@ -320,7 +320,7 @@ test('a questionnaire takes its modes at creation (Q1)', async ({ page }) => {
 test('an empty questionnaire offers its first question', async ({ page }) => {
   await newQuestionnaire(page, 'First question');
   const start = page.getByTestId('designer-start');
-  await expect(start).toContainText('no questions yet');
+  await expect(start).toContainText('No questions yet');
   await start.getByRole('button', { name: '+ Add the first question' }).click();
   await expect(outlineItem(page, 'A1')).toBeVisible();
   await expect(page.getByLabel('Question wording (es)')).toBeVisible();
@@ -747,7 +747,7 @@ test('the routing map, outline arcs and nested condition builder on the househol
   // insertion that may come blank and the personal data shown before the notice is read.
   await outlineItem(page, 'A0_CONSENT_TEXT').click();
   const problems = page.getByTestId('item-problems');
-  await expect(problems).toContainText('may be blank for some cases');
+  await expect(problems).toContainText('may be blank');
   await expect(problems).toContainText('before the information notice');
   await problems.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await shot(page, 'v2-designer-item-problems', { fullPage: false });

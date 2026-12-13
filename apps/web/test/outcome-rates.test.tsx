@@ -56,12 +56,10 @@ describe('the outcome rates', () => {
     expect(seen[0]).toContain('/projects/p1/metrics/outcomes');
     // Each rate says what it is, not only its acronym.
     expect(within(rr1).getByRole('rowheader').textContent).toBe(
-      'RR1Response: completes ÷ (eligible + unknown eligibility)',
+      'RR1Response: completes ÷ (eligible + unknown)',
     );
-    expect(screen.getByTestId('outcomes').textContent).toContain(
-      '10 cases, 2 still open (counted provisionally).',
-    );
-    expect(screen.getByTestId('outcomes').textContent).toContain('open link have no case');
+    expect(screen.getByTestId('outcomes').textContent).toContain('10 cases, 2 open (provisional).');
+    expect(screen.getByTestId('outcomes').textContent).toContain('open link are not included');
     const cells = within(rr1).getAllByRole('cell');
     expect(cells).toHaveLength(2);
     expect(cells[0]!.textContent).toMatch(/50/);
@@ -84,8 +82,8 @@ describe('the outcome rates in Spanish', () => {
           count: 5,
           open: i18next.t('analysis.outcomes.open', { count: open }),
         });
-      expect(t(1)).toBe('5 casos, 1 aún abierto (contado de forma provisional).');
-      expect(t(3)).toBe('5 casos, 3 aún abiertos (contados de forma provisional).');
+      expect(t(1)).toBe('5 casos, 1 abierto (provisional).');
+      expect(t(3)).toBe('5 casos, 3 abiertos (provisional).');
     } finally {
       await i18next.changeLanguage('en');
     }

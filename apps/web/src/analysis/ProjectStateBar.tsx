@@ -16,7 +16,8 @@ const TONE: Record<State, Tone> = {
 
 /**
  * The project's state under its title, on every tab: its name (Draft, In the field, Closed,
- * Archived), what it means in one line and, for whoever runs the project, where to change it.
+ * Archived), what it means in one line (not for In the field: the label says it) and, for
+ * whoever runs the project, where to change it.
  * Before this the page looked the same before and after fieldwork opened, and after it closed:
  * only Settings → Project status said which it was. A draft's next step (finish the setup, open
  * fieldwork) is the setup banner under this line.
@@ -36,11 +37,14 @@ export function ProjectStateBar({ project, manage }: { project: Project; manage:
       <Badge tone={TONE[state]} dot={state === 'active'}>
         {t(`analysis.state.name.${state}`)}
       </Badge>
-      <span>
-        {closedOn && (state === 'closed' || state === 'archived')
-          ? t(`analysis.state.meaningOn.${state}`, { date: closedOn })
-          : t(`analysis.state.meaning.${state}`)}
-      </span>
+      {/* "In the field" needs no gloss; the other states say what they mean for the work. */}
+      {state === 'active' ? null : (
+        <span>
+          {closedOn && (state === 'closed' || state === 'archived')
+            ? t(`analysis.state.meaningOn.${state}`, { date: closedOn })
+            : t(`analysis.state.meaning.${state}`)}
+        </span>
+      )}
       {/* Closing, reopening and archiving ask first and list what changes: in the settings. */}
       {manage && (state === 'closed' || state === 'archived') ? (
         <Link

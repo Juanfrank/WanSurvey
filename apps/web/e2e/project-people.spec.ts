@@ -26,7 +26,7 @@ test('the project manager gives someone a role in the project, from the project'
   await expect(dialog.getByText('Nobody matches the search.')).toBeVisible();
   await expect(dialog.getByRole('link', { name: /Invite someone new/ })).toHaveCount(0);
   await expect(dialog.getByTestId('ask-to-invite')).toContainText(
-    'Only an administrator of the organisation can invite someone new',
+    'Ask an administrator to invite them',
   );
   await expect(dialog.getByRole('link', { name: /^Write to / }).first()).toHaveAttribute(
     'href',

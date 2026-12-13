@@ -15,6 +15,7 @@ import { api, apiFull } from '../api.js';
 import { dateTime } from '../format.js';
 import { useCan } from '../ui/useCan.js';
 import { useNote } from '../i18n-messages.js';
+import { InfoTip } from '../cases/samplingControls.js';
 import { deviceId, keepOnDevice, type InterviewPayload } from '../interview/useInterview.js';
 import { useMe } from '../routes/AppLayout.js';
 import { currentGoal } from '../routes/HomePage.js';
@@ -661,13 +662,19 @@ export function CallsTab({
             </Fold>
           </form>
         ) : null}
-        {/* The keys, as a footnote: the screen opens with the case, not with a line of help.
+        {/* The keys, behind an (i): the screen opens with the case, not with a line of help.
             A touch screen has no keys: not shown there (a local rule until R8's common one). */}
         <p
           className="text-xs text-slate-600 [@media(hover:none)]:hidden pointer-coarse:hidden"
           data-testid="calls-keys"
         >
-          {t('cati.shortcuts')}
+          {t('cati.keysLabel')}
+          <InfoTip
+            id="cati-keys"
+            term={t('cati.keysLabel')}
+            text={t('cati.shortcuts')}
+            align="start"
+          />
         </p>
       </section>
     </div>

@@ -87,7 +87,7 @@ describe('published versions', () => {
       screen.getByRole('menuitem', { name: 'Restore the draft from this version…' }),
     );
     const ask = await screen.findByRole('dialog', { name: 'Restore the draft from version 1?' });
-    expect(ask.textContent).toMatch(/edits not yet published are replaced/);
+    expect(ask.textContent).toMatch(/Unpublished edits are replaced/);
     expect(onRestore).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Restore the draft' }));
     await waitFor(() => expect(onRestore).toHaveBeenCalledWith(v1, 1));

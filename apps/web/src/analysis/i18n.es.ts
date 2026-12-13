@@ -6,8 +6,7 @@ export const analysisEs: typeof analysisEn = {
     target: 'Total del proyecto: entrevistas completas a lograr (en el tablero)',
     startsOn: 'Inicio del trabajo de campo',
     endsOn: 'Fin del trabajo de campo',
-    planHelp:
-      'Con la meta y ambas fechas, el tablero muestra las completas que correspondían a hoy, las necesarias por día y cuándo terminaría el campo al ritmo actual. Las metas por persona o del equipo se fijan abajo; su estado también se ve en el tablero.',
+    planHelp: 'Con la meta y las fechas, el tablero muestra el ritmo y el término estimado.',
   },
   dispositionLabels: {
     COMPLETE: 'Completa',
@@ -37,7 +36,7 @@ export const analysisEs: typeof analysisEn = {
   modes: { CATI: 'Teléfono', CAPI: 'Presencial', CAWI: 'Web', PAPI: 'Papel' },
   live: {
     title: 'Campo en vivo',
-    titleDraft: 'Vista previa del tablero: el trabajo de campo aún no está abierto',
+    titleDraft: 'Vista previa del tablero',
     titleEnded: 'Campo terminado',
     connected: 'En vivo',
     reconnecting: 'Reconectando…',
@@ -99,8 +98,7 @@ export const analysisEs: typeof analysisEn = {
     quotaExpected: '{{count}} correspondían a hoy',
     quotaBar: 'Avance hacia la meta',
     quotaLine: '{{count}} de {{aim}} ({{pct}}) · faltan {{missing}} · máximo {{max}}',
-    quotaHelp:
-      'Meta: la de la celda o, si no tiene, su máximo. Primero las celdas en riesgo; una celda casi llena es el momento de dejar de enviar casos que caen en ella.',
+    quotaHelp: 'Meta: la de la celda o, si no tiene, su máximo. Primero las celdas en riesgo.',
     quotaStates: {
       behind: 'Atrasada',
       near_full: 'Casi llena',
@@ -124,9 +122,8 @@ export const analysisEs: typeof analysisEn = {
   goals: {
     title: 'Metas',
     list: 'Metas fijadas',
-    manageLead:
-      'Metas parciales, además del total del proyecto: para una persona o el equipo, entre dos fechas o por día, semana o mes.',
-    help: 'Encuestas completas a lograr entre dos fechas, una vez para todo el período o cada día, día hábil, semana o mes; para una persona o para todo el equipo. Cuentan las entrevistas completas enviadas (no las rechazadas); el ritmo indica cuántas correspondían a hoy.',
+    manageLead: 'Metas parciales por persona o del equipo, además del total del proyecto.',
+    help: 'Completas a lograr entre dos fechas, una vez o por día, día hábil, semana o mes. Cuentan las entrevistas completas enviadas, salvo las rechazadas.',
     progressHelp: 'Avance de las metas; se fijan en Ajustes del proyecto → Metas.',
     progressHelpLead: 'Avance de las metas; se fijan en',
     progressHelpLink: 'Ajustes del proyecto → Metas',
@@ -177,13 +174,11 @@ export const analysisEs: typeof analysisEn = {
   },
   retention: {
     title: 'Conservación de datos personales',
-    days_one:
-      'Los datos personales se conservan {{count}} día después de que un caso termina o se retira.',
-    days_other:
-      'Los datos personales se conservan {{count}} días después de que un caso termina o se retira.',
-    then: 'Al vencer, en el proceso de cada noche, el caso pierde sus campos personales de la muestra, contactos, respuestas personales, notas y correos; el resto de sus respuestas se conserva para los resultados.',
+    days_one: '{{count}} día después de que un caso termina o se retira.',
+    days_other: '{{count}} días después de que un caso termina o se retira.',
+    then: 'Luego se borran esa noche; las respuestas no personales se conservan.',
     none: 'Este proyecto conserva los datos personales sin plazo.',
-    noneHelp: 'Fije un plazo para que los casos terminados pierdan sus datos personales.',
+    noneHelp: 'Fije un plazo para borrarlos.',
     tonight_one: 'Esta noche vence el plazo de {{count}} caso.',
     tonight_other: 'Esta noche vence el plazo de {{count}} casos.',
     tonightMore_one:
@@ -201,17 +196,13 @@ export const analysisEs: typeof analysisEn = {
       archived: 'Archivado',
     },
     meaning: {
-      draft: 'El trabajo de campo aún no está abierto: nadie puede hacer entrevistas todavía.',
-      active: 'El trabajo de campo está abierto: se están haciendo entrevistas.',
-      closed:
-        'El trabajo de campo terminó: ya no se hacen entrevistas; los datos siguen disponibles para analizar y exportar.',
-      archived:
-        'El trabajo de campo terminó y el proyecto salió del menú; los datos siguen disponibles.',
+      draft: 'Aún no se pueden hacer entrevistas.',
+      closed: 'Sin entrevistas; los datos siguen disponibles.',
+      archived: 'Fuera del menú; los datos siguen disponibles.',
     },
     meaningOn: {
-      closed:
-        'Cerrado el {{date}}: ya no se hacen entrevistas; los datos siguen disponibles para analizar y exportar.',
-      archived: 'Cerrado el {{date}} y archivado: salió del menú; los datos siguen disponibles.',
+      closed: 'Cerrado el {{date}}; los datos siguen disponibles.',
+      archived: 'Cerrado el {{date}}, fuera del menú; los datos siguen disponibles.',
     },
     action: {
       closed: 'Reabrir o archivar',
@@ -220,7 +211,7 @@ export const analysisEs: typeof analysisEn = {
   },
   lifecycle: {
     title: 'Estado del proyecto',
-    help: 'Un proyecto empieza como borrador, está activo durante el campo, se cierra al terminar el campo y se archiva cuando ya nadie lo necesita. Los proyectos archivados salen del menú. Cada cambio queda en la auditoría.',
+    help: 'Borrador → activo durante el campo → cerrado → archivado (fuera del menú). Cada cambio queda en la auditoría.',
     current: 'Estado actual: {{status}}',
     states: {
       draft: 'Borrador: en preparación',
@@ -238,11 +229,11 @@ export const analysisEs: typeof analysisEn = {
     },
     confirm: {
       close:
-        '¿Cerrar {{name}}? Se detiene el trabajo de campo, los enlaces web dejan de abrir la encuesta y los roles de campo dejan de ver el proyecto (al reabrir lo recuperan).',
+        '¿Cerrar {{name}}? Se detiene el campo, los enlaces web dejan de abrir la encuesta y los roles de campo dejan de ver el proyecto hasta reabrirlo.',
       archive: '¿Archivar {{name}}? Sale del menú de todos.',
     },
     checklist: 'Antes de cerrar',
-    checklistHelp: 'Lo que sigue abierto en el proyecto. No impide el cambio; sirve para revisar.',
+    checklistHelp: 'Para revisar; no impide el cambio.',
     openCases_one: '{{count}} caso sigue abierto (nuevo, asignado o en curso)',
     openCases_other: '{{count}} casos siguen abiertos (nuevos, asignados o en curso)',
     openInterviews_one: '{{count}} entrevista iniciada o devuelta, sin enviar',
@@ -264,71 +255,63 @@ export const analysisEs: typeof analysisEn = {
     changedReopened_other:
       'Estado cambiado a «{{status}}»; se reabrieron {{count}} casos que había cerrado el cierre.',
     casesToClose_one:
-      'Al cerrar, {{count}} caso pendiente se cierra con el resultado que ya tenga registrado (por ejemplo, un rechazo) o, si no tiene ninguno, como «Trabajo de campo cerrado»; las tasas de resultados dejan de ser provisionales',
+      'Al cerrar, {{count}} caso pendiente se cierra con su resultado registrado o como «Trabajo de campo cerrado»',
     casesToClose_other:
-      'Al cerrar, {{count}} casos pendientes se cierran con el resultado que ya tengan registrado (por ejemplo, un rechazo) o, si no tienen ninguno, como «Trabajo de campo cerrado»; las tasas de resultados dejan de ser provisionales',
+      'Al cerrar, {{count}} casos pendientes se cierran con su resultado registrado o como «Trabajo de campo cerrado»',
     casesKeptOpen_one:
-      '{{count}} caso sigue abierto porque está en un dispositivo o tiene una entrevista en curso: se cierra cuando esa entrevista se envíe',
+      '{{count}} caso en un dispositivo o en curso sigue abierto hasta que se envíe su entrevista',
     casesKeptOpen_other:
-      '{{count}} casos siguen abiertos porque están en dispositivos o tienen entrevistas en curso: se cierran cuando esas entrevistas se envíen',
+      '{{count}} casos en dispositivos o en curso siguen abiertos hasta que se envíen sus entrevistas',
     casesClosedByClosing_one:
-      'El cierre del proyecto cerró {{count}} caso pendiente: si reabre el proyecto, vuelve a abrirse para quien lo tenía',
+      'El cierre cerró {{count}} caso pendiente; si reabre, vuelve a quien lo tenía',
     casesClosedByClosing_other:
-      'El cierre del proyecto cerró {{count}} casos pendientes: si reabre el proyecto, vuelven a abrirse para quienes los tenían',
+      'El cierre cerró {{count}} casos pendientes; si reabre, vuelven a quienes los tenían',
     pendingReviewClosing:
-      'Termínelas antes de cerrar: después del cierre, revisores y supervisores dejan de ver el proyecto y las entrevistas quedan en espera (sin aprobar); solo un administrador podrá revisarlas, o tendrá que reabrir el proyecto',
+      'Termínelas antes: después del cierre solo un administrador podrá revisarlas (o habrá que reabrir)',
     pendingReviewClosed:
-      'Revisores y supervisores no ven un proyecto cerrado: un administrador aún puede revisarlas, o puede reabrir el proyecto para que ellos lo hagan',
+      'Con el proyecto cerrado solo un administrador puede revisarlas (o reabra el proyecto)',
     reviewQueue: 'Abrir la cola de revisión',
-    exportsExpire:
-      'Su archivo se borra el {{date}}: descárguelo y guárdelo antes, o haga una nueva',
+    exportsExpire: 'Su archivo se borra el {{date}}: descárguelo antes',
     exportsLink: 'Ir a Exportar',
     archiveExports:
-      'El archivo de la última exportación se borra el {{date}}: descárguelo y guárdelo antes de archivar.',
+      'El archivo de la última exportación se borra el {{date}}: descárguelo antes de archivar.',
     casesOnDevices_one:
-      '{{count}} caso está en el dispositivo de un encuestador: lo hecho en él antes del cierre se recibe igual cuando el dispositivo sincronice',
+      '{{count}} caso está en un dispositivo: lo hecho antes del cierre se recibe al sincronizar',
     casesOnDevices_other:
-      '{{count}} casos están en dispositivos de encuestadores: lo hecho en ellos antes del cierre se recibe igual cuando los dispositivos sincronicen',
-    fieldPeople_one:
-      '{{count}} persona con un rol de campo (encuestador, supervisor, revisor) deja de ver el proyecto',
-    fieldPeople_other:
-      '{{count}} personas con roles de campo (encuestadores, supervisores, revisores) dejan de ver el proyecto',
+      '{{count}} casos están en dispositivos: lo hecho antes del cierre se recibe al sincronizar',
+    fieldPeople_one: '{{count}} persona con un rol de campo deja de ver el proyecto',
+    fieldPeople_other: '{{count}} personas con roles de campo dejan de ver el proyecto',
     draftEffects: {
       title: '¿Volver {{name}} a borrador?',
-      stops: 'El trabajo de campo se detiene de inmediato, como al cerrar:',
-      field:
-        'no se inician ni se envían entrevistas: la cola de llamadas no entrega casos, los dispositivos no descargan casos y lo que envíen no se recibe;',
-      web: 'los enlaces de la encuesta web y el enlace abierto responden que la encuesta todavía no está abierta, y no salen invitaciones ni recordatorios;',
-      paper: 'se detiene la digitación de formularios en papel.',
+      stops: 'El trabajo de campo se detiene de inmediato:',
+      field: 'no se inician ni se reciben entrevistas, y los dispositivos no descargan casos;',
+      web: 'la encuesta web y el enlace abierto no abren, y no salen invitaciones;',
+      paper: 'se detiene la digitación en papel.',
       openInterviews_one:
-        'Ahora hay {{count}} entrevista iniciada o devuelta: no se podrá guardar ni enviar hasta abrir de nuevo el campo.',
+        '{{count}} entrevista iniciada o devuelta no se podrá guardar ni enviar hasta reabrir el campo.',
       openInterviews_other:
-        'Ahora hay {{count}} entrevistas iniciadas o devueltas: no se podrán guardar ni enviar hasta abrir de nuevo el campo.',
+        '{{count}} entrevistas iniciadas o devueltas no se podrán guardar ni enviar hasta reabrir el campo.',
       casesOnDevices_one:
-        '{{count}} caso está en el dispositivo de un encuestador: lo hecho en él no se recibe mientras el proyecto sea borrador.',
+        '{{count}} caso en un dispositivo: lo hecho en él no se recibe mientras sea borrador.',
       casesOnDevices_other:
-        '{{count}} casos están en dispositivos de encuestadores: lo hecho en ellos no se recibe mientras el proyecto sea borrador.',
+        '{{count}} casos en dispositivos: lo hecho en ellos no se recibe mientras sea borrador.',
       stays:
-        'Las entrevistas ya recibidas se conservan y nadie pierde el acceso. Para seguir, hay que abrir el trabajo de campo de nuevo, con los pasos de la configuración listos.',
+        'Las entrevistas recibidas y los accesos se conservan. Para seguir, abra de nuevo el trabajo de campo.',
     },
     effects: {
       title: 'Qué pasa al cerrar',
-      fieldwork:
-        'Se detiene el trabajo de campo: no se inician ni se envían más entrevistas (presenciales, telefónicas o en papel) y no se asignan ni se toman casos.',
+      fieldwork: 'No se inician ni se envían entrevistas, ni se asignan o toman casos.',
       cases:
-        'Los casos pendientes se cierran con su resultado definitivo; los que están en un dispositivo o en una entrevista en curso siguen abiertos hasta que se envíe. Al reabrir el proyecto, los casos que cerró el cierre vuelven a abrirse.',
-      web: 'Los enlaces de la encuesta web dejan de abrirla: quien responde ve que está cerrada. No salen más invitaciones ni recordatorios.',
-      access:
-        'Los roles de campo dejan de ver el proyecto. Sus roles se conservan: si se reabre el proyecto, recuperan el acceso con sus casos como estaban.',
+        'Los casos pendientes se cierran (los de dispositivos o en curso, al enviarse); reabrir los vuelve a abrir.',
+      web: 'Los enlaces web muestran la encuesta cerrada y no salen invitaciones.',
+      access: 'Los roles de campo dejan de ver el proyecto hasta que se reabra.',
       devices:
-        'Los dispositivos envían lo hecho antes del cierre y luego borran los casos y respuestas del proyecto; lo que no se pueda enviar se queda en el dispositivo.',
+        'Los dispositivos envían lo pendiente y borran el proyecto; lo que no puedan enviar se queda.',
       stays:
-        'Quien administra el proyecto, los administradores y los clientes de solo lectura conservan el acceso, para análisis y exportaciones.',
+        'Quien administra el proyecto, los administradores y los clientes conservan el acceso.',
     },
-    closedSince:
-      'Cerrado el {{date}}. El trabajo de campo terminó y los roles de campo no ven el proyecto.',
-    reopenHelp:
-      'Reabrir vuelve a abrir el trabajo de campo y devuelve el acceso a los roles de campo, con sus casos y asignaciones como estaban.',
+    closedSince: 'Cerrado el {{date}}. Los roles de campo no ven el proyecto.',
+    reopenHelp: 'Reabrir abre el campo y los roles de campo recuperan el acceso y sus casos.',
   },
   metrics: {
     title: 'Métricas de encuestadores',
@@ -344,13 +327,12 @@ export const analysisEs: typeof analysisEn = {
     openQueue: 'Abrir las entrevistas de {{name}} en la cola de revisión',
     interviewer: 'Encuestador',
     none: 'No hay entrevistas en este periodo.',
-    outlierTipHigh: '{{name}}: {{value}}, muy por encima de la mediana del equipo ({{median}}).',
-    outlierTipLow: '{{name}}: {{value}}, muy por debajo de la mediana del equipo ({{median}}).',
-    outlierCheck:
-      'Puede indicar un problema de calidad: revise las entrevistas de esta persona en Revisión.',
-    outlierFine: 'Es inusual, pero no indica un problema por sí mismo.',
+    outlierTipHigh: 'Muy alto (equipo: {{median}})',
+    outlierTipLow: 'Muy bajo (equipo: {{median}})',
+    outlierCheck: 'Revise sus entrevistas',
+    outlierFine: 'Inusual, no indica un problema',
     outlierNote:
-      '▲ y ▼ marcan valores muy alejados del resto del equipo (bastante más allá de la variación habitual alrededor de la mediana). Ámbar: conviene revisar las entrevistas de esa persona en Revisión; gris: inusual, pero no es un problema por sí mismo. Pase el puntero sobre un valor para ver el detalle.',
+      '▲ ▼: valores muy alejados de la mediana del equipo. Ámbar: revise sus entrevistas; gris: solo inusual.',
     keys: {
       completes: 'Completas',
       perHour: 'Por hora activa',
@@ -376,37 +358,35 @@ export const analysisEs: typeof analysisEn = {
   },
   outcomes: {
     title: 'Tasas de resultado (AAPOR)',
-    help: 'Tasas de respuesta, cooperación, rechazo y contacto de las Standard Definitions de AAPOR (2023), a partir de la disposición final de cada caso (los casos retirados quedan fuera). Los casos aún abiertos cuentan con la disposición que les darían sus llamadas y entrevistas si se cerraran hoy. RR3, RR4, REF2 y CON2 cuentan los casos de elegibilidad desconocida según e. La tabla para descargar tiene una fila por caso.',
+    help: 'Standard Definitions de AAPOR (2023), según la disposición final de cada caso; sin los retirados. Los abiertos cuentan como si se cerraran hoy. RR3, RR4, REF2 y CON2 usan e para los de elegibilidad desconocida.',
     none: 'Todavía no hay casos.',
     cases_one: '{{count}} caso, {{open}}.',
     cases_other: '{{count}} casos, {{open}}.',
-    open_one: '{{count}} aún abierto (contado de forma provisional)',
-    open_other: '{{count}} aún abiertos (contados de forma provisional)',
-    openLink:
-      'Las respuestas por el enlace abierto no tienen caso, así que no entran en estas tasas.',
+    open_one: '{{count}} abierto (provisional)',
+    open_other: '{{count}} abiertos (provisional)',
+    openLink: 'No incluye las respuestas por el enlace abierto.',
     eUnknown: 'e: aún no se conoce (ningún caso resuelto).',
     e: {
-      declared: 'e = {{e}}, declarada en la configuración del proyecto.',
-      resolved_proportion:
-        'e = {{e}}, la proporción de elegibles entre los casos cuya elegibilidad se conoce.',
+      declared: 'e = {{e}} (fijada en el proyecto).',
+      resolved_proportion: 'e = {{e}} (elegibles entre los casos de elegibilidad conocida).',
     },
     names: {
-      rr1: 'Respuesta: completas ÷ (elegibles + elegibilidad desconocida)',
-      rr2: 'Respuesta: completas y parciales ÷ (elegibles + elegibilidad desconocida)',
-      rr3: 'Respuesta: completas ÷ (elegibles + la parte e de los de elegibilidad desconocida)',
-      rr4: 'Respuesta: completas y parciales ÷ (elegibles + la parte e de los desconocidos)',
+      rr1: 'Respuesta: completas ÷ (elegibles + desconocidos)',
+      rr2: 'Respuesta: completas y parciales ÷ (elegibles + desconocidos)',
+      rr3: 'Respuesta: completas ÷ (elegibles + e × desconocidos)',
+      rr4: 'Respuesta: completas y parciales ÷ (elegibles + e × desconocidos)',
       rr5: 'Respuesta: completas ÷ elegibles',
       rr6: 'Respuesta: completas y parciales ÷ elegibles',
-      coop1: 'Cooperación: completas ÷ casos contactados y elegibles',
-      coop2: 'Cooperación: completas y parciales ÷ casos contactados y elegibles',
+      coop1: 'Cooperación: completas ÷ elegibles contactados',
+      coop2: 'Cooperación: completas y parciales ÷ elegibles contactados',
       coop3: 'Cooperación: completas ÷ (completas, parciales y rechazos)',
       coop4: 'Cooperación: completas y parciales ÷ (completas, parciales y rechazos)',
-      ref1: 'Rechazo: rechazos ÷ (elegibles + elegibilidad desconocida)',
-      ref2: 'Rechazo: rechazos ÷ (elegibles + la parte e de los desconocidos)',
+      ref1: 'Rechazo: rechazos ÷ (elegibles + desconocidos)',
+      ref2: 'Rechazo: rechazos ÷ (elegibles + e × desconocidos)',
       ref3: 'Rechazo: rechazos ÷ elegibles',
-      con1: 'Contacto: casos contactados ÷ (elegibles + elegibilidad desconocida)',
-      con2: 'Contacto: casos contactados ÷ (elegibles + la parte e de los desconocidos)',
-      con3: 'Contacto: casos contactados ÷ elegibles',
+      con1: 'Contacto: contactados ÷ (elegibles + desconocidos)',
+      con2: 'Contacto: contactados ÷ (elegibles + e × desconocidos)',
+      con3: 'Contacto: contactados ÷ elegibles',
     },
     rate: 'Tasa',
     project: 'Proyecto',
@@ -423,9 +403,9 @@ export const analysisEs: typeof analysisEn = {
     n_one: '{{count}} entrevista completa',
     n_other: '{{count}} entrevistas completas',
     onlyApproved: 'solo aprobadas',
-    unreviewed_one: 'Incluye {{count}} entrevista aún no aprobada ({{pct}}).',
-    unreviewed_other: 'Incluye {{count}} entrevistas aún no aprobadas ({{pct}}).',
-    unreviewedHelp: 'Las cifras pueden cambiar tras la revisión; publique solo las aprobadas.',
+    unreviewed_one: '{{count}} entrevista sin aprobar ({{pct}}).',
+    unreviewed_other: '{{count}} entrevistas sin aprobar ({{pct}}).',
+    unreviewedHelp: 'Las cifras pueden cambiar.',
     showApproved: 'Ver solo aprobadas',
     computed: 'Calculada',
     base: 'Base: {{count}}',
@@ -448,8 +428,7 @@ export const analysisEs: typeof analysisEn = {
     specialsN_other: '{{count}} no sabe / no responde',
     blankN_one: '{{count}} sin dato (no se preguntó u omitida)',
     blankN_other: '{{count}} sin dato (no se preguntó u omitidas)',
-    rounding:
-      'Los porcentajes son sobre las respuestas válidas y están redondeados: pueden no sumar exactamente 100 %.',
+    rounding: 'Porcentajes sobre respuestas válidas, redondeados.',
     noneWritten: 'Aún no hay respuestas escritas.',
     crosstab: 'Tabla cruzada',
     rows: 'Filas',
@@ -467,21 +446,20 @@ export const analysisEs: typeof analysisEn = {
     downloadCsv: 'Descargar CSV',
     downloadXlsx: 'Descargar Excel',
     crosstabSheet: 'Tabla cruzada',
-    lowBase: '* Base de menos de {{n}} entrevistas: lea estos porcentajes con cautela.',
+    lowBase: '* Base menor que {{n}}: lea con cautela.',
     chi2: 'Chi cuadrado = {{stat}}, gl = {{df}}, p = {{p}}:',
     significant: 'la diferencia es significativa al 95 %.',
     notSignificant: 'no hay diferencia significativa al 95 %.',
-    chi2Sparse:
-      'Muchas celdas son pequeñas (frecuencia esperada menor que 5): tome la prueba como orientación.',
+    chi2Sparse: 'Celdas pequeñas: tómelo como orientación.',
     openSummary: 'Abrir el resumen imprimible',
     moreTools: 'Más herramientas de los resultados',
     noData: 'Aún no hay entrevistas completas.',
     share: {
       url: 'Dirección del enlace',
       title: 'Enlaces para clientes',
-      help: 'Un enlace abre un resumen de solo lectura del proyecto, sin iniciar sesión. Revóquelo para terminar el acceso.',
+      help: 'Abren un resumen de solo lectura, sin iniciar sesión.',
       create: 'Crear un enlace',
-      days: 'Válido por (días, como máximo 90)',
+      days: 'Válido por (días, máx. 90)',
       forever: 'hasta revocarlo',
       copy: 'Copiar',
       copied: 'Copiado',
@@ -523,7 +501,7 @@ export const analysisEs: typeof analysisEn = {
       sql: 'Consulta SQL',
     },
     sqlHint:
-      'Un archivo .sql con una consulta por hoja de la exportación a Excel: ejecutada sobre el modelo de análisis (las tablas y vistas bi_), da las mismas columnas y celdas con estas opciones y filtros. El modelo se actualiza cada hora.',
+      'Una consulta por hoja del Excel, sobre el modelo de análisis (tablas bi_, actualizadas cada hora).',
     labels: 'Respuestas codificadas como',
     labelOptions: { codes: 'códigos', labels: 'etiquetas' },
     rosters: 'Listas (rosters)',
@@ -531,7 +509,7 @@ export const analysisEs: typeof analysisEn = {
     paradata: 'Incluir paradatos (retrocesos, notas, pausas, alertas)',
     personalData: 'Respuestas marcadas como personales (nombres, teléfonos…)',
     personalOptions: { exclude: 'excluirlas', include: 'incluirlas' },
-    personalLeftOut: 'Las respuestas marcadas como personales quedan fuera del archivo.',
+    personalLeftOut: 'Sin las respuestas personales.',
     params: 'Opciones',
     withParadata: 'con paradatos',
     onlyApproved: 'solo aprobadas',
@@ -539,24 +517,21 @@ export const analysisEs: typeof analysisEn = {
     noPersonal: 'sin datos personales',
     withCodebook: 'libro de códigos',
     withCodebookZip: 'libro de códigos (ZIP)',
-    codebookZip:
-      'Añadir el libro de códigos (variables y valores codificados, en CSV) en un ZIP con los datos',
+    codebookZip: 'Añadir el libro de códigos (CSV) en un ZIP',
     until: 'se borra el {{date}}',
-    expiryNote:
-      'Cada archivo se borra unos días después de hacerse (la fecha está en la columna «Archivo»), porque puede contener datos personales: descárguelo y guárdelo antes, o expórtelo de nuevo.',
-    dispositionsNote: '¿Busca el resultado final de cada caso (su disposición AAPOR)?',
+    expiryNote: 'Los archivos se borran a los pocos días (fecha en «Archivo»): descárguelos antes.',
+    dispositionsNote: '¿Busca la disposición final de cada caso?',
     downloaded_one: 'Descargada {{count}} vez; la última por {{by}}, {{date}}',
     downloaded_other: 'Descargada {{count}} veces; la última por {{by}}, {{date}}',
     repeat: 'Repetir esta exportación',
     request: 'Exportar',
-    requested: 'Exportación solicitada. Aparecerá en la lista cuando esté lista.',
-    tooOften:
-      'Demasiadas solicitudes en poco tiempo (las exportaciones están limitadas a unas pocas por minuto). Espere un minuto e inténtelo de nuevo.',
+    requested: 'Exportación solicitada.',
+    tooOften: 'Demasiadas solicitudes. Espere un minuto e inténtelo de nuevo.',
     list: 'Exportaciones',
     none: 'Aún no hay exportaciones.',
     when: 'Solicitada',
     file: 'Archivo',
-    personal: 'Tiene datos personales: solo la descargan quienes pueden ver datos personales.',
+    personal: 'Con datos personales: solo para quien puede verlos.',
     rows: 'Filas',
     size: 'Tamaño',
     statuses: {
@@ -566,7 +541,7 @@ export const analysisEs: typeof analysisEn = {
       failed: 'Falló',
       expired: 'Vencida (exporte de nuevo)',
     },
-    audited: 'Cada exportación y descarga queda registrada en la auditoría.',
+    audited: 'Queda registrada en la auditoría.',
     new: 'Nueva exportación',
     copyLink: 'Copiar el enlace de descarga',
     copied: 'Enlace copiado.',

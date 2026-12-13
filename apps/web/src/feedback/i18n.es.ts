@@ -21,7 +21,7 @@ export const feedbackEs: typeof feedbackEn = {
   results: 'Resultados',
   linkOf: 'Enlace de la carita {{n}}',
   linksHelp:
-    'Cada carita tiene su enlace: al abrirlo se registra esa carita. Agregue ?ref=… para indicar de qué trata la respuesta (un ticket, una sucursal).',
+    'Cada carita tiene su enlace. Agregue ?ref=… para indicar de qué trata (un ticket, una sucursal).',
   emailCode: 'Para un correo o una página web (HTML)',
   iframeCode: 'Widget para una página web (iframe)',
   copied: 'Copiado.',
@@ -44,16 +44,14 @@ export const feedbackEs: typeof feedbackEn = {
   format: '¿Qué es?',
   formats: { questionnaire: 'Cuestionario', feedback: 'Likert (retroalimentación rápida)' },
   formatHints: {
-    questionnaire:
-      'Entrevistas y formularios en los modos que elija: teléfono, presencial, web, papel.',
-    feedback:
-      'Una escala Likert y hasta cinco preguntas cortas después: por enlace, widget insertado u hojita impresa.',
+    questionnaire: 'Entrevistas y formularios por teléfono, presencial, web o papel.',
+    feedback: 'Una escala Likert y hasta cinco preguntas: por enlace, widget u hojita impresa.',
   },
   switchedOn: '{{name}} está encendido.',
   switchedOff: '{{name}} está apagado: sus enlaces ya no reciben respuestas.',
-  inUse: 'Ya tiene respuestas: apáguelo en su lugar, así se conservan sus resultados.',
+  inUse: 'Ya tiene respuestas: apáguelo para conservarlas.',
   design: {
-    help: 'Un formulario corto: el Likert va primero y siempre se pregunta; después, hasta {{max}} preguntas de los tipos habituales.',
+    help: 'El Likert va primero y siempre se pregunta; después, hasta {{max}} preguntas.',
     likert: 'Escala Likert',
     likertFixed: 'siempre primera y obligatoria',
     points: 'Puntos de la escala',
@@ -81,8 +79,7 @@ export const feedbackEs: typeof feedbackEn = {
     always: 'Siempre',
     faceRange: 'Solo para los puntos {{min}} a {{max}}',
     param: 'Parámetro del enlace (opcional)',
-    paramHelp:
-      'Un enlace con ?{{param}}=… responde esta pregunta de antemano: se registra y no se muestra, así cada sede o canal puede tener su propio enlace.',
+    paramHelp: 'Un enlace con ?{{param}}=… la responde sin mostrarla (p. ej., un enlace por sede).',
     save: 'Guardar las preguntas',
     saved: 'Guardado como versión {{version}}.',
   },

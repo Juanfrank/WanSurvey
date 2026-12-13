@@ -133,7 +133,7 @@ describe('published versions in the field', () => {
     const effect = await screen.findByTestId('publish-effect');
     await waitFor(() =>
       expect(effect.textContent).toBe(
-        'Fieldwork is open: new interviews will use version 4; the 3 interviews in progress end on the version they started on.',
+        'New interviews will use version 4; the 3 in progress stay on theirs.',
       ),
     );
   });
@@ -151,7 +151,7 @@ describe('published versions in the field', () => {
       />,
     );
     expect((await screen.findByTestId('publish-effect')).textContent).toBe(
-      'The project is still a draft: version 4 reaches nobody until fieldwork opens.',
+      'Draft project: version 4 is used once fieldwork opens.',
     );
   });
 
@@ -185,10 +185,10 @@ describe('published versions in the field', () => {
     mockApi('active', 'active', [version(3, 'published', 2, 4), version(2, 'published', 0)]);
     expect(await retireText(3)).toBe(
       [
-        'Retire version 3? New interviews will no longer use it; those made on it are kept.',
-        'It is the current version: once it is retired, new interviews go back to version 2.',
-        '2 interviews started on this version are still open: they are finished and sent on it.',
-        '4 cases downloaded to tablets have this version and have not been started: they move to version 2 when each tablet syncs. Those started before, offline, are still received on this version.',
+        'Retire version 3? Interviews made on it are kept.',
+        'New interviews move to version 2.',
+        '2 interviews in progress are finished on this version.',
+        '4 unstarted cases on tablets move to version 2 on sync; if started before, they are received on this one.',
       ].join('\n\n'),
     );
   });
@@ -197,9 +197,9 @@ describe('published versions in the field', () => {
     mockApi('active', 'active', [version(3, 'published', 0), version(2, 'published', 0, 1)]);
     expect(await retireText(2)).toBe(
       [
-        'Retire version 2? New interviews will no longer use it; those made on it are kept.',
+        'Retire version 2? Interviews made on it are kept.',
         'New interviews keep using version 3.',
-        '1 case downloaded to a tablet has this version and has not been started: it moves to version 3 when the tablet syncs. If it is started before, offline, the interview is still received on this version.',
+        '1 unstarted case on a tablet moves to version 3 on sync; if started before, it is received on this one.',
       ].join('\n\n'),
     );
   });
@@ -208,8 +208,8 @@ describe('published versions in the field', () => {
     mockApi('active', 'active', [version(1, 'published', 0)]);
     expect(await retireText(1)).toBe(
       [
-        'Retire version 1? New interviews will no longer use it; those made on it are kept.',
-        'It is the only published version: once it is retired nobody can start this questionnaire until you publish another.',
+        'Retire version 1? Interviews made on it are kept.',
+        'It is the only version: nobody can start the questionnaire until you publish another.',
       ].join('\n\n'),
     );
   });

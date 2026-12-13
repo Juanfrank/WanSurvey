@@ -234,7 +234,7 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   // settings step.
   await step('Ajustes').click();
   await page.getByRole('tab', { name: 'Privacidad', exact: true }).click();
-  await expect(page.getByText(/No hay base declarada para este canal/).first()).toBeVisible();
+  await expect(page.getByText(/Sin base declarada/).first()).toBeVisible();
   await page.getByLabel('Llamadas telefónicas').selectOption({ label: 'Misión pública' });
   await page.getByRole('button', { name: 'Guardar ajustes' }).click();
   await expect(page.getByText('Ajustes guardados.')).toBeVisible();

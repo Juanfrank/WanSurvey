@@ -1,8 +1,7 @@
 /** The home page's words: what is pending for each role, the day's work and the projects. */
 export const homeEn = {
   welcome: 'Welcome, {{name}}',
-  intro: 'Use the questionnaire preview to test routing, wording and validation in every mode.',
-  openPreview: 'Open the preview',
+  openPreview: 'Open the preview of questionnaires',
   projects: 'Projects',
   noProjects: 'No projects yet.',
   admin: {
@@ -19,7 +18,6 @@ export const homeEn = {
     callbacksDue: 'Callbacks due',
     open: 'Cases to do',
     forToday: 'For today',
-    forTodayEmpty: 'No callbacks are due now.',
     callbackDue: 'Case {{id}} · due {{at}}',
     call: 'Call',
     nextCallback: 'Next callback {{at}}',

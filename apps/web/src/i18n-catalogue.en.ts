@@ -75,14 +75,13 @@ export const catalogueEn = {
     enable2fa: 'Turn on two-step verification',
     notFound: {
       title: 'Page not found',
-      body: 'This address does not lead to any page. It may have been mistyped, or the page may have moved.',
+      body: 'The address may have been mistyped, or the page may have moved.',
       home: 'Go to the home page',
     },
     routeError: {
       title: 'This page could not be shown',
-      body: 'Something failed while showing it. What was already saved is kept. Try again, or go back and carry on from there; if it happens again, tell your administrator what you were doing.',
-      bodyRespondent:
-        'Something failed while showing it. What you already answered is kept. Try again in a moment.',
+      body: 'What was saved is kept. Try again or go back; if it happens again, tell your administrator.',
+      bodyRespondent: 'What you already answered is kept. Try again in a moment.',
       retry: 'Try again',
       project: 'Back to the project',
       details: 'Technical details',
@@ -100,8 +99,7 @@ export const catalogueEn = {
     passwordOff: 'Passwords are not used here: sign in with your Microsoft work account.',
     errors: {
       INVALID_CREDENTIALS: 'The e-mail or password is not correct.',
-      ACCOUNT_LOCKED:
-        'Too many failed attempts. The account is locked for a few minutes; try again later.',
+      ACCOUNT_LOCKED: 'Too many failed attempts. Try again in a few minutes.',
       SSO_REQUIRED: 'Your organisation requires signing in with Microsoft.',
       LOCAL_LOGIN_DISABLED: 'Sign in with your Microsoft work account.',
       NOT_A_MEMBER: 'You are not a member of that organisation.',
@@ -137,7 +135,7 @@ export const catalogueEn = {
     invalid: 'That code is not valid. Try the current one.',
     setupTitle: 'Set up two-factor authentication',
     setupIntro:
-      'Signing in with a password needs a second factor. Add this key to an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password…), then enter the code it shows.',
+      'Add this key to an authenticator app (Microsoft Authenticator, Google Authenticator…), then enter its code.',
     secret: 'Setup key',
     openApp: 'Open in authenticator app',
     enable: 'Turn on',
@@ -146,8 +144,7 @@ export const catalogueEn = {
   account: accountEn,
   waiting: {
     title: 'Waiting for access',
-    noRole:
-      'Your account is active, but no role has been assigned to you in {{org}} yet. An administrator of {{org}} has been notified and needs to give you access before you can work here.',
+    noRole: 'You have no role in {{org}} yet. An administrator has been told to give you access.',
     otherOrgs: 'You also belong to:',
     switch: 'Switch',
   },
@@ -188,8 +185,7 @@ export const catalogueEn = {
     language: 'Questionnaire language',
     today: 'Today is',
     context: 'Test case data (JSON)',
-    contextHelp:
-      'Sample data, respondent and interviewer used by pipes and logic: {"case": {…}, "respondent": {…}, "interviewer": {…}}',
+    contextHelp: 'For pipes and logic: {"case": {…}, "respondent": {…}, "interviewer": {…}}',
     quotasFull: 'Quota cells treated as full',
     quotasShort: 'Full quotas:',
     reset: 'Restart interview',
@@ -205,7 +201,7 @@ export const catalogueEn = {
       inactive: 'Works in a real interview',
     },
     tracer: 'Path tracer',
-    tracerHelp: 'Why each item is shown or skipped. Select an answered item to jump back to it.',
+    tracerHelp: 'Why each item is shown or skipped.',
     status: {
       active: 'shown',
       hidden: 'hidden',
@@ -215,16 +211,14 @@ export const catalogueEn = {
     },
     auto: { urlParam: 'answered by the link', prefill: 'from the case data, not asked' },
     current: 'current',
-    compareHelp:
-      'The current item in each interviewer and respondent mode. Wording that differs from the base text is marked.',
+    compareHelp: 'Wording that differs from the base is marked.',
     differs: 'differs from base',
     base: 'base',
     hiddenInMode: 'Not shown in this mode',
     noAnswers: 'No answers yet.',
     scenarios: 'Test scenarios',
     runDefault: 'Run {{n}}',
-    scenariosHelp:
-      'Save this run (answers and resulting path) and re-run it after changes; they run again on every publish.',
+    scenariosHelp: 'Save this run to re-run it after changes and on every publish.',
     scenarioName: 'Scenario name',
     saveScenario: 'Save current run',
     runAll: 'Run all',

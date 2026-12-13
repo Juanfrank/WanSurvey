@@ -22,16 +22,15 @@ export const adminEn = {
   },
   privacyPage: {
     intro:
-      'When a person asks what the organisation holds about them, or asks for it to be erased, find them here by phone or e-mail: every project, the no-contact list, the participation history and e-mail suppressions are searched, and everything is downloaded as one JSON file to give them. The search is logged.',
+      'Find everything held about a person by phone or e-mail; it downloads as one JSON file. The search is logged.',
     notAllowed:
-      'This search covers the whole organisation: it needs personal data and every case of every project, and the people registry. Ask an administrator of the organisation for it.',
-    contactHint: 'Type the phone with its country code (for example +1 809 555 0101).',
+      'It needs personal data, every case and the people registry. Ask an administrator for it.',
+    contactHint: 'With its country code (e.g. +1 809 555 0101).',
     found_one: '{{count}} case found',
     found_other: '{{count}} cases found',
     alsoFound:
-      'The file was downloaded. It also has {{noContact}} no-contact entries, {{participations}} participations and {{suppressions}} e-mail suppressions.',
-    eraseHow:
-      'To erase their personal data, open each case and use “Erase personal data…” in its Personal data section.',
+      'File downloaded. Also: {{noContact}} no-contact, {{participations}} participations, {{suppressions}} e-mail suppressions.',
+    eraseHow: 'To erase them, use “Erase personal data…” in each case.',
     caseIn: 'Case {{id}} in {{project}}',
   },
   home: {
@@ -42,20 +41,18 @@ export const adminEn = {
       awaiting_other: 'people waiting for a role',
       invited_one: 'invitation not accepted yet',
       invited_other: 'invitations not accepted yet',
-      without2fa_one:
-        'person who signs in with a password and has not set up two-step verification',
-      without2fa_other:
-        'people who sign in with a password and have not set up two-step verification',
+      without2fa_one: 'person without two-step verification',
+      without2fa_other: 'people without two-step verification',
       keysExpiring_one: 'API key ends within {{days}} days',
       keysExpiring_other: 'API keys end within {{days}} days',
     },
     without2faTerm: 'Two-step verification',
     without2faInfo:
-      'Everyone who signs in with a password must set it up, and is asked to at the next sign-in. Signing in with Microsoft does not ask for it: the directory applies its own MFA.',
+      'Required to sign in with a password; asked for at the next sign-in. Microsoft sign-in uses the directory’s MFA.',
   },
   apiKeysPage: {
     intro:
-      'Keys let another system (Power BI, n8n, your own services) read this organisation’s data through the integration API, without a person’s account. A key reads only; it never shows personal data. Use /api/v1/ext/v1/… with the header Authorization: Bearer <key>.',
+      'For another system (Power BI, n8n…) to read data through the integration API. Read-only, no personal data. Use /api/v1/ext/v1/… with Authorization: Bearer <key>.',
     add: 'New key',
     none: 'No keys yet.',
     name: 'Name',
@@ -75,7 +72,7 @@ export const adminEn = {
     project: 'Project',
     allProjects: 'All projects',
     expires: 'Expires',
-    ips: 'Allowed addresses (optional, one per line; addresses or ranges such as 203.0.113.0/24)',
+    ips: 'Allowed addresses (optional, one per line; e.g. 203.0.113.0/24)',
     lastUsed: 'Last used',
     never: 'never',
     revoked: 'Revoked',
@@ -85,11 +82,9 @@ export const adminEn = {
     revoke: 'Revoke',
     revokeName: 'Revoke {{name}}',
     revokeTitle: 'Revoke the key “{{name}}”?',
-    revokeBody:
-      'Whatever uses it (Power BI, n8n, your own services) stops working at once. A revoked key cannot be turned back on: a new one would be needed.',
+    revokeBody: 'Whatever uses it stops working at once. It cannot be turned back on.',
     revokeConfirm: 'Revoke the key',
-    readOnly:
-      'You can see the keys; whoever manages the integration keys (by default the owner) creates and revokes them.',
+    readOnly: 'Created and revoked by whoever manages the integration keys (by default the owner).',
     create: 'Create the key',
     cancel: 'Cancel',
     shownOnce: 'Copy the key now: it is shown only once.',
@@ -100,12 +95,12 @@ export const adminEn = {
   registry: {
     title: 'People registry',
     intro:
-      'Who must not be contacted, and who has taken part in what, by phone number or e-mail. A person is whatever shares a contact: the lists you load are checked against it, the call queue and the web invitations skip anyone on the no-contact list, and a "do not contact" in a call adds the person here. Erasing a person removes their participations but keeps their no-contact entry.',
+      'Who must not be contacted, and who took part in what, by phone or e-mail. Calls and web invitations skip anyone on the list; a "do not contact" in a call adds them. Erasing a person keeps their no-contact entry.',
     lookup: 'Look up a phone or e-mail',
     value: 'Phone or e-mail',
     countryCode: 'Country code',
     search: 'Look up',
-    badValue: 'That is not a phone number (with its country code, or the one above) or an e-mail.',
+    badValue: 'Not a phone number (with country code) or an e-mail.',
     notOnList: 'Not on the no-contact list.',
     noParticipations: 'No participations recorded.',
     addTitle: 'Add to the no-contact list',
@@ -125,12 +120,11 @@ export const adminEn = {
     add: 'Add',
     loadsTitle: 'Load files',
     loadsHelp:
-      'Excel (.xlsx, first sheet) or CSV files, with a header line. Numbers without a country code use the one typed above. Rows that cannot be read are reported and not loaded; the rest are.',
+      'Excel (.xlsx, first sheet) or CSV, with a header. Without a country code the one above is used; unreadable rows are skipped.',
     loadList: 'No-contact list',
-    loadListCols:
-      'Columns: value (phone or e-mail), reason, channels (CATI; CAWI…), until (date), note.',
+    loadListCols: 'Columns: value, reason, channels (CATI; CAWI…), until, note.',
     loadHistory: 'History of participations',
-    loadHistoryCols: 'Columns: value (phone or e-mail), channel, date, result, project.',
+    loadHistoryCols: 'Columns: value, channel, date, result, project.',
     loading: 'Loading…',
     listLoaded: '{{added}} added, {{updated}} updated, {{rejected}} not read.',
     historyLoaded: '{{loaded}} participations loaded, {{rejected}} not read.',
@@ -171,10 +165,9 @@ export const adminEn = {
   },
   webhooksPage: {
     intro:
-      'A webhook tells another system, at the address you give, that something happened: an interview was submitted or reviewed, a case changed state, an export is ready. The message carries identifiers only, never names or answers; the system fetches the details through the integration API. Each message is signed (Standard Webhooks) with the secret shown when the webhook is created.',
+      'Tells another system when something happens. It carries identifiers only (details via the integration API) and is signed (Standard Webhooks) with the secret shown when it is created.',
     add: 'New webhook',
-    readOnly:
-      'You can see the webhooks and their deliveries; whoever manages the integration keys (by default the owner) creates and changes them.',
+    readOnly: 'Created and changed by whoever manages the integration keys (by default the owner).',
     none: 'No webhooks yet.',
     url: 'Address (https)',
     eventsLabel: 'Events',
@@ -220,7 +213,7 @@ export const adminEn = {
   },
   rolesPage: {
     intro:
-      'What each role may do in every project of the organisation. Owners and administrators keep every permission; the rest can be adjusted. Changes apply at once to everyone with that role.',
+      'What each role may do across the organisation. Changes apply at once to everyone with that role.',
     permission: 'Permission',
     fixed: 'Always',
     reserved: 'Only owners and administrators',
@@ -246,18 +239,15 @@ export const adminEn = {
     unsaved_one: '{{count}} unsaved change',
     unsaved_other: '{{count}} unsaved changes',
     sensitive: 'Sensitive',
-    sensitiveLegend:
-      'Sensitive permissions reach personal data or the integrity of what was collected; giving them is confirmed before saving.',
+    sensitiveLegend: 'Sensitive: reaches personal data or the integrity of the data.',
     confirmTitle: 'Save these permissions?',
     confirmIntro: 'They apply at once to everyone with the role.',
     given: 'Given',
     taken: 'Taken away',
     people_one: '{{count}} person has this role.',
     people_other: '{{count}} people have this role.',
-    sensitiveGiven:
-      'This gives access to personal data or to the integrity of the data. Give it only if the role needs it.',
-    clientPii:
-      'Clients would see the personal data of the respondents. That usually needs an agreement with them.',
+    sensitiveGiven: 'Gives access to personal data or to the integrity of the data.',
+    clientPii: 'Clients would see respondents’ personal data (usually needs an agreement).',
     confirm: 'Save the permissions',
     cancel: 'Cancel',
     nothing: 'There are no changes to save.',
@@ -268,7 +258,7 @@ export const adminEn = {
     areaCount: '{{role}}: {{on}} of {{total}}',
     role: 'Role',
     roleFixed: '{{role}} (every permission)',
-    byRoleHint: 'What this role may do, by area. The changes are saved together at the end.',
+    byRoleHint: 'The changes are saved together at the end.',
     fixedHint: 'Owners and administrators keep every permission.',
   },
   guide: {
@@ -332,7 +322,7 @@ export const adminEn = {
   teamsPage: {
     intro:
       'Groups of people of the organisation, such as a field crew or a call-centre shift, each with a leader.',
-    readOnly: 'You can see the teams; an administrator changes them.',
+    readOnly: 'An administrator changes them.',
     add: 'New team',
     name: 'Name',
     leader: 'Leader',
@@ -369,8 +359,8 @@ export const adminEn = {
       contact: 'Where people write about their data',
       notSet: 'Not set: the policy says “your organisation’s administrator”',
       where:
-        'Answers, samples, recordings and the audit log are kept in this installation’s SQL Server database, in the region of the hosting provider chosen when it was installed; personal sample data is encrypted there.',
-      how: 'Both names are settings of the installation (ORG_NAME and PRIVACY_CONTACT), set by whoever deploys it, and are shown in the',
+        'Data is kept in this installation’s SQL Server database, in the region chosen at install; personal sample data is encrypted.',
+      how: 'Both are set in the deployment (ORG_NAME and PRIVACY_CONTACT) and shown in the',
       policy: 'privacy policy',
     },
     general: 'General',
@@ -392,14 +382,12 @@ export const adminEn = {
       primary: 'Own main colour',
       picker: 'Pick: {{name}}',
       invalidHex: 'Write the colour as #rrggbb, e.g. #0050dd.',
-      adjusted:
-        'White text would not be read well on {{chosen}}: buttons and links use {{used}}, the same colour made darker.',
+      adjusted: 'White text does not read on {{chosen}}: buttons and links use {{used}}, darker.',
       accentColor: 'Accent colour',
       accentSame: 'Same as the main colour',
       accentOwn: 'Another colour',
       accentValue: 'Accent',
-      accentHelp:
-        'Marks the open page in the side panel. Its text is white or black, whichever reads.',
+      accentHelp: 'Marks the open page in the side panel.',
       sidebar: 'Side panel',
       sidebarStandard: 'Standard',
       sidebarOwn: 'Own colours',
@@ -408,11 +396,10 @@ export const adminEn = {
       contrast: 'Contrast {{ratio}}:1, also on a hovered row (at least 4.5:1)',
       problems: {
         sidebar:
-          'The side panel’s text cannot be read on its background in the {{mode}} theme ({{ratio}}:1, at least 4.5:1 is needed). Make one of the two darker and the other lighter.',
-        accent:
-          'The text of the accent cannot be read in the {{mode}} theme ({{ratio}}:1, at least 4.5:1 is needed).',
+          'The side panel does not read in the {{mode}} theme ({{ratio}}:1; at least 4.5:1). Darken the background or the text and lighten the other.',
+        accent: 'The accent does not read in the {{mode}} theme ({{ratio}}:1; at least 4.5:1).',
         other:
-          'A colour does not keep text readable in the {{mode}} theme ({{ratio}}:1, at least 4.5:1 is needed).',
+          'A colour makes text unreadable in the {{mode}} theme ({{ratio}}:1; at least 4.5:1).',
       },
       radius: 'Corners',
       radii: {
@@ -425,16 +412,15 @@ export const adminEn = {
       appLogos: { main: 'Main', sub: 'Sub-logo' },
       appLogoDefault: 'Default ({{place}})',
       appLogoHelp: {
-        main: 'WanSurvey at the top of the side panel, with the organisation’s logo beside it if there is one.',
-        sub: 'The organisation’s logo (or its name, without a logo) at the top of the side panel; WanSurvey small at its foot.',
+        main: 'WanSurvey at the top, with the organisation’s logo beside it.',
+        sub: 'The organisation’s logo (or name) at the top; WanSurvey small at the foot.',
       },
       logo: 'Organisation logo',
       logoHelp:
-        'Shown in the side panel and, in an installation for this organisation alone, on the sign-in page. PNG, JPEG or WebP, up to 512 KB. SVG is not accepted, as it can carry scripts.',
+        'PNG, JPEG or WebP (no SVG), up to 512 KB. Shown in the side panel and, in an installation of your own, at sign-in.',
       noLogo: 'No logo yet.',
       logoAlt: 'Logo description',
-      logoAltHelp:
-        'What the logo says or shows, for people who cannot see it (usually the organisation’s name). Needed before uploading.',
+      logoAltHelp: 'For people who cannot see it; usually the name. Needed to upload.',
       logoAltRequired: 'Write the logo description first.',
       chooseLogo: 'Choose the logo image',
       upload: 'Upload logo',
@@ -454,33 +440,30 @@ export const adminEn = {
         chip: 'Active',
         button: 'Save',
       },
-      hint: 'These are defaults: anyone who picks their own theme in the account menu keeps it. Every colour is checked so that text stays readable in the light and the dark theme. The pages respondents see keep following their own device.',
+      hint: 'Defaults: anyone who picks their own theme keeps it. Colours are checked in both themes. Respondent pages follow their device.',
       saved: 'Appearance saved.',
       error: 'The appearance could not be saved.',
     },
     installation: {
       title: 'Whole installation',
-      intro:
-        'These settings are not this organisation’s own: they apply to every organisation of the installation.',
+      intro: 'They apply to every organisation of the installation.',
     },
     security: {
       title: 'Sign-in security',
-      intro: 'The same for every role; there is nothing to choose here.',
+      intro:
+        'The same for every role. Microsoft sign-in does not ask for it: the directory applies its own MFA.',
       password:
-        'Everyone who signs in with a password uses two-step verification (an authenticator app). Whoever has not set it up is asked to at their next sign-in, before anything else.',
-      microsoft:
-        'Signing in with Microsoft does not ask for it: the directory applies its own multi-factor authentication.',
-      relaxed:
-        'This server asks it only of owners and administrators (a setting for development and tests).',
+        'Two-step verification is required to sign in with a password; asked for at the next sign-in.',
+      relaxed: 'This server asks it only of owners and administrators (test mode).',
       pending_one: '{{count}} person still has to set it up',
       pending_other: '{{count}} people still have to set it up',
     },
     bi: {
       title: 'Analysis model refresh',
       intro:
-        'The analysis model (Power BI, the SQL export) is refilled from the survey data. It covers every organisation of the installation, so this one setting applies to all of them. A refresh only runs when something changed.',
+        'The analysis model (Power BI, SQL export), for every organisation of the installation. It only refreshes when something changed.',
       introSingle:
-        'The analysis model (Power BI, the SQL export) is refilled from the survey data. A refresh only runs when something changed.',
+        'The analysis model (Power BI, SQL export). It only refreshes when something changed.',
       frequency: 'Refresh',
       choice: {
         deployment: 'As the deployment sets it',
@@ -495,21 +478,19 @@ export const adminEn = {
         '0': 'Never (only on request)',
       },
       deploymentHint: 'Following the deployment’s schedule ({{cron}}, UTC).',
-      settingHint:
-        'Checked every ten minutes, so the real interval can be up to ten minutes longer.',
+      settingHint: 'Checked every 10 minutes: it can take up to 10 minutes longer.',
       last: 'Last checked: {{when}}.',
       never: 'Not checked yet under this setting.',
-      operatorsOnly:
-        'It applies to every organisation of the installation, so only the people who run the installation change it.',
+      operatorsOnly: 'Only the people who run the installation change it.',
       refreshNow: 'Refresh now',
       saved: 'Frequency saved.',
       refreshed: 'The model was refreshed.',
-      upToDate: 'Nothing had changed: the model is up to date.',
+      upToDate: 'The model was already up to date.',
     },
-    defaultsHint: 'A project can change them later in its own settings.',
+    defaultsHint: 'A project can change them.',
     regional: {
       title: 'Regional format',
-      info: 'How dates, times and numbers are written everywhere in the organisation: in the app, in the respondent form and in readable exports (CSV and Excel with labels). The language of the interface does not change.',
+      info: 'Dates, times and numbers in the app, the respondent form and labelled exports. The language does not change.',
       label: 'Format',
       auto: 'Follow the language',
       option: '{{name}} ({{code}})',
@@ -524,7 +505,7 @@ export const adminEn = {
     error: 'It could not be saved. Check the values and try again.',
     sso: 'Sign-in with Microsoft',
     ssoIntro:
-      'People can sign in with their Microsoft work account (Entra ID). Register the app in Entra and copy its values here.',
+      'Sign-in with a Microsoft work account (Entra ID). Register the app in Entra and copy its values here.',
     redirectUri: 'Redirect URI to register in Entra',
     entraTenantId: 'Directory (tenant) ID',
     clientId: 'Application (client) ID',
@@ -536,11 +517,11 @@ export const adminEn = {
       'Create the account of anyone from these domains who signs in for the first time',
     autoProvisionInfo: 'The account has no role until an administrator assigns one.',
     domains: 'Allowed e-mail domains',
-    domainsHint: 'Separated by commas, e.g. agency.org. Empty: any domain of the directory.',
+    domainsHint: 'Separated by commas (e.g. agency.org). Empty: any.',
     saveSso: 'Save sign-in settings',
     ssoSaved: 'Sign-in settings saved.',
     ssoManaged:
-      'The Microsoft directory, application and secret are set in the deployment (ENTRA_* settings), not here. Here you turn sign-in on, list your e-mail domains and choose whether to require it.',
+      'The directory, application and secret are set in the deployment (ENTRA_*). Here you turn it on, require it and list the domains.',
   },
   log: {
     ...auditLogEn,
@@ -559,12 +540,12 @@ export const adminEn = {
     system: 'System',
     respondent: 'Respondent',
     none: 'Nothing recorded for these filters.',
-    emptyFiltered: 'No entries match. Remove a filter or widen the dates to see more.',
+    emptyFiltered: 'No entries match. Remove a filter or widen the dates.',
     emptyAll: 'Nothing has been recorded yet.',
     more: 'Show {{count}} more',
     export: 'Download as CSV',
     exportHint:
-      'Download as CSV: every entry that matches the filters, in the dates chosen (up to a year; without dates, the last 30 days), with no row limit; the download is recorded in the log.',
+      'Every filtered entry (up to a year; without dates, 30 days). The download is logged.',
     count_one: '{{count}} entry',
     count_other: '{{count}} entries',
     shown_one: 'Showing the latest {{count}} entry.',

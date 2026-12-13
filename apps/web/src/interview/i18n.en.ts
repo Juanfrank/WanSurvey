@@ -26,28 +26,27 @@ export const interviewEn = {
     NOT_FOUND: 'This interview is no longer yours.',
     SUBMITTED: 'This interview has been submitted already.',
     STALE_STATE:
-      'This interview was changed elsewhere meanwhile; the answers given here were not kept. Open it again to see the latest.',
-    PROJECT_NOT_OPEN:
-      'This project is not open yet: changes made here are not sent until it is opened.',
+      'It was changed elsewhere; the answers given here were not kept. Open it again to see the latest.',
+    PROJECT_NOT_OPEN: 'The project is not open yet: changes are not sent until it opens.',
     PAPER_META_INVALID:
-      'The server did not keep the date or the duration written on the form: the date cannot be later than today and the duration is a whole number of minutes from 1 to 600. Correct them.',
+      'The date or duration was not kept: the date cannot be later than today and the duration is 1 to 600 minutes.',
   },
   elsewhere: {
     title: 'This interview is open on another device',
-    body: 'It is open under your user in another browser or on another device. While it is there, you can only look at it here: nothing answered here would be saved.',
-    lastSeen: 'The last change from there arrived {{when}}.',
-    hint: 'To go on here, continue it on this device: the other copy stops saving.',
+    body: 'You can only look at it here: nothing answered would be saved.',
+    lastSeen: 'Last change from there: {{when}}.',
+    hint: 'If you continue here, the other copy stops saving.',
     takeOver: 'Continue on this device',
     confirmTitle: 'Continue the interview on this device?',
     confirmBody:
-      'It goes on from what last reached the server. The other copy stops saving: what is answered there from now on, or was not sent from there yet, will not arrive. If something was answered there without a connection, send it from that device first.',
+      'It goes on from what last reached the server. The other copy stops saving: what it has not sent will not arrive. If it was answered offline there, send it first.',
     refused: {
       CHECKED_OUT_ELSEWHERE:
-        'The case is downloaded to that device. To go on here, send what is pending from there and remove the case from that device (My device), or ask your supervisor to free it from the device.',
-      PROJECT_CLOSED: 'The project is closed: this interview can only be sent from that device.',
+        'The case is downloaded there. Send what is pending and remove the case from that device (My device), or ask your supervisor to free it.',
+      PROJECT_CLOSED: 'The project is closed: it can only be sent from that device.',
     },
   },
-  lowSpace: 'This device is almost out of storage space. Sync and free some space soon.',
+  lowSpace: 'The device is low on space. Sync and free some space.',
   side: 'Case details',
   showSide: 'Show case details',
   hideSide: 'Hide case details',
@@ -58,7 +57,7 @@ export const interviewEn = {
   answers: 'Answers so far',
   noAnswers: 'No answers yet.',
   prefilled: 'Sample data to confirm',
-  prefilledHint: 'Filled in from the sample; ask the question when you reach it.',
+  prefilledHint: 'From the sample; confirm them when you reach the question.',
   scaleValue: '{{value}} (scale {{min}}–{{max}})',
   fields: {
     first_name: 'First name',
@@ -104,7 +103,7 @@ export const interviewEn = {
     unanswered_other: '{{count}} without an answer',
     special_one: "{{count}} don't know or refused",
     special_other: "{{count}} don't know or refused",
-    hint: 'Submitting closes the case. If there is no connection it waits on this device and is sent later.',
+    hint: 'Submitting closes the case; with no connection, it is sent later.',
   },
   sections: 'Sections',
   section: {
@@ -119,7 +118,7 @@ export const interviewEn = {
   noteSave: 'Add note',
   noteAdded: 'Note added.',
   pause: 'Pause',
-  paused: 'Interview paused. The clock is stopped.',
+  paused: 'Paused; the clock is stopped.',
   resume: 'Resume',
   suspend: 'Suspend and leave',
   moreActions: 'More actions of the interview',
@@ -147,8 +146,7 @@ export const interviewEn = {
   },
   loading: 'Opening the interview…',
   failed: 'The interview could not be opened.',
-  otherTab:
-    'This interview is open in another tab or window of this browser. Close it there and it opens here.',
+  otherTab: 'It is open in another tab of this browser. Close it there and it opens here.',
   start: 'Start interview',
   resumeCase: 'Resume interview',
   callCase: 'Call this case',

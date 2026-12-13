@@ -155,8 +155,7 @@ export const auditLogEn = {
   project: 'Project',
   anyProject: 'Any project',
   caseRef: 'Case',
-  caseRefHint:
-    'Its code (e.g. HH0004) or id. Codes can repeat between projects: choose the project too.',
+  caseRefHint: 'Code (e.g. HH0004) or id; choose the project too.',
   apply: 'Search',
   viewDetails: 'View details',
   viewDetailsOf: 'View details: {{action}} by {{who}}',

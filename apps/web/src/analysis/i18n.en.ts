@@ -5,8 +5,7 @@ export const analysisEn = {
     target: 'Project total: completes to reach (on the dashboard)',
     startsOn: 'Fieldwork starts',
     endsOn: 'Fieldwork ends',
-    planHelp:
-      'With the target and both dates, the dashboard shows the completes due by today, those needed each day and when fieldwork would end at the current pace. Goals per person or for the team are set below; their state also shows on the dashboard.',
+    planHelp: 'With the target and the dates, the dashboard shows the pace and the estimated end.',
   },
   dispositionLabels: {
     COMPLETE: 'Complete',
@@ -36,7 +35,7 @@ export const analysisEn = {
   modes: { CATI: 'Phone', CAPI: 'Face to face', CAWI: 'Web', PAPI: 'Paper' },
   live: {
     title: 'Live fieldwork',
-    titleDraft: 'Dashboard preview: fieldwork is not open yet',
+    titleDraft: 'Dashboard preview',
     titleEnded: 'Fieldwork ended',
     connected: 'Live',
     reconnecting: 'Reconnecting…',
@@ -98,8 +97,7 @@ export const analysisEn = {
     quotaExpected: '{{count}} due by today',
     quotaBar: 'Progress towards the target',
     quotaLine: '{{count}} of {{aim}} ({{pct}}) · {{missing}} missing · maximum {{max}}',
-    quotaHelp:
-      'Target: the cell’s own target, or its maximum when it has none. Cells at risk come first; a nearly full cell is the time to stop sending cases that fall in it.',
+    quotaHelp: 'Target: the cell’s own, or its maximum when it has none. Cells at risk come first.',
     quotaStates: {
       behind: 'Behind',
       near_full: 'Nearly full',
@@ -123,9 +121,8 @@ export const analysisEn = {
   goals: {
     title: 'Goals',
     list: 'Goals set',
-    manageLead:
-      'Partial goals, besides the project total: for one person or the team, between two dates or per day, week or month.',
-    help: 'Completes to reach between two dates, once for the period or each day, business day, week or month; for one person or the whole team. Complete interviews submitted count (rejected ones do not); the pace says how many were due by today.',
+    manageLead: 'Partial goals per person or for the team, besides the project total.',
+    help: 'Completes to reach between two dates, once or per day, business day, week or month. Complete interviews submitted count, except rejected ones.',
     progressHelp: 'Progress of the goals; they are set in Project settings → Goals.',
     progressHelpLead: 'Progress of the goals; they are set in',
     progressHelpLink: 'Project settings → Goals',
@@ -176,11 +173,11 @@ export const analysisEn = {
   },
   retention: {
     title: 'Personal data retention',
-    days_one: 'Personal data is kept {{count}} day after a case is finished or withdrawn.',
-    days_other: 'Personal data is kept {{count}} days after a case is finished or withdrawn.',
-    then: 'Then, in the nightly run, the case loses its personal sample fields, contacts, personal answers, notes and e-mail addresses; the rest of its answers stays for the results.',
+    days_one: '{{count}} day after a case is finished or withdrawn.',
+    days_other: '{{count}} days after a case is finished or withdrawn.',
+    then: 'Then it is deleted that night; answers that are not personal stay.',
     none: 'This project keeps personal data with no time limit.',
-    noneHelp: 'Set a period so finished cases lose their personal data.',
+    noneHelp: 'Set a period to delete it.',
     tonight_one: 'Tonight {{count}} case reaches the period.',
     tonight_other: 'Tonight {{count}} cases reach the period.',
     tonightMore_one: 'Tonight {{count}} case reaches the period, and more on the following nights.',
@@ -197,16 +194,13 @@ export const analysisEn = {
       archived: 'Archived',
     },
     meaning: {
-      draft: 'Fieldwork is not open yet: nobody can interview so far.',
-      active: 'Fieldwork is open: interviews are being done.',
-      closed:
-        'Fieldwork has ended: no more interviews are done; the data stay available for analysis and exports.',
-      archived: 'Fieldwork has ended and the project left the menu; the data stay available.',
+      draft: 'No interviews can be done yet.',
+      closed: 'No more interviews; the data stay available.',
+      archived: 'Out of the menu; the data stay available.',
     },
     meaningOn: {
-      closed:
-        'Closed on {{date}}: no more interviews are done; the data stay available for analysis and exports.',
-      archived: 'Closed on {{date}} and archived: it left the menu; the data stay available.',
+      closed: 'Closed on {{date}}; the data stay available.',
+      archived: 'Closed on {{date}}, out of the menu; the data stay available.',
     },
     action: {
       closed: 'Reopen or archive',
@@ -215,7 +209,7 @@ export const analysisEn = {
   },
   lifecycle: {
     title: 'Project status',
-    help: 'A project starts as a draft, is active during fieldwork, is closed when fieldwork ends and archived when nobody needs it any more. Archived projects leave the menu. Each change is kept in the audit log.',
+    help: 'Draft → active during fieldwork → closed → archived (out of the menu). Each change is kept in the audit log.',
     current: 'Current status: {{status}}',
     states: {
       draft: 'Draft: being prepared',
@@ -233,12 +227,11 @@ export const analysisEn = {
     },
     confirm: {
       close:
-        'Close {{name}}? Fieldwork stops, web links stop opening the survey and field roles stop seeing the project (reopening gives it back).',
+        'Close {{name}}? Fieldwork stops, web links stop opening the survey and field roles stop seeing the project until it reopens.',
       archive: 'Archive {{name}}? It leaves everyone’s menu.',
     },
     checklist: 'Before closing',
-    checklistHelp:
-      'What is still open in the project. It does not stop the change; it is there to check.',
+    checklistHelp: 'To check; it does not stop the change.',
     openCases_one: '{{count}} case still open (fresh, assigned or in progress)',
     openCases_other: '{{count}} cases still open (fresh, assigned or in progress)',
     openInterviews_one: '{{count}} interview started or returned, not submitted',
@@ -260,70 +253,61 @@ export const analysisEn = {
     changedReopened_other:
       'Status changed to “{{status}}”; {{count}} cases the closing had closed are open again.',
     casesToClose_one:
-      'On closing, {{count}} pending case closes with the result it already has (a refusal, for one) or, with none, as “Fieldwork closed”; the outcome rates stop being provisional',
+      'On closing, {{count}} pending case closes with its recorded result or as “Fieldwork closed”',
     casesToClose_other:
-      'On closing, {{count}} pending cases close with the result they already have (a refusal, for one) or, with none, as “Fieldwork closed”; the outcome rates stop being provisional',
+      'On closing, {{count}} pending cases close with their recorded result or as “Fieldwork closed”',
     casesKeptOpen_one:
-      '{{count}} case stays open because it is on a device or has an interview in progress: it closes when that interview is sent',
+      '{{count}} case on a device or in progress stays open until its interview is sent',
     casesKeptOpen_other:
-      '{{count}} cases stay open because they are on devices or have interviews in progress: they close when those interviews are sent',
+      '{{count}} cases on devices or in progress stay open until their interviews are sent',
     casesClosedByClosing_one:
-      'Closing the project closed {{count}} pending case: reopening the project opens it again, for whoever held it',
+      'Closing closed {{count}} pending case; reopening gives it back to whoever held it',
     casesClosedByClosing_other:
-      'Closing the project closed {{count}} pending cases: reopening the project opens them again, for whoever held them',
+      'Closing closed {{count}} pending cases; reopening gives them back to whoever held them',
     pendingReviewClosing:
-      'Finish them before closing: once closed, reviewers and supervisors no longer see the project and the interviews stay waiting (not approved); only an administrator can still review them, or you reopen the project',
+      'Finish them first: once closed, only an administrator can review them (or the project is reopened)',
     pendingReviewClosed:
-      'Reviewers and supervisors do not see a closed project: an administrator can still review them, or reopen the project so they can',
+      'With the project closed only an administrator can review them (or reopen the project)',
     reviewQueue: 'Open the review queue',
-    exportsExpire:
-      'Its file is deleted on {{date}}: download it and keep it before then, or make a new one',
+    exportsExpire: 'Its file is deleted on {{date}}: download it before then',
     exportsLink: 'Go to Export',
     archiveExports:
-      'The latest export’s file is deleted on {{date}}: download it and keep it before archiving.',
+      'The latest export’s file is deleted on {{date}}: download it before archiving.',
     casesOnDevices_one:
-      '{{count}} case is on an interviewer’s device: what was done on it before closing is still received when the device syncs',
+      '{{count}} case is on a device: what was done before closing is received when it syncs',
     casesOnDevices_other:
-      '{{count}} cases are on interviewers’ devices: what was done on them before closing is still received when the devices sync',
-    fieldPeople_one:
-      '{{count}} person with a field role (interviewer, supervisor, reviewer) stops seeing the project',
-    fieldPeople_other:
-      '{{count}} people with field roles (interviewers, supervisors, reviewers) stop seeing the project',
+      '{{count}} cases are on devices: what was done before closing is received when they sync',
+    fieldPeople_one: '{{count}} person with a field role stops seeing the project',
+    fieldPeople_other: '{{count}} people with field roles stop seeing the project',
     draftEffects: {
       title: 'Take {{name}} back to draft?',
-      stops: 'Fieldwork stops at once, as when closing:',
-      field:
-        'no interview is started or sent: the call queue serves no case, devices download no case and what they send is not taken;',
-      web: 'web survey links and the open link answer that the survey is not open yet, and no invitation or reminder goes out;',
+      stops: 'Fieldwork stops at once:',
+      field: 'no interview is started or taken, and devices download no case;',
+      web: 'the web survey and the open link do not open, and no invitation goes out;',
       paper: 'paper data entry stops.',
       openInterviews_one:
-        '{{count}} interview is started or returned now: it cannot be saved or sent until fieldwork opens again.',
+        '{{count}} interview started or returned cannot be saved or sent until fieldwork reopens.',
       openInterviews_other:
-        '{{count}} interviews are started or returned now: they cannot be saved or sent until fieldwork opens again.',
+        '{{count}} interviews started or returned cannot be saved or sent until fieldwork reopens.',
       casesOnDevices_one:
-        '{{count}} case is on an interviewer’s device: what is done on it is not taken while the project is a draft.',
+        '{{count}} case on a device: what is done on it is not taken while a draft.',
       casesOnDevices_other:
-        '{{count}} cases are on interviewers’ devices: what is done on them is not taken while the project is a draft.',
-      stays:
-        'Interviews already received are kept and nobody loses access. To go on, fieldwork has to be opened again, with the setup steps done.',
+        '{{count}} cases on devices: what is done on them is not taken while a draft.',
+      stays: 'Interviews already received and access are kept. To go on, open fieldwork again.',
     },
     effects: {
       title: 'What closing does',
-      fieldwork:
-        'Fieldwork stops: no interview is started or sent any more (face to face, telephone, paper), and no case is assigned or taken.',
+      fieldwork: 'No interview is started or sent, and no case is assigned or taken.',
       cases:
-        'Pending cases close with their final disposition; those on a device or in an interview in progress stay open until it is sent. Reopening the project opens the cases the closing closed again.',
-      web: 'Web survey links stop opening the survey: respondents see that it is closed. No invitation or reminder goes out.',
-      access:
-        'Field roles stop seeing the project. Their roles are kept: reopening the project gives them access again, with their cases as they were.',
+        'Pending cases close (those on devices or in progress, once sent); reopening opens them again.',
+      web: 'Web links show the survey as closed, and no invitation goes out.',
+      access: 'Field roles stop seeing the project until it reopens.',
       devices:
-        'Devices send what was done before the close, then remove the project’s cases and answers; what cannot be sent stays on the device.',
-      stays:
-        'Whoever runs the project, administrators and client viewers keep access, for analysis and exports.',
+        'Devices send what is pending, then remove the project; what they cannot send stays.',
+      stays: 'Whoever runs the project, administrators and clients keep access.',
     },
-    closedSince: 'Closed on {{date}}. Fieldwork is over and field roles do not see the project.',
-    reopenHelp:
-      'Reopening opens fieldwork again and gives field roles back their access, with their cases and assignments as they were.',
+    closedSince: 'Closed on {{date}}. Field roles do not see the project.',
+    reopenHelp: 'Reopening opens fieldwork; field roles get their access and cases back.',
   },
   metrics: {
     title: 'Interviewer metrics',
@@ -339,13 +323,12 @@ export const analysisEn = {
     openQueue: 'Open the interviews of {{name}} in the review queue',
     interviewer: 'Interviewer',
     none: 'No interviews in this period.',
-    outlierTipHigh: '{{name}}: {{value}}, well above the team median ({{median}}).',
-    outlierTipLow: '{{name}}: {{value}}, well below the team median ({{median}}).',
-    outlierCheck:
-      'It may point to a quality problem: check this interviewer’s interviews in Review.',
-    outlierFine: 'Unusual, but not a problem in itself.',
+    outlierTipHigh: 'Very high (team: {{median}})',
+    outlierTipLow: 'Very low (team: {{median}})',
+    outlierCheck: 'Check their interviews',
+    outlierFine: 'Unusual, not a problem in itself',
     outlierNote:
-      '▲ and ▼ mark values far from the rest of the team (well beyond the usual spread around the median). Amber: worth checking that interviewer’s interviews in Review; grey: unusual but not a problem in itself. Point at a value for the details.',
+      '▲ ▼: values far from the team median. Amber: check their interviews; grey: just unusual.',
     keys: {
       completes: 'Completes',
       perHour: 'Per active hour',
@@ -371,36 +354,35 @@ export const analysisEn = {
   },
   outcomes: {
     title: 'Outcome rates (AAPOR)',
-    help: 'Response, cooperation, refusal and contact rates of the AAPOR Standard Definitions (2023), from the final disposition of every case (withdrawn cases are left out). Cases still open count with the disposition their calls and interviews would give them if they closed today. RR3, RR4, REF2 and CON2 count the cases of unknown eligibility by e. The table to download has one row per case.',
+    help: 'AAPOR Standard Definitions (2023), from each case’s final disposition; withdrawn cases left out. Open cases count as if closed today. RR3, RR4, REF2 and CON2 use e for unknown eligibility.',
     none: 'No cases yet.',
     cases_one: '{{count}} case, {{open}}.',
     cases_other: '{{count}} cases, {{open}}.',
-    open_one: '{{count}} still open (counted provisionally)',
-    open_other: '{{count}} still open (counted provisionally)',
-    openLink: 'Answers through the open link have no case, so they are not in these rates.',
+    open_one: '{{count}} open (provisional)',
+    open_other: '{{count}} open (provisional)',
+    openLink: 'Answers through the open link are not included.',
     eUnknown: 'e: not known yet (no case resolved).',
     e: {
-      declared: 'e = {{e}}, as declared in the project settings.',
-      resolved_proportion:
-        'e = {{e}}, the share eligible among the cases whose eligibility is known.',
+      declared: 'e = {{e}} (set in the project).',
+      resolved_proportion: 'e = {{e}} (eligible among cases of known eligibility).',
     },
     names: {
-      rr1: 'Response: completes ÷ (eligible + unknown eligibility)',
-      rr2: 'Response: completes and partials ÷ (eligible + unknown eligibility)',
-      rr3: 'Response: completes ÷ (eligible + the share e of those of unknown eligibility)',
-      rr4: 'Response: completes and partials ÷ (eligible + the share e of the unknown)',
+      rr1: 'Response: completes ÷ (eligible + unknown)',
+      rr2: 'Response: completes and partials ÷ (eligible + unknown)',
+      rr3: 'Response: completes ÷ (eligible + e × unknown)',
+      rr4: 'Response: completes and partials ÷ (eligible + e × unknown)',
       rr5: 'Response: completes ÷ eligible',
       rr6: 'Response: completes and partials ÷ eligible',
-      coop1: 'Cooperation: completes ÷ eligible cases contacted',
-      coop2: 'Cooperation: completes and partials ÷ eligible cases contacted',
+      coop1: 'Cooperation: completes ÷ eligible contacted',
+      coop2: 'Cooperation: completes and partials ÷ eligible contacted',
       coop3: 'Cooperation: completes ÷ (completes, partials and refusals)',
       coop4: 'Cooperation: completes and partials ÷ (completes, partials and refusals)',
-      ref1: 'Refusal: refusals ÷ (eligible + unknown eligibility)',
-      ref2: 'Refusal: refusals ÷ (eligible + the share e of the unknown)',
+      ref1: 'Refusal: refusals ÷ (eligible + unknown)',
+      ref2: 'Refusal: refusals ÷ (eligible + e × unknown)',
       ref3: 'Refusal: refusals ÷ eligible',
-      con1: 'Contact: cases contacted ÷ (eligible + unknown eligibility)',
-      con2: 'Contact: cases contacted ÷ (eligible + the share e of the unknown)',
-      con3: 'Contact: cases contacted ÷ eligible',
+      con1: 'Contact: contacted ÷ (eligible + unknown)',
+      con2: 'Contact: contacted ÷ (eligible + e × unknown)',
+      con3: 'Contact: contacted ÷ eligible',
     },
     rate: 'Rate',
     project: 'Project',
@@ -417,9 +399,9 @@ export const analysisEn = {
     n_one: '{{count}} complete interview',
     n_other: '{{count}} complete interviews',
     onlyApproved: 'approved only',
-    unreviewed_one: 'Includes {{count}} interview not approved yet ({{pct}}).',
-    unreviewed_other: 'Includes {{count}} interviews not approved yet ({{pct}}).',
-    unreviewedHelp: 'Figures may change after review; publish approved interviews only.',
+    unreviewed_one: '{{count}} interview not approved yet ({{pct}}).',
+    unreviewed_other: '{{count}} interviews not approved yet ({{pct}}).',
+    unreviewedHelp: 'Figures may change.',
     showApproved: 'Show approved only',
     computed: 'Computed',
     base: 'Base: {{count}}',
@@ -442,8 +424,7 @@ export const analysisEn = {
     specialsN_other: "{{count}} don't know / refused",
     blankN_one: '{{count}} with no value (not asked or skipped)',
     blankN_other: '{{count}} with no value (not asked or skipped)',
-    rounding:
-      'Percentages are of valid answers and rounded, so they may not add up to exactly 100 %.',
+    rounding: 'Percentages of valid answers, rounded.',
     noneWritten: 'No written answers yet.',
     crosstab: 'Crosstab',
     rows: 'Rows',
@@ -461,20 +442,20 @@ export const analysisEn = {
     downloadCsv: 'Download CSV',
     downloadXlsx: 'Download Excel',
     crosstabSheet: 'Crosstab',
-    lowBase: '* Base under {{n}} interviews: read these percentages with care.',
+    lowBase: '* Base under {{n}}: read with care.',
     chi2: 'Chi-square = {{stat}}, df = {{df}}, p = {{p}}:',
     significant: 'the difference is significant at 95 %.',
     notSignificant: 'no significant difference at 95 %.',
-    chi2Sparse: 'Many cells are small (expected count under 5): take the test as a rough guide.',
+    chi2Sparse: 'Small cells: take it as a rough guide.',
     openSummary: 'Open the printable summary',
     moreTools: 'More tools of the results',
     noData: 'No completed interviews yet.',
     share: {
       url: 'Link address',
       title: 'Links for clients',
-      help: 'A link opens a read-only summary of this project, without signing in. Revoke it to end access.',
+      help: 'They open a read-only summary, without signing in.',
       create: 'Create a link',
-      days: 'Valid for (days, at most 90)',
+      days: 'Valid for (days, max. 90)',
       forever: 'until revoked',
       copy: 'Copy',
       copied: 'Copied',
@@ -515,8 +496,7 @@ export const analysisEn = {
       codebook: 'Codebook (Excel)',
       sql: 'SQL query',
     },
-    sqlHint:
-      'A .sql file with one query per sheet of the Excel export: run on the analysis model (the bi_ tables and views), it gives the same columns and cells for these options and filters. The model is refreshed every hour.',
+    sqlHint: 'One query per Excel sheet, on the analysis model (bi_ tables, refreshed hourly).',
     labels: 'Coded answers as',
     labelOptions: { codes: 'codes', labels: 'labels' },
     rosters: 'Rosters',
@@ -524,7 +504,7 @@ export const analysisEn = {
     paradata: 'Include paradata (back moves, notes, pauses, flags)',
     personalData: 'Answers marked personal (names, phones…)',
     personalOptions: { exclude: 'leave them out', include: 'include them' },
-    personalLeftOut: 'Answers marked personal are left out of the file.',
+    personalLeftOut: 'Without the personal answers.',
     params: 'Options',
     withParadata: 'with paradata',
     onlyApproved: 'approved only',
@@ -532,23 +512,22 @@ export const analysisEn = {
     noPersonal: 'no personal data',
     withCodebook: 'codebook',
     withCodebookZip: 'codebook (ZIP)',
-    codebookZip: 'Add the codebook (variables and coded values, as CSV) in a ZIP with the data',
+    codebookZip: 'Add the codebook (CSV) in a ZIP',
     until: 'deleted on {{date}}',
     expiryNote:
-      'Each file is deleted a few days after it is made (the date is in the “File” column), as it may hold personal data: download it and keep it before then, or export again.',
-    dispositionsNote: 'Looking for the final result of each case (its AAPOR disposition)?',
+      'Files are deleted after a few days (date under “File”): download them before then.',
+    dispositionsNote: 'Looking for each case’s final disposition?',
     downloaded_one: 'Downloaded {{count}} time; last by {{by}}, {{date}}',
     downloaded_other: 'Downloaded {{count}} times; last by {{by}}, {{date}}',
     repeat: 'Export again',
     request: 'Export',
-    requested: 'Export requested. It appears in the list when ready.',
-    tooOften:
-      'Too many requests in a short time (exports are limited to a few a minute). Wait a minute and try again.',
+    requested: 'Export requested.',
+    tooOften: 'Too many requests. Wait a minute and try again.',
     list: 'Exports',
     none: 'No exports yet.',
     when: 'Requested',
     file: 'File',
-    personal: 'Has personal data: only people allowed to see personal data may download it.',
+    personal: 'Has personal data: only for those allowed to see it.',
     rows: 'Rows',
     size: 'Size',
     statuses: {
@@ -558,7 +537,7 @@ export const analysisEn = {
       failed: 'Failed',
       expired: 'Expired (export again)',
     },
-    audited: 'Every export and download is recorded in the audit log.',
+    audited: 'Recorded in the audit log.',
     new: 'New export',
     copyLink: 'Copy the download link',
     copied: 'Link copied.',

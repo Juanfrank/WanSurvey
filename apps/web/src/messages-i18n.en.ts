@@ -86,8 +86,7 @@ export const messagesEn = {
     reserved_name: '{{name}} is a reserved word',
     duplicate_variable: 'Variable {{name}} is defined twice',
     duplicate_id: 'Id {{name}} is used twice',
-    pipe_may_be_empty:
-      'The text shows {{pipe}}, which may be blank for some cases; add a fallback text with | default:"…"',
+    pipe_may_be_empty: '{{pipe}} may be blank: add | default:"…"',
     random_ordinal: '{{name}} shuffles the points of an ordered scale',
     dk_on_consent: '{{name}} offers "Don\'t know", which is not a meaningful answer to a consent',
     dk_on_contact:

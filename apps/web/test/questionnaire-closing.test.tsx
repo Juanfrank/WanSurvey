@@ -105,7 +105,7 @@ describe('closing and reopening a questionnaire’s fieldwork', () => {
     const cases = await within(dialog).findByTestId('complete-cases');
     expect(cases.textContent).toMatch(/5 pending cases will close\./);
     expect(cases.textContent).toMatch(/2 cases stay open/);
-    expect(cases.textContent).toMatch(/you can choose to reopen these cases too/);
+    expect(cases.textContent).toMatch(/you can reopen these cases too/);
   });
 
   it('offers to reopen the cases its closing closed, and sends the choice', async () => {

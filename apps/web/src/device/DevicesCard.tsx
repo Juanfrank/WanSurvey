@@ -199,7 +199,12 @@ function PersonDevices({
     >
       <div className="flex flex-col gap-3 text-sm" data-testid="person-devices">
         {asking ? (
-          <p>{t('device.team.revokeBody', { count: asking.cases })}</p>
+          <ul className="list-disc space-y-1 pl-5" data-testid="revoke-consequences">
+            <li>{t('device.team.revokeWipe')}</li>
+            <li>{t('device.team.revokeBlocked')}</li>
+            <li>{t('device.team.revokeLost')}</li>
+            <li>{t('device.team.revokeFreed', { count: asking.cases })}</li>
+          </ul>
         ) : (
           <ul className="flex flex-col gap-2">
             {devices.map((d) => (

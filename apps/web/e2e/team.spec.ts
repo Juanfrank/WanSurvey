@@ -282,9 +282,7 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
   await expect(pmNav.getByRole('link', { name: 'Users', exact: true })).toHaveCount(0);
   await expect(pmNav.getByRole('link', { name: 'Teams', exact: true })).toHaveCount(0);
   await pm.page.goto('/admin/users');
-  await expect(
-    pm.page.getByText('You can see the users; an administrator changes them.'),
-  ).toBeVisible();
+  await expect(pm.page.getByText('An administrator changes them.')).toBeVisible();
   await expect(pm.page.getByRole('button', { name: 'Invite a user' })).toHaveCount(0);
   await expect(pm.page.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
   // Without two-step verification, the account menu offers to turn it on.
@@ -588,12 +586,18 @@ test('the team: invite, accept, change roles, deactivate and reactivate; others 
   await expect(page.getByRole('heading', { level: 1, name: 'Webhooks' })).toBeVisible();
   // "Read only" is a badge beside the title; its (i) says who changes them.
   await expect(page.getByText('Read only', { exact: true })).toBeVisible();
-  await expect(page.getByText(/You can see the webhooks and their deliveries/)).toBeHidden();
+  await expect(
+    page.getByText(/Created and changed by whoever manages the integration keys/),
+  ).toBeHidden();
   await page.getByRole('button', { name: 'About: Read only' }).focus();
-  await expect(page.getByText(/You can see the webhooks and their deliveries/)).toBeVisible();
+  await expect(
+    page.getByText(/Created and changed by whoever manages the integration keys/),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
   await page.mouse.move(0, 700);
-  await expect(page.getByText(/You can see the webhooks and their deliveries/)).toBeHidden();
+  await expect(
+    page.getByText(/Created and changed by whoever manages the integration keys/),
+  ).toBeHidden();
   await expect(page.getByRole('button', { name: 'New webhook' })).toHaveCount(0);
   await shot(page, 'v2-webhooks-read-only');
   await expectAccessible(page);

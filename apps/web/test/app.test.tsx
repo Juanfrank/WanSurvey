@@ -151,7 +151,7 @@ describe('screens', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/waiting'));
     expect(await screen.findByTestId('access-message')).toHaveProperty(
       'textContent',
-      'Your account is active, but no role has been assigned to you in Demo Research yet. An administrator of Demo Research has been notified and needs to give you access before you can work here.',
+      'You have no role in Demo Research yet. An administrator has been told to give you access.',
     );
     expect(screen.getByRole('button', { name: 'Switch' })).toBeTruthy(); // other organisation offered
   });

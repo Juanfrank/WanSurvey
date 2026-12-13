@@ -117,17 +117,17 @@ describe('closing a project', () => {
     expect((await item('casesToClose')).textContent).toMatch(
       /On closing, 4 pending cases close .*as “Fieldwork closed”/,
     );
-    expect((await item('casesKeptOpen')).textContent).toMatch(/1 case stays open/);
+    expect((await item('casesKeptOpen')).textContent).toMatch(/1 case on a device .*stays open/);
     // Whoever runs the project does not review: told who can, without a link to a queue.
     const review = await item('pendingReview');
     expect(review.getAttribute('data-open')).toBe('true');
-    expect(review.textContent).toMatch(/2 interviews waiting for review\. Finish them before/);
-    expect(review.textContent).toMatch(/only an administrator can still review them/);
+    expect(review.textContent).toMatch(/2 interviews waiting for review\. Finish them first/);
+    expect(review.textContent).toMatch(/only an administrator can review them/);
     expect(within(review).queryByRole('link')).toBeNull();
     // An export whose file is deleted is not a final copy.
     const exports = await item('exports');
     expect(exports.getAttribute('data-open')).toBe('true');
-    expect(exports.textContent).toMatch(/Its file is deleted on .*download it and keep it/);
+    expect(exports.textContent).toMatch(/Its file is deleted on .*download it before then/);
     expect(within(exports).getByRole('link', { name: 'Go to Export' }).getAttribute('href')).toBe(
       '/projects/p?tab=exports',
     );
@@ -135,7 +135,7 @@ describe('closing a project', () => {
     await user.click(screen.getByRole('button', { name: 'Close the project' }));
     const ask = await screen.findByRole('dialog');
     expect(ask.textContent).toMatch(/4 pending cases close/);
-    expect(ask.textContent).toMatch(/1 case stays open/);
+    expect(ask.textContent).toMatch(/1 case on a device .*stays open/);
     expect(ask.textContent).toMatch(/2 interviews waiting for review/);
     await user.click(within(ask).getByRole('button', { name: 'Confirm' }));
     await waitFor(() =>
@@ -160,7 +160,7 @@ describe('closing a project', () => {
     mockFetch('project_manager', 'closed', { casesClosedByClosing: 4, casesToClose: 0 });
     renderSection('closed');
     expect((await item('casesClosedByClosing')).textContent).toMatch(
-      /closed 4 pending cases: reopening the project opens them again/,
+      /closed 4 pending cases; reopening gives them back/,
     );
     await user.click(screen.getByRole('button', { name: 'Archive' }));
     const ask = await screen.findByRole('dialog');

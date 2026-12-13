@@ -311,7 +311,7 @@ describe('project setup wizard', () => {
     expect(ask.textContent).toMatch(/web links and the open link open the survey/);
     expect(ask.textContent).not.toMatch(/devices download/);
     expect(ask.textContent).toMatch(
-      /time zone America\/Lima, languages es and modes Phone.*, Web.*the setup no longer changes them/,
+      /stay fixed: time zone America\/Lima, languages es and modes Phone.*, Web/,
     );
     expect(ask.textContent).toMatch(/4 cases not assigned/);
     expect(ask.textContent).toMatch(/1 outreach not sent/);
@@ -322,7 +322,7 @@ describe('project setup wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Open fieldwork' }));
     const again = await screen.findByRole('dialog', { name: 'Open fieldwork of Household 2027?' });
     await user.click(within(again).getByRole('button', { name: 'Open fieldwork' }));
-    await screen.findByText('Fieldwork is open: the project is active.');
+    await screen.findByText('Fieldwork is open.');
     expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ status: 'active' });
     // Next: send the outreach, assign the cases (both steps of the wizard), follow fieldwork.
     const next = await screen.findByTestId('setup-next-steps');
@@ -404,13 +404,13 @@ describe('setup on the project page', () => {
       </>,
     );
     const [draft, closed, active] = await screen.findAllByTestId('project-state');
-    expect(draft!.textContent).toMatch(/^DraftFieldwork is not open yet/);
+    expect(draft!.textContent).toMatch(/^DraftNo interviews can be done yet/);
     expect(within(draft!).queryByRole('link')).toBeNull();
-    expect(closed!.textContent).toMatch(/^ClosedClosed on .*13.*: no more interviews/);
+    expect(closed!.textContent).toMatch(/^ClosedClosed on .*13.*; the data stay available/);
     expect(
       within(closed!).getByRole('link', { name: 'Reopen or archive' }).getAttribute('href'),
     ).toBe('/projects/p?tab=settings&topic=status');
-    expect(active!.textContent).toMatch(/^In the fieldFieldwork is open/);
+    expect(active!.textContent).toBe('In the field');
     expect(within(active!).queryByRole('link')).toBeNull();
   });
 
@@ -465,10 +465,10 @@ describe('setup on the project page', () => {
     await user.click(screen.getByRole('button', { name: 'Back to draft' }));
     const ask = await screen.findByRole('dialog', { name: 'Take Household 2027 back to draft?' });
     expect(ask.textContent).toMatch(/Fieldwork stops at once/);
-    expect(ask.textContent).toMatch(/the open link answer that the survey is not open yet/);
-    expect(ask.textContent).toMatch(/3 interviews are started or returned now/);
-    expect(ask.textContent).toMatch(/2 cases are on interviewers’ devices/);
-    expect(ask.textContent).toMatch(/Interviews already received are kept/);
+    expect(ask.textContent).toMatch(/the open link do not open/);
+    expect(ask.textContent).toMatch(/3 interviews started or returned cannot be saved/);
+    expect(ask.textContent).toMatch(/2 cases on devices/);
+    expect(ask.textContent).toMatch(/Interviews already received and access are kept/);
     await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Back to draft' }));

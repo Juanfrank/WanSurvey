@@ -113,7 +113,7 @@ describe('settings of the modes a project does not run', () => {
     expect(within(topics).queryByRole('tab', { name: 'Phone' })).toBeNull();
     expect(within(topics).queryByRole('tab', { name: 'Paper' })).toBeNull();
     expect(screen.getByTestId('settings-unused-modes').textContent).toMatch(
-      /does not use: Phone, Paper\./,
+      /Modes not used: Phone, Paper\./,
     );
 
     await user.click(within(topics).getByRole('tab', { name: 'Privacy' }));
@@ -127,8 +127,8 @@ describe('settings of the modes a project does not run', () => {
         .getAllByRole('alert')
         .map((a) => a.textContent),
     ).toEqual([
-      'No basis is declared for this channel: the interviewers cannot start. Choose one above.',
-      'No basis is declared for this channel: no invitations can be sent by e-mail or SMS. Choose one above.',
+      'No basis declared: the interviewers cannot start. Choose one above.',
+      'No basis declared: no invitations go out by e-mail or SMS. Choose one above.',
     ]);
   });
 
@@ -245,10 +245,11 @@ describe('home', () => {
     homeFetch('interviewer', [{ id: 'f2f', modesEnabled: ['CAPI'] }]);
     const { HomePage } = await import('../src/routes/HomePage.js');
     renderIn(<HomePage />);
-    const day = await screen.findByTestId('home-day-project');
-    expect(day.textContent).toMatch(/Cases to do: 2/);
-    expect(day.textContent).not.toMatch(/Callbacks due/);
-    expect(screen.getByRole('region', { name: 'My day' }).textContent).not.toMatch(/Callbacks/);
+    await screen.findByTestId('home-day-project');
+    // One project: its figures are the day's own, shown once at the top.
+    const day = screen.getByRole('region', { name: 'My day' }).textContent;
+    expect(day).toMatch(/2Cases to do/);
+    expect(day).not.toMatch(/Callbacks/);
   });
 
   it('shows callbacks and unassigned cases only for the projects they apply to', async () => {

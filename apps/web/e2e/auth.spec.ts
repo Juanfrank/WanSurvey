@@ -86,7 +86,6 @@ test('home shows an interviewer their day and not the preview', async ({ page })
   await expect(page.getByRole('heading', { name: /Welcome, interviewer/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'My day' })).toBeVisible();
   await expect(page.getByText('Cases to do', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'For today' })).toBeVisible();
   const project = page.getByTestId('home-day-project').filter({ hasText: 'Household Survey 2026' });
   await expect(project.getByRole('link', { name: 'My cases' })).toBeVisible();
   await expect(page.getByTestId('home-portfolio')).toHaveCount(0);

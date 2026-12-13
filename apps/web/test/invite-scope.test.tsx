@@ -77,7 +77,7 @@ describe('adding people to a project', () => {
     await user.type(screen.getByLabelText('User'), 'zoe');
     expect(screen.getByText(/Nobody matches/)).toBeTruthy();
     const ask = screen.getByTestId('ask-to-invite');
-    expect(ask.textContent).toMatch(/Only an administrator of the organisation/);
+    expect(ask.textContent).toMatch(/Ask an administrator to invite them/);
     const write = screen.getByRole('link', { name: 'Write to Ada Admin' });
     expect(write.getAttribute('href')).toMatch(/^mailto:ada@x\?subject=/);
   });

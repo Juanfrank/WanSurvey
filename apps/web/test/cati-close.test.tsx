@@ -18,7 +18,7 @@ describe('an outcome that closes the case', () => {
     expect(screen.queryByTestId('closes-case')).toBeNull();
     rerender(<SaveRow {...props} outcome="refusal" armed />);
     expect(screen.getByRole('alert').textContent).toBe(
-      '“Refused” closes the case: it is not called again and this cannot be undone. Press again to confirm, or choose another outcome.',
+      '“Refused” closes the case and cannot be undone. Press again to confirm.',
     );
     const confirm = screen.getByRole('button', { name: /^Confirm: close the case/ });
     expect(confirm.getAttribute('aria-keyshortcuts')).toBe('Control+Enter');

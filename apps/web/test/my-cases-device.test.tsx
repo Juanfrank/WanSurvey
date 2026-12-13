@@ -107,7 +107,7 @@ describe("an interviewer's cases and this device", () => {
     mockFetch(true);
     show();
     const notice = await screen.findByTestId('cases-offline');
-    expect(notice.textContent).toMatch(/No connection: the case list needs one/);
+    expect(notice.textContent).toMatch(/^No connection\./);
     expect(within(notice).getByRole('link', { name: 'Go to My device' }).getAttribute('href')).toBe(
       '/projects/p/device',
     );

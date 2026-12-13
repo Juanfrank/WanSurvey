@@ -73,7 +73,7 @@ describe('keying a paper form: why a case cannot be keyed', () => {
 
   it('an id not in the project names the id typed', async () => {
     expect(await lookUp(404, { code: 'NOT_FOUND', message: 'No case with this id' })).toBe(
-      'There is no case with the id P0110 in this project. Check the id on the form.',
+      'No case P0110 in this project. Check the id on the form.',
     );
   });
 });

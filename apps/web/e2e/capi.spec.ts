@@ -132,7 +132,7 @@ test('download cases, interview offline after a reload, and everything arrives o
     await context.setOffline(false);
     await expect(page.getByTestId('connection')).toHaveText('Online');
     await expect(page.getByTestId('device-message')).toContainText(
-      'Synced: 3 interviews sent. 3 finished cases were removed from this device',
+      'Synced: 3 interviews sent. 3 finished cases left this device.',
       { timeout: 30_000 },
     );
     await expect(page.getByTestId('waiting')).toHaveAttribute('data-count', '0');
@@ -254,11 +254,11 @@ test('a device marked lost deletes its offline data and signs out (M10)', async 
       .getByRole('button', { name: 'Mark as lost' })
       .click();
     const ask = sup.getByRole('dialog', { name: 'Mark this device as lost?' });
-    await expect(ask).toContainText('Interviews on it that were not sent yet are lost.');
+    await expect(ask).toContainText('Interviews it has not sent are lost.');
     await shot(sup, 'device-mark-lost');
     await ask.getByRole('button', { name: 'Mark as lost' }).click();
     await expect(sup.getByTestId('person-devices')).toContainText(
-      'The device was marked lost; 1 cases were freed.',
+      'Marked lost; 1 case freed.',
     );
     await expect(sup.locator(`[data-device="${deviceId}"]`)).toContainText('Marked lost');
     await sup.close();
@@ -271,7 +271,7 @@ test('a device marked lost deletes its offline data and signs out (M10)', async 
     await page.reload();
     const gone = page.getByTestId('device-revoked');
     await expect(gone).toContainText('This device was marked lost');
-    await expect(gone).toContainText('including interviews that had not been sent yet');
+    await expect(gone).toContainText('including interviews not yet sent');
     await expect(gone.getByRole('status')).toHaveText(
       'The offline data was deleted and you were signed out.',
       { timeout: 20_000 },

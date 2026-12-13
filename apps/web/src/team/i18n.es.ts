@@ -3,8 +3,8 @@ import type { teamEn, passwordEn } from './i18n.en.js';
 export const teamEs: typeof teamEn = {
   title: 'Usuarios',
   intro:
-    'Los usuarios de la organización (su personal, no los encuestados) y lo que cada uno puede hacer. Un rol vale para toda la organización o para un proyecto.',
-  readOnly: 'Puede ver los usuarios; un administrador los modifica.',
+    'El personal de la organización (no los encuestados) y sus roles, para toda la organización o un proyecto.',
+  readOnly: 'Un administrador los modifica.',
   search: 'Buscar nombre o correo',
   allStatuses: 'Cualquier estado',
   roleFilter: 'Rol',
@@ -41,8 +41,7 @@ export const teamEs: typeof teamEn = {
   totpOn: 'Activa',
   totpOff: 'No',
   totpMicrosoft: 'Microsoft',
-  totpMicrosoftHint:
-    'Ingresa solo con Microsoft: aplica la MFA del directorio, no el código de la app.',
+  totpMicrosoftHint: 'Solo con Microsoft: aplica la MFA del directorio.',
   you: 'usted',
   noRoles: 'Sin rol',
   wholeOrg: 'Toda la organización',
@@ -56,21 +55,21 @@ export const teamEs: typeof teamEn = {
   reactivate: 'Reactivar',
   deactivateDialog: {
     title: '¿Desactivar a {{name}}?',
-    body: 'Ya no podrá ingresar a esta organización y se cierran sus sesiones abiertas. Sus entrevistas y su historial se conservan; sus roles quedan, sin efecto, por si vuelve.',
+    body: 'No podrá ingresar y se cierran sus sesiones. Se conservan sus entrevistas, su historial y sus roles (sin efecto).',
     noCases: 'No tiene casos abiertos.',
     cases_one: '{{count}} caso abierto en {{project}}',
     cases_other: '{{count}} casos abiertos en {{project}}',
     onDevice_one:
-      '{{count}} de ellos está en un dispositivo desde el {{date}}: sus respuestas llegan al servidor solo cuando el dispositivo se sincroniza. Si el dispositivo se perdió, libere el caso desde el proyecto.',
+      '{{count}} está en un dispositivo desde el {{date}}; llega al sincronizar. Si se perdió, libere el caso desde el proyecto.',
     onDevice_other:
-      '{{count}} de ellos están en un dispositivo desde el {{date}}: sus respuestas llegan al servidor solo cuando el dispositivo se sincroniza. Si el dispositivo se perdió, libere los casos desde el proyecto.',
-    reassign: 'Reasígnelos antes para que el trabajo de campo no se detenga.',
+      '{{count}} están en un dispositivo desde el {{date}}; llegan al sincronizar. Si se perdió, libere los casos desde el proyecto.',
+    reassign: 'Reasígnelos antes para no detener el campo.',
     openCases: 'Abrir los casos de {{project}}',
     confirm: 'Desactivar',
   },
   done: {
     invited: 'Invitación enviada a {{email}}.',
-    resent: 'Se envió una nueva invitación a {{email}}; los enlaces anteriores ya no sirven.',
+    resent: 'Invitación reenviada a {{email}}; los enlaces anteriores ya no sirven.',
     roles: 'Roles de {{name}} guardados.',
     logout: 'Se cerraron las sesiones de {{name}}.',
     deactivated: '{{name}} fue desactivado.',
@@ -80,25 +79,22 @@ export const teamEs: typeof teamEn = {
     open: 'Invitar a un usuario',
     title: 'Invitar a un usuario',
     link: 'Enlace de invitación',
-    nameFromDirectory:
-      'El nombre se toma del directorio de la organización (Microsoft) cuando la persona ingresa por primera vez.',
-    linkHelp: 'También puede enviar este enlace usted mismo (por chat u otro mensaje):',
+    nameFromDirectory: 'El nombre se toma de Microsoft en su primer ingreso.',
+    linkHelp: 'O envíele usted este enlace:',
     copy: 'Copiar enlace',
     copied: 'Copiado',
     email: 'Correo electrónico',
     name: 'Nombre completo',
     firstName: 'Nombre de pila (opcional)',
     idCode: 'Código de personal (opcional)',
-    idCodeHelp:
-      'Su propio código para esta persona, p. ej., el número de entrevistador; se muestra en las métricas.',
-    help: 'Recibe un correo para elegir su contraseña (válido 7 días). Quien ya tiene una cuenta de WanSurvey confirma con ella.',
-    helpMicrosoft:
-      'Recibe la invitación (o usted le envía su enlace) y la acepta al ingresar con su cuenta de trabajo de Microsoft.',
+    idCodeHelp: 'P. ej., el número de entrevistador; se ve en las métricas.',
+    help: 'Recibe un correo para elegir contraseña (vale 7 días) o confirmar la que ya tiene.',
+    helpMicrosoft: 'La acepta al ingresar con su cuenta de trabajo de Microsoft.',
     send: 'Enviar invitación',
   },
   roles: {
     title: 'Roles',
-    help: 'Agregue una fila por rol. Un rol para toda la organización cubre todos los proyectos.',
+    help: 'Una fila por rol. Un rol de toda la organización cubre todos los proyectos.',
     role: 'Rol {{n}}',
     scope: 'Dónde {{n}}',
     roleLabel: 'Rol',
@@ -107,7 +103,7 @@ export const teamEs: typeof teamEn = {
     remove: 'Quitar el rol {{n}}',
     save: 'Guardar roles',
     dialogTitle: 'Roles de {{name}}',
-    noneWarning: 'Sin rol, el usuario puede ingresar pero no ve nada hasta que se le asigne uno.',
+    noneWarning: 'Sin rol, puede ingresar pero no ve nada.',
     rankNote: 'Puede asignar roles hasta el suyo.',
     redundant: 'Esta fila no añade nada: {{role}} · {{scope}} ya la incluye.',
     allPermissions: 'Todos los permisos de cada rol, en Roles y permisos',
@@ -142,9 +138,8 @@ export const teamEs: typeof teamEn = {
   },
   projectPeople: {
     title: 'Usuarios del proyecto',
-    intro:
-      'Quién trabaja en este proyecto y con qué rol. Los usuarios con un rol en toda la organización también llegan a él.',
-    readOnly: 'Puede ver quién trabaja aquí; un administrador o el gerente del proyecto lo cambia.',
+    intro: 'Quienes tienen un rol en toda la organización también llegan a este proyecto.',
+    readOnly: 'Lo cambia un administrador o el gerente del proyecto.',
     add: 'Agregar un usuario',
     person: 'Usuario',
     role: 'Rol en este proyecto',
@@ -166,10 +161,8 @@ export const teamEs: typeof teamEn = {
     addMany: 'Agregar a {{count}}',
     savedMany: '{{count}} usuarios ahora son {{role}} en este proyecto.',
     notListed: '¿No está en la lista? Invite a alguien nuevo en Usuarios',
-    askInvite:
-      '¿No está en la lista? Solo un administrador de la organización puede invitar a alguien nuevo. Pídaselo a:',
-    askNobody:
-      '¿No está en la lista? Solo un administrador de la organización puede invitar a alguien nuevo: pídaselo.',
+    askInvite: '¿No está en la lista? Pida a un administrador que lo invite:',
+    askNobody: '¿No está en la lista? Pida a un administrador que lo invite.',
     askWrite: 'Escribir a {{name}}',
     askSubject: 'Invitar a una persona a la organización',
     askBody:
@@ -177,8 +170,7 @@ export const teamEs: typeof teamEn = {
     invite: 'Invitar a un usuario nuevo',
     saved: '{{name}} ahora es {{role}} en este proyecto.',
     removed: '{{name}} salió del proyecto.',
-    externalWarning:
-      'Esta persona pertenece a la organización cliente (solo lectura). Con este rol podrá:',
+    externalWarning: 'Es de la organización cliente (solo lectura). Con este rol podrá:',
     reason: '¿Por qué lo necesita? (queda en la auditoría)',
     reasonRequired: 'Indique por qué esta persona necesita ese acceso.',
   },
@@ -189,14 +181,12 @@ export const passwordEs: typeof passwordEn = {
   forgotTitle: 'Recuperar la contraseña',
   forgotHelp: 'Escriba su correo y le enviaremos un enlace para elegir una nueva contraseña.',
   forgotSend: 'Enviar enlace',
-  forgotSent:
-    'Si el correo pertenece a una cuenta activa, el enlace va en camino. Vale por 2 horas.',
+  forgotSent: 'Si el correo es de una cuenta activa, le llegará un enlace (vale 2 horas).',
   resetTitle: 'Elegir una nueva contraseña',
   resetSave: 'Guardar contraseña',
   resetDone: 'Su contraseña cambió. Ingrese con ella.',
   acceptTitle: 'Aceptar su invitación',
-  acceptHelp:
-    'Elija una contraseña para empezar. Si ya tiene una cuenta de WanSurvey, escriba su contraseña.',
+  acceptHelp: 'Elija una contraseña, o escriba la suya si ya tiene cuenta de WanSurvey.',
   acceptSave: 'Aceptar y continuar',
   acceptDone: 'Su invitación fue aceptada. Ingrese para empezar.',
   acceptMicrosoft: 'Ingrese con su cuenta de trabajo de Microsoft para aceptar su invitación.',
@@ -209,9 +199,9 @@ export const passwordEs: typeof passwordEn = {
   acceptExistingHelp:
     'Ya tiene una cuenta de WanSurvey: escriba su contraseña para unirse a esta organización.',
   wrongPassword:
-    'Esa no es la contraseña de su cuenta existente. Por seguridad, este enlace ya no funciona: pida a quien lo invitó que le envíe la invitación de nuevo, o restablezca primero su contraseña.',
+    'Esa no es la contraseña de su cuenta. Por seguridad, este enlace ya no sirve: pida otra invitación o restablezca su contraseña.',
   resetFirst:
-    'Otra organización también invitó a este correo. Elija primero su contraseña con «¿Olvidó su contraseña?» y luego abra este enlace de nuevo.',
+    'Otra organización también invitó a este correo. Elija su contraseña con «¿Olvidó su contraseña?» y vuelva a abrir este enlace.',
   generic: 'No funcionó. Inténtelo de nuevo.',
   toLogin: 'Ir a ingresar',
 };

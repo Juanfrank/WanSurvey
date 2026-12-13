@@ -34,21 +34,21 @@ export const casesEn = {
     setGoals: 'Set goals in the project settings',
   },
   distribution: {
-    none: 'No questionnaire goes out on the web or on paper yet: none has those modes, or none is published.',
+    none: 'No published questionnaire goes out on the web or on paper.',
   },
   privacy: {
     title: 'Personal data',
     download: 'Download what is held (JSON)',
     erase: 'Erase personal data…',
     eraseHelp:
-      'Removes the personal sample fields, contacts, answers marked personal, notes and e-mail addresses of this case. Answers that are not personal stay for statistics. This cannot be undone.',
+      'Removes the case’s personal fields, contacts, personal answers, notes and e-mail addresses. Other answers stay. This cannot be undone.',
     note: 'Request reference (the audit log keeps only its fingerprint, not the text)',
     confirm: 'Erase',
     erased: 'Personal data erased.',
     anonymised: 'Personal data removed on {{date}}.',
     all: 'Everything about this person in the organisation…',
     allHelp:
-      'Finds every case with this phone or e-mail in any project, its entries on the no-contact list, the participation history and e-mail suppressions, and downloads them as one JSON file. Type the phone with its country code.',
+      'Downloads as JSON everything tied to this phone or e-mail in the organisation. Phone with its country code.',
     allContact: 'Phone or e-mail',
     allSubmit: 'Search and download',
     allDone_one: 'Downloaded: {{count}} case found.',
@@ -59,45 +59,39 @@ export const casesEn = {
     retentionChoice_one: '{{count}} day',
     retentionChoice_other: '{{count}} days',
     retentionPreview_one:
-      'Saved like this, tonight {{count}} finished or withdrawn case older than {{days}} days loses its personal data.',
+      'Once saved, tonight {{count}} finished or withdrawn case older than {{days}} days loses its personal data.',
     retentionPreview_other:
-      'Saved like this, tonight {{count}} finished or withdrawn cases older than {{days}} days lose their personal data.',
+      'Once saved, tonight {{count}} finished or withdrawn cases older than {{days}} days lose their personal data.',
     retentionPreviewMore_one:
-      'Saved like this, tonight {{count}} finished or withdrawn case older than {{days}} days loses its personal data, and more on the following nights.',
+      'Once saved, tonight {{count}} finished or withdrawn case older than {{days}} days loses its personal data, and more on the following nights.',
     retentionPreviewMore_other:
-      'Saved like this, tonight {{count}} finished or withdrawn cases older than {{days}} days lose their personal data, and more on the following nights.',
-    retentionPreviewNone_one:
-      'No finished case is older than {{count}} day yet: nothing would be removed tonight.',
-    retentionPreviewNone_other:
-      'No finished case is older than {{count}} days yet: nothing would be removed tonight.',
+      'Once saved, tonight {{count}} finished or withdrawn cases older than {{days}} days lose their personal data, and more on the following nights.',
+    retentionPreviewNone_one: 'Nothing would be removed tonight.',
+    retentionPreviewNone_other: 'Nothing would be removed tonight.',
     basisTitle: 'Lawful basis for contacting people',
     basisHelp:
-      'Through a channel nothing is called, downloaded to a device or sent until its basis is declared (that of e-mail and SMS is also in the web settings). Only the channels of the project’s modes are listed. Choose with your legal area; it is recorded in the audit log.',
-    basisNotNeeded:
-      'This project uses paper forms only: the system calls nobody, downloads no cases to devices and sends no invitations, so there is no contact basis to declare here.',
+      'Without a declared basis, a channel calls, downloads and sends nothing. Choose with your legal area; it is recorded in the audit log.',
+    basisNotNeeded: 'Paper forms only: there is no contact basis to declare.',
     basisPhone: 'Telephone calls',
     basisVisit: 'Face-to-face visits',
     basisWeb: 'Web invitations (e-mail and SMS)',
     basisNoneWeb: 'Not declared (no invitations are sent)',
     basisNone: 'Not declared (nothing can be called)',
     basisNoneVisit: 'Not declared (nothing can be downloaded)',
-    basisMissing:
-      'No basis is declared for this channel: the interviewers cannot start. Choose one above.',
-    basisMissingWeb:
-      'No basis is declared for this channel: no invitations can be sent by e-mail or SMS. Choose one above.',
+    basisMissing: 'No basis declared: the interviewers cannot start. Choose one above.',
+    basisMissingWeb: 'No basis declared: no invitations go out by e-mail or SMS. Choose one above.',
     retentionNoneShort: 'No period: personal data is kept for ever.',
-    retentionNone:
-      'Personal data is kept until someone deletes it. Most data protection laws ask for a period tied to the purpose of the survey.',
+    retentionNone: 'Kept until someone deletes it; most laws ask for a period.',
     noticeTitle: 'Information notice',
     noticeHelp:
-      'The notice is part of the questionnaire, as its first question: a consent text and the question that accepts or refuses (add it with the Information notice button of the designer). Translated, previewed, printed on paper and exported like any other item. A refusal ends the interview.',
+      'It is the questionnaire’s first question (Information notice button of the designer). A refusal ends the interview.',
     minAge: 'Exclude people under this age (the questionnaire must screen by age):',
     minAgeValue: 'Minimum age',
     minAgeHelp:
-      'The age depends on the country (usually 18). The designer then offers the Age screen button: a question about age that ends the interview as not eligible. Interviewing minors needs the consent of their guardian and your legal area’s decision; this setting does not do that.',
+      'Usually 18. The designer offers the Age screen button. Interviewing minors needs their guardian’s consent; ask your legal area.',
     noticeRequired: 'Do not publish a questionnaire that does not open with the information notice',
     retentionHelp:
-      'Each night, finished and withdrawn cases older than this lose their personal sample fields, contacts, personal answers, notes and e-mail addresses. Recorded in the audit log.',
+      'Each night, older finished and withdrawn cases lose their personal data, contacts, notes and e-mail addresses. Recorded in the audit log.',
   },
   list: {
     mine: 'My cases',
@@ -133,13 +127,10 @@ export const casesEn = {
     shown_other: '{{shown}} of {{count}} cases',
     empty: 'No cases match.',
     none: 'No cases yet. Import a sample file to create them.',
-    noneImport:
-      'No cases yet. Cases come from the sample: load the file in the Sampling selector (step 1, Source of the units) and then select the sample.',
+    noneImport: 'No cases yet: load the file in the Sampling selector and select the sample.',
     open: 'Open case {{id}}',
-    piiNote:
-      'Personal fields are hidden in lists. Open a case to reveal them; each reveal is recorded.',
-    piiAuto:
-      'Personal data of your cases is shown. The first time you see each case is recorded in the audit log.',
+    piiNote: 'Personal data hidden; showing it in a case is recorded.',
+    piiAuto: 'Personal data of your cases is shown; the first view is recorded.',
     show: 'Show',
     mineAndAvailable: 'My cases and available ones',
     onlyMine: 'Only my cases',
@@ -148,18 +139,14 @@ export const casesEn = {
     onDevice: 'On this device',
     onDeviceHelp: 'Downloaded to this device: it can be worked without a connection.',
     onlineOnly: 'Online only',
-    onlineOnlyHelp:
-      'Not on this device: it needs a connection, or download it in My device to work it without one.',
+    onlineOnlyHelp: 'Needs a connection; download it in My device to work without one.',
     deviceLine_one: '{{count}} of your cases is downloaded to this device.',
     deviceLine_other: '{{count}} of your cases are downloaded to this device.',
-    offline:
-      'No connection: the case list needs one. The cases you downloaded are worked from My device.',
-    offlineWithCases_one:
-      'No connection: the case list needs one. You have {{count}} case downloaded in My device.',
-    offlineWithCases_other:
-      'No connection: the case list needs one. You have {{count}} cases downloaded in My device.',
+    offline: 'No connection. Your downloaded cases are in My device.',
+    offlineWithCases_one: 'No connection. You have {{count}} case downloaded in My device.',
+    offlineWithCases_other: 'No connection. You have {{count}} cases downloaded in My device.',
     openDevice: 'Go to My device',
-    poolNote: 'Cases are open to all interviewers here: claim one to work on it.',
+    poolNote: 'Cases open to all: take one to work on it.',
     col: {
       externalId: 'Case id',
       assignedTo: 'Assigned to',
@@ -173,7 +160,7 @@ export const casesEn = {
       title: 'Cases',
       mineTitle: 'My cases',
       scope: '(this questionnaire)',
-      filterBy: 'Show only these cases (click again for all)',
+      filterBy: 'Click to filter',
       fresh: 'Fresh',
       assigned: 'Assigned',
       in_progress: 'In progress',
@@ -245,8 +232,8 @@ export const casesEn = {
       overdue: 'Overdue',
       no_attempt: 'Not tried yet',
       hint: {
-        due_soon: 'Open cases whose deadline ends within the next 48 hours',
-        overdue: 'Open cases past their deadline, not yet closed (on a device or being worked)',
+        due_soon: 'Open cases due within 48 h',
+        overdue: 'Open cases past their deadline',
         no_attempt: 'Assigned cases with no call and no interview yet',
       },
     },
@@ -260,7 +247,7 @@ export const casesEn = {
   },
   labels: {
     title: 'Names of the sample variables',
-    help: 'A readable name for each variable, shown in the case list and the case detail with the code under it. Leave empty to show the code.',
+    help: 'Empty: the code is shown.',
     of: 'Name of {{name}}',
     save: 'Save names',
     discard: 'Close without saving the names you typed?',
@@ -271,8 +258,9 @@ export const casesEn = {
     title: 'Share out at random',
     selected_one: 'The selected case',
     selected_other: 'The {{count}} selected cases',
-    free: 'Every free case of this questionnaire',
-    how: 'goes to the people chosen at random, in the way chosen below.',
+    free: 'All free cases of this questionnaire',
+    how_one: 'goes out at random.',
+    how_other: 'go out at random.',
     method: 'Method',
     methods: {
       even: 'Even',
@@ -282,14 +270,12 @@ export const casesEn = {
     },
     methodHints: {
       even: 'The same number to each (at most one more).',
-      capacity:
-        'In proportion to each person’s goal in force (completes a day), or to weights you write.',
-      performance:
-        'In proportion to completes per day worked recently; people with little history count as the team average.',
-      fair: 'Even, moved at most 20% by recent performance (softened), so the most productive are not overloaded.',
+      capacity: 'By each person’s daily goal, or weights you write.',
+      performance: 'By recent completes per day; no history counts as the team average.',
+      fair: 'Even, moved at most 20% by recent performance.',
     },
     manual: 'Write the weights by hand',
-    manualHint: 'For example 2 for full time and 1 for part time. Otherwise the goals are used.',
+    manualHint: 'E.g. 2 full time, 1 part time. No weights: the goals.',
     days: 'Days of performance',
     daysHint: 'Between 7 and 90.',
     cap: 'At most open cases per person',
@@ -314,13 +300,12 @@ export const casesEn = {
     others_one: 'Other roles ({{count}} person)',
     others_other: 'Other roles ({{count}} people)',
     othersHint:
-      'They may hold cases but do not go to the field (owners, administrators, or a role that only keys paper forms), so they are left out unless ticked.',
+      'They do not go to the field (owners, administrators, data entry); included only if ticked.',
     keysOnly: 'keys paper forms only',
     team: 'Team',
     anyTeam: 'All interviewers, any team',
-    teamHint: 'Chooses only the people of that team.',
     balance: 'Even out with the cases they already hold',
-    balanceHint: 'Whoever holds fewer open cases now gets more, so all end with about the same.',
+    balanceHint: 'Whoever holds fewer open cases gets more.',
     run: 'Share out',
     done_one: '{{count}} case shared out among {{people}} people.',
     done_other: '{{count}} cases shared out among {{people}} people.',
@@ -335,16 +320,16 @@ export const casesEn = {
   detail: {
     edit: {
       open: 'Correct…',
-      help: "Correct this case's sample data. Each change is kept in the history with the value before; for personal data only the field that changed is noted.",
+      help: 'Each change is kept in the history; for personal data, only which field changed.',
       revealToEdit: 'To correct personal data, show it first (it is logged).',
       showFirst: 'Personal data hidden: show it to correct it.',
-      notYours: 'Personal data: your role does not see it, so it cannot correct it either.',
+      notYours: 'Personal data: your role cannot see or correct it.',
       erased: "This case's personal data was erased and is not written again.",
       notNumber: 'Type a number.',
       contacts:
-        'Contact phones, e-mails and addresses are not corrected here: import the file again in the Sampling selector with “Update their sample data and contacts”.',
+        'Contacts are corrected by importing again with “Update their sample data and contacts”.',
       save: 'Save the corrections',
-      saved: 'The corrections were saved.',
+      saved: 'Saved.',
       changed: '{{field}}: {{from}} → {{to}}',
       personalChanged: '{{field}} (personal data)',
     },
@@ -365,13 +350,12 @@ export const casesEn = {
     elsewhere: 'The same phone or e-mail is in: {{list}}.',
     elsewhereCases_one: '{{name}} ({{count}} case)',
     elsewhereCases_other: '{{name}} ({{count}} cases)',
-    elsewhereHidden:
-      'The same phone or e-mail is also in a project you cannot see; ask its manager before contacting this person again.',
+    elsewhereHidden: 'Also in a project you cannot see; ask your manager before contacting.',
     confidentialShort: 'Confidential data · your view is recorded',
     autoShown:
-      'Shown because you hold this case; only your first view was recorded. Do not copy or photograph them; use them only for this survey.',
+      'Shown because you hold this case. Do not copy or photograph them; use them only for this survey.',
     confidential:
-      'Your view is recorded in the audit log. Do not copy or photograph these data; use them only for this survey.',
+      'View recorded. Do not copy or photograph these data; use them only for this survey.',
     claim: 'Take this case',
     claimed: 'The case is yours now.',
     release: 'Release the case',
@@ -446,26 +430,24 @@ export const casesEn = {
     running: 'Finding addresses: {{done}} of {{total}}…',
     done: 'Addresses: {{found}} found, {{notFound}} not found, {{failed}} failed.',
     off: 'Geocoding is not set up on this server.',
-    privacy:
-      'Addresses are sent to OpenStreetMap Nominatim to find them on the map; the map shows points only.',
+    privacy: 'Addresses are sent to OpenStreetMap Nominatim to find them.',
     none: 'No case has a location yet.',
     unavailable: 'The map could not be loaded; the points are listed below.',
     asTable_one: '{{count}} point as a table',
     asTable_other: '{{count}} points as a table',
     coordinates: 'Latitude, longitude',
-    noPii: 'The map locates people, so it is shown only to those allowed to see personal data.',
+    noPii: 'Only for those allowed to see personal data.',
   },
   import: {
     title: 'Import sample',
     intro:
-      'Upload a CSV or Excel (.xlsx) file with one row per case. You will map its columns, check a validation report, and only then create the cases.',
+      'A CSV or Excel (.xlsx) file, one row per case. Cases are created after the validation check.',
     introFrame:
-      'Upload a CSV or Excel (.xlsx) file with one row per unit (household, person, business…). You will map its columns and check a validation report; then the rows are loaded into the sampling frame. Loading them creates no cases: cases come from the sample you select afterwards.',
+      'A CSV or Excel (.xlsx) file, one row per unit. Loading it creates no cases: they come from the sample you select.',
     file: 'Sample file (.csv or .xlsx)',
     upload: 'Upload and read',
     reading: 'Reading the file…',
-    duplicate:
-      'This exact file was already imported. Importing it again will create no new cases unless ids are new.',
+    duplicate: 'This file was already imported: only new ids will create cases.',
     stepUpload: '1. Upload the file',
     stepMap: '2. Map the columns',
     stepDone: '4. Done',
@@ -476,7 +458,7 @@ export const casesEn = {
     type: 'Type',
     pii: 'Personal',
     piiHelp:
-      'Personal columns are stored encrypted, hidden in case lists and shown only to people allowed to see personal data. Names, contacts, dates of birth and document numbers are suggested. Exact age, city or region can also identify someone when combined: consider marking them too.',
+      'Stored encrypted and hidden in lists. Exact age, city or region can also identify someone when combined.',
     targets: {
       ignore: 'Ignore',
       externalId: 'Case id',
@@ -492,7 +474,7 @@ export const casesEn = {
     existingSkip: 'Leave them as they are',
     existingUpdate: 'Update their sample data and contacts',
     country: 'Country code for phones without one',
-    countryHelp: 'For example 51 for Peru. Numbers starting with + or 00 keep their own.',
+    countryHelp: 'E.g. 51 for Peru. Numbers with + or 00 keep their own.',
     validate: 'Check the file',
     rowsRead_one: '{{count}} row read from {{file}}.',
     rowsRead_other: '{{count}} rows read from {{file}}.',
@@ -540,7 +522,7 @@ export const casesEn = {
       duplicates_exclude_other: '{{count}} repeated rows left out',
     },
     elsewhere:
-      'Some people may already be in other projects: {{list}}. These rows are imported; check with the other project before contacting them twice.',
+      'Possibly people of other projects: {{list}}. They are imported; coordinate before contacting them.',
     elsewhereRows_one: '{{name}} ({{count}} row)',
     elsewhereRows_other: '{{name}} ({{count}} rows)',
     skipInvalid_one: 'Leave out the row with problems',
@@ -564,22 +546,19 @@ export const casesEn = {
     },
   },
   rules: {
-    intro:
-      'Rules give matching unassigned cases to a person automatically, now and whenever a sample is imported. Rules run oldest first; a quota caps how many cases the person holds.',
-    poolMode:
-      'This project is in open pool mode: interviewers take free cases themselves, and rules do not run on new imports. You can still apply rules here.',
+    intro: 'They assign matching free cases, now and on every import (oldest rule first).',
+    poolMode: 'Open pool: rules do not run on new imports, but you can apply them here.',
     workload: 'Workload',
     person: 'Person',
     overdue: 'Overdue',
     overdueHint: 'Open cases past their deadline after assignment',
     callbacks: 'Callbacks due',
-    callbacksHint: 'Callbacks and appointments booked for them or on the cases they hold',
+    callbacksHint: 'Callbacks and appointments of theirs or of their cases',
     completesToday: 'Completes today',
     lastContact: 'Last contact',
     never: 'never',
     move: 'Move someone’s cases',
-    moveHint:
-      'When someone falls ill or leaves: the cases they hold and have not started go to another person. Interviews already started stay with them.',
+    moveHint: 'Cases not started go to another person; started ones stay.',
     moveFrom: 'From',
     moveTo: 'To',
     withAssigned_one: '{{name}} ({{count}} not started)',
@@ -590,8 +569,7 @@ export const casesEn = {
     confirmMove_other: 'Move {{count}} cases of {{from}} to {{to}}?',
     moved_one: '{{count}} case moved.',
     moved_other: '{{count}} cases moved.',
-    noPeople:
-      'Nobody in this project can work cases yet. Give someone the interviewer or data entry role.',
+    noPeople: 'Nobody can work cases yet. Give someone the interviewer or data entry role.',
     rules: 'Rules',
     noRules: 'No rules yet.',
     name: 'Rule name',
@@ -611,8 +589,7 @@ export const casesEn = {
   },
   look: {
     logo: 'Project logo',
-    logoHelp:
-      'Shown next to the project name in the app and on its web surveys. PNG, JPEG, WebP or GIF, up to 512 KB.',
+    logoHelp: 'PNG, JPEG, WebP or GIF, up to 512 KB.',
     noLogo: 'No logo yet.',
     choose: 'Choose the logo image',
     upload: 'Upload logo',
@@ -622,8 +599,7 @@ export const casesEn = {
     logoSaved: 'Logo saved.',
     logoRemoved: 'Logo removed.',
     theme: 'Web survey style',
-    themeHelp:
-      'How the web survey looks to respondents. Shades are derived from the main colour; in the dark theme the page keeps its dark ground.',
+    themeHelp: 'Shades are derived from the main colour.',
     primary: 'Main colour',
     background: 'Page background',
     font: 'Type',
@@ -633,8 +609,7 @@ export const casesEn = {
     logoPlace: 'Logo',
     places: { left: 'Beside the title', center: 'Centred above', hidden: 'Not shown' },
     logoAlt: 'Logo description',
-    logoAltHelp:
-      'What screen readers say in place of the logo, such as the name of the organisation carrying out the survey. Leave it empty when that name already appears next to the logo.',
+    logoAltHelp: 'For screen readers. Empty if the name already appears next to the logo.',
     contrast: {
       fill: 'Text on buttons has too little contrast with this main colour (it needs 4.5:1).',
       ink: 'Text in the shades of this main colour is too light to read on white (it needs 4.5:1); choose a darker colour.',
@@ -651,16 +626,14 @@ export const casesEn = {
     sampleNext: 'Next',
   },
   cleaning: {
-    intro:
-      'These rules apply to the sample file as it is loaded: they fix the text and leave rows out before they become cases. They do not change answers already collected; to correct an answer, use “Correct” in the review of each interview.',
+    intro: 'Applied when the sample file is loaded. They do not change answers already collected.',
     normalizeTitle: 'Clean up the text in the columns',
     spaces: 'No double spaces, no spaces at the ends, no invisible characters',
     symbols: "Also no symbols other than letters, digits, spaces and . , ' -",
-    phoneNote:
-      'Telephone numbers are written in international form (+51…) when the column is read as a phone; give the default country code in the import if the file has national numbers.',
+    phoneNote: 'Phones are written in international form (+51…) with the import’s country code.',
     rulesTitle: 'Rules that leave rows out',
     rulesHelp:
-      'Each rule is a condition over the columns of the file, such as case.age < 18 or matches(case.job, "^(ceo|gerente)"). A row that meets a rule is not loaded; the report says how many each rule left out.',
+      'A condition over the columns, e.g. case.age < 18. Rows that meet it are not loaded.',
     enabled: 'Rule on',
     name: 'Name of rule {{n}}',
     expression: 'Condition of rule {{n}}',
@@ -669,7 +642,7 @@ export const casesEn = {
     newRule: 'New rule',
     duplicatesTitle: 'The same person twice in a file',
     duplicatesHelp:
-      'Rows with the same value in all the chosen fields (accents, case and spaces do not count) are the same person. The first stays.',
+      'Same value in all the chosen fields (accents, case and spaces aside). The first stays.',
     action: 'When there are repeats',
     warn: 'Report them and load them all',
     exclude: 'Leave the repeats out',
@@ -680,12 +653,12 @@ export const casesEn = {
     title_other: 'Withdraw {{count}} cases',
     oneTitle: 'Withdraw case {{id}}',
     oneHelp:
-      'It leaves the work lists and is not assigned again. It can be reinstated later from this panel.',
+      'It leaves the work lists and is not reassigned. It can be reinstated from this panel.',
     onDevice:
-      'This case is on an interviewer’s device since {{time}}: once withdrawn, what is done on it there is no longer taken.',
+      'This case is on an interviewer’s device since {{time}}: what is done there is no longer taken.',
     reasonOptional: 'Reason (optional, kept in the history)',
     doneOne: 'Case withdrawn.',
-    help: 'They leave the work lists and are not assigned again; one reason for all goes in the history of each. Cases someone is working on, or that are finished, are skipped.',
+    help: 'They leave the work lists and are not reassigned; the reason goes in the history. Cases in progress or finished are skipped.',
     reason: 'Reason',
     confirm: 'Withdraw',
     done_one: '{{count}} case withdrawn.',
@@ -694,15 +667,14 @@ export const casesEn = {
   misidentified: {
     open: 'Wrong person',
     explain:
-      'The person reached is not the one of the record. The case is closed as not eligible and the interviews made with that person are rejected, so no report counts them. This stays in the case history.',
-    final:
-      'This cannot be undone: the case stays closed and the rejected interviews do not come back to the data.',
+      'The case closes as not eligible and its interviews are rejected: no report counts them.',
+    final: 'This cannot be undone.',
     note: 'What happened',
     confirm: 'Mark as wrong person',
   },
   contactRules: {
     title: 'Contacting people again',
-    help: 'Rules for people the organisation has already contacted. The no-contact list itself is kept in Administration → People registry.',
+    help: 'The no-contact list is in Administration → People registry.',
     exclusionDays: 'Do not load or call someone who took part in the last (days)',
     exclusionOff: 'Off',
     exclusionChannels: 'Participation counts when it was through',
@@ -711,7 +683,7 @@ export const casesEn = {
   },
   exitReasons: {
     title: 'Early-exit reasons',
-    help: 'Why a telephone interview can be closed before its end. The same list is offered on every call of the project.',
+    help: 'Offered on every call of the project.',
     required: 'A reason is required to close an interrupted call',
     label: 'Reason {{n}} ({{lang}})',
     newReason: 'New reason',
@@ -721,8 +693,7 @@ export const casesEn = {
     title: 'Project settings',
     sections: 'Settings topics',
     section: 'Section:',
-    unusedModes:
-      'Modes this project does not use: {{modes}}. Their settings are not shown; modes are chosen when setting up the project, while it is a draft.',
+    unusedModes: 'Modes not used: {{modes}}. They are chosen while the project is a draft.',
     groups: {
       modes: 'Modes',
       operation: 'Operation',
@@ -744,11 +715,11 @@ export const casesEn = {
     },
     reveal: 'Show interviewers the personal data of their cases automatically',
     revealHelp:
-      'In an interview, interviewers with access to personal data see the personal fields the questionnaire puts in its texts (the first name in “May I speak with Rosa?”) and, face to face, those marked below as needed to reach the household; nothing else personal reaches the interview screen, the tablet’s offline copy or the telephone console, where numbers show by their last digits. Only the first view of each case is recorded. When off, even those arrive masked, and interviewers show them case by case from the case list, each view recorded: turn it off only if they can work that way.',
+      'Only the fields the questionnaire uses and, face to face, those needed to reach the household; the first view is recorded. Off: shown case by case, each view recorded.',
     mode: 'How interviewers get cases',
     assigned: 'Assigned by a supervisor or by assignment rules',
     pool: 'Open pool: interviewers take free cases themselves; the first to take a case holds it',
-    poolHelp: 'Assignment rules do not run on new imports in this mode.',
+    poolHelp: 'Assignment rules do not run on new imports.',
     expiryRule: {
       title: 'Deadline to work a case',
       how: 'Cases expire',
@@ -775,19 +746,18 @@ export const casesEn = {
       previewAssigned: 'A case assigned on {{start}} is due on {{due}}.',
       previewAdded: 'A case added on {{start}} is due on {{due}}.',
       previewAll: 'Every case is due on {{due}}.',
-      help: "A case not finished in time closes as Expired, leaves the work lists and can be reopened by whoever runs the project, with a new period from then. From the assignment, reassigning starts again; from the addition or a date it does not, and unassigned cases expire too. Business days are Monday to Friday minus the holidays; with hours, only their hours count. All in the project's time zone.",
+      help: 'An expired case leaves the work lists; whoever runs the project can reopen it with a new period. Reassigning restarts the period only when it counts from assignment. Business days: Monday to Friday minus holidays. Project time.',
     },
     approvalTitle: 'Approval of questionnaires',
     approvalRequired: 'A draft must be approved by someone else before it is published',
-    approvalHelp:
-      'The person who asks cannot approve; approving needs the permission to approve questionnaires. A change to the draft asks for a new approval.',
+    approvalHelp: 'Whoever asks cannot approve. Each change asks for a new approval.',
     expiryUnit: 'Unit of the time to work a case',
     hours: 'hours',
     days: 'days',
     capiTitle: 'Face-to-face interviewing',
     audioTitle: 'Recording of interviews',
     audioHelp:
-      'To check the quality of the interviews, a share of the face-to-face interviews can be recorded, always after the respondent agrees. Agree the legal basis, the wording, the retention period and who may listen with your legal area before turning it on. Nothing is recorded while this is off.',
+      'Only with the respondent’s consent. First agree the legal basis, wording, retention and who listens with your legal area.',
     audioEnabled: 'Record a share of the interviews (asks for consent first)',
     audioPercent: '% of the interviews recorded',
     audioRetention: 'Days the recordings are kept after the interview is decided',
@@ -797,10 +767,10 @@ export const casesEn = {
     gpsNotice: 'Notice shown to interviewers about the location',
     maxVisits: 'Visits without an interview per case',
     maxVisitsHelp:
-      'A visit that finds nobody at home, or the person away, leaves the case for another one; the last allowed closes it as a non-contact (unless an appointment was agreed). A refusal, a language barrier, an address not found or not a home close it at once. Whoever runs the project can give a closed case a new round.',
+      'The last one closes the case as a non-contact (unless booked). A refusal, language barrier or invalid address close it at once.',
     fieldworkTitle: 'Needed to reach the household',
     fieldworkHelp:
-      'Personal fields shown to the interviewer during a face-to-face interview, and kept in the tablet’s offline copy, even where the questionnaire does not show them (the address, a reference). Leave unticked what the interviewer does not need.',
+      'Shown face to face and kept in the tablet’s offline copy. Tick only what is needed.',
     fieldworkAddress: 'The case’s addresses',
     fieldworkNone: 'The sample has no personal fields.',
     save: 'Save settings',

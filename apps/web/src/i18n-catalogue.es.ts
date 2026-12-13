@@ -82,14 +82,13 @@ export const catalogueEs: Catalogue = {
     enable2fa: 'Activar la verificación en dos pasos',
     notFound: {
       title: 'Página no encontrada',
-      body: 'Esta dirección no lleva a ninguna página. Puede que esté mal escrita o que la página se haya movido.',
+      body: 'Puede que la dirección esté mal escrita o que la página se haya movido.',
       home: 'Ir a Inicio',
     },
     routeError: {
       title: 'No se pudo mostrar esta página',
-      body: 'Algo falló al mostrarla. Lo que ya estaba guardado se conserva. Vuelva a intentarlo, o regrese y siga desde allí; si vuelve a pasar, cuéntele a su administrador qué estaba haciendo.',
-      bodyRespondent:
-        'Algo falló al mostrarla. Lo que ya respondió se conserva. Vuelva a intentarlo en un momento.',
+      body: 'Lo guardado se conserva. Vuelva a intentarlo o regrese; si se repite, avise a su administrador.',
+      bodyRespondent: 'Lo que ya respondió se conserva. Vuelva a intentarlo en un momento.',
       retry: 'Volver a intentar',
       project: 'Volver al proyecto',
       details: 'Detalles técnicos',
@@ -107,8 +106,7 @@ export const catalogueEs: Catalogue = {
     passwordOff: 'Aquí no se usan contraseñas: ingrese con su cuenta de trabajo de Microsoft.',
     errors: {
       INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
-      ACCOUNT_LOCKED:
-        'Demasiados intentos fallidos. La cuenta queda bloqueada unos minutos; vuelva a intentarlo más tarde.',
+      ACCOUNT_LOCKED: 'Demasiados intentos fallidos. Inténtelo de nuevo en unos minutos.',
       SSO_REQUIRED: 'Su organización exige ingresar con Microsoft.',
       LOCAL_LOGIN_DISABLED: 'Ingrese con su cuenta de trabajo de Microsoft.',
       NOT_A_MEMBER: 'No es miembro de esa organización.',
@@ -144,7 +142,7 @@ export const catalogueEs: Catalogue = {
     invalid: 'Ese código no es válido. Use el actual.',
     setupTitle: 'Configurar la verificación en dos pasos',
     setupIntro:
-      'El ingreso con contraseña requiere un segundo factor. Agregue esta clave a una aplicación de autenticación (Microsoft Authenticator, Google Authenticator, 1Password…) e ingrese el código que muestre.',
+      'Agregue esta clave a una app de autenticación (Microsoft Authenticator, Google Authenticator…) e ingrese su código.',
     secret: 'Clave de configuración',
     openApp: 'Abrir en la aplicación de autenticación',
     enable: 'Activar',
@@ -153,8 +151,7 @@ export const catalogueEs: Catalogue = {
   account: accountEs,
   waiting: {
     title: 'Esperando acceso',
-    noRole:
-      'Su cuenta está activa, pero aún no tiene un rol en {{org}}. Ya se avisó a un administrador de {{org}}, que debe darle acceso antes de que pueda trabajar aquí.',
+    noRole: 'Aún no tiene un rol en {{org}}. Ya se avisó a un administrador para que le dé acceso.',
     otherOrgs: 'También pertenece a:',
     switch: 'Cambiar',
   },
@@ -196,7 +193,7 @@ export const catalogueEs: Catalogue = {
     today: 'Hoy es',
     context: 'Datos del caso de prueba (JSON)',
     contextHelp:
-      'Datos de muestra, encuestado y entrevistador usados por los textos variables y la lógica: {"case": {…}, "respondent": {…}, "interviewer": {…}}',
+      'Para textos variables y lógica: {"case": {…}, "respondent": {…}, "interviewer": {…}}',
     quotasFull: 'Celdas de cuota tratadas como llenas',
     quotasShort: 'Cuotas llenas:',
     reset: 'Reiniciar entrevista',
@@ -212,8 +209,7 @@ export const catalogueEs: Catalogue = {
       inactive: 'Funciona en una entrevista real',
     },
     tracer: 'Rastreador de flujo',
-    tracerHelp:
-      'Por qué cada ítem se muestra o se salta. Seleccione un ítem respondido para volver a él.',
+    tracerHelp: 'Por qué cada ítem se muestra o se salta.',
     status: {
       active: 'mostrado',
       hidden: 'oculto',
@@ -226,15 +222,14 @@ export const catalogueEs: Catalogue = {
       prefill: 'desde los datos del caso, no se pregunta',
     },
     current: 'actual',
-    compareHelp: 'El ítem actual en cada modo. Se marcan los textos distintos del texto base.',
+    compareHelp: 'Se marcan los textos distintos del base.',
     differs: 'distinto del base',
     base: 'base',
     hiddenInMode: 'No se muestra en este modo',
     noAnswers: 'Aún no hay respuestas.',
     scenarios: 'Escenarios de prueba',
     runDefault: 'Prueba {{n}}',
-    scenariosHelp:
-      'Guarde esta ejecución (respuestas y flujo resultante) y vuelva a ejecutarla tras los cambios; se vuelven a ejecutar al publicar.',
+    scenariosHelp: 'Guarde esta ejecución para repetirla tras los cambios y al publicar.',
     scenarioName: 'Nombre del escenario',
     saveScenario: 'Guardar ejecución actual',
     runAll: 'Ejecutar todos',

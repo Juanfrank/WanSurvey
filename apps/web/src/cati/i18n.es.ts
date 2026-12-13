@@ -8,8 +8,7 @@ export const catiEs: typeof catiEn = {
     empty: 'Ahora no hay casos para llamar.',
     outside_hours: 'Ahora no se puede llamar: es fuera del horario de llamadas.',
     max_attempts: 'Los casos restantes ya usaron todos sus intentos.',
-    window_tried:
-      'Los casos restantes ya usaron sus intentos y esperan un horario de la semana en que aún no se los llamó.',
+    window_tried: 'Los casos restantes esperan un horario aún no probado.',
     locked: 'Otra persona está llamando a los casos restantes.',
     not_due: 'Los casos restantes esperan su próximo intento.',
     not_yours: 'Ahora no tiene casos para llamar.',
@@ -60,7 +59,7 @@ export const catiEs: typeof catiEn = {
     do_not_contact: 'No volver a contactar',
   },
   doNotContactHint:
-    'Todos los teléfonos y correos de este caso pasan a la lista de no contacto, para todos los canales, y el caso se cierra como rechazo.',
+    'Sus teléfonos y correos pasan a no contacto en todos los canales; el caso se cierra como rechazo.',
   interrupted: 'La entrevista de esta llamada sigue abierta.',
   continue: 'Continuar la entrevista',
   interruptedOutcome: 'Si la llamada terminó antes:',
@@ -79,8 +78,7 @@ export const catiEs: typeof catiEn = {
   note: 'Nota (opcional)',
   save: 'Guardar resultado',
   saveKey: 'Ctrl+Enter',
-  closesCase:
-    '«{{outcome}}» cierra el caso: no se vuelve a llamar y no se puede deshacer. Pulse otra vez para confirmar, o elija otro resultado.',
+  closesCase: '«{{outcome}}» cierra el caso y no se puede deshacer. Pulse otra vez para confirmar.',
   confirmClose: 'Confirmar: cierra el caso',
   start: 'Iniciar entrevista',
   why: {
@@ -146,18 +144,18 @@ export const catiEs: typeof catiEn = {
   due: 'pendiente',
   callbackDue: 'Rellamada pendiente: caso {{id}}.',
   callbackKey: 'Pulse N.',
+  keysLabel: 'Atajos de teclado',
   shortcuts:
     'N: siguiente caso · Alt+1–3: elegir número · 1–9, 0: resultado · Ctrl+Enter: guardar resultado',
   settings: {
     title: 'Entrevistas telefónicas',
     hoursFrom: 'Llamar desde',
     hoursTo: 'Llamar hasta',
-    hoursHelp:
-      'En la zona horaria de cada entrevistado (el campo “timezone” del caso, o la del proyecto). La misma hora dos veces significa todo el día.',
+    hoursHelp: 'Hora de cada entrevistado. La misma hora dos veces: todo el día.',
     maxAttempts: 'Intentos por caso',
     minCallWindows: 'Horarios de la semana a probar antes de cerrar',
     minCallWindowsHelp:
-      'Un caso se cierra por intentos solo cuando estos cayeron en esta cantidad de franjas (por defecto mañana de días hábiles (9–13), tarde (13–17), noche (17–21) y fin de semana, en la zona horaria del entrevistado); hasta entonces recibe un intento más en cada una no probada. 0: solo los intentos.',
+      'Franjas distintas (mañana, tarde, noche, fin de semana) que se prueban antes de cerrar por intentos. 0: solo los intentos.',
     retry: 'Volver a intentar después de (minutos)',
     no_answer: 'No contesta',
     busy: 'Ocupado',

@@ -19,8 +19,7 @@ export const feedbackEn = {
   print: 'Print slips',
   results: 'Results',
   linkOf: 'Link of the face {{n}}',
-  linksHelp:
-    'Each face has its own link: opening it records that face. Add ?ref=… to say what the answer is about (a ticket, a branch).',
+  linksHelp: 'Each face has its own link. Add ?ref=… to say what it is about (a ticket, a branch).',
   emailCode: 'For an e-mail or a web page (HTML)',
   iframeCode: 'Widget for a web page (iframe)',
   copied: 'Copied.',
@@ -43,15 +42,14 @@ export const feedbackEn = {
   format: 'What is it?',
   formats: { questionnaire: 'Questionnaire', feedback: 'Likert (quick feedback)' },
   formatHints: {
-    questionnaire: 'Interviews and forms in the modes you choose: phone, face to face, web, paper.',
-    feedback:
-      'A Likert scale and up to five short questions after it: by link, embedded widget or printed slip.',
+    questionnaire: 'Interviews and forms by phone, face to face, web or paper.',
+    feedback: 'A Likert scale and up to five questions: by link, widget or printed slip.',
   },
   switchedOn: '{{name}} is on.',
   switchedOff: '{{name}} is switched off: its links no longer take answers.',
-  inUse: 'It already has answers: switch it off instead, so its results stay.',
+  inUse: 'It already has answers: switch it off to keep them.',
   design: {
-    help: 'A short form: the Likert comes first and is always asked; after it, up to {{max}} questions of the usual kinds.',
+    help: 'The Likert comes first and is always asked; then up to {{max}} questions.',
     likert: 'Likert scale',
     likertFixed: 'always first and required',
     points: 'Points of the scale',
@@ -79,8 +77,7 @@ export const feedbackEn = {
     always: 'Always',
     faceRange: 'Only for points {{min}} to {{max}}',
     param: 'Link parameter (optional)',
-    paramHelp:
-      'A link with ?{{param}}=… answers this question beforehand: it is recorded and not shown, so each branch or channel can have its own link.',
+    paramHelp: 'A link with ?{{param}}=… answers it without showing it (e.g. one link per branch).',
     save: 'Save the questions',
     saved: 'Saved as version {{version}}.',
   },

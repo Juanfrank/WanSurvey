@@ -54,10 +54,10 @@ test('closing a project warns first, hides it from field roles and clears their 
     const status = page.getByTestId('project-status');
     const effects = status.getByTestId('close-effects');
     await expect(effects).toContainText('Field roles stop seeing the project');
-    await expect(effects).toContainText('Web survey links stop opening the survey');
+    await expect(effects).toContainText('Web links show the survey as closed');
     await expect(
       status.getByTestId('closeout').locator('li[data-item="casesOnDevices"]'),
-    ).toContainText('on an interviewer’s device');
+    ).toContainText('on a device');
     await expect(
       status.getByTestId('closeout').locator('li[data-item="fieldPeople"]'),
     ).toContainText('stop seeing the project');
@@ -74,7 +74,7 @@ test('closing a project warns first, hides it from field roles and clears their 
     await expect(status.getByTestId('lifecycle-message')).toContainText('pending case');
     await expect(
       status.getByTestId('closeout').locator('li[data-item="casesClosedByClosing"]'),
-    ).toContainText('reopening the project opens');
+    ).toContainText('reopening gives');
     await shot(page, 'project-closed');
 
     // The interviewer no longer sees the project. Opening the app, the device sends what it

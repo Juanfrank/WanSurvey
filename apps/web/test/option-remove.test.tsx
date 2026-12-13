@@ -129,7 +129,7 @@ describe('removing an answer option', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Remove answer 2 of A?')).toBeTruthy();
     const text = dialog.textContent ?? '';
-    expect(text).toContain('Version 1, already published, has this answer');
+    expect(text).toContain('Published version 1 has it');
     expect(text).toContain('These rules compare with it and would stop working:');
     expect(text).toContain('• A, skip 1');
     expect(text).toContain('• B, “Show only if”');

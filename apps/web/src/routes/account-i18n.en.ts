@@ -4,8 +4,7 @@ export const accountEn = {
   open: 'Your account and sessions',
   sessions: {
     title: 'Where you are signed in',
-    intro:
-      'Your sessions in this organisation. If you see one you do not recognise, sign it out and tell your administrator.',
+    intro: 'If you see one you do not recognise, sign it out and tell your administrator.',
     device: '{{browser}} on {{os}}',
     unknownBrowser: 'Unknown browser',
     unknownOs: 'unknown system',
@@ -18,9 +17,8 @@ export const accountEn = {
     signOutNamed: 'Sign out the session of {{device}}',
     signOutOthers: 'Sign out everywhere else',
     confirmOthersTitle: 'Sign out everywhere else?',
-    confirmOthers:
-      'Every other session of yours in this organisation ends now: those devices go back to the sign-in page. This one stays signed in.',
-    confirmOne: 'The session of {{device}} ends now: that device goes back to the sign-in page.',
+    confirmOthers: 'Your other sessions in this organisation end now. This one stays signed in.',
+    confirmOne: 'The session of {{device}} ends now.',
     confirmThis: 'This is the session you are using: you will be signed out here.',
     none: 'No other sessions.',
     othersEnded_one: '{{count}} other session ended.',
@@ -34,7 +32,7 @@ export const accountEn = {
     code: 'Authentication code',
     submit: 'Confirm',
     microsoftIntro:
-      'This is a sensitive action: sign in again with your Microsoft account. A window opens for it; the action goes ahead when you are done.',
+      'This is a sensitive action: sign in again with Microsoft in the window that opens.',
     microsoft: 'Continue with Microsoft',
     waiting: 'Waiting for the Microsoft window… Finish signing in there.',
     done: 'Done. You can close this window.',

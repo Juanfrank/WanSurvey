@@ -64,7 +64,7 @@ test('a case not started moves to the version published since its download, on s
 
     await page.getByRole('button', { name: 'Sync now' }).click();
     await expect(page.getByTestId('device-message')).toContainText(
-      `1 case not started moved to version ${next} of the questionnaire: new interviews use that version.`,
+      `1 case moved to version ${next}.`,
     );
     await shot(page, 'device-version-moved', { fullPage: false });
     // The guide at the foot of My device: folded, opened when setting up a tablet.

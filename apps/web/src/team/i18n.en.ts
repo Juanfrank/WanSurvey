@@ -2,8 +2,8 @@
 export const teamEn = {
   title: 'Users',
   intro:
-    'The users of the organisation (its staff, not the respondents) and what each one may do. A role applies to the whole organisation or to one project.',
-  readOnly: 'You can see the users; an administrator changes them.',
+    'The organisation’s staff (not the respondents) and their roles, for the whole organisation or one project.',
+  readOnly: 'An administrator changes them.',
   search: 'Search name or e-mail',
   allStatuses: 'Any status',
   roleFilter: 'Role',
@@ -40,8 +40,7 @@ export const teamEn = {
   totpOn: 'On',
   totpOff: 'Off',
   totpMicrosoft: 'Microsoft',
-  totpMicrosoftHint:
-    'Signs in with Microsoft only: the directory’s MFA applies, not the app’s code.',
+  totpMicrosoftHint: 'Microsoft only: the directory’s MFA applies.',
   you: 'you',
   noRoles: 'No role',
   wholeOrg: 'Whole organisation',
@@ -55,21 +54,21 @@ export const teamEn = {
   reactivate: 'Reactivate',
   deactivateDialog: {
     title: 'Deactivate {{name}}?',
-    body: 'They can no longer sign in to this organisation and their open sessions are closed. Their interviews and history are kept; their roles stay, without effect, in case they come back.',
+    body: 'They can no longer sign in and their sessions are closed. Their interviews, history and roles (without effect) are kept.',
     noCases: 'They have no open cases.',
     cases_one: '{{count}} open case in {{project}}',
     cases_other: '{{count}} open cases in {{project}}',
     onDevice_one:
-      '{{count}} of them is on a device since {{date}}: its answers reach the server only when the device synchronises. If the device was lost, release the case from the project.',
+      '{{count}} is on a device since {{date}}; it arrives when it syncs. If the device was lost, release the case from the project.',
     onDevice_other:
-      '{{count}} of them are on a device since {{date}}: their answers reach the server only when the device synchronises. If the device was lost, release the cases from the project.',
-    reassign: 'Reassign them first so the fieldwork does not stop.',
+      '{{count}} are on a device since {{date}}; they arrive when it syncs. If the device was lost, release the cases from the project.',
+    reassign: 'Reassign them first so fieldwork does not stop.',
     openCases: 'Open the cases of {{project}}',
     confirm: 'Deactivate',
   },
   done: {
     invited: 'Invitation sent to {{email}}.',
-    resent: 'A new invitation was sent to {{email}}; earlier links no longer work.',
+    resent: 'Invitation sent again to {{email}}; earlier links no longer work.',
     roles: 'Roles of {{name}} saved.',
     logout: 'The sessions of {{name}} were closed.',
     deactivated: '{{name}} was deactivated.',
@@ -79,24 +78,22 @@ export const teamEn = {
     open: 'Invite a user',
     title: 'Invite a user',
     link: 'Invitation link',
-    nameFromDirectory:
-      'The name is taken from the organisation’s directory (Microsoft) when the person first signs in.',
-    linkHelp: 'You can also send this link yourself (by chat or another message):',
+    nameFromDirectory: 'The name is taken from Microsoft at their first sign-in.',
+    linkHelp: 'Or send them this link yourself:',
     copy: 'Copy link',
     copied: 'Copied',
     email: 'E-mail',
     name: 'Full name',
     firstName: 'First name (optional)',
     idCode: 'Staff code (optional)',
-    idCodeHelp: 'Your own code for this person, e.g. an interviewer number; shown in metrics.',
-    help: 'They receive an e-mail to choose a password (valid 7 days). Someone who already has a WanSurvey account confirms with it.',
-    helpMicrosoft:
-      'They receive the invitation (or you send them its link) and accept it by signing in with their Microsoft work account.',
+    idCodeHelp: 'E.g. an interviewer number; shown in metrics.',
+    help: 'They get an e-mail to choose a password (valid 7 days) or confirm the one they have.',
+    helpMicrosoft: 'They accept it by signing in with their Microsoft work account.',
     send: 'Send invitation',
   },
   roles: {
     title: 'Roles',
-    help: 'Add one row per role. A role for the whole organisation covers every project.',
+    help: 'One row per role. A role for the whole organisation covers every project.',
     role: 'Role {{n}}',
     scope: 'Where {{n}}',
     roleLabel: 'Role',
@@ -105,7 +102,7 @@ export const teamEn = {
     remove: 'Remove role {{n}}',
     save: 'Save roles',
     dialogTitle: 'Roles of {{name}}',
-    noneWarning: 'Without a role the user can sign in but sees nothing until one is given.',
+    noneWarning: 'Without a role they can sign in but see nothing.',
     rankNote: 'You can give roles up to your own.',
     redundant: 'This row adds nothing: {{role}} · {{scope}} already includes it.',
     allPermissions: 'Every permission of every role, in Roles and permissions',
@@ -139,9 +136,8 @@ export const teamEn = {
   },
   projectPeople: {
     title: 'Users of the project',
-    intro:
-      'Who works on this project and with what role. Users with a role for the whole organisation also reach it.',
-    readOnly: 'You can see who works here; an administrator or the project manager changes it.',
+    intro: 'Users with a role for the whole organisation also reach this project.',
+    readOnly: 'An administrator or the project manager changes it.',
     add: 'Add a user',
     person: 'User',
     role: 'Role in this project',
@@ -163,10 +159,8 @@ export const teamEn = {
     addMany: 'Add {{count}}',
     savedMany: '{{count}} users are now {{role}} in this project.',
     notListed: 'Not in the list? Invite someone new in Users',
-    askInvite:
-      'Not in the list? Only an administrator of the organisation can invite someone new. Ask:',
-    askNobody:
-      'Not in the list? Only an administrator of the organisation can invite someone new: ask one.',
+    askInvite: 'Not in the list? Ask an administrator to invite them:',
+    askNobody: 'Not in the list? Ask an administrator to invite them.',
     askWrite: 'Write to {{name}}',
     askSubject: 'Invite a person to the organisation',
     askBody:
@@ -175,7 +169,7 @@ export const teamEn = {
     saved: '{{name}} is now {{role}} in this project.',
     removed: '{{name}} left the project.',
     externalWarning:
-      'This person belongs to the client organisation (read only). With this role they will be able to:',
+      'From the client organisation (read only). With this role they will be able to:',
     reason: 'Why do they need it? (kept in the audit log)',
     reasonRequired: 'Say why this person needs that access.',
   },
@@ -186,14 +180,12 @@ export const passwordEn = {
   forgotTitle: 'Forgot your password',
   forgotHelp: 'Enter your e-mail and we will send you a link to choose a new password.',
   forgotSend: 'Send link',
-  forgotSent:
-    'If the e-mail belongs to an active account, a link is on its way. It is valid for 2 hours.',
+  forgotSent: 'If the e-mail is of an active account, a link is on its way (valid 2 hours).',
   resetTitle: 'Choose a new password',
   resetSave: 'Save password',
   resetDone: 'Your password was changed. Sign in with it.',
   acceptTitle: 'Accept your invitation',
-  acceptHelp:
-    'Choose a password to start. If you already have a WanSurvey account, enter its password instead.',
+  acceptHelp: 'Choose a password, or enter yours if you already have a WanSurvey account.',
   acceptSave: 'Accept and continue',
   acceptDone: 'Your invitation was accepted. Sign in to start.',
   acceptMicrosoft: 'Sign in with your Microsoft work account to accept your invitation.',
@@ -206,9 +198,9 @@ export const passwordEn = {
   acceptExistingHelp:
     'You already have a WanSurvey account: enter its password to join this organisation.',
   wrongPassword:
-    'That is not the password of your existing account. For your safety this link no longer works: ask whoever invited you to send the invitation again, or reset your password first.',
+    'That is not your account’s password. For your safety this link no longer works: ask for a new invitation or reset your password.',
   resetFirst:
-    'This address was also invited by another organisation. Choose your password with “Forgot your password?” first, then open this link again.',
+    'Another organisation also invited this address. Choose your password with “Forgot your password?”, then open this link again.',
   generic: 'It did not work. Try again.',
   toLogin: 'Go to sign in',
 };

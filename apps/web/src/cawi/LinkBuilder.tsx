@@ -361,7 +361,15 @@ export function LinkBuilder({
 
           {shortLink && rows.length > 0 && url ? (
             <div className="flex flex-col gap-1 border-t border-slate-200 pt-3">
-              <span className="font-medium">{t('cawi.builder.shortTitle')}</span>
+              <span className="flex items-center font-medium">
+                {t('cawi.builder.shortTitle')}
+                <InfoTip
+                  id="link-builder-short"
+                  term={t('cawi.builder.shortTitle')}
+                  text={t('cawi.builder.shortApi')}
+                  align="start"
+                />
+              </span>
               <p className="max-w-prose text-xs text-slate-600">{t('cawi.builder.shortHelp')}</p>
               <div className="flex flex-wrap items-center gap-2">
                 <button

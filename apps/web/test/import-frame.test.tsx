@@ -98,7 +98,7 @@ describe('loading a sample into the frame', () => {
     const user = userEvent.setup();
     show(<ImportTab inPanel projectId="p" target="frame" onDone={() => {}} />);
     expect(await screen.findByRole('heading', { name: '1. Upload the file' })).toBeTruthy();
-    expect(screen.getByText(/Loading them creates no cases/)).toBeTruthy();
+    expect(screen.getByText(/Loading it creates no cases/)).toBeTruthy();
 
     await user.upload(
       screen.getByLabelText('Sample file (.csv or .xlsx)'),
@@ -109,11 +109,11 @@ describe('loading a sample into the frame', () => {
     const report = await screen.findByTestId('import-report');
     expect(report.textContent).toContain('New units in the frame');
     expect(report.textContent).not.toContain('New cases');
-    expect(screen.getByTestId('load-frame-help').textContent).toMatch(/does not create cases/);
+    expect(screen.getByTestId('load-frame-help').textContent).toMatch(/no cases yet/);
 
     await user.click(screen.getByRole('button', { name: 'Load 4 units into the frame' }));
     expect((await screen.findByTestId('import-next')).textContent).toMatch(
-      /select the sample\. Cases are created/,
+      /Next: choose the design and select the sample\./,
     );
   });
 });

@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { Dialog } from '../ui/Dialog.js';
-import { CheckField, FoldedHelp, NumberField, SelectField } from '../ui/fields.js';
+import { CheckField, NumberField, SelectField } from '../ui/fields.js';
 import { localiseError, type Note } from '../i18n-messages.js';
 import { Button, ErrorText } from '../routes/ui.js';
 import { isFieldWorker, type Assignee } from './hooks.js';
@@ -166,12 +166,12 @@ export function DistributeDialog({
           if (chosen.size) run.mutate();
         }}
       >
-        <FoldedHelp className="text-sm">
+        <p>
           {caseIds.length
             ? t('cases.distribute.selected', { count: caseIds.length })
             : t('cases.distribute.free')}{' '}
-          {t('cases.distribute.how')}
-        </FoldedHelp>
+          {t('cases.distribute.how', { count: caseIds.length || 2 })}
+        </p>
         <SelectField
           label={t('cases.distribute.method')}
           value={method}
@@ -201,7 +201,6 @@ export function DistributeDialog({
                 ),
               );
             }}
-            hint={t('cases.distribute.teamHint')}
           />
         ) : null}
         <fieldset className="flex flex-col gap-1">
@@ -234,7 +233,7 @@ export function DistributeDialog({
               <summary className="cursor-pointer text-slate-700">
                 {t('cases.distribute.others', { count: others.length })}
               </summary>
-              <FoldedHelp className="mt-1">{t('cases.distribute.othersHint')}</FoldedHelp>
+              <p className="mt-1 text-xs text-slate-600">{t('cases.distribute.othersHint')}</p>
               <div className="mt-1 grid gap-1 sm:grid-cols-2">{others.map((p) => person(p))}</div>
             </details>
           ) : null}

@@ -2,9 +2,7 @@ import type { homeEn } from './home-i18n.en.js';
 
 export const homeEs: typeof homeEn = {
   welcome: 'Bienvenido/a, {{name}}',
-  intro:
-    'Use la vista previa del cuestionario para probar flujos, textos y validaciones en cada modo.',
-  openPreview: 'Abrir la vista previa',
+  openPreview: 'Abrir la vista previa de cuestionarios',
   projects: 'Proyectos',
   noProjects: 'Aún no hay proyectos.',
   admin: {
@@ -21,7 +19,6 @@ export const homeEs: typeof homeEn = {
     callbacksDue: 'Rellamadas vencidas',
     open: 'Casos por hacer',
     forToday: 'Para hoy',
-    forTodayEmpty: 'No hay rellamadas vencidas ahora.',
     callbackDue: 'Caso {{id}} · vencida desde {{at}}',
     call: 'Llamar',
     nextCallback: 'Próxima rellamada {{at}}',

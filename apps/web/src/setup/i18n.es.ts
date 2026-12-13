@@ -3,10 +3,10 @@ import type { setupEn } from './i18n.en.js';
 export const setupEs: typeof setupEn = {
   title: 'Instalación',
   intro:
-    'Esta instalación aún no tiene los ajustes de la base de datos (DATABASE_URL no está definida). Indique los nombres de abajo, nunca una contraseña: recibirá dos scripts SQL para copiar y ejecutar, y los ajustes que debe poner en el entorno.',
+    'Falta DATABASE_URL. Indique los nombres de abajo (nunca una contraseña) para obtener los scripts SQL y los ajustes del entorno.',
   alreadyDone: 'Esta instalación ya está configurada.',
   notReady:
-    'Los ajustes de la base de datos están definidos, pero la base aún no está lista. Los pasos de abajo muestran qué falta; esta página vuelve a comprobar sola y, cuando todo esté listo, la aplicación arranca sin reiniciar.',
+    'La base de datos aún no está lista. Esta página comprueba sola y la aplicación arranca, sin reiniciar, cuando todo esté listo.',
   progress: 'En qué punto está la instalación',
   checkAgain: 'Comprobar de nuevo',
   checking: 'Comprobando…',
@@ -33,13 +33,11 @@ export const setupEs: typeof setupEn = {
   signIn: 'Ir a ingresar',
   form: 'Lo que decidió su administrador de base de datos',
   server: 'Dirección del servidor SQL',
-  serverHint:
-    'Solo la dirección, por ejemplo sql.ejemplo.org o miservidor.database.windows.net; con puerto si no es el predeterminado: sql.ejemplo.org:1434 (o sql.ejemplo.org,1434).',
+  serverHint: 'Por ejemplo sql.ejemplo.org; con otro puerto: sql.ejemplo.org:1434 (o ,1434).',
   database: 'Base de datos (debe existir ya)',
   schema: 'Esquema de las tablas',
   schemaHint: 'Por ejemplo survey.',
-  schemaFinal:
-    'El esquema es definitivo: una vez ejecutados los scripts no se puede cambiar. Confírmelo ahora con su administrador de base de datos.',
+  schemaFinal: 'El esquema no se puede cambiar después de ejecutar los scripts: confírmelo ahora.',
   ownerUser: 'Propietario',
   ownerHint: 'El login que ejecuta el script 1 y aplica las migraciones.',
   appUser: 'Usuario de la aplicación',
@@ -54,24 +52,23 @@ export const setupEs: typeof setupEn = {
   results: 'Sus scripts',
   step1: '1. Crear las tablas',
   step1Help:
-    'Ejecútelo una vez como propietario de la base. Crea el esquema y toda la estructura (tablas, vistas, procedimientos y la política de seguridad) con sentencias CREATE simples, sin el historial de migraciones, en una transacción; se niega a ejecutarse dos veces.',
+    'Ejecútelo una vez como propietario de la base: crea el esquema y toda la estructura en una transacción.',
   step2: '2. Crear los usuarios y los permisos',
   step2Help:
-    'Ejecútelo después del script 1, como propietario de la base. Se puede ejecutar de nuevo (para cambiar una contraseña).',
+    'Ejecútelo después del script 1, como propietario. Se puede repetir (para cambiar una contraseña).',
   step2Vars:
-    'Antes de ejecutarlo, escriba las contraseñas que elija en las líneas DECLARE del inicio del script: {{vars}}. En SQL Server crea un login de servidor por usuario, así que quien lo ejecute necesita el permiso de servidor ALTER ANY LOGIN; si no lo tiene, su administrador de base de datos crea los usuarios (marque la casilla de arriba). En Azure SQL Database son usuarios contenidos. No activa ninguna contención ni cambia ningún ajuste del servidor.',
+    'Antes, escriba las contraseñas en las líneas DECLARE del inicio: {{vars}}. En SQL Server necesita el permiso ALTER ANY LOGIN (si no, marque la casilla de arriba); en Azure SQL Database crea usuarios contenidos.',
   step2Dba:
-    'Los usuarios deben existir ya con el esquema predeterminado {{schema}}: el script lo verifica y dice qué falta.',
+    'Los usuarios deben existir con el esquema predeterminado {{schema}}; el script lo verifica.',
   runWith: 'Ejecútelo con',
   copy: 'Copiar',
   copied: 'Copiado',
   download: 'Descargar',
   step3: '3. Aplicar las migraciones más nuevas',
-  step3Help:
-    'Solo porque hay migraciones más nuevas que la estructura del script 1. Ejecútelo después del script 2, como propietario de la base. Trae sus propios permisos y se niega a ejecutarse dos veces. Las que aplica:',
+  step3Help: 'Ejecútelo después del script 2, como propietario, una sola vez. Aplica:',
   settingsTitle: '4. Ajustes para el entorno',
   settingsHelp:
-    'Reemplace <password> por la contraseña real, guarde los secretos en una bóveda (Key Vault) y reinicie la aplicación. Sale de este asistente cuando DATABASE_URL está definida. DATABASE_ADMIN_URL es solo para migrar: no la ponga en la aplicación en ejecución si usted ejecutó los scripts.',
+    'Reemplace <password>, guarde los secretos en una bóveda (Key Vault) y reinicie la aplicación. Si ejecutó los scripts usted, omita DATABASE_ADMIN_URL.',
   lines: '{{n}} líneas',
   error: 'Revise los nombres e intente de nuevo.',
 };

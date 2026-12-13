@@ -5,7 +5,7 @@ export const PIPE_EXAMPLES = { a: '{{Q1}}', b: '{{Q1 | label}}', c: '{{case.city
 
 export const designerEn = {
   projectClosed:
-    'This project was closed: field roles (interviewers, supervisors and reviewers) no longer see it. If you need to keep working on it, ask whoever runs it to reopen it.',
+    'Project closed: field roles no longer see it. To keep working, ask for it to be reopened.',
   backToProjects: 'Back to Projects',
   loading: 'Loading the questionnaire…',
   loadFailed: 'The questionnaire could not be loaded.',
@@ -28,24 +28,21 @@ export const designerEn = {
     nameRequired: 'Give the questionnaire a name.',
     fileRequired: 'Choose a JSON file.',
     modes: 'Modes',
-    modesHelp:
-      'How this questionnaire will be fielded. Wording per mode, the preview, interviews, web outreach and paper forms follow this choice; it can be changed in the questionnaire settings.',
+    modesHelp: 'How it will be fielded; it can be changed in the questionnaire settings.',
     modesRequired: 'Choose at least one mode.',
     modesMixed:
-      'Several modes make a mixed-mode design: the same question can be answered differently on the phone, face to face, on the web and on paper. Check Preview › Compare modes and adjust the wording per mode (the Modes tab of each question).',
+      'Mixed-mode design: check Preview › Compare modes and adjust the wording in the Modes tab.',
   },
   newProject: {
     open: 'New project',
     title: 'New project',
     code: 'Code',
-    codeHelp:
-      'Proposed from the name; you can change it. Short and unique in the organisation: letters, digits, - and _.',
+    codeHelp: 'Short and unique in the organisation: letters, digits, - and _.',
     movedOn: 'The proposed code was already used in the organisation; {{code}} is proposed now.',
     useSuggestion: 'Use the proposed one: {{code}}',
     modes: 'Modes it will use',
-    modesHelp:
-      'Each mode adds its own steps to the setup (legal basis, calling rules, devices, paper): tick only the ones you will use.',
-    zone: 'Time zone: {{zone}} (it can be changed in the setup while the project is a draft).',
+    modesHelp: 'Tick only the ones you will use: each mode adds steps to the setup.',
+    zone: 'Time zone: {{zone}} (can be changed in the setup while a draft).',
     create: 'Create project',
     nameRequired: 'Type the project’s name.',
     codeRequired: 'Type a code.',
@@ -81,7 +78,7 @@ export const designerEn = {
   settingsSections: 'Settings topics',
   noItem: 'No item chosen',
   start: {
-    text: 'The questionnaire has no questions yet. Start with the first one; you can change its type afterwards.',
+    text: 'No questions yet.',
     button: '+ Add the first question',
   },
   pickItem: 'Choose an item in the outline to edit it.',
@@ -133,15 +130,14 @@ export const designerEn = {
   optRemove: {
     title: 'Remove answer {{code}} of {{name}}?',
     published_one:
-      'Version {{versions}}, already published, has this answer: interviews may hold code {{code}}, and their data would keep a code this question no longer has.',
+      'Published version {{versions}} has it: data with code {{code}} would keep a code this question no longer has.',
     published_other:
-      'Versions {{versions}}, already published, have this answer: interviews may hold code {{code}}, and their data would keep a code this question no longer has.',
+      'Published versions {{versions}} have it: data with code {{code}} would keep a code this question no longer has.',
     rules_one: 'This rule compares with it and would stop working:',
     rules_other: 'These rules compare with it and would stop working:',
     use: '{{where}}, {{place}}',
-    instead:
-      'To stop offering it in new interviews, consider hiding it with “Show only options where” instead of removing it.',
-    fixRules: 'Change those rules after removing it, or the questionnaire cannot be published.',
+    instead: 'Alternative: hide it with “Show only options where”.',
+    fixRules: 'Fix them afterwards, or you cannot publish.',
     confirm: 'Remove the answer',
   },
   problemError: 'Error:',
@@ -199,10 +195,10 @@ export const designerEn = {
     added: 'Added {{name}}',
     moved: 'Moved {{name}}',
     drag: 'Drag to move {{name}}',
-    deleted: 'Deleted {{name}}. Press Ctrl+Z to undo.',
+    deleted: 'Deleted {{name}}. Ctrl+Z undoes.',
     errors_one: '{{count}} error',
     errors_other: '{{count}} errors',
-    keys: '↑↓ move · →← open/close · Alt+↑↓ reorder · Alt+→← indent/outdent · Insert add · Shift+F10 menu · Delete remove · Ctrl+D duplicate · F2 rename · Enter edit · Ctrl+Z undo · or drag rows',
+    keys: '↑↓ move · →← open/close · Alt+↑↓ reorder · Alt+→← indent · Insert add · Shift+F10 menu · Delete remove · Ctrl+D duplicate · F2 rename · Enter edit · Ctrl+Z undo',
     keysReadOnly: '↑↓ move · →← open/close · Enter view',
     shortcuts: 'Keyboard shortcuts',
   },
@@ -220,8 +216,7 @@ export const designerEn = {
     keys: '↑↓ choose · Enter or Tab insert · Esc close',
   },
   scriptsHere: 'Interviewer script',
-  scriptsItemHelp:
-    'Read by the interviewer on this question (CATI, CAPI) or printed before it (paper). It moves and is renamed with the question.',
+  scriptsItemHelp: 'Read by the interviewer on this question; printed before it on paper.',
   scriptsSectionHelp: 'Read when the interview reaches this section.',
   qActions: {
     menu: 'Actions for {{name}}',
@@ -234,7 +229,7 @@ export const designerEn = {
     duplicateName: '{{name}} (copy)',
     duplicateTitle: 'Duplicate “{{name}}”?',
     confirmDuplicate:
-      'This creates “{{copy}}”, a new draft questionnaire with what “{{name}}” holds now, edits not yet published included. Its versions, interviews and cases are not copied. You can rename it afterwards.',
+      'This creates “{{copy}}”, a draft with what “{{name}}” holds now (unpublished edits included). Versions, interviews and cases are not copied.',
     duplicateConfirm: 'Duplicate',
     web: 'Web survey',
     paper: 'Paper forms',
@@ -249,7 +244,7 @@ export const designerEn = {
     enable: 'Enable again',
     complete: 'Close fieldwork…',
     confirmDisable:
-      'Disable “{{name}}”? Nobody can start filling it, in any mode; what was already started can still be sent.',
+      'Disable “{{name}}”? Nobody can start it; what was already started can still be sent.',
     disabled: '{{name}} was disabled.',
     enabled: '{{name}} takes new fills again.',
     reopened: '{{name}} was reopened.',
@@ -259,36 +254,33 @@ export const designerEn = {
     continuesIn: 'continues in {{name}}',
     completeTitle: 'Close fieldwork for “{{name}}”',
     completeHelp:
-      'It takes no new fills in any mode. Its pending cases close with the result they already have (a refusal, for one) or, when they have none, as “Fieldwork closed”. Interviews already started can still be sent.',
+      'It stops taking new fills. Pending cases close with their recorded result or as “Fieldwork closed”. Interviews already started can still be sent.',
     successor: 'Continue in (optional)',
     noSuccessor: '— none: the survey ends —',
-    successorHelp:
-      'Only web links: whoever opens the project’s link, or a link not yet started, answers this questionnaire instead.',
+    successorHelp: 'Web only: the project’s link and links not yet started open the chosen one.',
     completeConfirm: 'Close fieldwork',
     completeCases_zero: 'There are no pending cases to close.',
     completeCases_one: '{{count}} pending case will close.',
     completeCases_other: '{{count}} pending cases will close.',
     completeKeptOpen_one:
-      '{{count}} case stays open because it is on an interviewer’s device or has an interview in progress: it closes when that interview is sent.',
+      '{{count}} case stays open (on a device or with an interview in progress): it closes once sent.',
     completeKeptOpen_other:
-      '{{count}} cases stay open because they are on interviewers’ devices or have interviews in progress: they close when those interviews are sent.',
-    completeReopen:
-      'If you reopen the questionnaire later, you can choose to reopen these cases too; otherwise they stay closed.',
+      '{{count}} cases stay open (on devices or with interviews in progress): they close once sent.',
+    completeReopen: 'If you reopen the questionnaire, you can reopen these cases too.',
     reopenTitle: 'Reopen fieldwork for “{{name}}”',
-    reopenHelp:
-      'The questionnaire takes answers again in all its modes and its web links open again.',
+    reopenHelp: 'It takes answers again and its web links open again.',
     reopenCases_one: 'Also reopen the case the closing closed',
     reopenCases_other: 'Also reopen the {{count}} cases the closing closed',
     reopenCasesHint_one:
-      'It goes back to whoever held it, or to the unassigned cases, with a new period from today. Left unticked, it stays closed; you can reopen it later from its panel in Cases.',
+      'It goes back to whoever held it (or to unassigned) with a new period. Otherwise, reopen it later in Cases.',
     reopenCasesHint_other:
-      'They go back to whoever held them, or to the unassigned cases, with a new period from today. Left unticked, they stay closed; you can reopen each later from its panel in Cases.',
+      'They go back to whoever held them (or to unassigned) with a new period. Otherwise, reopen them later in Cases.',
     reopenNoCases: 'The closing left no closed cases to reopen.',
     reopenedWithCases_one: '{{name}} and {{count}} case were reopened.',
     reopenedWithCases_other: '{{name}} and {{count}} cases were reopened.',
     banner: {
-      disabled: 'This questionnaire is disabled: nobody can start filling it, in any mode.',
-      completed: 'Fieldwork for this questionnaire is closed: it takes no new answers.',
+      disabled: 'Questionnaire disabled: nobody can start it.',
+      completed: 'Fieldwork closed: it takes no new answers.',
     },
   },
   textFormat: 'Format',
@@ -298,10 +290,10 @@ export const designerEn = {
   prevItem: 'Previous: {{name}}',
   rootFixed: 'Root of section {{section}}; it cannot be changed here',
   rootHelp: 'Names in {{section}} start with {{root}}.',
-  rootMissing: 'This name does not start with it yet; saving a change adds it.',
+  rootMissing: 'Added on save.',
   sectionRoot: 'Root of the variable names',
   sectionRootHelp:
-    'Every variable in this section starts with it (A → A1, A2…). It does not rename existing variables.',
+    'Prefix of the section’s variables (A → A1, A2…); existing ones are not renamed.',
   nextItem: 'Next: {{name}}',
   kindGroups: {
     choice: 'Choice',
@@ -347,27 +339,26 @@ export const designerEn = {
   },
   variableName: 'Variable name',
   itemId: 'Id',
-  renameHelp:
-    'Used in logic, piping and the exported data. Renaming updates every reference in this questionnaire.',
+  renameHelp: 'Renaming updates every reference to it.',
   badName: 'Use a letter first, then letters, digits or _ (at most 64).',
   nameTaken: '{{name}} is already used in this questionnaire.',
   questionType: 'Question type',
   wording: 'Question wording',
   title: 'Title',
   text: 'Text',
-  pipingHelp: 'Insert answers with {{a}}, labels with {{b}}, sample data with {{c}}.',
+  pipingHelp: 'Answer: {{a}} · label: {{b}} · sample data: {{c}}',
   required: 'Answer required',
   allowDK: "Offer Don't know",
   allowRefused: 'Offer Refused',
   specialsWhere: 'Offered in {{modes}}: {{what}}.',
   specialsNowhere: 'Not offered in any mode of this questionnaire: {{what}}.',
-  specialsWhereHelp: 'The modes are chosen in Settings › Special answers.',
+  specialsWhereHelp: '(Settings › Special answers)',
   sensitive: {
     label: 'Sensitive data (special category)',
     none: 'Not sensitive',
-    hint: 'Health, origin, beliefs… They get stricter care: the questionnaire then needs the information notice.',
+    hint: 'Health, origin, beliefs…: requires the information notice.',
     warning:
-      'Treated as personal data too (masked, left out of exports without permission), and the questionnaire needs the information notice at the start. Consider an express consent question.',
+      'Treated as personal data and requires the information notice. Consider express consent.',
     categories: {
       health: 'Health',
       ethnic: 'Racial or ethnic origin',
@@ -386,14 +377,12 @@ export const designerEn = {
   options: 'Options',
   randomize: 'Randomise the order',
   itemOrder: 'Order of the items',
-  itemOrderHelp:
-    'Rotate or shuffle the items for each interview, to control order effects. The order is the same on every device.',
+  itemOrderHelp: 'Rotate or shuffle the items per interview, against order effects.',
   itemOrderNone: 'As designed',
   itemOrderRandom: 'Random',
   itemOrderRotate: 'Rotated',
   itemOrderVariable: 'Variable that records the order',
-  itemOrderVariableHelp:
-    'Optional: the ids of the items in the order shown, exported with the data.',
+  itemOrderVariableHelp: 'Optional: exports the order shown.',
   minSelections: 'Select at least',
   maxSelections: 'Select at most',
   gridRows: 'Grid rows',
@@ -403,8 +392,7 @@ export const designerEn = {
   decimals: 'Decimals',
   step: 'Step',
   unit: 'Unit',
-  softRangeHelp:
-    'For a soft range (a warning the interviewer can confirm), add a warning check in Logic.',
+  softRangeHelp: 'For a soft range, add a warning check in Logic.',
   textRules: 'Text rules',
   maxLength: 'Maximum length',
   pattern: 'Pattern (regular expression)',
@@ -416,10 +404,9 @@ export const designerEn = {
   scale: 'Scale',
   scaleStyle: 'Style',
   palette: 'Colours',
-  paletteHelp:
-    'Without colours the scale looks the same in every mode. Recommended for opinion and attitude scales.',
+  paletteHelp: 'Without colours it looks the same in every mode (recommended).',
   paletteWarning:
-    'Red and green mark an answer as bad or good and can steer the answer; colour-blind people cannot tell them apart, and they do not exist on the phone or on paper, so the web stops being comparable with the other modes. Use it only to rate a service, not on attitude scales.',
+    'Red and green can steer the answer, are hard to tell apart for colour-blind people and do not exist on the phone or on paper. Use them only to rate a service.',
   palettes: {
     none: 'None (recommended)',
     diverging: 'Red → amber → green (service ratings)',
@@ -432,11 +419,10 @@ export const designerEn = {
   valueType: 'Value type',
   valueTypes: { number: 'Number', string: 'Text', boolean: 'Yes/no', date: 'Date', code: 'Code' },
   formula: 'Formula',
-  computedHelp: 'Recalculated whenever an answer it uses changes. Never shown to respondents.',
+  computedHelp: 'Recalculated when its answers change; never shown.',
   pagebreakHelp: 'Starts a new page for web respondents on large screens.',
   blockHelp: 'Groups items so they can be shown or hidden together.',
-  rosterHelp:
-    'Asks the items inside once per row, e.g. once per household member. Answers are stored per row.',
+  rosterHelp: 'Repeats the items inside per row (e.g. per household member).',
   roster: {
     count: 'How many rows',
     countType: 'Number of rows comes from',
@@ -475,7 +461,7 @@ export const designerEn = {
     result: 'With these answers the condition is',
     true: 'true',
     false: 'false',
-    missingNote: 'comparisons with unanswered questions are always false',
+    missingNote: 'unanswered, a comparison is false',
     match: 'Match',
     all: 'all of these',
     any: 'any of these',
@@ -484,7 +470,7 @@ export const designerEn = {
     asExpression: 'Edit as expression',
     asRows: 'Edit as conditions',
     tooComplex: 'Uses arithmetic or functions the builder cannot show; edit it as an expression.',
-    exprHelp: 'For example: AGE >= 18 and SEX == 2. Use and, or and not.',
+    exprHelp: 'E.g. AGE >= 18 and SEX == 2 (use and, or, not).',
     syntax: '{{message}} (at character {{at}})',
     syntaxNear: '{{message}} (near “{{near}}”).',
     fixWord: 'Change “{{word}}” to “{{use}}”',
@@ -537,7 +523,7 @@ export const designerEn = {
     noLabel: 'Code {{n}} has no label in any language',
   },
   suggest: {
-    hint: 'Suggestions appear as you type; Ctrl+Space shows them, ↑ ↓ choose, Enter takes one.',
+    hint: 'Ctrl+Space: suggestions.',
     list: 'Suggestions',
     count_one: '{{count}} suggestion',
     count_other: '{{count}} suggestions',
@@ -555,8 +541,7 @@ export const designerEn = {
     showIf: 'Show only if',
     showIfHelp: 'Leave empty to always show it.',
     skips: 'Skips',
-    skipsHelp:
-      'After this question, jump ahead when a condition is true. Skipped items are cleared.',
+    skipsHelp: 'Jumps ahead when the condition is true.',
     skipWhen: 'Skip {{n}}: when',
     skipTo: 'Skip {{n}}: go to',
     end: 'The end of the questionnaire',
@@ -564,8 +549,7 @@ export const designerEn = {
     addSkip: 'Add skip',
     removeSkip: 'Remove skip {{n}}',
     checks: 'Checks',
-    checksHelp:
-      'An error stops the interview until fixed; a warning can be confirmed. The check fires when its condition is true.',
+    checksHelp: 'An error stops the interview; a warning can be confirmed.',
     severity: 'Check {{n}}: type',
     error: 'Error (hard)',
     warning: 'Warning (soft)',
@@ -574,7 +558,7 @@ export const designerEn = {
     addCheck: 'Add check',
     removeCheck: 'Remove check {{n}}',
     ends: 'End the interview',
-    endsHelp: 'Ends the interview with an outcome, e.g. screened out.',
+    endsHelp: 'With an outcome, e.g. screened out.',
     endWhen: 'End {{n}}: when',
     disposition: 'End {{n}}: outcome',
     addEnd: 'Add end rule',
@@ -584,8 +568,7 @@ export const designerEn = {
     prefill: 'Prefill with',
     prefillHelp: 'An expression, e.g. case.region.',
     fromData: 'From the case data',
-    fromDataHelp:
-      'What the sample already holds about the person can be confirmed in the interview, collected only when it is missing, or simply carried into the results.',
+    fromDataHelp: 'Use what the sample already knows about the person.',
     caseField: 'Case field',
     caseFieldNone: '— none —',
     prefillMode: 'How to use it',
@@ -595,20 +578,15 @@ export const designerEn = {
       fixed: 'Only bring it into the results',
     },
     prefillModeHints: {
-      confirm:
-        'The question is always shown. If the sample has the data, it comes filled in to confirm or correct; if not, it is asked as usual.',
-      ifMissing:
-        'If the sample has the data, it is recorded and the question is not shown; if it is blank, the question is asked.',
-      fixed:
-        'The data goes into the survey results as it is and the question is never shown, even when the sample has nothing.',
+      confirm: 'Shown filled in to confirm; asked when the data is missing.',
+      ifMissing: 'With the data, not shown; without it, asked.',
+      fixed: 'The data goes into the results; the question is never shown.',
     },
     urlParam: 'Link parameter (optional)',
-    urlParamHelp:
-      'A web link with this parameter answers the question beforehand: recorded, never shown, and the logic follows it.',
-    urlParamExample:
-      'E.g. …?{{param}}=2 answers it with code 2 and skips it; the logic goes on from that answer.',
+    urlParamHelp: 'A link with this parameter answers it beforehand and does not show it.',
+    urlParamExample: 'E.g. …?{{param}}=2 answers it with code 2.',
     skipClears:
-      'Answers already given to the skipped items are deleted when the skip applies, for example when someone goes back and changes this answer.',
+      'Answers to skipped items are deleted, also when someone goes back and changes this answer.',
     more: {
       filter: 'Add an option filter',
       data: 'Add data from the case',
@@ -620,13 +598,13 @@ export const designerEn = {
     unusedModeHelp:
       'This questionnaire is not fielded in {{mode}}, so this wording is never shown.',
     removeVariant: 'Remove it',
-    help: 'Change how the question looks in one mode. Empty fields use the base question; variables and codes never change.',
+    help: 'Empty fields use the base question; variables and codes do not change.',
     mode: 'Mode',
     overrides_one: '{{count}} change',
     overrides_other: '{{count}} changes',
     visible: 'Ask it in {{mode}}',
     text: 'Wording in {{mode}}',
-    inherits: 'Empty: uses the base wording (shown greyed).',
+    inherits: 'Empty: uses the base wording.',
     instruction: 'Interviewer instruction',
     help_text: 'Help text',
     readOptions: 'Read the options aloud',
@@ -635,9 +613,9 @@ export const designerEn = {
     showcard: 'Showcard',
     columns: 'Columns on paper',
     boxes: 'Answer boxes',
-    boxesHelp: 'One box per digit or character (numbers, phones, e-mails, short texts).',
+    boxesHelp: 'One box per digit or character.',
     decimals: 'Decimal boxes',
-    decimalsHelp: 'Boxes after the decimal mark; 0 prints none.',
+    decimalsHelp: '0: none.',
     clear: 'Remove all {{mode}} changes',
   },
   display: {
@@ -682,9 +660,9 @@ export const designerEn = {
     tags: 'Tags (comma separated)',
     saved: 'Saved to the library.',
     hasErrors_one:
-      'Fix this problem first: the library keeps only items without errors or unlabelled options, as others reuse them as they are.',
+      'Fix this problem first: the library keeps only items without errors or unlabelled options.',
     hasErrors_other:
-      'Fix these {{count}} problems first: the library keeps only items without errors or unlabelled options, as others reuse them as they are.',
+      'Fix these {{count}} problems first: the library keeps only items without errors or unlabelled options.',
     insert: 'From the library…',
     title: 'Insert from the question library',
     search: 'Search the library',
@@ -707,7 +685,7 @@ export const designerEn = {
     others: 'Also here:',
     on: 'on {{id}}',
     sameItem:
-      '{{who}} is also on this item. Your edits are merged with theirs unless you both change it at the same time.',
+      '{{who}} is also here; edits are merged unless you both change the same thing at once.',
     merged: 'Merged in changes saved by {{who}}.',
     loaded: 'Loaded changes saved by {{who}}.',
     conflictItems: 'Both of you changed: {{list}}',
@@ -715,8 +693,7 @@ export const designerEn = {
   guide: {
     open: 'Logic language guide',
     title: 'Logic language guide',
-    intro:
-      'A condition compares answers (by their variable name) with values, and is combined with and, or and not.',
+    intro: 'Compare variables with values and combine them with and, or and not.',
     sections: {
       compare: 'Compare',
       combine: 'Combine conditions',
@@ -905,7 +882,7 @@ export const designerEn = {
   translations: {
     title: 'Translations',
     intro:
-      'Send the texts to translators as a spreadsheet (CSV, one column per language) or as XLIFF 2.0 for translation tools, then import the file back. Texts are matched by item ids and codes, so reordering items does not matter.',
+      'Export as CSV (one column per language) or XLIFF 2.0 and import the translated file. Texts are matched by id and code: reordering does not matter.',
     exportCsv: 'Export all texts (CSV)',
     exportXliff: 'Export XLIFF {{from}} → {{to}}',
     import: 'Import translations (.csv or .xlf)',
@@ -925,12 +902,11 @@ export const designerEn = {
     after: 'From the file',
     apply_one: 'Apply {{count}} change',
     apply_other: 'Apply {{count}} changes',
-    applied_one: '{{count}} text updated. Ctrl+Z undoes the import.',
-    applied_other: '{{count}} texts updated. Ctrl+Z undoes the import.',
+    applied_one: '{{count}} text updated. Ctrl+Z undoes.',
+    applied_other: '{{count}} texts updated. Ctrl+Z undoes.',
   },
   settings: {
-    modesHelp:
-      'The modes this questionnaire is fielded in. Wording per mode and the preview follow them; interviews, web outreach and paper forms use only the published version’s modes.',
+    modesHelp: 'Fieldwork uses the published version’s modes.',
     title: 'Questionnaire settings',
     general: 'General',
     id: 'Questionnaire id',
@@ -954,7 +930,7 @@ export const designerEn = {
     removeSet: 'Remove answer set {{name}}',
     scripts: 'Interviewer scripts',
     scriptsGlobalHelp:
-      'Scripts for the start and end of the interview and for call outcomes. Scripts for a question or a section are written in that question or section.',
+      'Start, end and call outcomes; those for a question or section are written there.',
     scriptsHelp:
       'Texts read by interviewers at the start, end, a section, a question or after a call outcome.',
     anchor: 'Script {{n}}: shown at',
@@ -982,8 +958,7 @@ export const designerEn = {
     addScript: 'Add script',
     removeScript: 'Remove script {{n}}',
     quotas: 'Quotas',
-    quotasHelp:
-      'A cell closes when it reaches its maximum; further respondents in it end with the outcome.',
+    quotasHelp: 'Once a cell is full, further respondents in it end with the outcome.',
     quotaName: 'Quota {{n}}: name',
     quotaMax: 'Quota {{n}}: maximum',
     quotaTarget: 'Quota {{n}}: target (optional)',
@@ -1045,8 +1020,7 @@ export const designerEn = {
     reload: 'Restart with the latest draft',
     fixFirst: 'Fix the errors below to preview the questionnaire.',
   },
-  scenariosHelp:
-    'Saved runs from the preview. Every one must pass before a version can be published.',
+  scenariosHelp: 'All must pass to publish.',
   similar: {
     button: 'Similar questions',
     loading: 'Looking…',
@@ -1057,7 +1031,7 @@ export const designerEn = {
   },
   approval: {
     title: 'Approval',
-    help: 'This project asks for a draft to be approved by someone else before it is published. Any change to the draft needs a new request.',
+    help: 'Someone else must approve the draft before it is published; every change needs approval again.',
     none: 'Nobody has approved this draft yet.',
     pending: 'Waiting for approval; asked by {{name}}.',
     approved: 'Approved by {{name}}.',
@@ -1079,7 +1053,7 @@ export const designerEn = {
     goToSettings: 'Go to the questionnaire settings',
     errors_one: '{{count}} error must be fixed',
     errors_other: '{{count}} errors must be fixed',
-    noScenarios: 'No saved scenarios (save some from the preview to protect the logic)',
+    noScenarios: 'No saved scenarios',
     scenariosPassed_one: '{{count}} scenario passes',
     scenariosPassed_other: 'All {{count}} scenarios pass',
     scenariosFailed_one: '{{count}} of {{total}} scenarios fails',
@@ -1090,14 +1064,11 @@ export const designerEn = {
     breaking_other: '{{count}} changes break compatibility: say what happens to existing data',
     unchanged: 'Nothing changed since version {{version}}',
     noticeMissingSensitive:
-      'A questionnaire with sensitive questions needs the information notice at the start (use the Information notice button of the outline)',
-    ageScreenMissing:
-      'This project excludes people under a minimum age: add the age screen (button in the outline)',
-    noticeMissing:
-      'This project needs the information notice at the start (use the Information notice button of the outline)',
+      'There are sensitive questions: add the information notice (outline button)',
+    ageScreenMissing: 'The project requires the age screen: add it (outline button)',
+    noticeMissing: 'The project requires the information notice: add it (outline button)',
     mappingTitle: 'Data from version {{version}}',
-    mappingHelp:
-      'Interviews already collected keep their version. Choose how their data lines up with the new one in merged exports.',
+    mappingHelp: 'How data already collected lines up with the new version in merged exports.',
     kind: {
       removed: 'no longer exists',
       type: 'has a different type of answer',
@@ -1115,19 +1086,18 @@ export const designerEn = {
     newCode: 'New code',
     newCodeFor: 'New code for {{code}}',
     discard: 'Discard these answers',
-    effectDraft:
-      'The project is still a draft: version {{version}} reaches nobody until fieldwork opens.',
-    effectOpenNone: 'Fieldwork is open: new interviews will use version {{version}}.',
+    effectDraft: 'Draft project: version {{version}} is used once fieldwork opens.',
+    effectOpenNone: 'New interviews will use version {{version}}.',
     effectOpen_one:
-      'Fieldwork is open: new interviews will use version {{version}}; the {{count}} interview in progress ends on the version it started on.',
+      'New interviews will use version {{version}}; the {{count}} in progress stays on its version.',
     effectOpen_other:
-      'Fieldwork is open: new interviews will use version {{version}}; the {{count}} interviews in progress end on the version they started on.',
+      'New interviews will use version {{version}}; the {{count}} in progress stay on theirs.',
     publishVersion: 'Publish version {{version}}',
     done: 'Version {{version}} published.',
   },
   inField: {
     badge: 'In the field',
-    text: 'New interviews get version {{version}}. What you change here reaches the field when you publish it.',
+    text: 'Version {{version}}; your changes reach it when you publish.',
   },
   versions: {
     title: 'Published versions',
@@ -1148,37 +1118,33 @@ export const designerEn = {
     stillOpen_other: '{{count}} interviews in progress still on it',
     retired: 'Retired',
     retire: 'Retire',
-    confirmRetire:
-      'Retire version {{version}}? New interviews will no longer use it; those made on it are kept.',
-    retireFallsBack:
-      'It is the current version: once it is retired, new interviews go back to version {{version}}.',
+    confirmRetire: 'Retire version {{version}}? Interviews made on it are kept.',
+    retireFallsBack: 'New interviews move to version {{version}}.',
     retireNewOnCurrent: 'New interviews keep using version {{version}}.',
     retireNoneLeft:
-      'It is the only published version: once it is retired nobody can start this questionnaire until you publish another.',
-    retireOpen_one:
-      '{{count}} interview started on this version is still open: it is finished and sent on it.',
-    retireOpen_other:
-      '{{count}} interviews started on this version are still open: they are finished and sent on it.',
+      'It is the only version: nobody can start the questionnaire until you publish another.',
+    retireOpen_one: '{{count}} interview in progress is finished on this version.',
+    retireOpen_other: '{{count}} interviews in progress are finished on this version.',
     retireDevicesMove_one:
-      '{{count}} case downloaded to a tablet has this version and has not been started: it moves to version {{version}} when the tablet syncs. If it is started before, offline, the interview is still received on this version.',
+      '{{count}} unstarted case on a tablet moves to version {{version}} on sync; if started before, it is received on this one.',
     retireDevicesMove_other:
-      '{{count}} cases downloaded to tablets have this version and have not been started: they move to version {{version}} when each tablet syncs. Those started before, offline, are still received on this version.',
+      '{{count}} unstarted cases on tablets move to version {{version}} on sync; if started before, they are received on this one.',
     retireDevicesStay_one:
-      '{{count}} case downloaded to a tablet has this version and has not been started: it keeps it, and what is started on it is still received. To stop that, release the case (in Cases) or publish another version (it moves to it on sync).',
+      '{{count}} unstarted case on a tablet keeps this version and is received if done. To prevent it, release it in Cases or publish another version.',
     retireDevicesStay_other:
-      '{{count}} cases downloaded to tablets have this version and have not been started: they keep it, and what is started on them is still received. To stop that, release those cases (in Cases) or publish another version (they move to it on sync).',
+      '{{count}} unstarted cases on tablets keep this version and are received if done. To prevent it, release them in Cases or publish another version.',
     download: 'Download JSON',
     duplicate: 'Duplicate as a new questionnaire…',
     duplicateName: '{{name}} (copy of v{{version}})',
     duplicateTitle: 'Duplicate version {{version}}?',
     confirmDuplicate:
-      'This creates “{{copy}}”, a new draft questionnaire with what version {{version}} holds. This questionnaire does not change.',
+      'This creates “{{copy}}”, a draft with what version {{version}} holds. This one does not change.',
     restore: 'Restore the draft from this version…',
     restoreTitle: 'Restore the draft from version {{version}}?',
     confirmRestore:
-      'The draft becomes the same as version {{version}}: edits not yet published are replaced. Undo takes it back until the page is reloaded; published versions do not change.',
+      'Unpublished edits are replaced by version {{version}}. Undo takes it back until you reload.',
     restoreConfirm: 'Restore the draft',
-    restored: 'The draft is now the same as version {{version}}. Undo takes it back.',
+    restored: 'Draft restored from version {{version}}. Undo takes it back.',
     actions: 'Actions for version {{version}}',
   },
 };

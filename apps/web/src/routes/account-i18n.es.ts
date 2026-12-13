@@ -5,8 +5,7 @@ export const accountEs: typeof accountEn = {
   open: 'Su cuenta y sesiones',
   sessions: {
     title: 'Dónde tiene la sesión abierta',
-    intro:
-      'Sus sesiones en esta organización. Si ve una que no reconoce, ciérrela y avise a su administrador.',
+    intro: 'Si ve una que no reconoce, ciérrela y avise a su administrador.',
     device: '{{browser}} en {{os}}',
     unknownBrowser: 'Navegador desconocido',
     unknownOs: 'sistema desconocido',
@@ -19,10 +18,8 @@ export const accountEs: typeof accountEn = {
     signOutNamed: 'Cerrar la sesión de {{device}}',
     signOutOthers: 'Cerrar las demás sesiones',
     confirmOthersTitle: '¿Cerrar las demás sesiones?',
-    confirmOthers:
-      'Todas sus otras sesiones en esta organización terminan ahora: esos dispositivos vuelven a la página de ingreso. Esta sigue abierta.',
-    confirmOne:
-      'La sesión de {{device}} termina ahora: ese dispositivo vuelve a la página de ingreso.',
+    confirmOthers: 'Sus otras sesiones en esta organización terminan ahora. Esta sigue abierta.',
+    confirmOne: 'La sesión de {{device}} termina ahora.',
     confirmThis: 'Es la sesión que está usando: se cerrará aquí.',
     none: 'No hay otras sesiones.',
     othersEnded_one: 'Terminó {{count}} sesión más.',
@@ -36,7 +33,7 @@ export const accountEs: typeof accountEn = {
     code: 'Código de verificación',
     submit: 'Confirmar',
     microsoftIntro:
-      'Es una acción delicada: vuelva a ingresar con su cuenta de Microsoft. Se abre una ventana para eso; la acción continúa cuando termine.',
+      'Es una acción delicada: vuelva a ingresar con Microsoft en la ventana que se abre.',
     microsoft: 'Continuar con Microsoft',
     waiting: 'Esperando la ventana de Microsoft… Termine de ingresar allí.',
     done: 'Listo. Puede cerrar esta ventana.',

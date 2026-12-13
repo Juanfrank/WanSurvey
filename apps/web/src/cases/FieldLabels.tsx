@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { controlCls, FoldedHelp } from '../ui/fields.js';
+import { controlCls } from '../ui/fields.js';
 import type { SampleField } from '../designer/vars.js';
 import { useNote } from '../i18n-messages.js';
 import { Button, Drawer } from '../routes/ui.js';
@@ -81,7 +81,7 @@ export function FieldLabels({
           save.mutate();
         }}
       >
-        <FoldedHelp>{t('cases.labels.help')}</FoldedHelp>
+        <p className="text-xs text-slate-600">{t('cases.labels.help')}</p>
         {/* The code beside its field; on a phone above it (one column, R6). */}
         <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 max-sm:grid-cols-1 max-sm:gap-y-1">
           {fields.map((f) => (

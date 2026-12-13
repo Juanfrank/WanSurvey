@@ -108,7 +108,7 @@ describe('cases grid', () => {
     const table = await screen.findByTestId('cases-table');
     // Hidden personal values read as such, not as a "•••" menu.
     await waitFor(() => expect(within(table).getAllByText('hidden')).toHaveLength(5));
-    expect(screen.getByText(/Personal fields are hidden/)).toBeTruthy();
+    expect(screen.getByText(/Personal data hidden/)).toBeTruthy();
 
     await user.click(screen.getByLabelText('Select case HH1'));
     await user.keyboard('{Shift>}');

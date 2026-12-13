@@ -27,29 +27,27 @@ export const interviewEs: typeof interviewEn = {
     NOT_FOUND: 'Esta entrevista ya no es suya.',
     SUBMITTED: 'Esta entrevista ya fue enviada.',
     STALE_STATE:
-      'Esta entrevista se cambió en otro lugar mientras tanto; las respuestas dadas aquí no se guardaron. Ábrala de nuevo para ver la última versión.',
-    PROJECT_NOT_OPEN:
-      'Este proyecto aún no está abierto: los cambios hechos aquí no se envían hasta que se abra.',
+      'Se cambió en otro lugar; lo respondido aquí no se guardó. Ábrala de nuevo para ver la última versión.',
+    PROJECT_NOT_OPEN: 'El proyecto aún no está abierto: los cambios no se envían hasta que se abra.',
     PAPER_META_INVALID:
-      'El servidor no guardó la fecha o la duración escritas en el formulario: la fecha no puede ser posterior a hoy y la duración es un número entero de minutos de 1 a 600. Corríjalas.',
+      'No se guardó la fecha o la duración: la fecha no puede ser posterior a hoy y la duración va de 1 a 600 minutos.',
   },
   elsewhere: {
     title: 'Esta entrevista está abierta en otro dispositivo',
-    body: 'Está abierta con su usuario en otro navegador o dispositivo. Mientras siga allí, aquí solo puede verla: lo que responda aquí no se guardaría.',
-    lastSeen: 'El último cambio desde allí llegó {{when}}.',
-    hint: 'Para seguir aquí, continúela en este dispositivo: la otra copia dejará de guardar.',
+    body: 'Aquí solo puede verla: lo que responda no se guardaría.',
+    lastSeen: 'Último cambio desde allí: {{when}}.',
+    hint: 'Si continúa aquí, la otra copia deja de guardar.',
     takeOver: 'Continuar aquí',
     confirmTitle: '¿Continuar la entrevista en este dispositivo?',
     confirmBody:
-      'Sigue desde lo último que llegó al servidor. La otra copia dejará de guardar: lo que se responda allí desde ahora, o lo que allí aún no se haya enviado, no llegará. Si allí se respondió algo sin conexión, envíelo primero desde ese dispositivo.',
+      'Sigue desde lo último que llegó al servidor. La otra copia deja de guardar: lo que no haya enviado no llegará. Si allí respondió sin conexión, envíelo primero.',
     refused: {
       CHECKED_OUT_ELSEWHERE:
-        'El caso está descargado en ese dispositivo. Para seguir aquí, envíe desde allí lo pendiente y quite el caso de ese dispositivo (Mi dispositivo), o pida a su supervisor que lo libere del dispositivo.',
-      PROJECT_CLOSED:
-        'El proyecto está cerrado: esta entrevista solo puede enviarse desde ese dispositivo.',
+        'El caso está descargado allí. Envíe lo pendiente y quite el caso de ese dispositivo (Mi dispositivo), o pida a su supervisor que lo libere.',
+      PROJECT_CLOSED: 'El proyecto está cerrado: solo puede enviarse desde ese dispositivo.',
     },
   },
-  lowSpace: 'Este dispositivo casi no tiene espacio. Sincronice y libere espacio pronto.',
+  lowSpace: 'Queda poco espacio en el dispositivo. Sincronice y libere espacio.',
   side: 'Datos del caso',
   showSide: 'Mostrar datos del caso',
   hideSide: 'Ocultar datos del caso',
@@ -60,7 +58,7 @@ export const interviewEs: typeof interviewEn = {
   answers: 'Respuestas hasta ahora',
   noAnswers: 'Aún no hay respuestas.',
   prefilled: 'Datos de muestra a confirmar',
-  prefilledHint: 'Vienen de la muestra; haga la pregunta cuando llegue a ella.',
+  prefilledHint: 'Vienen de la muestra; confírmelos al llegar a la pregunta.',
   scaleValue: '{{value}} (escala {{min}}–{{max}})',
   fields: {
     first_name: 'Nombre',
@@ -106,7 +104,7 @@ export const interviewEs: typeof interviewEn = {
     unanswered_other: '{{count}} sin respuesta',
     special_one: '{{count}} no sabe o rehúsa',
     special_other: '{{count}} no sabe o rehúsa',
-    hint: 'Al enviarla se cierra el caso. Si no hay conexión, queda en este dispositivo y se envía después.',
+    hint: 'Al enviarla se cierra el caso; sin conexión, se envía después.',
   },
   sections: 'Secciones',
   section: {
@@ -121,7 +119,7 @@ export const interviewEs: typeof interviewEn = {
   noteSave: 'Agregar nota',
   noteAdded: 'Nota agregada.',
   pause: 'Pausa',
-  paused: 'Entrevista en pausa. El reloj está detenido.',
+  paused: 'En pausa; el reloj está detenido.',
   resume: 'Continuar',
   suspend: 'Suspender y salir',
   moreActions: 'Más acciones de la entrevista',
@@ -149,8 +147,7 @@ export const interviewEs: typeof interviewEn = {
   },
   loading: 'Abriendo la entrevista…',
   failed: 'No se pudo abrir la entrevista.',
-  otherTab:
-    'Esta entrevista está abierta en otra pestaña o ventana de este navegador. Ciérrela allí y se abrirá aquí.',
+  otherTab: 'Está abierta en otra pestaña de este navegador. Ciérrela allí y se abrirá aquí.',
   start: 'Iniciar entrevista',
   resumeCase: 'Retomar entrevista',
   callCase: 'Llamar a este caso',

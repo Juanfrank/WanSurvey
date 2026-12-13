@@ -19,24 +19,20 @@ export const wizardEs: typeof wizardEn = {
   },
   help: {
     settings:
-      'Las fechas y la meta del trabajo de campo, la base legal para contactar a las personas en cada modo, cuánto tiempo se guardan los datos personales y las reglas de limpieza de la muestra. Listo cuando las fechas están puestas y cada modo que la necesita tiene una base legal.',
+      'Fechas y meta del campo, base legal por modo, conservación de datos y limpieza de la muestra.',
     members:
-      'Las personas del proyecto y sus roles. Listo cuando cada modo tiene quién haga el trabajo de campo: un entrevistador para teléfono y presencial, un digitador para papel; la web no necesita a nadie.',
-    questionnaire:
-      'Cree o importe el cuestionario y publíquelo desde el diseñador (con aprobación si el proyecto la pide). Listo cuando una versión publicada cubre los modos del proyecto.',
+      'Las personas del proyecto y sus roles: cada modo necesita quien haga el campo (la web no).',
+    questionnaire: 'Cree o importe el cuestionario y publíquelo desde el diseñador.',
     sample:
-      'El marco y la selección, o una importación. Listo cuando el cuestionario tiene casos. Con solo un enlace abierto web, se puede omitir.',
-    web: 'Contactos o un enlace abierto, las difusiones de invitación y recordatorio, y las cuotas. Listo cuando hay una difusión o un enlace abierto activo. No se envía nada antes de abrir el trabajo de campo.',
-    calling:
-      'El horario de llamadas, los intentos y los motivos de salida anticipada. Ya tienen un valor: revíselos y confírmelos.',
+      'El marco y la selección, o una importación. Con solo un enlace abierto, se puede omitir.',
+    web: 'Contactos o enlace abierto, difusiones y cuotas. Nada se envía antes de abrir el campo.',
+    calling: 'Horario, intentos y motivos de salida anticipada: revíselos y confírmelos.',
     assignment:
-      'Si los casos se asignan a personas o se toman de una bolsa común, y las reglas de asignación. Listo en modo bolsa o cuando cada caso abierto tiene a alguien; también se puede confirmar u omitir.',
-    devices:
-      'Lo que un entrevistador descarga en un dispositivo, y los ajustes de GPS y audio. Ya tienen un valor: revíselos y confírmelos.',
-    paper:
-      'El formulario impreso, la doble digitación y el escaneo. Ya tienen un valor: revíselos y confírmelos.',
-    test: 'Haga una entrevista de prueba en la vista previa, en cada modo en que se aplica el cuestionario, y luego confirme. Las respuestas de prueba no se guardan como datos.',
-    open: 'Mientras el proyecto es un borrador, nada llega a los encuestados ni al campo. Abrir el trabajo de campo lo vuelve activo.',
+      'Casos asignados a personas o tomados de una bolsa común, y las reglas de asignación.',
+    devices: 'Qué se descarga en los dispositivos, GPS y audio: revíselos y confírmelos.',
+    paper: 'Formulario impreso, doble digitación y escaneo: revíselos y confírmelos.',
+    test: 'Pruebe la entrevista en la vista previa de cada modo y confirme. Las respuestas de prueba no se guardan.',
+    open: 'Mientras sea borrador, nada llega a los encuestados ni al campo.',
   },
   states: {
     done: 'Listo',
@@ -73,7 +69,7 @@ export const wizardEs: typeof wizardEn = {
   continueUnconfirmed: 'Seguir sin confirmar',
   shareOut: {
     title: 'Repartir los casos ahora',
-    hint: 'Reparte al azar los casos libres de «{{name}}» entre los entrevistadores que elija (todos o un equipo): verá cuántos recibe cada uno antes de que se mueva nada. Las reglas de abajo asignan los casos que lleguen después.',
+    hint: 'Reparte al azar los casos libres de «{{name}}»; verá el reparto antes de aplicarlo. Los casos nuevos siguen las reglas de abajo.',
     open: 'Repartir los casos libres…',
   },
   undoConfirm: 'Deshacer la confirmación',
@@ -92,23 +88,21 @@ export const wizardEs: typeof wizardEn = {
     cases_assign: 'una persona que pueda asignar casos',
     questionnaires_read: 'una persona que pueda ver los cuestionarios',
   },
-  needsQuestionnaire:
-    'Este paso trabaja sobre el primer cuestionario del proyecto, y todavía no hay ninguno.',
+  needsQuestionnaire: 'Primero hace falta un cuestionario.',
   toQuestionnaire: 'Ir al paso del cuestionario',
   firstQuestionnaire: 'Cuestionario: {{name}}',
   questionnaireHint:
-    'Crear un cuestionario abre el diseñador; publíquelo allí y vuelva a esta página desde el proyecto (el aviso «Configuración»).',
+    'Publíquelo en el diseñador y vuelva aquí desde el aviso «Configuración» del proyecto.',
   printForms: 'Imprimir los formularios en papel',
   testIn: 'Probar en {{mode}}',
-  testHint:
-    'Cada enlace abre la vista previa del cuestionario en ese modo. Recorra la entrevista como lo haría un encuestado, luego vuelva y confirme.',
+  testHint: 'Recorra la entrevista como un encuestado; luego vuelva y confirme.',
   info: {
     org_wide:
-      'Listo porque hay personas con ese rol en toda la organización: llegan a este proyecto sin agregarlas aquí. Agregue a alguien solo si debe trabajar únicamente en este proyecto.',
+      'Listo: hay personas con ese rol en toda la organización. Agregue aquí solo a quien trabaje únicamente en este proyecto.',
   },
   unsaved: {
     title: 'Cambios sin guardar',
-    text: 'Este paso tiene cambios que aún no se guardaron. ¿Qué hacemos con ellos?',
+    text: 'Este paso tiene cambios sin guardar.',
     stay: 'Seguir editando',
     discard: 'Descartar cambios',
     save: 'Guardar y seguir',
@@ -138,10 +132,10 @@ export const wizardEs: typeof wizardEn = {
   },
   basics: {
     title: 'Zona horaria, idiomas y modos',
-    help: 'Se pueden cambiar mientras el proyecto es un borrador. La lista de pasos sigue a los modos.',
+    help: 'Se pueden cambiar mientras el proyecto sea borrador.',
     timezone: 'Zona horaria',
     languages: 'Idiomas',
-    languagesHelp: 'El principal va primero: en él se escriben los textos antes de traducirlos.',
+    languagesHelp: 'El principal va primero: en él se escriben los textos.',
     languagesInvalid: 'Elija al menos un idioma.',
     main: 'principal',
     makeMain: 'Hacer principal',
@@ -151,14 +145,14 @@ export const wizardEs: typeof wizardEn = {
     modesRequired: 'Elija al menos un modo.',
     saved: 'Guardado.',
     fixed: 'Zona horaria {{timezone}} · idiomas {{languages}} · modos {{modes}}.',
-    fixedHelp: 'El trabajo de campo ya se abrió: estos datos quedan como están.',
+    fixedHelp: 'Fijos desde que se abrió el trabajo de campo.',
   },
   open: {
-    ready: 'Todos los pasos obligatorios están listos: el trabajo de campo puede abrirse.',
-    notReady: 'El trabajo de campo podrá abrirse cuando estos pasos estén listos:',
+    ready: 'Todos los pasos obligatorios están listos.',
+    notReady: 'Faltan estos pasos:',
     button: 'Abrir el trabajo de campo',
-    opened: 'El trabajo de campo está abierto: el proyecto está activo.',
-    already: 'El proyecto está {{status}}: el trabajo de campo ya no es un borrador.',
+    opened: 'Trabajo de campo abierto.',
+    already: 'El proyecto está {{status}}.',
     confirm: {
       title: '¿Abrir el trabajo de campo de {{name}}?',
       starts: 'Al abrirlo empieza el campo:',
@@ -168,19 +162,15 @@ export const wizardEs: typeof wizardEn = {
         CAWI: 'los enlaces web y el enlace abierto abren la encuesta, y las difusiones se pueden enviar;',
         PAPI: 'se pueden digitar los formularios en papel.',
       },
-      fixed:
-        'Quedan como están: zona horaria {{timezone}}, idiomas {{languages}} y modos {{modes}}; la configuración ya no los cambia.',
-      pending: 'Pendiente, sin impedir la apertura:',
+      fixed: 'Quedan fijos: zona horaria {{timezone}}, idiomas {{languages}} y modos {{modes}}.',
+      pending: 'Pendiente (no impide abrir):',
     },
     pending: {
-      unassigned_one: '{{count}} caso sin asignar: nadie lo trabaja hasta que se asigne.',
-      unassigned_other: '{{count}} casos sin asignar: nadie los trabaja hasta que se asignen.',
-      unsentWaves_one:
-        '{{count}} difusión sin enviar: no sale ninguna invitación hasta pulsar «Enviar ahora».',
-      unsentWaves_other:
-        '{{count}} difusiones sin enviar: no sale ninguna invitación hasta pulsar «Enviar ahora».',
-      startsLater:
-        'Las fechas del proyecto ponen el inicio del campo el {{date}}; si lo abre ahora, se puede trabajar desde hoy.',
+      unassigned_one: '{{count}} caso sin asignar: nadie lo trabaja hasta asignarlo.',
+      unassigned_other: '{{count}} casos sin asignar: nadie los trabaja hasta asignarlos.',
+      unsentWaves_one: '{{count}} difusión sin enviar: no sale hasta pulsar «Enviar ahora».',
+      unsentWaves_other: '{{count}} difusiones sin enviar: no salen hasta pulsar «Enviar ahora».',
+      startsLater: 'El campo empieza el {{date}} según las fechas; si lo abre ahora, empieza hoy.',
     },
     next: {
       title: 'Siguientes pasos',
@@ -195,15 +185,14 @@ export const wizardEs: typeof wizardEn = {
     text_one: 'Configuración: falta {{count}} paso antes de abrir el trabajo de campo.',
     text_other: 'Configuración: faltan {{count}} pasos antes de abrir el trabajo de campo.',
     link: 'Seguir con la configuración',
-    ready:
-      'Todo listo: falta abrir el trabajo de campo. Hasta entonces nadie puede hacer entrevistas.',
+    ready: 'Todo listo: falta abrir el trabajo de campo.',
     open: 'Ir a abrir el trabajo de campo',
   },
   activate: {
     missing: 'Pasos de la configuración sin hacer:',
     confirm:
-      'Estos pasos de la configuración no están hechos: {{steps}}. ¿Activar el proyecto de todos modos? El trabajo de campo empieza de inmediato, y la activación queda registrada en el registro de actividad.',
+      'Faltan pasos de la configuración: {{steps}}. ¿Activar el proyecto igualmente? El campo empieza de inmediato; queda en el registro de actividad.',
     confirmUnknown:
-      'Puede que falten pasos de la configuración. ¿Activar el proyecto de todos modos? El trabajo de campo empieza de inmediato, y la activación queda registrada en el registro de actividad.',
+      'Puede que falten pasos de la configuración. ¿Activar el proyecto igualmente? El campo empieza de inmediato; queda en el registro de actividad.',
   },
 };

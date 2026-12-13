@@ -571,7 +571,6 @@ function TwoFactorPolicy() {
           info={t('admin.org.security.intro')}
         />
         <p>{t('admin.org.security.password')}</p>
-        <p>{t('admin.org.security.microsoft')}</p>
         {methods.data?.passwordTwoStep === 'admins' ? (
           <p className="text-amber-ink-800">{t('admin.org.security.relaxed')}</p>
         ) : null}

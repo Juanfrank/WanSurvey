@@ -208,8 +208,7 @@ export function HomePage() {
         </QueryState>
       </Card>
       {canPreview ? (
-        <p className="text-sm text-slate-600">
-          {t('home.intro')}{' '}
+        <p className="text-sm">
           <Link to="/preview" className="font-medium text-indigo-ink-700 hover:underline">
             {t('home.openPreview')}
           </Link>
@@ -335,37 +334,41 @@ function MyDay({
             <Tile label={t('home.day.open')} value={total('open')} />
           </div>
         </div>
-        <h3 className="mb-1 font-semibold">{t('home.day.forToday')}</h3>
+        {/* Callbacks due now, only when there are some: the figure above already says 0. */}
         {due.length ? (
-          <ul className="mb-3 divide-y divide-slate-100" data-testid="home-due">
-            {due.map((c) => (
-              <li key={c.caseId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span>
-                  <span className="font-medium">{names.get(c.projectId)}</span>
-                  <span className="text-slate-600">
-                    {' · '}
-                    {t('home.day.callbackDue', {
-                      id: c.externalId ?? c.caseId.slice(0, 8),
-                      at: dateTime(c.at),
-                    })}
+          <>
+            <h3 className="mb-1 font-semibold">{t('home.day.forToday')}</h3>
+            <ul className="mb-3 divide-y divide-slate-100" data-testid="home-due">
+              {due.map((c) => (
+                <li
+                  key={c.caseId}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2"
+                >
+                  <span>
+                    <span className="font-medium">{names.get(c.projectId)}</span>
+                    <span className="text-slate-600">
+                      {' · '}
+                      {t('home.day.callbackDue', {
+                        id: c.externalId ?? c.caseId.slice(0, 8),
+                        at: dateTime(c.at),
+                      })}
+                    </span>
                   </span>
-                </span>
-                {canCall(c.projectId) ? (
-                  <Link
-                    to="/projects/$projectId"
-                    params={{ projectId: c.projectId }}
-                    search={{ tab: 'calls', call: c.caseId }}
-                    className="rounded-md border border-indigo-600 bg-indigo-600 px-3 py-1 text-sm font-semibold text-on-fill hover:bg-indigo-500"
-                  >
-                    {t('home.day.call')}
-                  </Link>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mb-3 text-sm text-slate-600">{t('home.day.forTodayEmpty')}</p>
-        )}
+                  {canCall(c.projectId) ? (
+                    <Link
+                      to="/projects/$projectId"
+                      params={{ projectId: c.projectId }}
+                      search={{ tab: 'calls', call: c.caseId }}
+                      className="rounded-md border border-indigo-600 bg-indigo-600 px-3 py-1 text-sm font-semibold text-on-fill hover:bg-indigo-500"
+                    >
+                      {t('home.day.call')}
+                    </Link>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         <ul className="divide-y divide-slate-100">
           {projects.map((p) => {
             const m = must(mine(p.id), `the figures of project ${p.id}`);
@@ -374,11 +377,14 @@ function MyDay({
               <li key={p.id} className="flex flex-col gap-1 py-2" data-testid="home-day-project">
                 <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span className="font-medium">{p.name}</span>
-                  <span className="text-sm text-slate-600">
-                    {t('home.day.returned')}: {m.returned} ·{' '}
-                    {calls(p) ? `${t('home.day.callbacksDue')}: ${m.callbacksDue} · ` : null}
-                    {t('home.day.open')}: {m.open}
-                  </span>
+                  {/* With one project the figures above are already its own. */}
+                  {projects.length > 1 ? (
+                    <span className="text-sm text-slate-600">
+                      {t('home.day.returned')}: {m.returned} ·{' '}
+                      {calls(p) ? `${t('home.day.callbacksDue')}: ${m.callbacksDue} · ` : null}
+                      {t('home.day.open')}: {m.open}
+                    </span>
+                  ) : null}
                   {m.nextCallbackAt ? (
                     <span className="text-sm text-slate-600">
                       {t('home.day.nextCallback', { at: dateTime(m.nextCallbackAt) })}

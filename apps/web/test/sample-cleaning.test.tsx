@@ -22,7 +22,7 @@ describe('sample cleaning and contact rules', () => {
     await i18n.changeLanguage('es');
     render(<CleaningEditor value={CleaningSettings.parse({})} fields={[]} onChange={() => {}} />);
     expect(screen.getByTestId('cleaning-intro').textContent).toMatch(
-      /archivo de la muestra.*«Corregir»/,
+      /archivo de muestra.*No cambian respuestas/,
     );
     expect(screen.getByRole('group', { name: 'Limpiar el texto de las columnas' })).toBeTruthy();
   });

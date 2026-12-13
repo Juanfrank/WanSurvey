@@ -19,24 +19,18 @@ export const wizardEn = {
   /** What each step is about and when it is done. */
   help: {
     settings:
-      'The fieldwork dates and target, the legal basis for contacting people in each mode, how long personal data is kept, and the sample-cleaning rules. Done when the dates are set and every mode that needs one has a legal basis.',
+      'Fieldwork dates and target, legal basis per mode, data retention and sample cleaning.',
     members:
-      'The people of the project and their roles. Done when each mode has someone to do the fieldwork: an interviewer for phone and face-to-face, a clerk for paper; the web needs none.',
-    questionnaire:
-      'Create or import the questionnaire, then publish it from the designer (with approval if the project asks for it). Done when a published version covers the project’s modes.',
-    sample:
-      'The frame and the selection, or an import. Done when the questionnaire has cases. With a web open link only, it can be skipped.',
-    web: 'Contacts or an open link, the invitation and reminder waves, and the quotas. Done when there is a wave or an enabled open link. Nothing is sent before fieldwork opens.',
-    calling:
-      'The calling hours, the attempts and the early-exit reasons. They all have a value already: check them and confirm.',
-    assignment:
-      'Whether cases are assigned to people or taken from a shared pool, and the assignment rules. Done in pool mode or when every open case has someone; it can also be confirmed or skipped.',
-    devices:
-      'What an interviewer downloads to a device, and the GPS and audio settings. They all have a value already: check them and confirm.',
-    paper:
-      'The printed form, double keying and scanning. They all have a value already: check them and confirm.',
-    test: 'Run a test interview in the preview, in each mode the questionnaire is fielded in, then confirm. Test answers are not kept as data.',
-    open: 'While the project is a draft nothing reaches respondents or the field. Opening fieldwork makes it active.',
+      'The people of the project and their roles: each mode needs someone to do the fieldwork (the web does not).',
+    questionnaire: 'Create or import the questionnaire, then publish it from the designer.',
+    sample: 'The frame and the selection, or an import. With an open link only, it can be skipped.',
+    web: 'Contacts or an open link, waves and quotas. Nothing is sent before fieldwork opens.',
+    calling: 'Calling hours, attempts and early-exit reasons: check them and confirm.',
+    assignment: 'Cases assigned to people or taken from a shared pool, and the assignment rules.',
+    devices: 'What devices download, GPS and audio: check them and confirm.',
+    paper: 'Printed form, double keying and scanning: check them and confirm.',
+    test: 'Try the interview in the preview of each mode, then confirm. Test answers are not kept.',
+    open: 'While it is a draft, nothing reaches respondents or the field.',
   },
   states: {
     done: 'Done',
@@ -73,7 +67,7 @@ export const wizardEn = {
   continueUnconfirmed: 'Continue without confirming',
   shareOut: {
     title: 'Share out the cases now',
-    hint: 'Hands the free cases of “{{name}}” out at random among the interviewers you choose (all of them, or a team): you see what each one gets before anything moves. The rules below assign the cases that come later.',
+    hint: 'Hands the free cases of “{{name}}” out at random; you see the split before it applies. New cases follow the rules below.',
     open: 'Share out the free cases…',
   },
   undoConfirm: 'Undo the confirmation',
@@ -92,23 +86,21 @@ export const wizardEn = {
     cases_assign: 'a person who can assign cases',
     questionnaires_read: 'a person who can see the questionnaires',
   },
-  needsQuestionnaire:
-    'This step works on the project’s first questionnaire, and there is none yet.',
+  needsQuestionnaire: 'A questionnaire is needed first.',
   toQuestionnaire: 'Go to the questionnaire step',
   firstQuestionnaire: 'Questionnaire: {{name}}',
   questionnaireHint:
-    'Creating a questionnaire opens the designer; publish it there, then come back to this page from the project (the “Setup” banner).',
+    'Publish it in the designer, then come back here from the project’s “Setup” banner.',
   printForms: 'Print the paper forms',
   testIn: 'Test in {{mode}}',
-  testHint:
-    'Each link opens the questionnaire’s preview in that mode. Go through the interview as a respondent would, then come back and confirm.',
+  testHint: 'Go through the interview as a respondent would, then come back and confirm.',
   info: {
     org_wide:
-      'Done because people have that role in the whole organisation: they reach this project without being added here. Add someone only if they should work in this project alone.',
+      'Done: people have that role in the whole organisation. Add here only those who work in this project alone.',
   },
   unsaved: {
     title: 'Changes not saved',
-    text: 'This step has changes that are not saved yet. What should happen to them?',
+    text: 'This step has changes not saved.',
     stay: 'Keep editing',
     discard: 'Discard changes',
     save: 'Save and go on',
@@ -138,11 +130,10 @@ export const wizardEn = {
   },
   basics: {
     title: 'Time zone, languages and modes',
-    help: 'They can be changed while the project is a draft. The list of steps follows the modes.',
+    help: 'They can be changed while the project is a draft.',
     timezone: 'Time zone',
     languages: 'Languages',
-    languagesHelp:
-      'The main one comes first: the texts are written in it before they are translated.',
+    languagesHelp: 'The main one comes first: the texts are written in it.',
     languagesInvalid: 'Choose at least one language.',
     main: 'main',
     makeMain: 'Make main',
@@ -152,14 +143,14 @@ export const wizardEn = {
     modesRequired: 'Choose at least one mode.',
     saved: 'Saved.',
     fixed: 'Time zone {{timezone}} · languages {{languages}} · modes {{modes}}.',
-    fixedHelp: 'Fieldwork has opened: these stay as they are.',
+    fixedHelp: 'Fixed since fieldwork opened.',
   },
   open: {
-    ready: 'Every required step is done: fieldwork can open.',
-    notReady: 'Fieldwork can open when these steps are done:',
+    ready: 'Every required step is done.',
+    notReady: 'These steps are missing:',
     button: 'Open fieldwork',
-    opened: 'Fieldwork is open: the project is active.',
-    already: 'The project is {{status}}: fieldwork is not a draft any more.',
+    opened: 'Fieldwork is open.',
+    already: 'The project is {{status}}.',
     confirm: {
       title: 'Open fieldwork of {{name}}?',
       starts: 'Opening it starts fieldwork:',
@@ -170,19 +161,15 @@ export const wizardEn = {
         PAPI: 'paper forms can be keyed.',
       },
       fixed:
-        'These stay as they are: time zone {{timezone}}, languages {{languages}} and modes {{modes}}; the setup no longer changes them.',
-      pending: 'Still to do, without stopping the opening:',
+        'These stay fixed: time zone {{timezone}}, languages {{languages}} and modes {{modes}}.',
+      pending: 'Still to do (does not stop the opening):',
     },
     pending: {
-      unassigned_one: '{{count}} case not assigned: nobody works on it until it is assigned.',
-      unassigned_other:
-        '{{count}} cases not assigned: nobody works on them until they are assigned.',
-      unsentWaves_one:
-        '{{count}} outreach not sent: no invitation goes out until “Send now” is pressed.',
-      unsentWaves_other:
-        '{{count}} outreach not sent: no invitation goes out until “Send now” is pressed.',
-      startsLater:
-        'The project’s dates start fieldwork on {{date}}; opened now, work can start today.',
+      unassigned_one: '{{count}} case not assigned: nobody works on it until it is.',
+      unassigned_other: '{{count}} cases not assigned: nobody works on them until they are.',
+      unsentWaves_one: '{{count}} outreach not sent: nothing goes out until “Send now”.',
+      unsentWaves_other: '{{count}} outreach not sent: nothing goes out until “Send now”.',
+      startsLater: 'The dates start fieldwork on {{date}}; opened now, it starts today.',
     },
     next: {
       title: 'Next steps',
@@ -197,14 +184,14 @@ export const wizardEn = {
     text_one: 'Setup: {{count}} step left before fieldwork opens.',
     text_other: 'Setup: {{count}} steps left before fieldwork opens.',
     link: 'Continue the setup',
-    ready: 'All set: fieldwork still has to be opened. Until then nobody can interview.',
+    ready: 'All set: fieldwork still has to be opened.',
     open: 'Go to open fieldwork',
   },
   activate: {
     missing: 'Setup steps not done yet:',
     confirm:
-      'These setup steps are not done: {{steps}}. Activate the project anyway? Fieldwork starts at once, and the activation is recorded in the activity log.',
+      'Setup steps not done: {{steps}}. Activate the project anyway? Fieldwork starts at once; it is recorded in the activity log.',
     confirmUnknown:
-      'Some setup steps may not be done. Activate the project anyway? Fieldwork starts at once, and the activation is recorded in the activity log.',
+      'Some setup steps may not be done. Activate the project anyway? Fieldwork starts at once; it is recorded in the activity log.',
   },
 };

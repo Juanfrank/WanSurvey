@@ -13,29 +13,23 @@ export const cawiEn = {
     },
     // What each basis means, under the select once one is chosen, and in the guide.
     basisMeaning: {
-      consent:
-        'The people agreed beforehand to be contacted for this, for instance when they signed up or in an earlier survey. Keep the proof of it.',
+      consent: 'The people agreed beforehand to be contacted for this. Keep the proof.',
       legitimate_interest:
-        'The organisation has a justified reason and the people would reasonably expect it, such as a satisfaction survey of its own users. Weigh it against their rights, in writing.',
+        'A justified reason the people would expect, such as a survey of the organisation’s own users.',
       contract: 'Contacting them is part of a contract they hold with the organisation.',
       public_task:
-        'A law or regulation gives the organisation a function that includes the survey, such as official statistics or a public body’s research.',
+        'A law gives the organisation a function that includes the survey, such as official statistics.',
     },
     basisGuideTitle: 'Which one to choose?',
-    basisGuideIntro:
-      'The reason the project may contact its sample, one per channel. Your legal area decides it, preferably in writing:',
-    basisGuideNotice:
-      'The basis does not replace the information notice at the start of the questionnaire: who answers for the data, what it is for, that taking part is voluntary and how to use one’s rights.',
-    basisGuideHint:
-      'Usually: official statistics and public research rest on a public task, if a law gives it; market research or a commercial purpose needs consent, and in some countries the national do-not-call lists apply.',
+    basisGuideIntro: 'One per channel; your legal area decides it:',
+    basisGuideNotice: 'The basis does not replace the questionnaire’s information notice.',
+    basisGuideHint: 'Usually: public task for official statistics; consent for commercial studies.',
     trackOpens: 'Measure when an e-mail is opened (invisible image)',
-    trackOpensHelp:
-      'Off: the funnel shows no opens, only clicks and starts. Some laws ask for consent for this kind of measurement, so turn it off unless you need it.',
+    trackOpensHelp: 'Some laws ask for consent for this. Off, the funnel shows no opens.',
     senderName: 'Sender name',
-    senderHelp:
-      'How the sender appears in the inbox. Left empty, the organisation’s name is used: an e-mail from someone unknown looks like spam.',
+    senderHelp: 'Empty: the organisation’s name.',
     completionMessage: 'Message when a respondent finishes',
-    completionHelp: 'Leave empty for the default thank-you message in the survey’s language.',
+    completionHelp: 'Empty: the default thank-you message.',
     redirectUrl: 'Then go to (optional)',
     saved: 'Saved.',
   },
@@ -46,13 +40,13 @@ export const cawiEn = {
     language: 'Language',
     subject: 'Subject',
     body: 'Text',
-    help: 'Use {{case.<field>}} for sample data, {{link}} for the survey link, {{unsubscribe}} for the unsubscribe link, and {{project}} and {{org}} for the names of the project and the organisation. If some case has no value for a field, write the text that replaces it after |: {{fallback}}.',
+    help: 'Variables: {{case.<field>}} (sample data), {{link}} (link), {{unsubscribe}} (opt-out), {{project}} and {{org}}. Text for a missing value, after |: {{fallback}}.',
     preview: 'Preview',
     previewCase: 'With the data of',
     emptyFields_one:
-      'The example case has no {{fields}}: its e-mail would have a gap. Write the text that replaces it after |, for example {{example}}.',
+      'The example case has no {{fields}}: a gap would show. Give a replacement after |, e.g. {{example}}.',
     emptyFields_other:
-      'The example case has no {{fields}}: its e-mail would have gaps. Write the text that replaces them after |, for example {{example}}.',
+      'The example case has no {{fields}}: gaps would show. Give a replacement after |, e.g. {{example}}.',
     fallbackWord: 'participant',
     default: 'Default wording',
     save: 'Save wording',
@@ -83,12 +77,11 @@ export const cawiEn = {
     made_one: '{{count}} personal link made.',
     made_other: '{{count}} personal links made.',
     sentBy: {
-      email:
-        'These are the links sent by e-mail. A revoked one no longer opens the survey nor gets reminders (nor goes out, if not sent yet); a later expiry gives that person more time.',
-      sms: 'These are the links sent by SMS. A revoked one no longer opens the survey nor gets reminders (nor goes out, if not sent yet); a later expiry gives that person more time.',
+      email: 'Links sent by e-mail. A revoked one no longer opens the survey nor gets reminders.',
+      sms: 'Links sent by SMS. A revoked one no longer opens the survey nor gets reminders.',
     },
     show: 'Links',
-    help: 'Each link opens the survey for its case only. Parameters added here go on every link.',
+    help: 'Parameters added here go on every link.',
     params: 'Other parameters for every link (advanced, optional)',
     download: 'Download (CSV)',
     case: 'Case',
@@ -101,8 +94,7 @@ export const cawiEn = {
       expired: 'Expired',
     },
     expires: 'Links expire on (optional)',
-    expiresHelp:
-      'After that day the personal links no longer open the survey. Left empty, they expire 180 days after the outreach is sent. Each link can be changed later.',
+    expiresHelp: 'Empty: they expire 180 days after sending. Each can be changed later.',
     expireOn: 'Links expire on {{day}}',
     expiresCol: 'Expires',
     expiresOne: 'Expiry date of the link of {{id}}',
@@ -114,11 +106,11 @@ export const cawiEn = {
     revoked: 'The link of {{id}} was revoked.',
     secretShort: 'Treat these links like passwords.',
     secret:
-      'Whoever has one opens that person’s survey, with their data. Hand each one only to its person; opening this list and downloading it are logged.',
+      'Whoever has one opens that person’s survey, with their data. Hand it only to them; viewing and downloading this list are logged.',
     showOne: 'Show the link of {{id}}',
     hideOne: 'Hide the link of {{id}}',
     copyOne: 'Copy the link of {{id}}',
-    copyFailed: 'The link could not be copied: show it and copy it by hand.',
+    copyFailed: 'Could not copy: show the link and copy it by hand.',
     copiedOne: 'The link of {{id}} was copied.',
     /** The button that unfolds the link builder and the parameters typed by hand. */
     paramsOpen: 'Link parameters',
@@ -140,7 +132,7 @@ export const cawiEn = {
     remindersHelp: 'Comma-separated, e.g. 3, 7',
     bouncesToCati: 'Move cases whose e-mail bounces to telephone interviewing',
     create: 'Create outreach',
-    created: 'Outreach created. Send it when ready.',
+    created: 'Outreach created.',
     send: 'Send {{name}}',
     sendConfirm: 'Send now',
     confirmTitle: 'Send “{{name}}”',
@@ -153,10 +145,10 @@ export const cawiEn = {
     confirmReminders_one: 'Whoever does not answer gets {{count}} reminder.',
     confirmReminders_other: 'Whoever does not answer gets {{count}} reminders.',
     confirmEmptyField_one:
-      'Note: {{count}} case has no “{{field}}”, which the e-mail’s wording uses; its e-mail will have a gap. You can give it a replacement text in Project settings → Web.',
+      '{{count}} case has no “{{field}}”: its e-mail will have a gap (replacement in Project settings → Web).',
     confirmEmptyField_other:
-      'Note: {{count}} cases have no “{{field}}”, which the e-mail’s wording uses; their e-mails will have a gap. You can give it a replacement text in Project settings → Web.',
-    confirmFinal: 'Once sent, the outreach cannot be taken back.',
+      '{{count}} cases have no “{{field}}”: their e-mails will have a gap (replacement in Project settings → Web).',
+    confirmFinal: 'Sending cannot be undone.',
     queued_one: '{{count}} invitation queued.',
     queued_other: '{{count}} invitations queued.',
     skipped:
@@ -179,32 +171,31 @@ export const cawiEn = {
   },
   builder: {
     title: 'Build the link with questions already answered',
-    help: 'Questions that take a link parameter are answered by the link: the answer is recorded, the question is not shown, and the logic follows it. Use it to segment (branch, group, panel) or to bring in what you already know about the person.',
+    help: 'Questions that take a link parameter are answered by the link: not shown, and the logic follows. Use it to segment (branch, group, panel) or bring in what you know.',
     helpTerm: 'questions answered by the link',
     loading: 'Reading the questionnaire…',
-    notPublished: 'Publish the questionnaire first: the link answers the published version.',
+    notPublished: 'Publish the questionnaire first.',
     none: 'No question of this questionnaire takes a link parameter.',
-    noneTip: 'In the designer, open a question → Logic → Link parameter, and give it a name.',
+    noneTip: 'In the designer: question → Logic → Link parameter, with a name.',
     question: 'Question {{n}}',
     value: 'Value of ?{{param}}',
     pickValue: 'Choose a value',
-    textNote:
-      'Free text, up to {{max}} characters. It travels in the address (browser history, forwarded messages): do not put sensitive personal data in it; for data of each person use personal links with the sample.',
+    textNote: 'Up to {{max}} characters. It goes in the address: no sensitive personal data.',
     add: 'Add a question',
     pending: 'Filled in by another system (the address ends ?{{param}}=<{{param}}>)',
-    pendingNote:
-      'The part between < > is a placeholder: the system that hands out the link replaces it with each value (already URL-encoded) before sending the person to it.',
+    pendingNote: 'The system that hands out the link replaces < > with each value, URL-encoded.',
     result: 'Link',
     copyOf: 'Copy the link of {{name}}',
     shortTitle: 'Short link, nothing in the address',
-    shortHelp:
-      'Makes a link that already holds these answers, kept on our side: the respondent sees nothing but a short address. Each press makes a new link. A system can do the same by sending the answers as plain JSON (see the API).',
+    shortHelp: 'The respondent sees only a short address. Each press makes a new link.',
+    shortApi:
+      'The answers are kept on our side. A system can do the same by sending them as JSON (see the API).',
     shortMake: 'Make short link',
     shortError: 'Could not make the link.',
     copied: 'Copied.',
     test: 'Try it',
     hidden:
-      'The respondent does not see these questions; a value the question does not accept is ignored and the question is asked.',
+      'The respondent does not see these questions; a value not accepted is ignored and asked.',
     problems: {
       notAnOption: 'That is not one of the question’s answers: the survey would ignore it and ask.',
       outOfRange: 'Outside the scale of the question: the survey would ignore it and ask.',
@@ -215,15 +206,14 @@ export const cawiEn = {
         'It does not have the format the question asks for: the survey would ignore it and ask.',
     },
     segmentTitle: 'One link per segment',
-    segmentHelp:
-      'Makes a link for each answer of a question (the other parameters above go on all of them), to hand each group its own.',
+    segmentHelp: 'A link for each answer of a question, to hand each group its own.',
     segmentBy: 'Segment by',
     segmentNone: 'Do not segment',
     segment: 'Segment',
   },
   openLink: {
     title: 'Open link',
-    help: 'Anyone with the link can answer once per browser; answers are not tied to a case.',
+    help: 'One answer per browser, not tied to a case.',
     active: 'Open link active',
     url: 'Link',
   },

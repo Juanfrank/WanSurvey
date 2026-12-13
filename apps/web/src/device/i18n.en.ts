@@ -17,11 +17,15 @@ export const deviceEn = {
     deviceCases_other: '{{count}} cases',
     revoke: 'Mark as lost',
     revokeTitle: 'Mark this device as lost?',
-    revokeBody:
-      'Use this for a device that was lost, stolen or handed back without being cleared. The next time it connects it deletes everything it keeps for offline work and signs out, and from now on it cannot send or receive work. Interviews on it that were not sent yet are lost. Its {{count}} cases here are freed now, for another device to take.',
+    revokeWipe: 'When it connects, it deletes its offline data and signs out.',
+    revokeBlocked: 'It can no longer send or receive work.',
+    revokeLost: 'Interviews it has not sent are lost.',
+    revokeFreed_one: 'Its {{count}} case is freed now for another device.',
+    revokeFreed_other: 'Its {{count}} cases are freed now for another device.',
     revokeConfirm: 'Mark as lost',
     revoked: 'Marked lost',
-    revokedDone: 'The device was marked lost; {{count}} cases were freed.',
+    revokedDone_one: 'Marked lost; {{count}} case freed.',
+    revokedDone_other: 'Marked lost; {{count}} cases freed.',
   },
   online: 'Online',
   offline: 'Offline',
@@ -29,24 +33,22 @@ export const deviceEn = {
   never: 'Not synced yet',
   syncNow: 'Sync now',
   syncing: 'Syncing…',
-  syncedNothing: 'Synced: nothing was waiting to be sent.',
+  syncedNothing: 'Synced.',
   syncedSent_one: 'Synced: {{count}} interview sent.',
   syncedSent_other: 'Synced: {{count}} interviews sent.',
-  syncedCleared_one:
-    '{{count}} finished case was removed from this device: it is saved on the server and needs nothing more here.',
-  syncedCleared_other:
-    '{{count}} finished cases were removed from this device: they are saved on the server and need nothing more here.',
-  syncFailed: 'Could not sync now; everything stays on this device.',
+  syncedCleared_one: '{{count}} finished case left this device.',
+  syncedCleared_other: '{{count}} finished cases left this device.',
+  syncFailed: 'Could not sync; everything stays on this device.',
   toSend_one: '{{count}} to send',
   toSend_other: '{{count}} to send',
   casesHere_one: '{{count}} case on this device',
   casesHere_other: '{{count}} cases on this device',
-  indicatorTitle: 'Connection and interviews not yet sent from this device',
+  indicatorTitle: 'Connection and interviews to send',
   statusTitle: 'Sync',
   toSendLabel_one: 'interview to send',
   toSendLabel_other: 'interviews to send',
   syncUnavailable: 'Available when the connection is back.',
-  stale: 'The last sync was {{age}}. Connect to send your work and receive changes.',
+  stale: 'Last sync {{age}}. Connect and sync.',
   privacyShort: 'These cases contain personal data.',
   privacy:
     'If this device is lost or stolen, tell your supervisor at once. When you sign out you can remove them from this device.',
@@ -56,7 +58,7 @@ export const deviceEn = {
   noDue: 'No deadline',
   revoked: {
     title: 'This device was marked lost',
-    body: 'Your organisation marked this device as lost or revoked. Everything it kept for offline work is being deleted: downloaded cases, answers and recordings, including interviews that had not been sent yet. That work is lost and cannot be recovered from this device.',
+    body: 'Your organisation marked it as lost. The cases, answers and recordings it kept are being deleted, including interviews not yet sent: they cannot be recovered.',
     wiping: 'Deleting the offline data…',
     wiped: 'The offline data was deleted and you were signed out.',
     signIn: 'Go to sign in',
@@ -65,23 +67,21 @@ export const deviceEn = {
   offlineTooLong: {
     title: 'Sign in again',
     body_one:
-      'This device has not reached the server for more than {{count}} day. To protect the data it keeps, connect to the internet and sign in again. Interviews not yet sent stay on the device.',
+      'Over {{count}} day without a connection. Connect and sign in again; interviews not yet sent are kept.',
     body_other:
-      'This device has not reached the server for more than {{count}} days. To protect the data it keeps, connect to the internet and sign in again. Interviews not yet sent stay on the device.',
+      'Over {{count}} days without a connection. Connect and sign in again; interviews not yet sent are kept.',
     retry: 'Try again',
   },
   leave: {
     title: 'Before you sign out',
     unsent_one:
-      '{{count}} interview on this device has not been sent yet. It stays here and is sent the next time you open WanSurvey with a connection. Do not clear the browser data in the meantime.',
+      '{{count}} interview not yet sent stays here until you open WanSurvey with a connection. Do not clear the browser data.',
     unsent_other:
-      '{{count}} interviews on this device have not been sent yet. They stay here and are sent the next time you open WanSurvey with a connection. Do not clear the browser data in the meantime.',
-    recordings:
-      'Interview recordings on this device are still waiting to be uploaded. They stay here and are uploaded when the interview is opened again with a connection.',
+      '{{count}} interviews not yet sent stay here until you open WanSurvey with a connection. Do not clear the browser data.',
+    recordings: 'Some recordings are not uploaded yet: they upload when the interview is opened online.',
     cases_one: 'This device keeps {{count}} downloaded case, with personal data.',
     cases_other: 'This device keeps {{count}} downloaded cases, with personal data.',
-    clearHelp:
-      'If you will not continue the work on this device, remove them from it: they are available to the project again.',
+    clearHelp: 'If you will not keep working here, remove them: they become available to the project again.',
     offlineHelp: 'Removing them from this device needs a connection.',
     clear: 'Remove them from the device and sign out',
     keep: 'Keep them and sign out',
@@ -90,54 +90,49 @@ export const deviceEn = {
   },
   guide: {
     title: 'How to install and look after WanSurvey on the tablet',
-    intro:
-      'For Android tablets with Chrome. Installed, WanSurvey opens from its icon, works offline, and the browser keeps the cases and interviews until they are sent.',
+    intro: 'For Android tablets with Chrome. Installed, it works offline and keeps your work until it is sent.',
     install: {
       title: 'Install (once per tablet)',
-      1: "Open Chrome, go to your organisation's WanSurvey address and sign in with your account.",
+      1: "In Chrome, open your organisation's WanSurvey address and sign in.",
       2: 'Open the project, then My device.',
-      3: "Tap “Install the app” at the top right and confirm. If it is not there, use Chrome's menu (⋮) › “Install app” or “Add to Home screen”. If that is not there either, the app is already installed: look for its icon.",
-      4: 'Close Chrome and open WanSurvey from its icon: it opens full screen, with no address bar.',
+      3: "Tap “Install the app” (top right) and confirm. If it is not there: Chrome's menu (⋮) › “Install app” or “Add to Home screen”. If not there either, it is already installed: look for its icon.",
+      4: 'Close Chrome and open WanSurvey from its icon.',
       5: 'If My device shows “Offline data not protected”, tap “Allow storage”.',
-      6: 'Download your cases under “Download cases”. Cases downloaded before installing also show in the app.',
+      6: 'Download your cases under “Download cases” (ones already downloaded show too).',
     },
     permissions: {
       title: 'Permissions it may ask for',
-      1: 'Location: if the project records where the interview starts and ends. Allow it.',
-      2: 'Microphone: if the project records interviews. Allow it.',
+      1: 'Location, if the project records it: allow it.',
+      2: 'Microphone, if the project records interviews: allow it.',
     },
     care: {
       title: 'So no interview is lost',
-      1: "Do not clear Chrome's data (Settings › Apps › Chrome › Storage) or the WanSurvey site's: the cases and the interviews not yet sent would be deleted.",
-      2: 'Do not uninstall the app while interviews are waiting to be sent. Before changing tablets, sync and remove the cases from this device.',
-      3: 'Sync whenever you have a connection: interviews are sent and your cases move to the questionnaire version in use.',
+      1: "Do not clear Chrome's data or the WanSurvey site's: the cases and interviews not yet sent would be lost.",
+      2: 'Do not uninstall the app with interviews to send. Before changing tablets, sync and remove the cases from the device.',
+      3: 'Sync whenever you have a connection.',
       4: 'Keep Chrome up to date from the Play Store.',
     },
     updates: {
       title: 'WanSurvey updates',
-      1: 'No need to reinstall: with a connection, “A new version of WanSurvey is ready” appears. Tap “Update now” when you are not in an interview (it never shows during one).',
+      1: 'When “A new version of WanSurvey is ready” appears, tap “Update now” (no need to reinstall).',
       2: 'After updating, tap “Sync now”.',
     },
-    other:
-      'On an iPad or iPhone: use Safari › Share › “Add to Home Screen”, and do it before downloading cases.',
+    other: 'On an iPad or iPhone: Safari › Share › “Add to Home Screen”, before downloading cases.',
   },
   install: 'Install the app',
   storage: {
     title: 'Offline data not protected',
-    unprotected:
-      'This browser has not promised to keep the data of this site: it may delete downloaded cases and interviews not yet sent when the device runs short of space, or after some days without opening WanSurvey.',
-    whatToDo:
-      'Install the app (Install the app, or Add to Home screen in the browser menu) and allow storage when the browser asks. Sync often until then.',
+    unprotected: 'The browser may delete the cases and interviews not yet sent.',
+    whatToDo: 'Install the app and allow storage.',
     allow: 'Allow storage',
-    refused: 'The browser did not agree to protect the data. Install the app and try again.',
-    protected: 'Offline data protected: the browser keeps it until it is sent.',
+    refused: 'The browser did not protect the data. Install the app and try again.',
+    protected: 'Offline data protected.',
     usage: 'Using {{used}} of {{quota}} available.',
     confirmTitle: 'Download to an unprotected device?',
     downloadAnyway: 'Download anyway',
   },
   download: 'Download cases',
-  downloadHelp:
-    'Downloaded cases can be interviewed with no connection. Each case is on one device at a time.',
+  downloadHelp: 'Interviewed offline. Each case is on one device at a time.',
   downloadSelected: 'Download selected',
   downloaded_one: '{{count}} case downloaded.',
   downloaded_other: '{{count}} cases downloaded.',
@@ -159,12 +154,10 @@ export const deviceEn = {
   },
   start: 'Start interview',
   caseActions: 'More actions for case {{id}}',
-  casesUpdated_one:
-    '{{count}} case not started moved to version {{version}} of the questionnaire: new interviews use that version.',
-  casesUpdated_other:
-    '{{count}} cases not started moved to version {{version}} of the questionnaire: new interviews use that version.',
-  casesUpdatedAny_one: '{{count}} case not started moved to the questionnaire version in use.',
-  casesUpdatedAny_other: '{{count}} cases not started moved to the questionnaire version in use.',
+  casesUpdated_one: '{{count}} case moved to version {{version}}.',
+  casesUpdated_other: '{{count}} cases moved to version {{version}}.',
+  casesUpdatedAny_one: '{{count}} case moved to the version in use.',
+  casesUpdatedAny_other: '{{count}} cases moved to the version in use.',
   visitsSent_one: '{{count}} visit without an interview sent.',
   visitsSent_other: '{{count}} visits without an interview sent.',
   visitsWaiting_one: '{{count}} visit to send',
@@ -172,8 +165,7 @@ export const deviceEn = {
   visit: {
     record: 'Visit without an interview: {{id}}',
     title: 'Visit without an interview · {{id}}',
-    intro:
-      'Note what happened at the door. It is kept on this device, with or without a connection, and sent on the next sync.',
+    intro: 'Kept here, with or without a connection, and sent on the next sync.',
     what: 'What happened?',
     outcomes: {
       nobody_home: 'Nobody at home',
@@ -185,16 +177,14 @@ export const deviceEn = {
       not_a_dwelling: 'Not a home, or nobody lives there',
     },
     closes: 'Closes the case',
-    closesHelp:
-      'Outcomes marked “Closes the case” end it: it is sent and leaves this device. The others leave it for another visit, up to {{max}} visits.',
-    closesHelpNoMax:
-      'Outcomes marked “Closes the case” end it: it is sent and leaves this device. The others leave it for another visit.',
+    closesHelp: 'Without “Closes the case”, the case stays for another visit (up to {{max}}).',
+    closesHelpNoMax: 'Without “Closes the case”, the case stays for another visit.',
     when: 'Date and time of the appointment',
     whenOptional: 'When to come back (optional)',
     note: 'Note (optional)',
-    noteHelp: 'For example: “Grey gate, ring twice”. Do not write the person’s answers here.',
+    noteHelp: 'E.g. “Grey gate”. Do not write the person’s answers.',
     save: 'Save the visit',
-    saved: 'Visit to {{id}} saved on this device; it is sent on the next sync.',
+    saved: 'Visit to {{id}} saved on this device.',
     timeRequired: 'Choose the date and time agreed.',
     timePast: 'That time has already passed.',
     column: 'Visits',
@@ -209,7 +199,7 @@ export const deviceEn = {
   returnCase: 'Remove {{id}} from this device',
   elsewhere: 'on a device',
   notice: {
-    queued: 'Interview kept on this device. It is sent at the next sync.',
+    queued: 'Interview kept on this device; it is sent at the next sync.',
   },
   offlineCopy: 'Device copy',
   gpsOn: 'Location recorded at start and end',
@@ -223,24 +213,19 @@ export const deviceEn = {
     QUESTIONNAIRE_DISABLED: 'The questionnaire is disabled; ask your supervisor.',
     QUESTIONNAIRE_COMPLETED: 'The questionnaire is completed; ask your supervisor.',
     STALE_STATE: 'This interview was changed elsewhere; open it again to see the latest.',
-    PROJECT_CLOSED:
-      'The project was closed after this interview started: it stays on this device until the project is reopened.',
-    PROJECT_NOT_OPEN:
-      'The project is not open yet: this interview stays on this device until the project is opened.',
+    PROJECT_CLOSED: 'The project was closed: the interview stays here until it is reopened.',
+    PROJECT_NOT_OPEN: 'The project is not open yet: the interview stays here until it opens.',
     NOT_FOUND: 'The server no longer has this case or interview; ask your supervisor.',
   },
   closed: {
     title: 'Project closed',
-    removed_one:
-      '{{name}} was closed. Everything was sent, so its {{count}} case and its answers were removed from this device on {{date}}.',
-    removed_other:
-      '{{name}} was closed. Everything was sent, so its {{count}} cases and their answers were removed from this device on {{date}}.',
-    removedNone:
-      '{{name}} was closed. Everything was sent, and what this device kept of it was removed on {{date}}.',
+    removed_one: '{{name}} was closed. Its {{count}} case, already sent, was removed from here on {{date}}.',
+    removed_other: '{{name}} was closed. Its {{count}} cases, already sent, were removed from here on {{date}}.',
+    removedNone: '{{name}} was closed. Everything was sent and removed from here on {{date}}.',
     kept_one:
-      '{{name}} was closed and {{count}} interview could not be sent: it stays on this device. Do not clear this browser’s data. Tell whoever runs the project: if they reopen it, it is sent on the next sync.',
+      '{{name}} was closed with {{count}} interview not sent, kept here. Do not clear the browser’s data and tell whoever runs the project: it is sent if they reopen it.',
     kept_other:
-      '{{name}} was closed and {{count}} interviews could not be sent: they stay on this device. Do not clear this browser’s data. Tell whoever runs the project: if they reopen it, they are sent on the next sync.',
+      '{{name}} was closed with {{count}} interviews not sent, kept here. Do not clear the browser’s data and tell whoever runs the project: they are sent if they reopen it.',
     unnamed: 'A project',
   },
   reasons: {

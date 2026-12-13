@@ -82,7 +82,7 @@ describe('sending an e-mail outreach', () => {
       /3 cases are left out: 1 without e-mail, 2 opted out, 0 on the do-not-e-mail list\./,
     );
     expect(ask.textContent).toMatch(/Whoever does not answer gets 2 reminders\./);
-    expect(ask.textContent).toMatch(/cannot be taken back/);
+    expect(ask.textContent).toMatch(/Sending cannot be undone\./);
     // Cancelled: nothing is sent.
     await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
     expect(calls.some((c) => c.path.endsWith('/send'))).toBe(false);
@@ -106,7 +106,7 @@ describe('the links of an e-mail outreach', () => {
     renderTab();
     await user.click(await screen.findByRole('button', { name: 'Links' }));
     expect((await screen.findByTestId('links-sent')).textContent).toMatch(
-      /links sent by e-mail\. A revoked one no longer opens the survey/,
+      /Links sent by e-mail\. A revoked one no longer opens the survey/,
     );
     await screen.findAllByText('HH1');
     expect(calls.some((c) => c.path.startsWith('/projects/p/waves/w1/links'))).toBe(true);

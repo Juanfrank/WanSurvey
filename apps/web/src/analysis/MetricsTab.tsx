@@ -137,13 +137,11 @@ export function MetricsTab({ projectId }: { projectId: string }) {
     ]),
   ) as Record<Key, number | null>;
   /** What an unusual value means, in words: shown on hover and read by screen readers. */
-  const explain = (k: Key, o: -1 | 1, v: number | null) =>
+  const explain = (k: Key, o: -1 | 1) =>
     t(o > 0 ? 'analysis.metrics.outlierTipHigh' : 'analysis.metrics.outlierTipLow', {
-      name: t(`analysis.metrics.keys.${k}`),
-      value: show(k, v),
       median: show(k, medians[k]),
     }) +
-    ' ' +
+    ' · ' +
     t(CONCERN[k] === o ? 'analysis.metrics.outlierCheck' : 'analysis.metrics.outlierFine');
   const day = calendarDay;
   const chips: ActiveFilter[] = [
@@ -235,7 +233,7 @@ export function MetricsTab({ projectId }: { projectId: string }) {
         className: 'w-[7.5rem] min-w-[7.5rem] tabular-nums',
         title: (r) => {
           const o = r.outliers[k];
-          return o ? explain(k, o, r.values[k]) : undefined;
+          return o ? explain(k, o) : undefined;
         },
         cell: (r) => {
           const o = r.outliers[k];
@@ -254,7 +252,7 @@ export function MetricsTab({ projectId }: { projectId: string }) {
               data-concern={o && CONCERN[k] === o ? true : undefined}
             >
               {show(k, r.values[k])}
-              {o ? <span className="sr-only"> ({explain(k, o, r.values[k])})</span> : null}
+              {o ? <span className="sr-only"> ({explain(k, o)})</span> : null}
               {o ? <span aria-hidden="true">{o > 0 ? ' ▲' : ' ▼'}</span> : null}
             </span>
           );

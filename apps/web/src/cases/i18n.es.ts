@@ -35,21 +35,21 @@ export const casesEs: typeof casesEn = {
     setGoals: 'Fijar metas en los ajustes del proyecto',
   },
   distribution: {
-    none: 'Todavía ningún cuestionario sale por web ni en papel: ninguno tiene esos modos o ninguno está publicado.',
+    none: 'Ningún cuestionario publicado sale por web ni en papel.',
   },
   privacy: {
     title: 'Datos personales',
     download: 'Descargar lo que se guarda (JSON)',
     erase: 'Borrar datos personales…',
     eraseHelp:
-      'Elimina los campos personales de la muestra, los contactos, las respuestas marcadas como personales, las notas y los correos de este caso. Las respuestas no personales se conservan para las estadísticas. No se puede deshacer.',
+      'Borra los campos personales, contactos, respuestas personales, notas y correos del caso. Las respuestas no personales se conservan. No se puede deshacer.',
     note: 'Referencia de la solicitud (la auditoría guarda solo su huella, no el texto)',
     confirm: 'Borrar',
     erased: 'Datos personales borrados.',
     anonymised: 'Datos personales eliminados el {{date}}.',
     all: 'Todo lo de esta persona en la organización…',
     allHelp:
-      'Busca todos los casos con este teléfono o correo en cualquier proyecto, sus entradas en la lista de no contactar, el historial de participación y los correos suprimidos, y los descarga en un solo archivo JSON. Escriba el teléfono con su código de país.',
+      'Descarga en un JSON todo lo ligado a este teléfono o correo en la organización. Teléfono con código de país.',
     allContact: 'Teléfono o correo',
     allSubmit: 'Buscar y descargar',
     allDone_one: 'Descargado: se encontró {{count}} caso.',
@@ -61,45 +61,41 @@ export const casesEs: typeof casesEn = {
     retentionChoice_one: '{{count}} día',
     retentionChoice_other: '{{count}} días',
     retentionPreview_one:
-      'Si lo guarda así, esta noche {{count}} caso terminado o retirado de más de {{days}} días pierde sus datos personales.',
+      'Al guardar, esta noche {{count}} caso terminado o retirado de más de {{days}} días pierde sus datos personales.',
     retentionPreview_other:
-      'Si lo guarda así, esta noche {{count}} casos terminados o retirados de más de {{days}} días pierden sus datos personales.',
+      'Al guardar, esta noche {{count}} casos terminados o retirados de más de {{days}} días pierden sus datos personales.',
     retentionPreviewMore_one:
-      'Si lo guarda así, esta noche {{count}} caso terminado o retirado de más de {{days}} días pierde sus datos personales, y más en las noches siguientes.',
+      'Al guardar, esta noche {{count}} caso terminado o retirado de más de {{days}} días pierde sus datos personales, y más en las noches siguientes.',
     retentionPreviewMore_other:
-      'Si lo guarda así, esta noche {{count}} casos terminados o retirados de más de {{days}} días pierden sus datos personales, y más en las noches siguientes.',
-    retentionPreviewNone_one:
-      'Aún no hay casos terminados de más de {{count}} día: esta noche no se eliminaría nada.',
-    retentionPreviewNone_other:
-      'Aún no hay casos terminados de más de {{count}} días: esta noche no se eliminaría nada.',
+      'Al guardar, esta noche {{count}} casos terminados o retirados de más de {{days}} días pierden sus datos personales, y más en las noches siguientes.',
+    retentionPreviewNone_one: 'Esta noche no se eliminaría nada.',
+    retentionPreviewNone_other: 'Esta noche no se eliminaría nada.',
     basisTitle: 'Base legal para contactar a las personas',
     basisHelp:
-      'Por un canal no se llama, no se descarga nada a un dispositivo ni se envían invitaciones hasta declarar su base (la de correo y SMS también está en los ajustes web). Solo aparecen los canales de los modos del proyecto. Elíjala con su área jurídica; queda en la auditoría.',
-    basisNotNeeded:
-      'Este proyecto solo usa formularios en papel: el sistema no llama, no descarga casos a dispositivos ni envía invitaciones, así que no hay una base de contacto que declarar aquí.',
+      'Sin base declarada, el canal no llama, no descarga casos ni envía invitaciones. Elíjala con su área jurídica; queda en la auditoría.',
+    basisNotNeeded: 'Solo formularios en papel: no hay base de contacto que declarar.',
     basisPhone: 'Llamadas telefónicas',
     basisVisit: 'Visitas presenciales',
     basisWeb: 'Invitaciones web (correo y SMS)',
     basisNoneWeb: 'Sin declarar (no se envían invitaciones)',
     basisNone: 'Sin declarar (no se puede llamar)',
     basisNoneVisit: 'Sin declarar (no se puede descargar)',
-    basisMissing:
-      'No hay base declarada para este canal: los entrevistadores no pueden empezar. Elija una arriba.',
+    basisMissing: 'Sin base declarada: los entrevistadores no pueden empezar. Elija una arriba.',
     basisMissingWeb:
-      'No hay base declarada para este canal: no se pueden enviar invitaciones por correo ni SMS. Elija una arriba.',
+      'Sin base declarada: no se envían invitaciones por correo ni SMS. Elija una arriba.',
     retentionNoneShort: 'Sin plazo: los datos se guardan sin límite.',
     retentionNone:
-      'Los datos personales se conservan hasta que alguien los borre. La mayoría de las leyes de protección de datos piden un plazo ligado a la finalidad de la encuesta.',
+      'Se conservan hasta que alguien los borre; la mayoría de las leyes piden un plazo.',
     noticeTitle: 'Aviso informativo',
     noticeHelp:
-      'El aviso es parte del cuestionario, como su primera pregunta: un texto de consentimiento y la pregunta que acepta o rechaza (agréguelo con el botón Aviso informativo del diseñador). Se traduce, se ve en la vista previa, se imprime en papel y se exporta como cualquier otro elemento. Un rechazo termina la entrevista.',
+      'Es la primera pregunta del cuestionario (botón Aviso informativo del diseñador). Un rechazo termina la entrevista.',
     minAge: 'Excluir a menores de esta edad (el cuestionario debe filtrar por edad):',
     minAgeValue: 'Edad mínima',
     minAgeHelp:
-      'La edad depende del país (normalmente 18). El diseñador ofrece entonces el botón Filtro de edad: una pregunta de edad que termina la entrevista como no elegible. Entrevistar a menores exige el consentimiento de su tutor y la decisión de su área jurídica; este ajuste no lo resuelve.',
+      'Normalmente 18. El diseñador ofrece el botón Filtro de edad. Entrevistar a menores exige el consentimiento del tutor; consulte a su área jurídica.',
     noticeRequired: 'No publicar un cuestionario que no empiece con el aviso informativo',
     retentionHelp:
-      'Cada noche, los casos terminados o retirados más antiguos pierden sus campos personales, contactos, respuestas personales, notas y correos. Queda registrado en la auditoría.',
+      'Cada noche, los casos terminados o retirados más antiguos pierden sus datos personales, contactos, notas y correos. Queda en la auditoría.',
   },
   list: {
     mine: 'Mis casos',
@@ -136,12 +132,10 @@ export const casesEs: typeof casesEn = {
     empty: 'Ningún caso cumple.',
     none: 'Aún no hay casos. Importe un archivo de muestra para crearlos.',
     noneImport:
-      'Aún no hay casos. Los casos salen de la muestra: cargue el archivo en el Selector muestral (paso 1, Fuente de las unidades) y luego seleccione la muestra.',
+      'Aún no hay casos: cargue el archivo en el Selector muestral y seleccione la muestra.',
     open: 'Abrir el caso {{id}}',
-    piiNote:
-      'Los datos personales se ocultan en las listas. Abra un caso para mostrarlos; cada consulta queda registrada.',
-    piiAuto:
-      'Se muestran los datos personales de sus casos. La primera vez que ve cada caso queda registrada en la auditoría.',
+    piiNote: 'Datos personales ocultos; mostrarlos en un caso queda registrado.',
+    piiAuto: 'Se muestran los datos personales de sus casos; la primera consulta queda registrada.',
     show: 'Mostrar',
     mineAndAvailable: 'Mis casos y los disponibles',
     onlyMine: 'Solo mis casos',
@@ -150,19 +144,14 @@ export const casesEs: typeof casesEn = {
     onDevice: 'En este dispositivo',
     onDeviceHelp: 'Descargado a este dispositivo: puede trabajarlo sin conexión.',
     onlineOnly: 'Solo en línea',
-    onlineOnlyHelp:
-      'No está en este dispositivo: necesita conexión, o descárguelo en Mi dispositivo para trabajarlo sin ella.',
+    onlineOnlyHelp: 'Necesita conexión; descárguelo en Mi dispositivo para trabajar sin ella.',
     deviceLine_one: '{{count}} de sus casos está descargado en este dispositivo.',
     deviceLine_other: '{{count}} de sus casos están descargados en este dispositivo.',
-    offline:
-      'Sin conexión: la lista de casos necesita conexión. Los casos que descargó se trabajan desde Mi dispositivo.',
-    offlineWithCases_one:
-      'Sin conexión: la lista de casos necesita conexión. Tiene {{count}} caso descargado en Mi dispositivo.',
-    offlineWithCases_other:
-      'Sin conexión: la lista de casos necesita conexión. Tiene {{count}} casos descargados en Mi dispositivo.',
+    offline: 'Sin conexión. Sus casos descargados están en Mi dispositivo.',
+    offlineWithCases_one: 'Sin conexión. Tiene {{count}} caso descargado en Mi dispositivo.',
+    offlineWithCases_other: 'Sin conexión. Tiene {{count}} casos descargados en Mi dispositivo.',
     openDevice: 'Ir a Mi dispositivo',
-    poolNote:
-      'Aquí los casos están abiertos a todos los entrevistadores: tome uno para trabajarlo.',
+    poolNote: 'Casos abiertos a todos: tome uno para trabajarlo.',
     col: {
       externalId: 'Id del caso',
       assignedTo: 'Asignado a',
@@ -176,7 +165,7 @@ export const casesEs: typeof casesEn = {
       title: 'Casos',
       mineTitle: 'Mis casos',
       scope: '(este cuestionario)',
-      filterBy: 'Mostrar solo estos casos (otro clic para verlos todos)',
+      filterBy: 'Clic para filtrar',
       fresh: 'Nuevos',
       assigned: 'Asignados',
       in_progress: 'En curso',
@@ -248,9 +237,8 @@ export const casesEs: typeof casesEn = {
       overdue: 'Vencido',
       no_attempt: 'Sin intento',
       hint: {
-        due_soon: 'Casos abiertos cuyo plazo termina en las próximas 48 horas',
-        overdue:
-          'Casos abiertos que pasaron su plazo y aún no se cerraron (en un dispositivo o en curso)',
+        due_soon: 'Casos abiertos que vencen en 48 h',
+        overdue: 'Casos abiertos con el plazo vencido',
         no_attempt: 'Casos asignados sin ninguna llamada ni entrevista todavía',
       },
     },
@@ -264,7 +252,7 @@ export const casesEs: typeof casesEn = {
   },
   labels: {
     title: 'Nombres de las variables de muestra',
-    help: 'Un nombre legible para cada variable, que se ve en la lista y en el detalle del caso con el código debajo. Déjelo vacío para mostrar el código.',
+    help: 'Vacío: se muestra el código.',
     of: 'Nombre de {{name}}',
     save: 'Guardar nombres',
     discard: '¿Cerrar sin guardar los nombres que escribió?',
@@ -276,7 +264,8 @@ export const casesEs: typeof casesEn = {
     selected_one: 'El caso seleccionado',
     selected_other: 'Los {{count}} casos seleccionados',
     free: 'Todos los casos libres de este cuestionario',
-    how: 'se reparten al azar entre las personas elegidas, según el método elegido abajo.',
+    how_one: 'se reparte al azar.',
+    how_other: 'se reparten al azar.',
     method: 'Método',
     methods: {
       even: 'Pareja',
@@ -286,15 +275,12 @@ export const casesEs: typeof casesEn = {
     },
     methodHints: {
       even: 'La misma cantidad a cada persona (a lo sumo uno más).',
-      capacity:
-        'En proporción a la meta vigente de cada persona (completas por día), o a pesos que escriba.',
-      performance:
-        'En proporción a las completas por día trabajado en los últimos días; quien tiene poco historial cuenta como el promedio del equipo.',
-      fair: 'Pareja, movida como máximo un 20 % por el rendimiento reciente (amortiguado), para no sobrecargar a los más productivos.',
+      capacity: 'Según la meta diaria de cada persona o pesos que escriba.',
+      performance: 'Según las completas diarias recientes; sin historial, el promedio del equipo.',
+      fair: 'Pareja, ajustada hasta un 20 % por el rendimiento reciente.',
     },
     manual: 'Escribir los pesos a mano',
-    manualHint:
-      'Por ejemplo 2 para tiempo completo y 1 para medio tiempo. Si no, se usan las metas.',
+    manualHint: 'P. ej. 2 tiempo completo, 1 medio tiempo. Sin pesos: las metas.',
     days: 'Días de rendimiento',
     daysHint: 'Entre 7 y 90.',
     cap: 'Máximo de casos abiertos por persona',
@@ -319,14 +305,12 @@ export const casesEs: typeof casesEn = {
     others_one: 'Otros roles ({{count}} persona)',
     others_other: 'Otros roles ({{count}} personas)',
     othersHint:
-      'Pueden tener casos pero no salen a campo (propietarios, administradores o un rol que solo digita formularios en papel), por eso quedan fuera salvo que los marque.',
+      'No salen a campo (propietarios, administradores, digitadores); solo entran si los marca.',
     keysOnly: 'solo digita formularios en papel',
     team: 'Equipo',
     anyTeam: 'Todos los entrevistadores, de cualquier equipo',
-    teamHint: 'Elige solo a las personas de ese equipo.',
     balance: 'Equilibrar con los casos que ya tienen',
-    balanceHint:
-      'Quien tiene menos casos abiertos recibe más, para que todas terminen con una carga parecida.',
+    balanceHint: 'Quien tiene menos casos abiertos recibe más.',
     run: 'Repartir',
     done_one: '{{count}} caso repartido entre {{people}} personas.',
     done_other: '{{count}} casos repartidos entre {{people}} personas.',
@@ -341,16 +325,16 @@ export const casesEs: typeof casesEn = {
   detail: {
     edit: {
       open: 'Corregir…',
-      help: 'Corrija los datos de la muestra de este caso. Cada cambio queda en el historial, con el valor anterior; de un dato personal solo se anota qué campo cambió.',
+      help: 'Cada cambio queda en el historial; de un dato personal, solo qué campo cambió.',
       revealToEdit: 'Para corregir un dato personal, primero muéstrelo (queda en la auditoría).',
       showFirst: 'Dato personal oculto: muéstrelo para corregirlo.',
-      notYours: 'Dato personal: su rol no lo ve, así que tampoco puede corregirlo.',
+      notYours: 'Dato personal: su rol no puede verlo ni corregirlo.',
       erased: 'Los datos personales de este caso se borraron y no se vuelven a escribir.',
       notNumber: 'Escriba un número.',
       contacts:
-        'Los teléfonos, correos y direcciones de contacto no se corrigen aquí: vuelva a importar el archivo en Selector muestral con «Actualizar sus datos de muestra y contactos».',
+        'Los contactos se corrigen reimportando con «Actualizar sus datos de muestra y contactos».',
       save: 'Guardar las correcciones',
-      saved: 'Se guardaron las correcciones.',
+      saved: 'Guardado.',
       changed: '{{field}}: {{from}} → {{to}}',
       personalChanged: '{{field}} (dato personal)',
     },
@@ -372,12 +356,12 @@ export const casesEs: typeof casesEn = {
     elsewhereCases_one: '{{name}} ({{count}} caso)',
     elsewhereCases_other: '{{name}} ({{count}} casos)',
     elsewhereHidden:
-      'El mismo teléfono o correo también está en un proyecto que usted no ve; consulte a su responsable antes de volver a contactar a esta persona.',
+      'También está en un proyecto que usted no ve; consulte a su responsable antes de contactar.',
     confidentialShort: 'Datos confidenciales · su consulta queda registrada',
     autoShown:
-      'Se muestran porque usted tiene este caso; solo su primera consulta quedó registrada. No los copie ni fotografíe; úselos solo para esta encuesta.',
+      'Se muestran porque usted tiene este caso. No los copie ni fotografíe; úselos solo para esta encuesta.',
     confidential:
-      'Su consulta queda registrada en la auditoría. No copie ni fotografíe estos datos; úselos solo para esta encuesta.',
+      'Consulta registrada. No copie ni fotografíe estos datos; úselos solo para esta encuesta.',
     claim: 'Tomar este caso',
     claimed: 'El caso ahora es suyo.',
     release: 'Liberar el caso',
@@ -452,26 +436,24 @@ export const casesEs: typeof casesEn = {
     running: 'Ubicando direcciones: {{done}} de {{total}}…',
     done: 'Direcciones: {{found}} encontradas, {{notFound}} no encontradas, {{failed}} con error.',
     off: 'La geocodificación no está configurada en este servidor.',
-    privacy:
-      'Las direcciones se envían a OpenStreetMap Nominatim para ubicarlas; el mapa solo muestra puntos.',
+    privacy: 'Las direcciones se envían a OpenStreetMap Nominatim para ubicarlas.',
     none: 'Ningún caso tiene ubicación todavía.',
     unavailable: 'No se pudo cargar el mapa; los puntos se listan abajo.',
     asTable_one: '{{count}} punto como tabla',
     asTable_other: '{{count}} puntos como tabla',
     coordinates: 'Latitud, longitud',
-    noPii: 'El mapa ubica a las personas, por eso solo lo ven quienes pueden ver datos personales.',
+    noPii: 'Solo para quien puede ver datos personales.',
   },
   import: {
     title: 'Importar muestra',
     intro:
-      'Suba un archivo CSV o Excel (.xlsx) con una fila por caso. Primero asignará sus columnas y revisará un informe de validación; solo entonces se crean los casos.',
+      'Un CSV o Excel (.xlsx), una fila por caso. Los casos se crean tras revisar la validación.',
     introFrame:
-      'Suba un archivo CSV o Excel (.xlsx) con una fila por unidad (hogar, persona, empresa…). Asignará sus columnas y revisará un informe de validación; luego las filas se cargan al marco muestral. Cargarlas no crea casos: los casos salen de la muestra que se seleccione después.',
+      'Un CSV o Excel (.xlsx), una fila por unidad. Cargarlo no crea casos: salen de la muestra que seleccione.',
     file: 'Archivo de muestra (.csv o .xlsx)',
     upload: 'Subir y leer',
     reading: 'Leyendo el archivo…',
-    duplicate:
-      'Este mismo archivo ya se importó. Volver a importarlo no creará casos nuevos salvo que haya ids nuevos.',
+    duplicate: 'Este archivo ya se importó: solo se crearán casos con ids nuevos.',
     stepUpload: '1. Subir el archivo',
     stepMap: '2. Asignar las columnas',
     stepDone: '4. Listo',
@@ -482,7 +464,7 @@ export const casesEs: typeof casesEn = {
     type: 'Tipo',
     pii: 'Personal',
     piiHelp:
-      'Las columnas personales se guardan cifradas, se ocultan en las listas de casos y solo las ve quien tiene permiso para ver datos personales. Se sugieren nombres, contactos, fechas de nacimiento y números de documento. La edad exacta, la ciudad o la región también pueden identificar a alguien al combinarse: valore marcarlas también.',
+      'Se guardan cifradas y ocultas en las listas. Edad exacta, ciudad o región también pueden identificar al combinarse.',
     targets: {
       ignore: 'Ignorar',
       externalId: 'Id del caso',
@@ -498,7 +480,7 @@ export const casesEs: typeof casesEn = {
     existingSkip: 'Dejarlos como están',
     existingUpdate: 'Actualizar sus datos de muestra y contactos',
     country: 'Código de país para teléfonos sin él',
-    countryHelp: 'Por ejemplo 51 para Perú. Los números que empiezan con + o 00 conservan el suyo.',
+    countryHelp: 'P. ej. 51 para Perú. Con + o 00 conservan el suyo.',
     validate: 'Revisar el archivo',
     rowsRead_one: 'Se leyó {{count}} fila de {{file}}.',
     rowsRead_other: 'Se leyeron {{count}} filas de {{file}}.',
@@ -546,7 +528,7 @@ export const casesEs: typeof casesEn = {
       duplicates_exclude_other: '{{count}} filas repetidas dejadas fuera',
     },
     elsewhere:
-      'Algunas personas podrían estar ya en otros proyectos: {{list}}. Estas filas se importan; consulte con el otro proyecto antes de contactarlas dos veces.',
+      'Posibles personas de otros proyectos: {{list}}. Se importan; coordine antes de contactarlas.',
     elsewhereRows_one: '{{name}} ({{count}} fila)',
     elsewhereRows_other: '{{name}} ({{count}} filas)',
     skipInvalid_one: 'Omitir la fila con problemas',
@@ -573,21 +555,20 @@ export const casesEs: typeof casesEn = {
   },
   rules: {
     intro:
-      'Las reglas entregan automáticamente los casos sin asignar que cumplen a una persona, ahora y en cada importación. Se aplican de la más antigua a la más reciente; una cuota limita cuántos casos tiene la persona.',
+      'Asignan los casos libres que cumplen, ahora y en cada importación (la más antigua primero).',
     poolMode:
-      'Este proyecto está en modo de bolsa abierta: los entrevistadores toman los casos libres y las reglas no se aplican a las nuevas importaciones. Aún puede aplicar reglas aquí.',
+      'Bolsa abierta: las reglas no se aplican a nuevas importaciones, pero puede aplicarlas aquí.',
     workload: 'Carga de trabajo',
     person: 'Persona',
     overdue: 'Vencidos',
     overdueHint: 'Casos abiertos que pasaron su plazo desde la asignación',
     callbacks: 'Rellamadas pendientes',
-    callbacksHint: 'Rellamadas y citas agendadas para la persona o en los casos que tiene',
+    callbacksHint: 'Rellamadas y citas suyas o de sus casos',
     completesToday: 'Completas hoy',
     lastContact: 'Último contacto',
     never: 'nunca',
     move: 'Mover los casos de una persona',
-    moveHint:
-      'Cuando alguien se enferma o se va: los casos que tiene sin empezar pasan a otra persona. Las entrevistas ya empezadas se quedan con ella.',
+    moveHint: 'Los casos sin empezar pasan a otra persona; los empezados se quedan.',
     moveFrom: 'De',
     moveTo: 'A',
     withAssigned_one: '{{name}} ({{count}} sin empezar)',
@@ -598,8 +579,7 @@ export const casesEs: typeof casesEn = {
     confirmMove_other: '¿Mover {{count}} casos de {{from}} a {{to}}?',
     moved_one: '{{count}} caso movido.',
     moved_other: '{{count}} casos movidos.',
-    noPeople:
-      'Nadie en este proyecto puede trabajar casos todavía. Asigne a alguien el rol de entrevistador o digitador.',
+    noPeople: 'Nadie puede trabajar casos aún. Dé a alguien el rol de entrevistador o digitador.',
     rules: 'Reglas',
     noRules: 'Aún no hay reglas.',
     name: 'Nombre de la regla',
@@ -619,8 +599,7 @@ export const casesEs: typeof casesEn = {
   },
   look: {
     logo: 'Logo del proyecto',
-    logoHelp:
-      'Se muestra junto al nombre del proyecto en la aplicación y en sus encuestas web. PNG, JPEG, WebP o GIF, hasta 512 KB.',
+    logoHelp: 'PNG, JPEG, WebP o GIF, hasta 512 KB.',
     noLogo: 'Aún no hay logo.',
     choose: 'Elegir la imagen del logo',
     upload: 'Subir logo',
@@ -630,8 +609,7 @@ export const casesEs: typeof casesEn = {
     logoSaved: 'Logo guardado.',
     logoRemoved: 'Logo quitado.',
     theme: 'Estilo de la encuesta web',
-    themeHelp:
-      'Cómo ven la encuesta web los encuestados. Los tonos se derivan del color principal; en el tema oscuro la página conserva su fondo oscuro.',
+    themeHelp: 'Los tonos se derivan del color principal.',
     primary: 'Color principal',
     background: 'Fondo de la página',
     font: 'Tipografía',
@@ -641,8 +619,7 @@ export const casesEs: typeof casesEn = {
     logoPlace: 'Logo',
     places: { left: 'Junto al título', center: 'Centrado arriba', hidden: 'No se muestra' },
     logoAlt: 'Descripción del logo',
-    logoAltHelp:
-      'Lo que leen los lectores de pantalla en lugar del logo, como el nombre de la organización que hace la encuesta. Déjelo vacío si ese nombre ya aparece junto al logo.',
+    logoAltHelp: 'Para lectores de pantalla. Vacío si el nombre ya aparece junto al logo.',
     contrast: {
       fill: 'Con este color principal el texto de los botones tiene poco contraste (necesita 4,5:1).',
       ink: 'El texto en los tonos de este color principal es demasiado claro para leerse sobre blanco (necesita 4,5:1); elija un color más oscuro.',
@@ -659,16 +636,15 @@ export const casesEs: typeof casesEn = {
     sampleNext: 'Siguiente',
   },
   cleaning: {
-    intro:
-      'Estas reglas se aplican al archivo de la muestra cuando se carga: arreglan el texto y dejan fuera filas antes de que sean casos. No cambian respuestas ya recogidas; para corregir una respuesta use «Corregir» en la revisión de cada entrevista.',
+    intro: 'Se aplican al cargar el archivo de muestra. No cambian respuestas ya recogidas.',
     normalizeTitle: 'Limpiar el texto de las columnas',
     spaces: 'Sin espacios dobles, sin espacios en los extremos, sin caracteres invisibles',
     symbols: "Y sin símbolos que no sean letras, números, espacios y . , ' -",
     phoneNote:
-      'Los teléfonos se escriben en forma internacional (+51…) cuando la columna se lee como teléfono; indique el código de país por defecto en la importación si el archivo trae números nacionales.',
+      'Los teléfonos pasan a formato internacional (+51…) con el código de país de la importación.',
     rulesTitle: 'Reglas que dejan filas fuera',
     rulesHelp:
-      'Cada regla es una condición sobre las columnas del archivo, como case.age < 18 o matches(case.job, "^(ceo|gerente)"). Una fila que cumple una regla no se carga; el informe dice cuántas dejó fuera cada regla.',
+      'Una condición sobre las columnas, p. ej. case.age < 18. Las filas que la cumplen no se cargan.',
     enabled: 'Regla activa',
     name: 'Nombre de la regla {{n}}',
     expression: 'Condición de la regla {{n}}',
@@ -677,7 +653,7 @@ export const casesEs: typeof casesEn = {
     newRule: 'Regla nueva',
     duplicatesTitle: 'La misma persona dos veces en un archivo',
     duplicatesHelp:
-      'Las filas con el mismo valor en todos los campos elegidos (no cuentan acentos, mayúsculas ni espacios) son la misma persona. La primera se queda.',
+      'Mismo valor en todos los campos elegidos (sin contar acentos, mayúsculas ni espacios). Se queda la primera.',
     action: 'Cuando hay repetidas',
     warn: 'Avisar y cargarlas todas',
     exclude: 'Dejar fuera las repetidas',
@@ -687,13 +663,11 @@ export const casesEs: typeof casesEn = {
     title_one: 'Retirar {{count}} caso',
     title_other: 'Retirar {{count}} casos',
     oneTitle: 'Retirar el caso {{id}}',
-    oneHelp:
-      'Sale de las listas de trabajo y no se vuelve a asignar. Se puede reactivar después desde esta ficha.',
-    onDevice:
-      'Este caso está en el dispositivo de un encuestador desde el {{time}}: al retirarlo, lo que haga en él ya no se recibe.',
+    oneHelp: 'Sale de las listas de trabajo y no se reasigna. Se puede reactivar desde esta ficha.',
+    onDevice: 'Está en un dispositivo desde el {{time}}: lo que se haga allí ya no se recibirá.',
     reasonOptional: 'Motivo (opcional, queda en el historial)',
     doneOne: 'Caso retirado.',
-    help: 'Salen de las listas de trabajo y no se vuelven a asignar; un mismo motivo para todos queda en el historial de cada uno. Los casos que alguien está trabajando, o que ya terminaron, se omiten.',
+    help: 'Salen de las listas de trabajo y no se reasignan; el motivo queda en el historial. Se omiten los casos en curso o terminados.',
     reason: 'Motivo',
     confirm: 'Retirar',
     done_one: 'Se retiró {{count}} caso.',
@@ -702,15 +676,14 @@ export const casesEs: typeof casesEn = {
   misidentified: {
     open: 'Persona mal identificada',
     explain:
-      'La persona contactada no es la del registro. El caso se cierra como no elegible y las entrevistas hechas con esa persona se rechazan, así que ningún reporte las cuenta. Queda en el historial del caso.',
-    final:
-      'No se puede deshacer: el caso queda cerrado y las entrevistas rechazadas no vuelven a los datos.',
+      'El caso se cierra como no elegible y sus entrevistas se rechazan: ningún reporte las cuenta.',
+    final: 'No se puede deshacer.',
     note: 'Qué ocurrió',
     confirm: 'Marcar como persona mal identificada',
   },
   contactRules: {
     title: 'Volver a contactar a las personas',
-    help: 'Reglas para personas que la organización ya contactó. La lista de no contacto se mantiene en Administración → Registro de personas.',
+    help: 'La lista de no contacto está en Administración → Registro de personas.',
     exclusionDays: 'No cargar ni llamar a quien participó en los últimos (días)',
     exclusionOff: 'Desactivado',
     exclusionChannels: 'Cuenta la participación hecha por',
@@ -719,7 +692,7 @@ export const casesEs: typeof casesEn = {
   },
   exitReasons: {
     title: 'Motivos de salida temprana',
-    help: 'Por qué se puede cerrar una entrevista telefónica antes de terminar. La misma lista se ofrece en cada llamada del proyecto.',
+    help: 'Se ofrecen en cada llamada del proyecto.',
     required: 'Pedir un motivo para cerrar una llamada interrumpida',
     label: 'Motivo {{n}} ({{lang}})',
     newReason: 'Nuevo motivo',
@@ -729,8 +702,7 @@ export const casesEs: typeof casesEn = {
     title: 'Ajustes del proyecto',
     sections: 'Temas de los ajustes',
     section: 'Sección:',
-    unusedModes:
-      'Modos que este proyecto no usa: {{modes}}. Sus ajustes no se muestran; los modos se eligen al configurar el proyecto, mientras está en borrador.',
+    unusedModes: 'Modos no usados: {{modes}}. Se eligen mientras el proyecto está en borrador.',
     groups: {
       modes: 'Modos',
       operation: 'Operación',
@@ -752,11 +724,11 @@ export const casesEs: typeof casesEn = {
     },
     reveal: 'Mostrar automáticamente a los entrevistadores los datos personales de sus casos',
     revealHelp:
-      'En la entrevista, los entrevistadores con acceso a datos personales ven los campos personales que el cuestionario pone en sus textos (el nombre en “¿Hablo con Rosa?”) y, en persona, los marcados abajo como necesarios para llegar al hogar; ningún otro dato personal llega a la pantalla de la entrevista, a la copia sin conexión de la tableta ni a la consola telefónica, donde los números se ven por sus últimas cifras. Solo la primera consulta de cada caso queda registrada. Si está desactivado, incluso esos llegan enmascarados y los entrevistadores los muestran caso por caso desde la lista de casos, cada consulta registrada: desactívelo solo si pueden trabajar así.',
+      'Solo los campos que usa el cuestionario y, en persona, los necesarios para llegar al hogar; se registra la primera consulta. Desactivado: se muestran caso por caso, con cada consulta registrada.',
     mode: 'Cómo reciben casos los entrevistadores',
     assigned: 'Asignados por un supervisor o por reglas de asignación',
     pool: 'Bolsa abierta: los entrevistadores toman casos libres; quien toma primero un caso lo conserva',
-    poolHelp: 'En este modo las reglas de asignación no se aplican a las nuevas importaciones.',
+    poolHelp: 'Las reglas de asignación no se aplican a nuevas importaciones.',
     expiryRule: {
       title: 'Plazo para trabajar un caso',
       how: 'Los casos vencen',
@@ -783,19 +755,18 @@ export const casesEs: typeof casesEn = {
       previewAssigned: 'Un caso asignado el {{start}} vence el {{due}}.',
       previewAdded: 'Un caso añadido el {{start}} vence el {{due}}.',
       previewAll: 'Todos los casos vencen el {{due}}.',
-      help: 'Un caso no terminado a tiempo se cierra como Vencido, sale de las listas de trabajo y quien administra el proyecto puede reabrirlo, con un plazo nuevo desde ese momento. Desde la asignación, reasignar reinicia el plazo; desde el alta o una fecha no, y los casos sin asignar también vencen. Los días hábiles son de lunes a viernes menos los feriados; con horas, solo cuentan sus horas. Todo en la zona horaria del proyecto.',
+      help: 'Un caso vencido sale de las listas; quien administra puede reabrirlo con un plazo nuevo. Reasignar reinicia el plazo solo si cuenta desde la asignación. Días hábiles: lunes a viernes sin feriados. Hora del proyecto.',
     },
     approvalTitle: 'Aprobación de cuestionarios',
     approvalRequired: 'Un borrador debe ser aprobado por otra persona antes de publicarse',
-    approvalHelp:
-      'Quien lo pide no puede aprobarlo; aprobar necesita el permiso de aprobar cuestionarios. Un cambio del borrador pide una nueva aprobación.',
+    approvalHelp: 'Quien la pide no puede aprobarla. Cada cambio pide una nueva aprobación.',
     expiryUnit: 'Unidad del tiempo para trabajar un caso',
     hours: 'horas',
     days: 'días',
     capiTitle: 'Entrevistas en persona',
     audioTitle: 'Grabación de entrevistas',
     audioHelp:
-      'Para controlar la calidad se puede grabar una parte de las entrevistas en persona, siempre después de que la persona acepte. Antes de activarlo, acuerde con su área jurídica la base legal, el texto, el plazo de conservación y quién puede escuchar. Mientras esté apagado no se graba nada.',
+      'Solo con el consentimiento de la persona. Acuerde antes con su área jurídica la base legal, el texto, el plazo y quién escucha.',
     audioEnabled: 'Grabar una parte de las entrevistas (pide consentimiento antes)',
     audioPercent: '% de las entrevistas grabadas',
     audioRetention: 'Días que se conservan las grabaciones después de decidida la entrevista',
@@ -805,10 +776,10 @@ export const casesEs: typeof casesEn = {
     gpsNotice: 'Aviso a los entrevistadores sobre la ubicación',
     maxVisits: 'Visitas sin entrevista por caso',
     maxVisitsHelp:
-      'Una visita en la que no hay nadie en casa, o la persona no está, deja el caso para otra; la última permitida lo cierra como sin contacto (salvo que se haya acordado una cita). Un rechazo, una barrera de idioma, una dirección no encontrada o que no es vivienda lo cierran de inmediato. Quien dirige el proyecto puede dar una nueva ronda a un caso cerrado.',
+      'La última cierra el caso como sin contacto (salvo cita). Un rechazo, barrera de idioma o dirección inválida lo cierran de inmediato.',
     fieldworkTitle: 'Necesario para llegar al hogar',
     fieldworkHelp:
-      'Campos personales que el entrevistador ve durante una entrevista en persona, y que se guardan en la copia sin conexión de la tableta, aunque el cuestionario no los muestre (la dirección, una referencia). Deje sin marcar lo que el entrevistador no necesita.',
+      'Se ven en persona y viajan en la copia sin conexión de la tableta. Marque solo lo necesario.',
     fieldworkAddress: 'Las direcciones del caso',
     fieldworkNone: 'La muestra no tiene campos personales.',
     save: 'Guardar ajustes',

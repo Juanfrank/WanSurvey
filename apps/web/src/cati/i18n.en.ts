@@ -7,8 +7,7 @@ export const catiEn = {
     empty: 'No case can be called now.',
     outside_hours: 'No case can be called now: it is outside calling hours.',
     max_attempts: 'The remaining cases have used all their attempts.',
-    window_tried:
-      'The remaining cases have used their attempts, and wait for a time of the week they have not been called at yet.',
+    window_tried: 'The remaining cases wait for a time not tried yet.',
     locked: 'The remaining cases are being called by someone else.',
     not_due: 'The remaining cases are waiting for their next try.',
     not_yours: 'No case of yours can be called now.',
@@ -59,7 +58,7 @@ export const catiEn = {
     do_not_contact: 'Do not contact again',
   },
   doNotContactHint:
-    'Every phone and e-mail of this case goes on the no-contact list, for every channel, and the case is closed as a refusal.',
+    'Its phones and e-mails go on the no-contact list for every channel; the case closes as a refusal.',
   interrupted: 'The interview on this call is still open.',
   continue: 'Continue interview',
   interruptedOutcome: 'If the call ended early:',
@@ -78,8 +77,7 @@ export const catiEn = {
   note: 'Note (optional)',
   save: 'Save outcome',
   saveKey: 'Ctrl+Enter',
-  closesCase:
-    '“{{outcome}}” closes the case: it is not called again and this cannot be undone. Press again to confirm, or choose another outcome.',
+  closesCase: '“{{outcome}}” closes the case and cannot be undone. Press again to confirm.',
   confirmClose: 'Confirm: close the case',
   start: 'Start interview',
   why: {
@@ -145,18 +143,18 @@ export const catiEn = {
   due: 'due',
   callbackDue: 'Callback due: case {{id}}.',
   callbackKey: 'Press N.',
+  keysLabel: 'Keyboard shortcuts',
   shortcuts:
     'N: next case · Alt+1–3: choose the number · 1–9, 0: outcome · Ctrl+Enter: save outcome',
   settings: {
     title: 'Telephone interviewing',
     hoursFrom: 'Calling from',
     hoursTo: 'Calling until',
-    hoursHelp:
-      'In each respondent’s time zone (the case’s “timezone” field, or the project’s). The same time twice means all day.',
+    hoursHelp: 'Each respondent’s own time. The same time twice: all day.',
     maxAttempts: 'Attempts per case',
     minCallWindows: 'Times of the week to try before giving up',
     minCallWindowsHelp:
-      'A case closes for its attempts only once they fall in this many of the call windows (by default weekday morning (9–13), afternoon (13–17), evening (17–21) and the weekend, in the respondent’s time zone); until then it gets one more attempt in each one not tried. 0: the attempts alone.',
+      'Different windows (morning, afternoon, evening, weekend) tried before closing for attempts. 0: the attempts alone.',
     retry: 'Try again after (minutes)',
     no_answer: 'No answer',
     busy: 'Busy',

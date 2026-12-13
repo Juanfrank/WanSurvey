@@ -21,16 +21,15 @@ export const adminEs: typeof adminEn = {
   },
   privacyPage: {
     intro:
-      'Cuando una persona pide saber qué datos suyos guarda la organización, o que se borren, búsquela aquí por su teléfono o correo: se buscan todos los proyectos, la lista de no contactar, el historial de participación y los correos suprimidos, y se descarga todo en un archivo JSON para entregárselo. La búsqueda queda en la auditoría.',
+      'Busque por teléfono o correo todo lo que se guarda de una persona; se descarga en un JSON. Queda en la auditoría.',
     notAllowed:
-      'Esta búsqueda abarca toda la organización: necesita ver los datos personales y todos los casos de todos los proyectos, y el registro de personas. Pídasela a un administrador de la organización.',
-    contactHint: 'Escriba el teléfono con su código de país (por ejemplo, +1 809 555 0101).',
+      'Requiere ver datos personales, todos los casos y el registro de personas. Pídasela a un administrador.',
+    contactHint: 'Con código de país (p. ej., +1 809 555 0101).',
     found_one: 'Se encontró {{count}} caso',
     found_other: 'Se encontraron {{count}} casos',
     alsoFound:
-      'El archivo se descargó. También tiene {{noContact}} entradas en la lista de no contactar, {{participations}} participaciones y {{suppressions}} correos suprimidos.',
-    eraseHow:
-      'Para borrar sus datos personales, abra cada caso y use «Borrar datos personales…» en su sección Datos personales.',
+      'Archivo descargado. Además: {{noContact}} en no contactar, {{participations}} participaciones, {{suppressions}} correos suprimidos.',
+    eraseHow: 'Para borrarlos, use «Borrar datos personales…» en cada caso.',
     caseIn: 'Caso {{id}} en {{project}}',
   },
   home: {
@@ -41,20 +40,18 @@ export const adminEs: typeof adminEn = {
       awaiting_other: 'personas esperando un rol',
       invited_one: 'invitación aún sin aceptar',
       invited_other: 'invitaciones aún sin aceptar',
-      without2fa_one:
-        'persona que entra con contraseña y no ha configurado la verificación en dos pasos',
-      without2fa_other:
-        'personas que entran con contraseña y no han configurado la verificación en dos pasos',
+      without2fa_one: 'persona sin verificación en dos pasos',
+      without2fa_other: 'personas sin verificación en dos pasos',
       keysExpiring_one: 'clave de API vence en menos de {{days}} días',
       keysExpiring_other: 'claves de API vencen en menos de {{days}} días',
     },
     without2faTerm: 'Verificación en dos pasos',
     without2faInfo:
-      'Toda persona que entra con contraseña debe configurarla, y se le pide en su próximo ingreso. El ingreso con Microsoft no la pide: el directorio aplica su propia MFA.',
+      'Obligatoria al entrar con contraseña; se pide en el próximo ingreso. Con Microsoft aplica la MFA del directorio.',
   },
   apiKeysPage: {
     intro:
-      'Las claves permiten que otro sistema (Power BI, n8n, sus propios servicios) lea los datos de esta organización por la API de integración, sin la cuenta de una persona. Una clave solo lee; nunca muestra datos personales. Use /api/v1/ext/v1/… con el encabezado Authorization: Bearer <clave>.',
+      'Para que otro sistema (Power BI, n8n…) lea los datos por la API de integración. Solo lectura, sin datos personales. Use /api/v1/ext/v1/… con Authorization: Bearer <clave>.',
     add: 'Nueva clave',
     none: 'Todavía no hay claves.',
     name: 'Nombre',
@@ -74,7 +71,7 @@ export const adminEs: typeof adminEn = {
     project: 'Proyecto',
     allProjects: 'Todos los proyectos',
     expires: 'Vence',
-    ips: 'Direcciones permitidas (opcional, una por línea; direcciones o rangos como 203.0.113.0/24)',
+    ips: 'Direcciones permitidas (opcional, una por línea; p. ej., 203.0.113.0/24)',
     lastUsed: 'Último uso',
     never: 'nunca',
     revoked: 'Revocada',
@@ -84,11 +81,10 @@ export const adminEs: typeof adminEn = {
     revoke: 'Revocar',
     revokeName: 'Revocar {{name}}',
     revokeTitle: '¿Revocar la clave “{{name}}”?',
-    revokeBody:
-      'Lo que la use (Power BI, n8n, sus propios servicios) dejará de funcionar de inmediato. Una clave revocada no se puede reactivar: haría falta una nueva.',
+    revokeBody: 'Lo que la use deja de funcionar de inmediato. No se puede reactivar.',
     revokeConfirm: 'Revocar la clave',
     readOnly:
-      'Puede ver las claves; quien administra las claves de integración (por defecto, el propietario) las crea y las revoca.',
+      'Las crea y revoca quien administra las claves de integración (por defecto, el propietario).',
     create: 'Crear la clave',
     cancel: 'Cancelar',
     shownOnce: 'Copie la clave ahora: solo se muestra una vez.',
@@ -99,12 +95,12 @@ export const adminEs: typeof adminEn = {
   registry: {
     title: 'Registro de personas',
     intro:
-      'Quién no debe ser contactado y quién ha participado en qué, por teléfono o correo. Una persona es lo que comparte un contacto: las listas que cargues se revisan contra él, la cola de llamadas y las invitaciones web omiten a quien esté en la lista de no contacto, y un «no contactar» en una llamada agrega a la persona aquí. Borrar a una persona elimina sus participaciones pero conserva su entrada de no contacto.',
+      'Quién no debe ser contactado y quién participó en qué, por teléfono o correo. Las llamadas y las invitaciones web omiten a quien esté en la lista; un «no contactar» en una llamada lo agrega. Borrar a una persona conserva su entrada de no contacto.',
     lookup: 'Consultar un teléfono o correo',
     value: 'Teléfono o correo',
     countryCode: 'Código de país',
     search: 'Consultar',
-    badValue: 'Eso no es un teléfono (con su código de país, o el de arriba) ni un correo.',
+    badValue: 'No es un teléfono (con código de país) ni un correo.',
     notOnList: 'No está en la lista de no contacto.',
     noParticipations: 'Sin participaciones registradas.',
     addTitle: 'Agregar a la lista de no contacto',
@@ -118,18 +114,17 @@ export const adminEs: typeof adminEn = {
     },
     days: 'Dura (días)',
     permanent: 'Permanente',
-    channelsHelp: 'Canales que abarca (sin marcar ninguno: todos)',
+    channelsHelp: 'Canales (ninguno marcado: todos)',
     channels: 'Canales',
     allChannels: 'Todos los canales',
     add: 'Agregar',
     loadsTitle: 'Cargar archivos',
     loadsHelp:
-      'Archivos de Excel (.xlsx, primera hoja) o CSV, con una línea de encabezado. Los números sin código de país usan el escrito arriba. Las filas que no se pueden leer se informan y no se cargan; las demás sí.',
+      'Excel (.xlsx, primera hoja) o CSV, con encabezado. Sin código de país se usa el de arriba; las filas ilegibles se omiten.',
     loadList: 'Lista de no contacto',
-    loadListCols:
-      'Columnas: valor (teléfono o correo), motivo, canales (CATI; CAWI…), hasta (fecha), nota.',
+    loadListCols: 'Columnas: valor, motivo, canales (CATI; CAWI…), hasta, nota.',
     loadHistory: 'Histórico de participaciones',
-    loadHistoryCols: 'Columnas: valor (teléfono o correo), canal, fecha, resultado, proyecto.',
+    loadHistoryCols: 'Columnas: valor, canal, fecha, resultado, proyecto.',
     loading: 'Cargando…',
     listLoaded: '{{added}} agregados, {{updated}} actualizados, {{rejected}} sin leer.',
     historyLoaded: '{{loaded}} participaciones cargadas, {{rejected}} sin leer.',
@@ -170,10 +165,10 @@ export const adminEs: typeof adminEn = {
   },
   webhooksPage: {
     intro:
-      'Un webhook avisa a otro sistema, en la dirección que usted indique, que algo ocurrió: se envió o revisó una entrevista, un caso cambió de estado, una exportación está lista. El mensaje lleva solo identificadores, nunca nombres ni respuestas; el sistema consulta el detalle por la API de integración. Cada mensaje va firmado (Standard Webhooks) con el secreto que se muestra al crear el webhook.',
+      'Avisa a otro sistema cuando algo ocurre. Lleva solo identificadores (el detalle, por la API de integración) y va firmado (Standard Webhooks) con el secreto que se muestra al crearlo.',
     add: 'Nuevo webhook',
     readOnly:
-      'Puede ver los webhooks y sus entregas; quien administra las claves de integración (por defecto, el propietario) los crea y los cambia.',
+      'Los crea y cambia quien administra las claves de integración (por defecto, el propietario).',
     none: 'Todavía no hay webhooks.',
     url: 'Dirección (https)',
     eventsLabel: 'Eventos',
@@ -219,7 +214,7 @@ export const adminEs: typeof adminEn = {
   },
   rolesPage: {
     intro:
-      'Qué puede hacer cada rol en todos los proyectos de la organización. Propietarios y administradores conservan todos los permisos; los demás se pueden ajustar. Los cambios se aplican de inmediato a todas las personas con ese rol.',
+      'Qué puede hacer cada rol en toda la organización. Los cambios valen de inmediato para todas las personas con ese rol.',
     permission: 'Permiso',
     fixed: 'Siempre',
     reserved: 'Solo propietarios y administradores',
@@ -245,18 +240,16 @@ export const adminEs: typeof adminEn = {
     unsaved_one: '{{count}} cambio sin guardar',
     unsaved_other: '{{count}} cambios sin guardar',
     sensitive: 'Sensible',
-    sensitiveLegend:
-      'Los permisos sensibles dan acceso a datos personales o a la integridad de lo recolectado; concederlos se confirma antes de guardar.',
+    sensitiveLegend: 'Sensible: da acceso a datos personales o a la integridad de los datos.',
     confirmTitle: '¿Guardar estos permisos?',
     confirmIntro: 'Se aplican de inmediato a todas las personas con el rol.',
     given: 'Se concede',
     taken: 'Se quita',
     people_one: '{{count}} persona tiene este rol.',
     people_other: '{{count}} personas tienen este rol.',
-    sensitiveGiven:
-      'Da acceso a datos personales o a la integridad de los datos. Concédalo solo si el rol lo necesita.',
+    sensitiveGiven: 'Da acceso a datos personales o a la integridad de los datos.',
     clientPii:
-      'Los clientes verían los datos personales de los encuestados. Eso suele requerir un acuerdo con ellos.',
+      'Los clientes verían datos personales de los encuestados (suele requerir un acuerdo).',
     confirm: 'Guardar los permisos',
     cancel: 'Cancelar',
     nothing: 'No hay cambios que guardar.',
@@ -267,7 +260,7 @@ export const adminEs: typeof adminEn = {
     areaCount: '{{role}}: {{on}} de {{total}}',
     role: 'Rol',
     roleFixed: '{{role}} (todos los permisos)',
-    byRoleHint: 'Lo que puede hacer este rol, por áreas. Los cambios se guardan juntos al final.',
+    byRoleHint: 'Los cambios se guardan juntos al final.',
     fixedHint: 'Propietarios y administradores conservan todos los permisos.',
   },
   guide: {
@@ -331,7 +324,7 @@ export const adminEs: typeof adminEn = {
   teamsPage: {
     intro:
       'Grupos de personas de la organización, como una cuadrilla de campo o un turno del centro de llamadas, cada uno con un líder.',
-    readOnly: 'Puedes ver los equipos; un administrador los cambia.',
+    readOnly: 'Un administrador los cambia.',
     add: 'Nuevo equipo',
     name: 'Nombre',
     leader: 'Líder',
@@ -357,7 +350,7 @@ export const adminEs: typeof adminEn = {
     errors: {
       CONFLICT: 'Ya hay un equipo con ese nombre.',
       NOT_A_MEMBER: 'Alguien elegido no es una persona de esta organización.',
-      generic: 'No se pudo guardar el equipo. Inténtalo de nuevo.',
+      generic: 'No se pudo guardar el equipo. Inténtelo de nuevo.',
     },
   },
   org: {
@@ -369,8 +362,8 @@ export const adminEs: typeof adminEn = {
       contact: 'Dónde escribir sobre sus datos',
       notSet: 'Sin definir: la política remite al «administrador de su organización»',
       where:
-        'Las respuestas, las muestras, las grabaciones y la auditoría se guardan en la base SQL Server de esta instalación, en la región del proveedor de alojamiento elegida al instalarla; allí los datos personales de la muestra van cifrados.',
-      how: 'Ambos datos son ajustes de la instalación (ORG_NAME y PRIVACY_CONTACT), que fija quien la despliega, y se muestran en la',
+        'Los datos se guardan en la base SQL Server de esta instalación, en la región elegida al instalarla; los datos personales de la muestra van cifrados.',
+      how: 'Ambos se fijan en el despliegue (ORG_NAME y PRIVACY_CONTACT) y se muestran en la',
       policy: 'política de privacidad',
     },
     general: 'General',
@@ -393,26 +386,23 @@ export const adminEs: typeof adminEn = {
       picker: 'Elegir: {{name}}',
       invalidHex: 'Escriba el color como #rrggbb, p. ej. #0050dd.',
       adjusted:
-        'El texto blanco no se leería bien sobre {{chosen}}: los botones y enlaces usan {{used}}, el mismo color más oscuro.',
+        'Sobre {{chosen}} el texto blanco no se lee: botones y enlaces usan {{used}}, más oscuro.',
       accentColor: 'Color de acento',
       accentSame: 'Igual que el principal',
       accentOwn: 'Otro color',
       accentValue: 'Acento',
-      accentHelp:
-        'Marca la página abierta en la barra lateral. Su texto es blanco o negro, el que se lea.',
+      accentHelp: 'Marca la página abierta en la barra lateral.',
       sidebar: 'Barra lateral',
       sidebarStandard: 'Estándar',
       sidebarOwn: 'Colores propios',
       sidebarBg: 'Fondo',
       sidebarText: 'Texto',
-      contrast: 'Contraste {{ratio}}:1, también en una fila señalada (mínimo 4,5:1)',
+      contrast: 'Contraste {{ratio}}:1 (mínimo 4,5:1)',
       problems: {
         sidebar:
-          'El texto de la barra lateral no se lee sobre su fondo en el tema {{mode}} ({{ratio}}:1; se necesita al menos 4,5:1). Oscurece uno de los dos y aclara el otro.',
-        accent:
-          'El texto del acento no se lee en el tema {{mode}} ({{ratio}}:1; se necesita al menos 4,5:1).',
-        other:
-          'Un color no deja leer el texto en el tema {{mode}} ({{ratio}}:1; se necesita al menos 4,5:1).',
+          'La barra lateral no se lee en el tema {{mode}} ({{ratio}}:1; mínimo 4,5:1). Oscurezca el fondo o el texto y aclare el otro.',
+        accent: 'El acento no se lee en el tema {{mode}} ({{ratio}}:1; mínimo 4,5:1).',
+        other: 'Un color no deja leer el texto en el tema {{mode}} ({{ratio}}:1; mínimo 4,5:1).',
       },
       radius: 'Esquinas',
       radii: {
@@ -425,16 +415,15 @@ export const adminEs: typeof adminEn = {
       appLogos: { main: 'Principal', sub: 'Sublogo' },
       appLogoDefault: 'Por defecto ({{place}})',
       appLogoHelp: {
-        main: 'WanSurvey arriba en la barra lateral, con el logo de la organización a un lado si lo hay.',
-        sub: 'El logo de la organización (o su nombre, si no hay logo) arriba en la barra lateral; WanSurvey pequeño al pie.',
+        main: 'WanSurvey arriba, con el logo de la organización al lado.',
+        sub: 'El logo de la organización (o su nombre) arriba; WanSurvey pequeño al pie.',
       },
       logo: 'Logo de la organización',
       logoHelp:
-        'Se muestra en la barra lateral y, en una instalación solo para esta organización, en la página de inicio de sesión. PNG, JPEG o WebP, hasta 512 KB. No se acepta SVG, porque puede llevar scripts.',
+        'PNG, JPEG o WebP (no SVG), hasta 512 KB. Va en la barra lateral y, en una instalación propia, al iniciar sesión.',
       noLogo: 'Todavía no hay logo.',
       logoAlt: 'Descripción del logo',
-      logoAltHelp:
-        'Lo que dice o muestra el logo, para quien no puede verlo (normalmente el nombre de la organización). Hace falta antes de subirlo.',
+      logoAltHelp: 'Para quien no lo ve; normalmente, el nombre. Obligatoria para subirlo.',
       logoAltRequired: 'Escriba primero la descripción del logo.',
       chooseLogo: 'Elegir la imagen del logo',
       upload: 'Subir logo',
@@ -454,33 +443,30 @@ export const adminEs: typeof adminEn = {
         chip: 'Activo',
         button: 'Guardar',
       },
-      hint: 'Son valores por defecto: quien elija su propio tema en el menú de la cuenta lo conserva. Cada color se verifica para que el texto se lea bien en el tema claro y en el oscuro. Las páginas que ven los encuestados siguen la preferencia de su propio dispositivo.',
+      hint: 'Valores por defecto: quien elige su propio tema lo conserva. Los colores se verifican en ambos temas. Las páginas de los encuestados siguen su dispositivo.',
       saved: 'Apariencia guardada.',
       error: 'No se pudo guardar la apariencia.',
     },
     installation: {
       title: 'Toda la instalación',
-      intro:
-        'Estos ajustes no son propios de esta organización: valen para todas las organizaciones de la instalación.',
+      intro: 'Valen para todas las organizaciones de la instalación.',
     },
     security: {
       title: 'Seguridad del inicio de sesión',
-      intro: 'Es igual para todos los roles; aquí no hay nada que elegir.',
+      intro:
+        'Igual para todos los roles. El ingreso con Microsoft no la pide: el directorio aplica su propia MFA.',
       password:
-        'Toda persona que entra con contraseña usa la verificación en dos pasos (una app de autenticación). A quien no la tiene se le pide configurarla en su próximo ingreso, antes de nada más.',
-      microsoft:
-        'El ingreso con Microsoft no la pide: el directorio aplica su propia autenticación multifactor.',
-      relaxed:
-        'Este servidor la pide solo a propietarios y administradores (un ajuste para desarrollo y pruebas).',
+        'Verificación en dos pasos obligatoria al entrar con contraseña; se pide en el próximo ingreso.',
+      relaxed: 'Este servidor solo la pide a propietarios y administradores (modo de pruebas).',
       pending_one: '{{count}} persona aún debe configurarla',
       pending_other: '{{count}} personas aún deben configurarla',
     },
     bi: {
       title: 'Actualización del modelo de análisis',
       intro:
-        'El modelo de análisis (Power BI, la exportación SQL) se rellena con los datos de las encuestas. Abarca todas las organizaciones de la instalación, así que este ajuste vale para todas. Una actualización solo se ejecuta si algo cambió.',
+        'El modelo de análisis (Power BI, exportación SQL), para todas las organizaciones de la instalación. Solo se actualiza si algo cambió.',
       introSingle:
-        'El modelo de análisis (Power BI, la exportación SQL) se rellena con los datos de las encuestas. Una actualización solo se ejecuta si algo cambió.',
+        'El modelo de análisis (Power BI, exportación SQL). Solo se actualiza si algo cambió.',
       frequency: 'Actualizar',
       choice: {
         deployment: 'Como lo fije el despliegue',
@@ -495,21 +481,19 @@ export const adminEs: typeof adminEn = {
         '0': 'Nunca (solo a pedido)',
       },
       deploymentHint: 'Sigue el horario del despliegue ({{cron}}, UTC).',
-      settingHint:
-        'Se revisa cada diez minutos, así que el intervalo real puede ser hasta diez minutos mayor.',
+      settingHint: 'Se revisa cada 10 minutos: puede tardar hasta 10 minutos más.',
       last: 'Última revisión: {{when}}.',
       never: 'Aún no se ha revisado con este ajuste.',
-      operatorsOnly:
-        'Vale para todas las organizaciones de la instalación, así que solo quienes administran la instalación lo cambian.',
+      operatorsOnly: 'Solo quienes administran la instalación lo cambian.',
       refreshNow: 'Actualizar ahora',
       saved: 'Frecuencia guardada.',
       refreshed: 'El modelo se actualizó.',
-      upToDate: 'Nada había cambiado: el modelo está al día.',
+      upToDate: 'El modelo ya estaba al día.',
     },
-    defaultsHint: 'Cada proyecto puede cambiarlos luego en su configuración.',
+    defaultsHint: 'Cada proyecto puede cambiarlos.',
     regional: {
       title: 'Formato regional',
-      info: 'Cómo se escriben las fechas, las horas y los números en toda la organización: en la aplicación, en el formulario del encuestado y en las exportaciones legibles (CSV y Excel con etiquetas). El idioma de la interfaz no cambia.',
+      info: 'Fechas, horas y números en la aplicación, el formulario del encuestado y las exportaciones con etiquetas. No cambia el idioma.',
       label: 'Formato',
       auto: 'Según el idioma',
       option: '{{name}} ({{code}})',
@@ -524,23 +508,22 @@ export const adminEs: typeof adminEn = {
     error: 'No se pudo guardar. Revise los valores e inténtelo de nuevo.',
     sso: 'Inicio de sesión con Microsoft',
     ssoIntro:
-      'Las personas pueden entrar con su cuenta de trabajo de Microsoft (Entra ID). Registra la aplicación en Entra y copia aquí sus valores.',
+      'Ingreso con la cuenta de trabajo de Microsoft (Entra ID). Registre la aplicación en Entra y copie aquí sus valores.',
     redirectUri: 'URI de redirección para registrar en Entra',
     entraTenantId: 'Id. de directorio (inquilino)',
     clientId: 'Id. de aplicación (cliente)',
     clientSecret: 'Secreto de cliente',
-    secretKept: 'Hay un secreto guardado; déjalo vacío para conservarlo.',
+    secretKept: 'Hay un secreto guardado; déjelo vacío para conservarlo.',
     enabled: 'Permitir entrar con Microsoft',
     enforce: 'Exigirlo (sin entrar con contraseña)',
     autoProvision: 'Crear la cuenta de quien ingrese por primera vez desde estos dominios',
     autoProvisionInfo: 'La cuenta queda sin rol hasta que un administrador se lo asigne.',
     domains: 'Dominios de correo permitidos',
-    domainsHint:
-      'Separados por comas, p. ej. agencia.org. Vacío: cualquier dominio del directorio.',
+    domainsHint: 'Separados por comas (p. ej., agencia.org). Vacío: todos.',
     saveSso: 'Guardar inicio de sesión',
     ssoSaved: 'Inicio de sesión guardado.',
     ssoManaged:
-      'El directorio, la aplicación y el secreto de Microsoft se configuran en el despliegue (ajustes ENTRA_*), no aquí. Aquí se activa el ingreso, se listan los dominios de correo y se elige si se exige.',
+      'El directorio, la aplicación y el secreto se fijan en el despliegue (ENTRA_*). Aquí se activa, se exige y se listan los dominios.',
   },
   log: {
     ...auditLogEs,
@@ -559,12 +542,12 @@ export const adminEs: typeof adminEn = {
     system: 'Sistema',
     respondent: 'Encuestado',
     none: 'Nada registrado con estos filtros.',
-    emptyFiltered: 'Ninguna entrada coincide. Quite un filtro o amplíe las fechas para ver más.',
+    emptyFiltered: 'Ninguna entrada coincide. Quite un filtro o amplíe las fechas.',
     emptyAll: 'Todavía no hay nada registrado.',
     more: 'Mostrar {{count}} más',
     export: 'Descargar como CSV',
     exportHint:
-      'Descargar como CSV: todas las entradas que cumplen los filtros, en las fechas elegidas (hasta un año; sin fechas, los últimos 30 días), sin límite de filas; la descarga queda registrada en la auditoría.',
+      'Todas las entradas filtradas (hasta un año; sin fechas, 30 días). La descarga queda en la auditoría.',
     count_one: '{{count}} entrada',
     count_other: '{{count}} entradas',
     shown_one: 'Se muestra {{count}} entrada, la más reciente.',

@@ -2,7 +2,7 @@ import type { designerEn } from './i18n.en.js';
 
 export const designerEs: typeof designerEn = {
   projectClosed:
-    'Este proyecto se cerró: los roles de campo (encuestadores, supervisores y revisores) ya no lo ven. Si necesita seguir trabajando en él, pida a quien lo administra que lo reabra.',
+    'Proyecto cerrado: los roles de campo ya no lo ven. Para seguir trabajando, pida que lo reabran.',
   backToProjects: 'Volver a Proyectos',
   loading: 'Cargando el cuestionario…',
   loadFailed: 'No se pudo cargar el cuestionario.',
@@ -25,24 +25,21 @@ export const designerEs: typeof designerEn = {
     nameRequired: 'Escriba un nombre para el cuestionario.',
     fileRequired: 'Elija un archivo JSON.',
     modes: 'Modos',
-    modesHelp:
-      'Cómo se aplicará este cuestionario. Los textos por modo, la vista previa, las entrevistas, las difusiones web y los formularios en papel siguen esta elección; puede cambiarse en los ajustes del cuestionario.',
+    modesHelp: 'Cómo se aplicará; puede cambiarse en los ajustes del cuestionario.',
     modesRequired: 'Elija al menos un modo.',
     modesMixed:
-      'Varios modos forman un diseño mixto: la misma pregunta puede responderse distinto por teléfono, cara a cara, en la web y en papel. Revise Vista previa › Comparar modos y ajuste los textos por modo (pestaña Modos de cada pregunta).',
+      'Diseño mixto: revise Vista previa › Comparar modos y ajuste los textos en la pestaña Modos.',
   },
   newProject: {
     open: 'Nuevo proyecto',
     title: 'Nuevo proyecto',
     code: 'Código',
-    codeHelp:
-      'Se propone a partir del nombre; puede cambiarlo. Corto y único en la organización: letras, números, - y _.',
+    codeHelp: 'Corto y único en la organización: letras, números, - y _.',
     movedOn: 'El código propuesto ya existía en la organización; ahora se propone {{code}}.',
     useSuggestion: 'Usar el propuesto: {{code}}',
     modes: 'Modos que usará',
-    modesHelp:
-      'Cada modo agrega sus pasos a la configuración (base legal, reglas de llamada, dispositivos, papel): marque solo los que usará.',
-    zone: 'Zona horaria: {{zone}} (puede cambiarse en la configuración mientras el proyecto es un borrador).',
+    modesHelp: 'Marque solo los que usará: cada modo agrega pasos a la configuración.',
+    zone: 'Zona horaria: {{zone}} (se cambia en la configuración mientras sea borrador).',
     create: 'Crear proyecto',
     nameRequired: 'Escriba el nombre del proyecto.',
     codeRequired: 'Escriba un código.',
@@ -78,7 +75,7 @@ export const designerEs: typeof designerEn = {
   settingsSections: 'Temas de los ajustes',
   noItem: 'Ningún ítem elegido',
   start: {
-    text: 'El cuestionario aún no tiene preguntas. Empiece por la primera; luego puede cambiar su tipo.',
+    text: 'Aún no hay preguntas.',
     button: '+ Agregar la primera pregunta',
   },
   pickItem: 'Elija un ítem del esquema para editarlo.',
@@ -130,16 +127,14 @@ export const designerEs: typeof designerEn = {
   optRemove: {
     title: '¿Quitar la respuesta {{code}} de {{name}}?',
     published_one:
-      'La versión {{versions}}, ya publicada, tiene esta respuesta: puede haber entrevistas con el código {{code}}, y sus datos quedarían con un código que la pregunta ya no tiene.',
+      'La versión publicada {{versions}} la tiene: los datos con el código {{code}} quedarían con un código que la pregunta ya no tiene.',
     published_other:
-      'Las versiones {{versions}}, ya publicadas, tienen esta respuesta: puede haber entrevistas con el código {{code}}, y sus datos quedarían con un código que la pregunta ya no tiene.',
+      'Las versiones publicadas {{versions}} la tienen: los datos con el código {{code}} quedarían con un código que la pregunta ya no tiene.',
     rules_one: 'Esta regla la usa y dejaría de funcionar:',
     rules_other: 'Estas reglas la usan y dejarían de funcionar:',
     use: '{{where}}, {{place}}',
-    instead:
-      'Para no ofrecerla en entrevistas nuevas, considere ocultarla con «Mostrar solo las opciones donde» en lugar de quitarla.',
-    fixRules:
-      'Cambie esas reglas después de quitarla; si no, el cuestionario no se podrá publicar.',
+    instead: 'Alternativa: ocúltela con «Mostrar solo las opciones donde».',
+    fixRules: 'Corríjalas después, o no podrá publicar.',
     confirm: 'Quitar la respuesta',
   },
   problemError: 'Error:',
@@ -198,10 +193,10 @@ export const designerEs: typeof designerEn = {
     added: 'Se agregó {{name}}',
     moved: 'Se movió {{name}}',
     drag: 'Arrastre para mover {{name}}',
-    deleted: 'Se eliminó {{name}}. Pulse Ctrl+Z para deshacer.',
+    deleted: 'Se eliminó {{name}}. Ctrl+Z deshace.',
     errors_one: '{{count}} error',
     errors_other: '{{count}} errores',
-    keys: '↑↓ mover · →← abrir/cerrar · Alt+↑↓ reordenar · Alt+→← sangrar/quitar sangría · Insert agregar · Mayús+F10 menú · Supr eliminar · Ctrl+D duplicar · F2 renombrar · Enter editar · Ctrl+Z deshacer · o arrastre las filas',
+    keys: '↑↓ mover · →← abrir/cerrar · Alt+↑↓ reordenar · Alt+→← sangría · Insert agregar · Mayús+F10 menú · Supr eliminar · Ctrl+D duplicar · F2 renombrar · Enter editar · Ctrl+Z deshacer',
     keysReadOnly: '↑↓ mover · →← abrir/cerrar · Enter ver',
     shortcuts: 'Atajos de teclado',
   },
@@ -219,8 +214,7 @@ export const designerEs: typeof designerEn = {
     keys: '↑↓ elegir · Intro o Tab insertar · Esc cerrar',
   },
   scriptsHere: 'Guion del entrevistador',
-  scriptsItemHelp:
-    'Lo lee el entrevistador en esta pregunta (CATI, CAPI) o se imprime antes de ella (papel). Se mueve y se renombra con la pregunta.',
+  scriptsItemHelp: 'Lo lee el entrevistador en esta pregunta; en papel se imprime antes.',
   scriptsSectionHelp: 'Se lee cuando la entrevista llega a esta sección.',
   qActions: {
     menu: 'Acciones de {{name}}',
@@ -233,7 +227,7 @@ export const designerEs: typeof designerEn = {
     duplicateName: '{{name}} (copia)',
     duplicateTitle: '¿Duplicar «{{name}}»?',
     confirmDuplicate:
-      'Se crea «{{copy}}», un cuestionario nuevo en borrador con el contenido actual de «{{name}}», incluidos los cambios aún sin publicar. Sus versiones, entrevistas y casos no se copian. Puede cambiarle el nombre después.',
+      'Se crea «{{copy}}», un borrador con el contenido actual de «{{name}}» (incluidos los cambios sin publicar). No se copian versiones, entrevistas ni casos.',
     duplicateConfirm: 'Duplicar',
     web: 'Encuesta web',
     paper: 'Formularios en papel',
@@ -248,7 +242,7 @@ export const designerEs: typeof designerEn = {
     enable: 'Volver a habilitar',
     complete: 'Cerrar trabajo de campo…',
     confirmDisable:
-      '¿Deshabilitar «{{name}}»? Nadie podrá empezar a llenarlo, en ningún formato; lo ya empezado aún se puede enviar.',
+      '¿Deshabilitar «{{name}}»? Nadie podrá empezarlo; lo ya empezado aún se puede enviar.',
     disabled: 'Se deshabilitó {{name}}.',
     enabled: '{{name}} vuelve a aceptar respuestas.',
     reopened: 'Se reabrió {{name}}.',
@@ -259,38 +253,33 @@ export const designerEs: typeof designerEn = {
     continuesIn: 'continúa en {{name}}',
     completeTitle: 'Cerrar el trabajo de campo de «{{name}}»',
     completeHelp:
-      'No acepta nuevas respuestas en ningún formato. Sus casos pendientes se cierran con el resultado que ya tengan registrado (por ejemplo, un rechazo) o, si no tienen ninguno, como «Trabajo de campo cerrado». Las entrevistas ya empezadas aún se pueden enviar.',
+      'Deja de aceptar respuestas nuevas. Los casos pendientes se cierran con su resultado registrado o como «Trabajo de campo cerrado». Las entrevistas empezadas aún se pueden enviar.',
     successor: 'Continuar en (opcional)',
     noSuccessor: '— ninguno: la encuesta termina —',
-    successorHelp:
-      'Solo enlaces web: quien abra el enlace del proyecto, o un enlace aún no empezado, responde este cuestionario en su lugar.',
+    successorHelp: 'Solo web: el enlace del proyecto y los enlaces sin empezar abren el elegido.',
     completeConfirm: 'Cerrar trabajo de campo',
     completeCases_zero: 'No hay casos pendientes que cerrar.',
     completeCases_one: 'Se cerrará {{count}} caso pendiente.',
     completeCases_other: 'Se cerrarán {{count}} casos pendientes.',
     completeKeptOpen_one:
-      '{{count}} caso sigue abierto porque está en el dispositivo de un encuestador o tiene una entrevista en curso: se cierra cuando esa entrevista se envíe.',
+      '{{count}} caso sigue abierto (en un dispositivo o con entrevista en curso): se cierra al enviarse.',
     completeKeptOpen_other:
-      '{{count}} casos siguen abiertos porque están en dispositivos de encuestadores o tienen una entrevista en curso: se cierran cuando esas entrevistas se envíen.',
-    completeReopen:
-      'Si después reabre el cuestionario, podrá elegir si reabre también estos casos; si no, quedan cerrados.',
+      '{{count}} casos siguen abiertos (en dispositivos o con entrevista en curso): se cierran al enviarse.',
+    completeReopen: 'Si reabre el cuestionario, podrá reabrir también estos casos.',
     reopenTitle: 'Reabrir el trabajo de campo de «{{name}}»',
-    reopenHelp:
-      'El cuestionario vuelve a aceptar respuestas en todos sus formatos y sus enlaces web vuelven a abrir.',
+    reopenHelp: 'Vuelve a aceptar respuestas y sus enlaces web vuelven a abrir.',
     reopenCases_one: 'Reabrir también el caso que cerró el cierre',
     reopenCases_other: 'Reabrir también los {{count}} casos que cerró el cierre',
     reopenCasesHint_one:
-      'Vuelve a quien lo tenía asignado, o a los casos sin asignar, con un plazo nuevo desde hoy. Si no lo marca, queda cerrado; puede reabrirlo luego desde su ficha en Casos.',
+      'Vuelve a quien lo tenía (o a sin asignar) con un plazo nuevo. Si no, se reabre luego desde Casos.',
     reopenCasesHint_other:
-      'Vuelven a quien los tenía asignados, o a los casos sin asignar, con un plazo nuevo desde hoy. Si no lo marca, quedan cerrados; puede reabrir cada uno luego desde su ficha en Casos.',
+      'Vuelven a quien los tenía (o a sin asignar) con un plazo nuevo. Si no, se reabren luego desde Casos.',
     reopenNoCases: 'El cierre no dejó casos cerrados que reabrir.',
     reopenedWithCases_one: 'Se reabrió {{name}} y {{count}} caso.',
     reopenedWithCases_other: 'Se reabrió {{name}} y {{count}} casos.',
     banner: {
-      disabled:
-        'Este cuestionario está deshabilitado: nadie puede empezar a llenarlo, en ningún formato.',
-      completed:
-        'El trabajo de campo de este cuestionario está cerrado: no acepta nuevas respuestas.',
+      disabled: 'Cuestionario deshabilitado: nadie puede empezarlo.',
+      completed: 'Trabajo de campo cerrado: no acepta respuestas nuevas.',
     },
   },
   textFormat: 'Formato',
@@ -300,10 +289,10 @@ export const designerEs: typeof designerEn = {
   prevItem: 'Anterior: {{name}}',
   rootFixed: 'Raíz de la sección {{section}}; no se cambia aquí',
   rootHelp: 'Los nombres en {{section}} empiezan con {{root}}.',
-  rootMissing: 'Este nombre aún no empieza con ella; al guardar un cambio se le antepone.',
+  rootMissing: 'Se antepone al guardar.',
   sectionRoot: 'Raíz de los nombres de variable',
   sectionRootHelp:
-    'Toda variable de esta sección empieza con ella (A → A1, A2…). No renombra las variables existentes.',
+    'Prefijo de las variables de la sección (A → A1, A2…); no renombra las existentes.',
   nextItem: 'Siguiente: {{name}}',
   kindGroups: {
     choice: 'Selección',
@@ -349,27 +338,26 @@ export const designerEs: typeof designerEn = {
   },
   variableName: 'Nombre de variable',
   itemId: 'Id',
-  renameHelp:
-    'Se usa en la lógica, los textos variables y los datos exportados. Al renombrar se actualizan todas las referencias del cuestionario.',
+  renameHelp: 'Al renombrarla se actualizan todas sus referencias.',
   badName: 'Empiece con una letra y use letras, dígitos o _ (máximo 64).',
   nameTaken: '{{name}} ya se usa en este cuestionario.',
   questionType: 'Tipo de pregunta',
   wording: 'Texto de la pregunta',
   title: 'Título',
   text: 'Texto',
-  pipingHelp: 'Inserte respuestas con {{a}}, etiquetas con {{b}} y datos de muestra con {{c}}.',
+  pipingHelp: 'Respuesta: {{a}} · etiqueta: {{b}} · dato de muestra: {{c}}',
   required: 'Respuesta obligatoria',
   allowDK: 'Ofrecer No sabe',
   allowRefused: 'Ofrecer Rehúsa',
   specialsWhere: 'Se ofrece en {{modes}}: {{what}}.',
   specialsNowhere: 'No se ofrece en ningún modo de este cuestionario: {{what}}.',
-  specialsWhereHelp: 'Los modos se eligen en Configuración › Respuestas especiales.',
+  specialsWhereHelp: '(Configuración › Respuestas especiales)',
   sensitive: {
     label: 'Dato sensible (categoría especial)',
     none: 'No sensible',
-    hint: 'Salud, origen, creencias… Reciben un cuidado mayor: el cuestionario necesita entonces el aviso informativo.',
+    hint: 'Salud, origen, creencias…: exige el aviso informativo.',
     warning:
-      'Se trata también como dato personal (oculto, fuera de las exportaciones sin permiso), y el cuestionario necesita el aviso informativo al inicio. Considere una pregunta de consentimiento expreso.',
+      'Se trata como dato personal y exige el aviso informativo. Considere un consentimiento expreso.',
     categories: {
       health: 'Salud',
       ethnic: 'Origen racial o étnico',
@@ -388,14 +376,12 @@ export const designerEs: typeof designerEn = {
   options: 'Opciones',
   randomize: 'Orden aleatorio',
   itemOrder: 'Orden de los ítems',
-  itemOrderHelp:
-    'Rota o baraja los ítems en cada entrevista, para controlar efectos de orden. El orden es el mismo en todos los dispositivos.',
+  itemOrderHelp: 'Rota o baraja los ítems en cada entrevista, contra los efectos de orden.',
   itemOrderNone: 'Como está diseñado',
   itemOrderRandom: 'Aleatorio',
   itemOrderRotate: 'Rotado',
   itemOrderVariable: 'Variable que registra el orden',
-  itemOrderVariableHelp:
-    'Opcional: los ids de los ítems en el orden mostrado, se exporta con los datos.',
+  itemOrderVariableHelp: 'Opcional: exporta el orden mostrado.',
   minSelections: 'Seleccionar al menos',
   maxSelections: 'Seleccionar como máximo',
   gridRows: 'Filas de la matriz',
@@ -405,8 +391,7 @@ export const designerEs: typeof designerEn = {
   decimals: 'Decimales',
   step: 'Paso',
   unit: 'Unidad',
-  softRangeHelp:
-    'Para un rango suave (advertencia que el entrevistador puede confirmar), agregue una verificación de advertencia en Lógica.',
+  softRangeHelp: 'Para un rango suave, agregue una advertencia en Lógica.',
   textRules: 'Reglas del texto',
   maxLength: 'Longitud máxima',
   pattern: 'Patrón (expresión regular)',
@@ -418,10 +403,9 @@ export const designerEs: typeof designerEn = {
   scale: 'Escala',
   scaleStyle: 'Estilo',
   palette: 'Colores',
-  paletteHelp:
-    'Sin colores, la escala se ve igual en todos los modos. Es lo recomendado para escalas de opinión o actitud.',
+  paletteHelp: 'Sin colores se ve igual en todos los modos (recomendado).',
   paletteWarning:
-    'El rojo y el verde marcan una respuesta como mala o buena y pueden inclinar la respuesta; no se distinguen con daltonismo y no existen por teléfono ni en papel, así que la web deja de ser comparable con los otros modos. Úselo solo para valorar un servicio, no en escalas de actitud.',
+    'Rojo y verde pueden inclinar la respuesta, no se distinguen con daltonismo y no existen por teléfono ni en papel. Úselos solo para valorar un servicio.',
   palettes: {
     none: 'Ninguno (recomendado)',
     diverging: 'Rojo → ámbar → verde (valoración de servicios)',
@@ -440,12 +424,10 @@ export const designerEs: typeof designerEn = {
     code: 'Código',
   },
   formula: 'Fórmula',
-  computedHelp:
-    'Se recalcula cada vez que cambia una respuesta que usa. Nunca se muestra a los encuestados.',
+  computedHelp: 'Se recalcula al cambiar sus respuestas; no se muestra.',
   pagebreakHelp: 'Inicia una página nueva para encuestados web en pantallas grandes.',
   blockHelp: 'Agrupa ítems para mostrarlos u ocultarlos juntos.',
-  rosterHelp:
-    'Pregunta los ítems de adentro una vez por fila, por ejemplo por cada miembro del hogar. Las respuestas se guardan por fila.',
+  rosterHelp: 'Repite los ítems de adentro por fila (p. ej., por miembro del hogar).',
   roster: {
     count: 'Cuántas filas',
     countType: 'El número de filas viene de',
@@ -484,7 +466,7 @@ export const designerEs: typeof designerEn = {
     result: 'Con estas respuestas la condición es',
     true: 'verdadera',
     false: 'falsa',
-    missingNote: 'las comparaciones con preguntas sin respuesta siempre son falsas',
+    missingNote: 'sin respuesta, una comparación es falsa',
     match: 'Cumplir',
     all: 'todas estas',
     any: 'alguna de estas',
@@ -493,7 +475,7 @@ export const designerEs: typeof designerEn = {
     asExpression: 'Editar como expresión',
     asRows: 'Editar como condiciones',
     tooComplex: 'Usa aritmética o funciones que el constructor no muestra; edítela como expresión.',
-    exprHelp: 'Por ejemplo: EDAD >= 18 and SEXO == 2. Use and (y), or (o) y not (no).',
+    exprHelp: 'Ej.: EDAD >= 18 and SEXO == 2 (use and, or, not).',
     syntax: '{{message}} (en el carácter {{at}})',
     syntaxNear: '{{message}} (cerca de «{{near}}»).',
     fixWord: 'Cambiar «{{word}}» por «{{use}}»',
@@ -546,7 +528,7 @@ export const designerEs: typeof designerEn = {
     noLabel: 'El código {{n}} no tiene etiqueta en ningún idioma',
   },
   suggest: {
-    hint: 'Las sugerencias aparecen al escribir; Ctrl+Espacio las muestra, ↑ ↓ eligen, Enter toma una.',
+    hint: 'Ctrl+Espacio: sugerencias.',
     list: 'Sugerencias',
     count_one: '{{count}} sugerencia',
     count_other: '{{count}} sugerencias',
@@ -564,8 +546,7 @@ export const designerEs: typeof designerEn = {
     showIf: 'Mostrar solo si',
     showIfHelp: 'Déjelo vacío para mostrarlo siempre.',
     skips: 'Saltos',
-    skipsHelp:
-      'Después de esta pregunta, saltar hacia adelante cuando se cumple una condición. Los ítems saltados se borran.',
+    skipsHelp: 'Salta hacia adelante cuando se cumple la condición.',
     skipWhen: 'Salto {{n}}: cuando',
     skipTo: 'Salto {{n}}: ir a',
     end: 'La conclusión del cuestionario',
@@ -573,8 +554,7 @@ export const designerEs: typeof designerEn = {
     addSkip: 'Agregar salto',
     removeSkip: 'Quitar salto {{n}}',
     checks: 'Verificaciones',
-    checksHelp:
-      'Un error detiene la entrevista hasta corregirlo; una advertencia puede confirmarse. Se activa cuando su condición se cumple.',
+    checksHelp: 'Un error detiene la entrevista; una advertencia puede confirmarse.',
     severity: 'Verificación {{n}}: tipo',
     error: 'Error (estricta)',
     warning: 'Advertencia (suave)',
@@ -583,7 +563,7 @@ export const designerEs: typeof designerEn = {
     addCheck: 'Agregar verificación',
     removeCheck: 'Quitar verificación {{n}}',
     ends: 'Terminar la entrevista',
-    endsHelp: 'Termina la entrevista con un resultado, por ejemplo no elegible.',
+    endsHelp: 'Con un resultado, p. ej., no elegible.',
     endWhen: 'Fin {{n}}: cuando',
     disposition: 'Fin {{n}}: resultado',
     addEnd: 'Agregar regla de fin',
@@ -593,8 +573,7 @@ export const designerEs: typeof designerEn = {
     prefill: 'Precargar con',
     prefillHelp: 'Una expresión, por ejemplo case.region.',
     fromData: 'Desde los datos del caso',
-    fromDataHelp:
-      'Lo que la muestra ya tiene de la persona puede confirmarse en la entrevista, recogerse solo si falta, o simplemente pasar al resultado.',
+    fromDataHelp: 'Use lo que la muestra ya sabe de la persona.',
     caseField: 'Campo del caso',
     caseFieldNone: '— ninguno —',
     prefillMode: 'Cómo usarlo',
@@ -604,20 +583,15 @@ export const designerEs: typeof designerEn = {
       fixed: 'Solo incorporar al resultado',
     },
     prefillModeHints: {
-      confirm:
-        'La pregunta siempre se muestra. Si la muestra trae el dato, aparece llenado para confirmarlo o corregirlo; si no, se pregunta normalmente.',
-      ifMissing:
-        'Si la muestra trae el dato, se registra y la pregunta no se muestra; si vino en blanco, se pregunta.',
-      fixed:
-        'El dato pasa tal cual al resultado de la encuesta y la pregunta nunca se muestra, aunque la muestra no traiga nada.',
+      confirm: 'Se muestra llena para confirmarla; si falta el dato, se pregunta.',
+      ifMissing: 'Con el dato, no se muestra; sin él, se pregunta.',
+      fixed: 'El dato pasa al resultado; la pregunta nunca se muestra.',
     },
     urlParam: 'Parámetro del enlace (opcional)',
-    urlParamHelp:
-      'Un enlace web con este parámetro responde la pregunta de antemano: se registra, nunca se muestra y la lógica sigue esa respuesta.',
-    urlParamExample:
-      'Ej.: …?{{param}}=2 la responde con el código 2 y la salta; la lógica continúa desde esa respuesta.',
+    urlParamHelp: 'Un enlace con este parámetro la responde de antemano y no la muestra.',
+    urlParamExample: 'Ej.: …?{{param}}=2 la responde con el código 2.',
     skipClears:
-      'Las respuestas ya dadas a los ítems saltados se borran cuando el salto se aplica, por ejemplo si alguien vuelve atrás y cambia esta respuesta.',
+      'Las respuestas de los ítems saltados se borran, también si alguien vuelve atrás y cambia esta respuesta.',
     more: {
       filter: 'Agregar un filtro de opciones',
       data: 'Agregar datos del caso',
@@ -628,13 +602,13 @@ export const designerEs: typeof designerEn = {
     unusedMode: 'no se usa',
     unusedModeHelp: 'Este cuestionario no se aplica en {{mode}}: este texto nunca se muestra.',
     removeVariant: 'Quitarlo',
-    help: 'Cambie cómo se ve la pregunta en un modo. Los campos vacíos usan la pregunta base; variables y códigos nunca cambian.',
+    help: 'Lo vacío usa la pregunta base; variables y códigos no cambian.',
     mode: 'Modo',
     overrides_one: '{{count}} cambio',
     overrides_other: '{{count}} cambios',
     visible: 'Preguntarla en {{mode}}',
     text: 'Texto en {{mode}}',
-    inherits: 'Vacío: usa el texto base (se muestra en gris).',
+    inherits: 'Vacío: usa el texto base.',
     instruction: 'Instrucción para el entrevistador',
     help_text: 'Texto de ayuda',
     readOptions: 'Leer las opciones en voz alta',
@@ -643,9 +617,9 @@ export const designerEs: typeof designerEn = {
     showcard: 'Tarjeta de respuestas',
     columns: 'Columnas en papel',
     boxes: 'Casillas de respuesta',
-    boxesHelp: 'Una casilla por dígito o carácter (números, teléfonos, correos, textos cortos).',
+    boxesHelp: 'Una casilla por dígito o carácter.',
     decimals: 'Casillas decimales',
-    decimalsHelp: 'Casillas después del separador decimal; 0 no imprime ninguna.',
+    decimalsHelp: '0: ninguna.',
     clear: 'Quitar todos los cambios de {{mode}}',
   },
   display: {
@@ -688,9 +662,9 @@ export const designerEs: typeof designerEn = {
     tags: 'Etiquetas (separadas por comas)',
     saved: 'Guardado en la biblioteca.',
     hasErrors_one:
-      'Corrija primero este problema: la biblioteca solo guarda ítems sin errores ni opciones sin etiqueta, porque otros los reutilizan tal cual.',
+      'Corrija primero este problema: la biblioteca solo guarda ítems sin errores ni opciones sin etiqueta.',
     hasErrors_other:
-      'Corrija primero estos {{count}} problemas: la biblioteca solo guarda ítems sin errores ni opciones sin etiqueta, porque otros los reutilizan tal cual.',
+      'Corrija primero estos {{count}} problemas: la biblioteca solo guarda ítems sin errores ni opciones sin etiqueta.',
     insert: 'Desde la biblioteca…',
     title: 'Insertar desde la biblioteca de preguntas',
     search: 'Buscar en la biblioteca',
@@ -713,7 +687,7 @@ export const designerEs: typeof designerEn = {
     others: 'También aquí:',
     on: 'en {{id}}',
     sameItem:
-      '{{who}} también está en este elemento. Sus cambios se combinan con los suyos, salvo que ambos lo cambien a la vez.',
+      '{{who}} también está aquí; los cambios se combinan salvo si editan lo mismo a la vez.',
     merged: 'Se combinaron los cambios guardados por {{who}}.',
     loaded: 'Se cargaron los cambios guardados por {{who}}.',
     conflictItems: 'Ambos cambiaron: {{list}}',
@@ -721,8 +695,7 @@ export const designerEs: typeof designerEn = {
   guide: {
     open: 'Guía del lenguaje lógico',
     title: 'Guía del lenguaje lógico',
-    intro:
-      'Una condición compara respuestas (por su nombre de variable) con valores y se combina con and, or y not. Las palabras van en inglés: escriba and, no «y».',
+    intro: 'Compare variables con valores y combínelas con and, or y not (en inglés: and, no «y»).',
     sections: {
       compare: 'Comparar',
       combine: 'Combinar condiciones',
@@ -912,7 +885,7 @@ export const designerEs: typeof designerEn = {
   translations: {
     title: 'Traducciones',
     intro:
-      'Envíe los textos a los traductores como hoja de cálculo (CSV, una columna por idioma) o como XLIFF 2.0 para herramientas de traducción, y luego importe el archivo. Los textos se enlazan por id de elemento y código, así que reordenar no importa.',
+      'Exporte en CSV (una columna por idioma) o XLIFF 2.0 e importe el archivo traducido. Los textos se enlazan por id y código: reordenar no importa.',
     exportCsv: 'Exportar todos los textos (CSV)',
     exportXliff: 'Exportar XLIFF {{from}} → {{to}}',
     import: 'Importar traducciones (.csv o .xlf)',
@@ -932,12 +905,11 @@ export const designerEs: typeof designerEn = {
     after: 'Del archivo',
     apply_one: 'Aplicar {{count}} cambio',
     apply_other: 'Aplicar {{count}} cambios',
-    applied_one: 'Se actualizó {{count}} texto. Ctrl+Z deshace la importación.',
-    applied_other: 'Se actualizaron {{count}} textos. Ctrl+Z deshace la importación.',
+    applied_one: 'Se actualizó {{count}} texto. Ctrl+Z deshace.',
+    applied_other: 'Se actualizaron {{count}} textos. Ctrl+Z deshace.',
   },
   settings: {
-    modesHelp:
-      'Los modos en que se aplica este cuestionario. Los textos por modo y la vista previa los siguen; las entrevistas, las difusiones web y los formularios en papel usan solo los modos de la versión publicada.',
+    modesHelp: 'El campo usa los modos de la versión publicada.',
     title: 'Configuración del cuestionario',
     general: 'General',
     id: 'Id del cuestionario',
@@ -961,7 +933,7 @@ export const designerEs: typeof designerEn = {
     removeSet: 'Quitar el conjunto {{name}}',
     scripts: 'Guiones del entrevistador',
     scriptsGlobalHelp:
-      'Guiones del inicio y del cierre de la entrevista y de los resultados de llamada. Los de una pregunta o sección se escriben en esa pregunta o sección.',
+      'Inicio, cierre y resultados de llamada; los de una pregunta o sección se escriben allí.',
     scriptsHelp:
       'Textos que leen los entrevistadores al inicio, al final, en una sección, en una pregunta o tras un resultado de llamada.',
     anchor: 'Guion {{n}}: se muestra en',
@@ -989,8 +961,7 @@ export const designerEs: typeof designerEn = {
     addScript: 'Agregar guion',
     removeScript: 'Quitar guion {{n}}',
     quotas: 'Cuotas',
-    quotasHelp:
-      'Una celda se cierra al llegar a su máximo; los siguientes encuestados en ella terminan con el resultado indicado.',
+    quotasHelp: 'Llena una celda, los siguientes en ella terminan con el resultado indicado.',
     quotaName: 'Cuota {{n}}: nombre',
     quotaMax: 'Cuota {{n}}: máximo',
     quotaTarget: 'Cuota {{n}}: meta (opcional)',
@@ -1052,8 +1023,7 @@ export const designerEs: typeof designerEn = {
     reload: 'Reiniciar con el último borrador',
     fixFirst: 'Corrija los errores de abajo para ver la vista previa.',
   },
-  scenariosHelp:
-    'Ejecuciones guardadas desde la vista previa. Todas deben aprobarse antes de publicar una versión.',
+  scenariosHelp: 'Todos deben aprobarse para publicar.',
   similar: {
     button: 'Preguntas parecidas',
     loading: 'Buscando…',
@@ -1064,7 +1034,7 @@ export const designerEs: typeof designerEn = {
   },
   approval: {
     title: 'Aprobación',
-    help: 'Este proyecto pide que otra persona apruebe el borrador antes de publicarlo. Cualquier cambio del borrador necesita una nueva solicitud.',
+    help: 'Otra persona debe aprobar el borrador antes de publicarlo; cada cambio pide aprobación de nuevo.',
     none: 'Nadie ha aprobado este borrador todavía.',
     pending: 'En espera de aprobación; la pidió {{name}}.',
     approved: 'Aprobado por {{name}}.',
@@ -1086,8 +1056,7 @@ export const designerEs: typeof designerEn = {
     goToSettings: 'Ir a los ajustes del cuestionario',
     errors_one: 'Hay {{count}} error por corregir',
     errors_other: 'Hay {{count}} errores por corregir',
-    noScenarios:
-      'No hay escenarios guardados (guarde algunos desde la vista previa para proteger la lógica)',
+    noScenarios: 'No hay escenarios guardados',
     scenariosPassed_one: '{{count}} escenario aprobado',
     scenariosPassed_other: 'Los {{count}} escenarios aprobados',
     scenariosFailed_one: '{{count}} de {{total}} escenarios falla',
@@ -1100,14 +1069,11 @@ export const designerEs: typeof designerEn = {
       '{{count}} cambios rompen la compatibilidad: indique qué pasa con los datos existentes',
     unchanged: 'Nada cambió desde la versión {{version}}',
     noticeMissingSensitive:
-      'Un cuestionario con preguntas sensibles necesita el aviso informativo al inicio (use el botón Aviso informativo del esquema)',
-    ageScreenMissing:
-      'Este proyecto excluye a menores de una edad mínima: agregue el filtro de edad (botón del esquema)',
-    noticeMissing:
-      'Este proyecto exige el aviso informativo al inicio (use el botón Aviso informativo del esquema)',
+      'Hay preguntas sensibles: agregue el aviso informativo (botón del esquema)',
+    ageScreenMissing: 'El proyecto exige el filtro de edad: agréguelo (botón del esquema)',
+    noticeMissing: 'El proyecto exige el aviso informativo: agréguelo (botón del esquema)',
     mappingTitle: 'Datos de la versión {{version}}',
-    mappingHelp:
-      'Las entrevistas ya recolectadas conservan su versión. Elija cómo se alinean sus datos con la nueva en las exportaciones combinadas.',
+    mappingHelp: 'Cómo se alinean los datos ya recogidos con la nueva versión al exportar juntos.',
     kind: {
       removed: 'ya no existe',
       type: 'tiene otro tipo de respuesta',
@@ -1125,20 +1091,18 @@ export const designerEs: typeof designerEn = {
     newCode: 'Código nuevo',
     newCodeFor: 'Código nuevo para {{code}}',
     discard: 'Descartar estas respuestas',
-    effectDraft:
-      'El proyecto aún es un borrador: la versión {{version}} no llega a nadie hasta que se abra el trabajo de campo.',
-    effectOpenNone:
-      'El trabajo de campo está abierto: las entrevistas nuevas usarán la versión {{version}}.',
+    effectDraft: 'Proyecto en borrador: la versión {{version}} se usará al abrir el campo.',
+    effectOpenNone: 'Las entrevistas nuevas usarán la versión {{version}}.',
     effectOpen_one:
-      'El trabajo de campo está abierto: las entrevistas nuevas usarán la versión {{version}}; la {{count}} entrevista en curso termina en la versión en que empezó.',
+      'Las entrevistas nuevas usarán la versión {{version}}; la {{count}} en curso sigue en la suya.',
     effectOpen_other:
-      'El trabajo de campo está abierto: las entrevistas nuevas usarán la versión {{version}}; las {{count}} entrevistas en curso terminan en la versión en que empezaron.',
+      'Las entrevistas nuevas usarán la versión {{version}}; las {{count}} en curso siguen en la suya.',
     publishVersion: 'Publicar la versión {{version}}',
     done: 'Versión {{version}} publicada.',
   },
   inField: {
     badge: 'En campo',
-    text: 'Las entrevistas nuevas reciben la versión {{version}}. Lo que cambie aquí llega al campo cuando lo publique.',
+    text: 'Versión {{version}}; sus cambios llegan al publicar.',
   },
   versions: {
     title: 'Versiones publicadas',
@@ -1159,38 +1123,33 @@ export const designerEs: typeof designerEn = {
     stillOpen_other: 'sigue en {{count}} entrevistas en curso',
     retired: 'Retirada',
     retire: 'Retirar',
-    confirmRetire:
-      '¿Retirar la versión {{version}}? Las entrevistas nuevas ya no la usarán; las hechas en ella se conservan.',
-    retireFallsBack:
-      'Es la versión actual: al retirarla, las entrevistas nuevas vuelven a usar la versión {{version}}.',
+    confirmRetire: '¿Retirar la versión {{version}}? Las entrevistas hechas en ella se conservan.',
+    retireFallsBack: 'Las entrevistas nuevas pasan a la versión {{version}}.',
     retireNewOnCurrent: 'Las entrevistas nuevas siguen usando la versión {{version}}.',
     retireNoneLeft:
-      'Es la única versión publicada: después de retirarla nadie podrá empezar este cuestionario hasta que publique otra.',
-    retireOpen_one:
-      '{{count}} entrevista empezada en esta versión sigue abierta: se termina y se envía en ella.',
-    retireOpen_other:
-      '{{count}} entrevistas empezadas en esta versión siguen abiertas: se terminan y se envían en ella.',
+      'Es la única versión: nadie podrá empezar el cuestionario hasta que publique otra.',
+    retireOpen_one: '{{count}} entrevista en curso se termina en esta versión.',
+    retireOpen_other: '{{count}} entrevistas en curso se terminan en esta versión.',
     retireDevicesMove_one:
-      '{{count}} caso descargado en una tableta tiene esta versión y no se ha empezado: pasará a la versión {{version}} cuando la tableta sincronice. Si se empieza antes, sin conexión, la entrevista se recibe igual en esta versión.',
+      '{{count}} caso sin empezar en una tableta pasa a la versión {{version}} al sincronizar; si se empieza antes, se recibe en esta.',
     retireDevicesMove_other:
-      '{{count}} casos descargados en tabletas tienen esta versión y no se han empezado: pasarán a la versión {{version}} cuando cada tableta sincronice. Los que se empiecen antes, sin conexión, se reciben igual en esta versión.',
+      '{{count}} casos sin empezar en tabletas pasan a la versión {{version}} al sincronizar; si se empiezan antes, se reciben en esta.',
     retireDevicesStay_one:
-      '{{count}} caso descargado en una tableta tiene esta versión y no se ha empezado: se queda con ella, y lo que se empiece en él se recibe igual. Para que no se haga, libere el caso (en Casos) o publique otra versión (pasará a ella al sincronizar).',
+      '{{count}} caso sin empezar en una tableta se queda con esta versión y se recibe si se hace. Para evitarlo, libérelo en Casos o publique otra versión.',
     retireDevicesStay_other:
-      '{{count}} casos descargados en tabletas tienen esta versión y no se han empezado: se quedan con ella, y lo que se empiece en ellos se recibe igual. Para que no se hagan, libere esos casos (en Casos) o publique otra versión (pasarán a ella al sincronizar).',
+      '{{count}} casos sin empezar en tabletas se quedan con esta versión y se reciben si se hacen. Para evitarlo, libérelos en Casos o publique otra versión.',
     download: 'Descargar JSON',
     duplicate: 'Duplicar como cuestionario nuevo…',
     duplicateName: '{{name}} (copia de v{{version}})',
     duplicateTitle: '¿Duplicar la versión {{version}}?',
     confirmDuplicate:
-      'Se crea «{{copy}}», un cuestionario nuevo en borrador con el contenido de la versión {{version}}. Este cuestionario no cambia.',
+      'Se crea «{{copy}}», un borrador con el contenido de la versión {{version}}. Este no cambia.',
     restore: 'Restaurar el borrador desde esta versión…',
     restoreTitle: '¿Restaurar el borrador desde la versión {{version}}?',
     confirmRestore:
-      'El borrador pasa a ser igual a la versión {{version}}: los cambios aún sin publicar se reemplazan. Puede volver atrás con Deshacer mientras no recargue la página; las versiones publicadas no cambian.',
+      'Los cambios sin publicar se reemplazan por la versión {{version}}. Deshacer lo revierte mientras no recargue.',
     restoreConfirm: 'Restaurar el borrador',
-    restored:
-      'El borrador es ahora igual a la versión {{version}}. Use Deshacer para volver atrás.',
+    restored: 'Borrador restaurado desde la versión {{version}}. Deshacer lo revierte.',
     actions: 'Acciones de la versión {{version}}',
   },
 };

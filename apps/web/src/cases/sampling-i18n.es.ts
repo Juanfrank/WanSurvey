@@ -5,8 +5,7 @@ export const samplingEs: typeof samplingEn = {
   tips: tipsEs,
   tip: { label: 'Ayuda: {{term}}', standard: 'Estándar sugerido:' },
   tab: 'Selector muestral',
-  intro:
-    'Defina cómo se obtiene la muestra y cómo se generan los casos para las entrevistas, en tres capas. Nada se convierte en caso hasta que se selecciona la muestra.',
+  intro: 'Nada se convierte en caso hasta seleccionar la muestra.',
   layer1: '1 · Fuente de las unidades',
   layer1Help: '¿De dónde salen las personas, hogares, empresas u otras unidades?',
   layer2: '2 · Diseño de selección',
@@ -36,8 +35,8 @@ export const samplingEs: typeof samplingEn = {
   },
   sourceHints: {
     frame: 'Una lista completa de las unidades (un archivo).',
-    registry: 'Una copia de un registro (un archivo exportado de él); anote de dónde proviene.',
-    field: 'Las unidades se encuentran en campo (intercepción, tiempo y lugar); no hay lista.',
+    registry: 'Una copia exportada de un registro; anote su procedencia.',
+    field: 'Unidades halladas en campo; sin lista.',
     combined: 'Varias listas, o una lista que cubre solo parte de la población.',
   },
   unit: 'Qué es una unidad',
@@ -48,8 +47,7 @@ export const samplingEs: typeof samplingEn = {
   frameAvailable: '¿Existe un marco muestral (una lista de las unidades)?',
   yes: 'Sí',
   no: 'No',
-  decision1:
-    'Son dos hechos distintos: una población puede tener tamaño conocido y no tener lista, o una lista cuyo tamaño no es el de la población.',
+  decision1: 'Conocer el tamaño y tener una lista son cosas distintas.',
   frame: 'El marco',
   frameUnits_one: '{{count}} unidad',
   frameUnits_other: '{{count}} unidades',
@@ -59,9 +57,8 @@ export const samplingEs: typeof samplingEn = {
   loadFrame_other: 'Cargar {{count}} unidades al marco',
   frameLoaded:
     'Marco: {{created}} unidades agregadas, {{updated}} actualizadas, {{skipped}} omitidas.',
-  loadFrameHelp: 'Este botón carga las unidades al marco muestral; todavía no crea casos.',
-  frameNext:
-    'Siguiente paso: elija el diseño de selección y seleccione la muestra. Los casos se crean con las unidades seleccionadas.',
+  loadFrameHelp: 'Carga las unidades al marco; aún no crea casos.',
+  frameNext: 'Siguiente: elija el diseño y seleccione la muestra.',
   toDesign: 'Seguir con el diseño',
   addedCases_one: 'La muestra ya está seleccionada: {{count}} unidad elegible pasó a ser caso.',
   addedCases_other:
@@ -79,11 +76,9 @@ export const samplingEs: typeof samplingEn = {
     census: 'Todas las unidades de la lista',
   },
   familyHints: {
-    probability:
-      'Cada unidad tiene una probabilidad conocida de selección; los márgenes de error se derivan del diseño.',
-    nonprobability:
-      'Las unidades se eligen sin probabilidades conocidas; no hay margen de error garantizado por el diseño.',
-    special: 'Selección adaptativa, por tiempo y lugar u otros métodos; registre el método.',
+    probability: 'Probabilidad de selección conocida; margen de error por diseño.',
+    nonprobability: 'Sin probabilidades conocidas ni margen de error por diseño.',
+    special: 'Adaptativo, tiempo y lugar u otros; registre el método.',
     census: 'Toda la lista (elegible) se convierte en casos.',
   },
   methods: {
@@ -132,11 +127,9 @@ export const samplingEs: typeof samplingEn = {
   perCluster: 'Unidades por conglomerado (0 = todas)',
   methodDescription: 'Cómo se aplica',
   quotas: 'Cuotas de control',
-  quotasHelpProb:
-    'Aquí las cuotas vigilan la muestra; no cambian las probabilidades. No sustituya unidades para llenarlas.',
+  quotasHelpProb: 'Aquí vigilan la muestra; no sustituya unidades para llenarlas.',
   unnamedSource: 'Fuente sin nombre',
-  censusSize:
-    'Un censo toma todas las unidades elegibles del marco: no hay tamaño que calcular ni reservas. La tasa de respuesta de abajo da las entrevistas completas esperadas.',
+  censusSize: 'Un censo toma todo el marco elegible: sin tamaño que calcular ni reservas.',
   quotasHelpNonProb: 'Aquí las cuotas son la forma de seleccionar: celdas y metas.',
   quotaName: 'Celda',
   quotaWhen: 'Condición',
@@ -175,7 +168,7 @@ export const samplingEs: typeof samplingEn = {
   eligibilityHelp: 'Una condición sobre los campos del marco, p. ej. case.age >= 18. Vacío: todos.',
   cross: {
     title: 'Verificaciones cruzadas entre casos',
-    help: 'Una unidad no es elegible si la misma persona (todos los campos elegidos iguales) tuvo uno de esos resultados en los últimos días. Se revisa al cargar o seleccionar la muestra; los campos personales se comparan mediante huellas cifradas, nunca en claro.',
+    help: 'No elegible si la misma persona tuvo uno de esos resultados en los últimos días. Los datos personales se comparan cifrados.',
     fields: 'Regla {{n}}: es la misma persona si coinciden',
     contact: { phone: 'Teléfono', email: 'Correo' },
     within: 'Regla {{n}}: en los últimos (días)',
@@ -197,8 +190,7 @@ export const samplingEs: typeof samplingEn = {
   stratum: 'Estrato',
   units: 'Unidades',
   substitution: 'Reglas de sustitución',
-  substitutionHelp:
-    'Una unidad que rechaza nunca se borra ni se reemplaza en silencio: el sustituto es un caso nuevo, vinculado a ella, según la regla fijada aquí.',
+  substitutionHelp: 'El sustituto es un caso nuevo vinculado al original; nada se borra.',
   allowSubstitution: 'Permitir sustitutos',
   rule: 'Regla',
   rules: { sameStratum: 'Siguiente reserva del mismo estrato', nextReserve: 'Siguiente reserva' },
@@ -219,8 +211,7 @@ export const samplingEs: typeof samplingEn = {
     population_unknown: 'Tamaño de la población desconocido: sin corrección por población finita.',
     census_no_sampling_error:
       'Un censo no tiene error muestral: los resultados dependen de la cobertura y la respuesta.',
-    no_margin_of_error:
-      'Diseño no probabilístico: no presente un margen de error convencional; los resultados describen la muestra o requieren un modelo.',
+    no_margin_of_error: 'Diseño no probabilístico: no presente un margen de error convencional.',
     margin_by_design:
       'Los márgenes de error se derivan del diseño ({{required}} entrevistas, {{selected}} unidades).',
     quotas_as_control: 'Aquí las cuotas son un control, no la selección.',
@@ -229,9 +220,8 @@ export const samplingEs: typeof samplingEn = {
       'Los sustitutos pueden sesgar una muestra probabilística; quedan registrados en ambos casos.',
     substitution_recorded: 'Los sustitutos quedan registrados en ambos casos.',
     response_optimistic:
-      'Una respuesta esperada del {{rate}} % rara vez se alcanza en campo: use la tasa de olas anteriores o de encuestas similares.',
-    no_reserves:
-      'Sin reservas: si hay rechazos o unidades no localizadas no habrá nada que liberar. Dimensiónelas con las tasas de olas anteriores.',
+      'Una respuesta del {{rate}} % rara vez se alcanza: use la de olas o encuestas anteriores.',
+    no_reserves: 'Sin reservas: ante rechazos no habrá nada que liberar.',
   },
   save: 'Guardar el plan',
   saved: 'Plan guardado.',
@@ -251,7 +241,7 @@ export const samplingEs: typeof samplingEn = {
   },
   select: 'Seleccionar la muestra y crear los casos…',
   confirmSelect:
-    '¿Seleccionar la muestra ahora? La selección se conserva tal cual: después no se borran ni se reemplazan unidades, y el marco y el diseño ya no pueden cambiar.',
+    '¿Seleccionar la muestra ahora? Después no se borran ni reemplazan unidades, y el marco y el diseño quedan fijos.',
   selectedOn: 'Seleccionada el {{date}} (semilla {{seed}}).',
   roleOne: {
     main: 'Principal',
@@ -272,13 +262,11 @@ export const samplingEs: typeof samplingEn = {
   changeList: 'Cambiar la lista',
   mode: {
     add: 'Añadir',
-    addHelp:
-      'Selecciona más unidades entre las que nunca fueron elegidas, con el mismo diseño, y las agrega como casos nuevos; los casos que ya están en la muestra se conservan.',
+    addHelp: 'Agrega unidades nunca elegidas, con el mismo diseño; lo ya seleccionado se conserva.',
     replace: 'Reemplazar la lista',
     replaceHelp:
-      'Retira los casos que nadie ha trabajado (sin llamada, sin entrevista, que no estén en un dispositivo) y trae un lote nuevo en su lugar; lo trabajado se conserva.',
-    substituteHelp:
-      'Para sustituir un caso al que no se puede llegar, use Sustituir en ese caso, cuando el plan lo permita.',
+      'Retira los casos sin trabajar (sin llamada, entrevista ni dispositivo) y trae un lote nuevo.',
+    substituteHelp: 'Para un caso inalcanzable, use Sustituir en ese caso.',
   },
   replaceGo: 'Reemplazar la lista',
   replaceDone: 'Se retiraron {{withdrawn}} casos y se agregaron {{added}}.',
@@ -287,7 +275,7 @@ export const samplingEs: typeof samplingEn = {
   batchUseSuggested: 'Usar el tamaño que dan: {{count}}',
   batch: 'Agregar un lote',
   batchHelp:
-    'Selecciona más unidades entre las que nunca fueron elegidas, con el mismo diseño, y las agrega como casos nuevos; los casos que ya están en la muestra se conservan. Las probabilidades se recalculan por estrato.',
+    'Agrega unidades nunca elegidas, con el mismo diseño; las probabilidades se recalculan por estrato.',
   batchCount: 'Unidades a agregar',
   batchAdd: 'Agregar el lote',
   batchDone_one: 'Se agregó {{count}} caso.',
@@ -302,8 +290,7 @@ export const samplingEs: typeof samplingEn = {
   releaseDone_one: 'Se liberó {{count}} reserva.',
   releaseDone_other: 'Se liberaron {{count}} reservas.',
   fieldCases: 'Casos captados en campo',
-  fieldHelp:
-    'Casos numerados para unidades encontradas en campo (sin marco), opcionalmente para un lugar y horario.',
+  fieldHelp: 'Casos numerados para unidades halladas en campo, con lugar y horario opcional.',
   fieldCount: 'Cuántos',
   fieldPrefix: 'Prefijo del id',
   fieldCell: 'Lugar y horario (opcional)',

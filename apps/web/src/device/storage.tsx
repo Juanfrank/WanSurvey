@@ -33,7 +33,7 @@ export async function readyToDownload(
   if (await keepStorage()) return true;
   return confirm({
     title: t('device.storage.confirmTitle'),
-    message: `${t('device.storage.unprotected')}\n\n${t('device.storage.whatToDo')}`,
+    message: `${t('device.storage.unprotected')} ${t('device.storage.whatToDo')}`,
     confirmLabel: t('device.storage.downloadAnyway'),
   });
 }
@@ -75,8 +75,9 @@ export function StorageNotice({
       <h2 id="device-storage" className="font-semibold">
         {t('device.storage.title')}
       </h2>
-      <p>{t('device.storage.unprotected')}</p>
-      <p>{t('device.storage.whatToDo')}</p>
+      <p>
+        {t('device.storage.unprotected')} {t('device.storage.whatToDo')}
+      </p>
       {usage ? <p className="text-xs">{usage}</p> : null}
       <div>
         <button type="button" className={smallBtn} onClick={onProtect}>

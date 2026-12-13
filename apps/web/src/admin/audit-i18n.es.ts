@@ -157,8 +157,7 @@ export const auditLogEs: typeof auditLogEn = {
   project: 'Proyecto',
   anyProject: 'Cualquier proyecto',
   caseRef: 'Caso',
-  caseRefHint:
-    'Su código (p. ej., HH0004) o id. Los códigos pueden repetirse entre proyectos: elija también el proyecto.',
+  caseRefHint: 'Código (p. ej., HH0004) o id; elija también el proyecto.',
   apply: 'Buscar',
   viewDetails: 'Ver detalles',
   viewDetailsOf: 'Ver detalles: {{action}} por {{who}}',

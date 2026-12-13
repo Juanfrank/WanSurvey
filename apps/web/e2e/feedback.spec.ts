@@ -116,7 +116,7 @@ test('a face link records the answer; slips print; results count every channel',
   await page.getByRole('button', { name: 'Back to questionnaires' }).click();
   await (await actions()).getByRole('menuitem', { name: 'Delete…' }).click();
   await acceptConfirm(page);
-  await expect(page.getByText('It already has answers: switch it off instead')).toBeVisible();
+  await expect(page.getByText('It already has answers: switch it off to keep them')).toBeVisible();
   await (await actions()).getByRole('menuitem', { name: 'Switch off' }).click();
   await expect(row).toContainText('Switched off');
 });

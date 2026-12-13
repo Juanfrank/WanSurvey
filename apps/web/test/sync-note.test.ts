@@ -12,30 +12,30 @@ describe('what a sync did, said as it happened', () => {
   it('after an interview sent online: nothing to send, and its case left the device', () => {
     // It used to read "0 interviews sent, 1 cases returned".
     expect(say(0, 1)).toBe(
-      'Synced: nothing was waiting to be sent. 1 finished case was removed from this device: it is saved on the server and needs nothing more here.',
+      'Synced. 1 finished case left this device.',
     );
   });
 
   it('counts interviews and cases in the singular and the plural, in Spanish too', async () => {
     expect(say(1, 0)).toBe('Synced: 1 interview sent.');
-    expect(say(3, 3)).toMatch(/^Synced: 3 interviews sent\. 3 finished cases were removed/);
+    expect(say(3, 3)).toBe('Synced: 3 interviews sent. 3 finished cases left this device.');
     await i18next.changeLanguage('es');
     expect(say(1, 1)).toBe(
-      'Sincronizado: se envió 1 entrevista. 1 caso terminado se quitó de este dispositivo: ya está guardado en el servidor y no necesita nada más aquí.',
+      'Sincronizado: 1 entrevista enviada. 1 caso terminado salió de este dispositivo.',
     );
-    expect(say(2, 0)).toBe('Sincronizado: se enviaron 2 entrevistas.');
-    expect(say(0, 0)).toBe('Sincronizado: no quedaba nada por enviar.');
+    expect(say(2, 0)).toBe('Sincronizado: 2 entrevistas enviadas.');
+    expect(say(0, 0)).toBe('Sincronizado.');
   });
 
   it('says which cases moved to the version in use of the questionnaire', async () => {
     const moved = (updated: number) =>
       noteText(i18next.t, syncNote({ submitted: 0, checkedIn: 0, updated, updatedTo: 3 }));
     expect(moved(2)).toBe(
-      'Synced: nothing was waiting to be sent. 2 cases not started moved to version 3 of the questionnaire: new interviews use that version.',
+      'Synced. 2 cases moved to version 3.',
     );
     await i18next.changeLanguage('es');
     expect(moved(1)).toBe(
-      'Sincronizado: no quedaba nada por enviar. 1 caso sin empezar pasó a la versión 3 del cuestionario: las entrevistas nuevas usan esa versión.',
+      'Sincronizado. 1 caso pasó a la versión 3.',
     );
   });
 

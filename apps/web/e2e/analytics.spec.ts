@@ -256,9 +256,7 @@ test('exports are built by the worker and download with the expected header', as
   // A CSV with its codebook, both in a ZIP.
   await newExport.click();
   await form.getByLabel('Format').selectOption('csv');
-  await form
-    .getByLabel('Add the codebook (variables and coded values, as CSV) in a ZIP with the data')
-    .check();
+  await form.getByLabel('Add the codebook (CSV) in a ZIP').check();
   await form.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(list.locator('tr[data-status="done"]')).toHaveCount(4, { timeout: 30_000 });
   const zipped = list.locator('tr', { hasText: 'codebook (ZIP)' });

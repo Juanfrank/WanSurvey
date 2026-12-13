@@ -8,8 +8,7 @@ export const samplingEn = {
   tips: tipsEn,
   tip: { label: 'About: {{term}}', standard: 'Suggested standard:' },
   tab: 'Sampling selector',
-  intro:
-    'Decide how the sample is obtained and how the cases for the interviews are made, in three layers. Nothing becomes a case until the sample is selected.',
+  intro: 'Nothing becomes a case until the sample is selected.',
   layer1: '1 · Source of the units',
   layer1Help: 'Where do the people, households, companies or other units come from?',
   layer2: '2 · Selection design',
@@ -38,8 +37,8 @@ export const samplingEn = {
   },
   sourceHints: {
     frame: 'A complete list of the units (a file).',
-    registry: 'A copy of a register (a file exported from it); record where it comes from.',
-    field: 'Units are found in the field (intercepts, time and place); there is no list.',
+    registry: 'An exported copy of a register; record its source.',
+    field: 'Units found in the field; no list.',
     combined: 'Several lists, or a list that covers only part of the population.',
   },
   unit: 'What a unit is',
@@ -50,8 +49,7 @@ export const samplingEn = {
   frameAvailable: 'Is there a sampling frame (a list of the units)?',
   yes: 'Yes',
   no: 'No',
-  decision1:
-    'They are two separate facts: a population can have a known size and no list, or a list whose size is not the population’s.',
+  decision1: 'Knowing the size and having a list are separate facts.',
   frame: 'The frame',
   frameUnits_one: '{{count}} unit',
   frameUnits_other: '{{count}} units',
@@ -60,10 +58,8 @@ export const samplingEn = {
   loadFrame_one: 'Load {{count}} unit into the frame',
   loadFrame_other: 'Load {{count}} units into the frame',
   frameLoaded: 'Frame: {{created}} units added, {{updated}} updated, {{skipped}} skipped.',
-  loadFrameHelp:
-    'This button loads the units into the sampling frame; it does not create cases yet.',
-  frameNext:
-    'Next step: choose the selection design and select the sample. Cases are created from the selected units.',
+  loadFrameHelp: 'Loads the units into the frame; no cases yet.',
+  frameNext: 'Next: choose the design and select the sample.',
   toDesign: 'Continue with the design',
   addedCases_one: 'The sample is already selected: {{count}} eligible unit became a case.',
   addedCases_other: 'The sample is already selected: {{count}} eligible units became cases.',
@@ -80,9 +76,8 @@ export const samplingEn = {
     census: 'Every unit of the list',
   },
   familyHints: {
-    probability:
-      'Every unit has a known chance of selection; margins of error follow from the design.',
-    nonprobability: 'Units are chosen without known chances; no margin of error by design.',
+    probability: 'Known chance of selection; margin of error by design.',
+    nonprobability: 'No known chances and no margin of error by design.',
     special: 'Adaptive, time-and-location or other designs; record the method.',
     census: 'The whole (eligible) list becomes cases.',
   },
@@ -131,11 +126,9 @@ export const samplingEn = {
   perCluster: 'Units per cluster (0 = all)',
   methodDescription: 'How it is done',
   quotas: 'Control quotas',
-  quotasHelpProb:
-    'Here quotas monitor the sample; they do not change the probabilities. Do not replace units to fill them.',
+  quotasHelpProb: 'Here they monitor the sample; do not replace units to fill them.',
   unnamedSource: 'Unnamed source',
-  censusSize:
-    'A census takes every eligible unit of the frame: there is no size to compute and no reserves. The response rate below gives the completes to expect.',
+  censusSize: 'A census takes the whole eligible frame: no size to compute, no reserves.',
   quotasHelpNonProb: 'Here quotas are how units are selected: cells and targets.',
   quotaName: 'Cell',
   quotaWhen: 'Condition',
@@ -174,7 +167,7 @@ export const samplingEn = {
   eligibilityHelp: 'A condition on the frame’s fields, e.g. case.age >= 18. Empty: everyone.',
   cross: {
     title: 'Cross-case checks',
-    help: 'A unit is not eligible when the same person (all the chosen fields equal) had one of the results in the last days. Checked when the sample is loaded or selected; personal fields are compared through keyed hashes, never in clear.',
+    help: 'Not eligible if the same person had one of those results in the last days. Personal fields are compared encrypted.',
     fields: 'Rule {{n}}: the same person when these are equal',
     contact: { phone: 'Phone', email: 'E-mail' },
     within: 'Rule {{n}}: within the last (days)',
@@ -196,8 +189,7 @@ export const samplingEn = {
   stratum: 'Stratum',
   units: 'Units',
   substitution: 'Substitution rules',
-  substitutionHelp:
-    'A unit that refuses is never deleted or replaced silently: a substitute is a new case, linked to it, by the rule set here.',
+  substitutionHelp: 'A substitute is a new case linked to the original; nothing is deleted.',
   allowSubstitution: 'Allow substitutes',
   rule: 'Rule',
   rules: { sameStratum: 'Next reserve of the same stratum', nextReserve: 'Next reserve' },
@@ -216,8 +208,7 @@ export const samplingEn = {
     population_unknown: 'Population size unknown: no finite population correction.',
     census_no_sampling_error:
       'A census has no sampling error: results depend on coverage and response.',
-    no_margin_of_error:
-      'Non-probability design: do not report a conventional margin of error; results describe the sample, or need a model.',
+    no_margin_of_error: 'Non-probability design: do not report a conventional margin of error.',
     margin_by_design:
       'Margins of error follow from the design ({{required}} completes, {{selected}} units).',
     quotas_as_control: 'Quotas are a control here, not the selection.',
@@ -226,9 +217,8 @@ export const samplingEn = {
       'Substitutes can bias a probability sample; they are recorded on both cases.',
     substitution_recorded: 'Substitutes are recorded on both cases.',
     response_optimistic:
-      'An expected response of {{rate}} % is rarely reached in the field: use the rate of earlier waves or similar surveys.',
-    no_reserves:
-      'No reserves: when units refuse or cannot be found there is nothing to release. Size them from the rates of earlier waves.',
+      'A response of {{rate}} % is rarely reached: use that of earlier waves or surveys.',
+    no_reserves: 'No reserves: nothing to release when units refuse.',
   },
   save: 'Save the plan',
   saved: 'Plan saved.',
@@ -248,7 +238,7 @@ export const samplingEn = {
   },
   select: 'Select the sample and create the cases…',
   confirmSelect:
-    'Select the sample now? The selection is kept as it is: units are not deleted or replaced afterwards, and the frame and design can no longer change.',
+    'Select the sample now? Units are not deleted or replaced afterwards, and the frame and design are fixed.',
   selectedOn: 'Selected on {{date}} (seed {{seed}}).',
   roleOne: {
     main: 'Main',
@@ -269,13 +259,10 @@ export const samplingEn = {
   changeList: 'Change the list',
   mode: {
     add: 'Add',
-    addHelp:
-      'Selects more units from those never chosen, with the same design, and adds them as new cases; the cases already in the sample stay.',
+    addHelp: 'Adds units never chosen, with the same design; what was selected stays.',
     replace: 'Replace the list',
-    replaceHelp:
-      'Withdraws the cases nobody has worked (no call, no interview, not on a device) and brings a new batch in their place; what was worked stays.',
-    substituteHelp:
-      'To substitute one case that cannot be reached, use Substitute in that case, when the plan allows it.',
+    replaceHelp: 'Withdraws unworked cases (no call, interview or device) and brings a new batch.',
+    substituteHelp: 'For a case that cannot be reached, use Substitute in that case.',
   },
   replaceGo: 'Replace the list',
   replaceDone: '{{withdrawn}} cases withdrawn, {{added}} added.',
@@ -284,7 +271,7 @@ export const samplingEn = {
   batchUseSuggested: 'Use the size they give: {{count}}',
   batch: 'Add a batch',
   batchHelp:
-    'Selects more units from those never chosen, with the same design, and adds them as new cases; the cases already in the sample stay. Probabilities are recomputed per stratum.',
+    'Adds units never chosen, with the same design; probabilities are recomputed per stratum.',
   batchCount: 'Units to add',
   batchAdd: 'Add the batch',
   batchDone_one: '{{count}} case added.',
@@ -299,8 +286,7 @@ export const samplingEn = {
   releaseDone_one: '{{count}} reserve released.',
   releaseDone_other: '{{count}} reserves released.',
   fieldCases: 'Cases captured in the field',
-  fieldHelp:
-    'Numbered cases for units found in the field (no frame), optionally for a place and time.',
+  fieldHelp: 'Numbered cases for units found in the field, with an optional place and time.',
   fieldCount: 'How many',
   fieldPrefix: 'Id prefix',
   fieldCell: 'Place and time (optional)',

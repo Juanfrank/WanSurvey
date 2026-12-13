@@ -241,17 +241,15 @@ test('a phone project from creation to open fieldwork, through its setup', async
 
   // 8. Every required step is done: fieldwork opens.
   await expect(heading(page, 'Open fieldwork')).toBeFocused();
-  await expect(page.getByText('Every required step is done: fieldwork can open.')).toBeVisible();
+  await expect(page.getByText('Every required step is done.')).toBeVisible();
   await shot(page, 'setup-open');
   await page.getByRole('button', { name: 'Open fieldwork', exact: true }).click();
   // Asked first: what starts, and what stays as it is.
   const opening = page.getByRole('dialog', { name: /^Open fieldwork of / });
   await expect(opening).toContainText('the call queue serves cases to interviewers');
-  await expect(opening).toContainText('the setup no longer changes them');
+  await expect(opening).toContainText('These stay fixed');
   await opening.getByRole('button', { name: 'Open fieldwork', exact: true }).click();
-  await expect(page.getByTestId('setup-opened')).toHaveText(
-    'Fieldwork is open: the project is active.',
-  );
+  await expect(page.getByTestId('setup-opened')).toHaveText('Fieldwork is open.');
   await expect(
     page
       .getByTestId('setup-next-steps')

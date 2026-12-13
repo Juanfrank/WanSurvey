@@ -364,7 +364,7 @@ test('an interview open in another browser is continued there on request, nothin
     await second.goto(url);
     const held = second.getByTestId('held-elsewhere');
     await expect(held).toContainText('This interview is open on another device');
-    await expect(held).toContainText('The last change from there arrived');
+    await expect(held).toContainText('Last change from there:');
     await expect(second.getByTestId('runner')).toHaveCount(0);
     await expectAccessible(second);
     await shot(second, 'v2-interview-held-elsewhere', { fullPage: false });

@@ -85,8 +85,7 @@ export const messagesEs: typeof messagesEn = {
     reserved_name: '{{name}} es una palabra reservada',
     duplicate_variable: 'La variable {{name}} está definida dos veces',
     duplicate_id: 'El id {{name}} se usa dos veces',
-    pipe_may_be_empty:
-      'El texto muestra {{pipe}}, que puede venir vacío en algunos casos; añada un texto alternativo con | default:"…"',
+    pipe_may_be_empty: '{{pipe}} puede venir vacío: añada | default:"…"',
     random_ordinal: '{{name}} desordena los puntos de una escala ordenada',
     dk_on_consent: '{{name}} ofrece «No sabe», que no es una respuesta válida a un consentimiento',
     dk_on_contact:
