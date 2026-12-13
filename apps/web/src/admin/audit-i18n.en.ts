@@ -93,7 +93,7 @@ export const auditLogEn = {
       subject_exported: 'Exported a person’s data',
       anonymised: 'Anonymised a case',
       claimed: 'Took a case from the pool',
-      released: 'Returned a case to the pool',
+      released: 'Released a case to the pool',
       checkout_released: 'Freed a case held by a device',
     },
     device: {

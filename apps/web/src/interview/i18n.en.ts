@@ -43,7 +43,7 @@ export const interviewEn = {
       'It goes on from what last reached the server. The other copy stops saving: what is answered there from now on, or was not sent from there yet, will not arrive. If something was answered there without a connection, send it from that device first.',
     refused: {
       CHECKED_OUT_ELSEWHERE:
-        'The case is downloaded to that device. To go on here, send what is pending from there and give the case back (My device), or ask your supervisor to free it from the device.',
+        'The case is downloaded to that device. To go on here, send what is pending from there and remove the case from that device (My device), or ask your supervisor to free it from the device.',
       PROJECT_CLOSED: 'The project is closed: this interview can only be sent from that device.',
     },
   },

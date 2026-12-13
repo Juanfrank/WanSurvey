@@ -167,7 +167,7 @@ export const messagesEs: typeof messagesEn = {
       'Cierre las otras pestañas de WanSurvey en este dispositivo e intente de nuevo.',
     UNSENT_ON_DEVICE: 'Hay entrevistas de este dispositivo sin enviar. Sincronice primero.',
     CASES_NOT_RETURNED:
-      'Algunos casos de este dispositivo no se pudieron devolver; se quedan aquí. Consulte a su supervisor.',
+      'Algunos casos no se pudieron quitar de este dispositivo; se quedan aquí. Consulte a su supervisor.',
     CASE_NOT_ON_DEVICE: 'Este caso no está en este dispositivo.',
     VERSION_NOT_ON_DEVICE: 'El cuestionario no está en este dispositivo.',
     CASE_NOT_READY: 'La visita sin entrevista solo se registra en un caso no iniciado aquí.',
@@ -250,7 +250,7 @@ export const messagesEs: typeof messagesEn = {
     ALREADY_TAKEN: 'Otra persona acaba de tomar este caso.',
     DUPLICATE: 'Otra persona acaba de crear esto; recarga para verlo.',
     NOT_POOL: 'Los casos de este proyecto los reparte un supervisor.',
-    NOT_RELEASABLE: 'Solo se pueden devolver casos que aún no se han empezado.',
+    NOT_RELEASABLE: 'Solo se pueden liberar casos que aún no se han empezado.',
     NOT_FOUND: 'No se encontró: puede que no exista o que se haya borrado.',
     CHOOSE_QUESTIONNAIRE: 'Primero elija un cuestionario.',
     NO_OPEN_LINK: 'No hay un enlace abierto activo.',

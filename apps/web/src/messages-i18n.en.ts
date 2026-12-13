@@ -167,7 +167,7 @@ export const messagesEn = {
     STORAGE_BLOCKED: 'Close the other WanSurvey tabs on this device, then try again.',
     UNSENT_ON_DEVICE: 'Some interviews on this device are not sent yet. Sync first.',
     CASES_NOT_RETURNED:
-      'Some cases on this device could not be given back; they stay here. Ask your supervisor.',
+      'Some cases could not be removed from this device; they stay here. Ask your supervisor.',
     CASE_NOT_ON_DEVICE: 'This case is not on this device.',
     VERSION_NOT_ON_DEVICE: 'The questionnaire is not on this device.',
     CASE_NOT_READY: 'A visit without an interview is recorded only on a case not started here.',
@@ -247,7 +247,7 @@ export const messagesEn = {
     ALREADY_TAKEN: 'Someone else has just taken this case.',
     DUPLICATE: 'Someone else has just created this; reload to see it.',
     NOT_POOL: 'Cases of this project are handed out by a supervisor.',
-    NOT_RELEASABLE: 'Only cases not yet started can be given back.',
+    NOT_RELEASABLE: 'Only cases not yet started can be released.',
     NOT_FOUND: 'It could not be found: it may not exist, or it may have been deleted.',
     CHOOSE_QUESTIONNAIRE: 'Choose a questionnaire first.',
     NO_OPEN_LINK: 'There is no active open link.',

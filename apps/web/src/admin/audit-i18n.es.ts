@@ -92,7 +92,7 @@ export const auditLogEs: typeof auditLogEn = {
       subject_exported: 'Exportó los datos de una persona',
       anonymised: 'Anonimizó un caso',
       claimed: 'Tomó un caso de los disponibles',
-      released: 'Devolvió un caso a los disponibles',
+      released: 'Liberó un caso (vuelve a los disponibles)',
       checkout_released: 'Liberó un caso retenido por un dispositivo',
     },
     device: {

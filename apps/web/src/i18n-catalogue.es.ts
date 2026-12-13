@@ -45,7 +45,7 @@ export const catalogueEs: Catalogue = {
         'El navegador bloqueó las notificaciones de este sitio; permítalas en su configuración.',
       test: 'Enviar una prueba',
       categories: {
-        callbacks: 'Llamadas por devolver pronto',
+        callbacks: 'Rellamadas próximas',
         assignments: 'Casos nuevos que me asignan',
         returned: 'Una entrevista mía fue devuelta',
         exports: 'Mi exportación está lista',

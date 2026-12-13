@@ -480,7 +480,7 @@ instead of a form card above the list or a form at the bottom of the page. `wide
   `footer`, the main one last (on the right).
 - **`stackFooter`** puts the footer's buttons one under the other at the whole width on a phone,
   the main one (the last) on top: for a confirmation whose buttons have long names or are more
-  than two (_Devolver, borrar y cerrar sesión_). Without it they stay side by side, on the right.
+  than two (_Quitarlos del dispositivo y cerrar sesión_). Without it they stay side by side, on the right.
   Only the drawing is reversed (`flex-col-reverse`): Tab and a screen reader go through them in
   the footer's order, _Cancelar_ first and the main action last, the same at every width.
 - **In development, `Dialog` warns** (`console.warn`) when it has no `footer` and its body ends

@@ -97,7 +97,7 @@ export const catiEs: typeof catiEn = {
     minutes_one: '{{n}} min',
     minutes_other: '{{n}} min',
   },
-  skip: 'Devolver sin llamar',
+  skip: 'Liberar sin llamar',
   saved: 'Guardado: {{outcome}}.',
   savedRetry: 'Guardado: {{outcome}}. Próximo intento después de las {{time}}.',
   savedFinal: 'Guardado: {{outcome}}. El caso terminó ({{disposition}}).',
