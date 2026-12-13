@@ -13,4 +13,6 @@ export interface Project {
   timezone?: string;
   /** When the logo last changed; null: no logo. */
   logoUpdatedAt?: string | null;
+  /** When it was closed (or archived without being closed first); null while open. */
+  closedAt?: string | null;
 }

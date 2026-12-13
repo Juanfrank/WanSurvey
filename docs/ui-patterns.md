@@ -249,6 +249,18 @@ and their "More" are 44 px high.
   `children` for wide screens. The spacer still keeps the bar's height (plus the safe area) free
   under the list.
 
+## The project's state on every tab
+
+Under a project's title, on every tab, one line says its state (`ProjectStateBar`,
+`analysis/ProjectStateBar.tsx`): a badge (Draft, In the field, Closed, Archived), what it means
+in a sentence ("Closed on 13/12/26: no more interviews are done; the data stay available…") and,
+for whoever runs the project, a link to where it changes (Settings → Project status, where each
+move asks first). A draft's next step is the setup banner under it: the steps left, or "All
+set: fieldwork still has to be opened" with a link to the Open step. The dashboard follows the
+state: "Live fieldwork" with its "Live" badge only while fieldwork is open, a preview title in a
+draft and "Fieldwork ended" after it; only open fieldwork is measured against its pace, so a
+draft or a closed project has no late quota cells and no pace risks.
+
 ## Grids of cards: the dashboard
 
 A grid of cards (the project's live dashboard) never makes the page wider than the screen:

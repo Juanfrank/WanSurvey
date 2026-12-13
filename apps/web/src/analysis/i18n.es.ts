@@ -34,6 +34,8 @@ export const analysisEs: typeof analysisEn = {
   modes: { CATI: 'Teléfono', CAPI: 'Presencial', CAWI: 'Web', PAPI: 'Papel' },
   live: {
     title: 'Campo en vivo',
+    titleDraft: 'Vista previa del tablero: el trabajo de campo aún no está abierto',
+    titleEnded: 'Campo terminado',
     connected: 'En vivo',
     reconnecting: 'Reconectando…',
     updated: 'Actualizado {{time}}',
@@ -186,6 +188,31 @@ export const analysisEs: typeof analysisEn = {
       'Esta noche vence el plazo de {{count}} casos, y de más en las noches siguientes.',
     tonightNone: 'Esta noche no vence el plazo de ningún caso.',
     change: 'Ajustes del proyecto → Privacidad',
+  },
+  state: {
+    name: {
+      draft: 'Borrador',
+      active: 'En campo',
+      closed: 'Cerrado',
+      archived: 'Archivado',
+    },
+    meaning: {
+      draft: 'El trabajo de campo aún no está abierto: nadie puede hacer entrevistas todavía.',
+      active: 'El trabajo de campo está abierto: se están haciendo entrevistas.',
+      closed:
+        'El trabajo de campo terminó: ya no se hacen entrevistas; los datos siguen disponibles para analizar y exportar.',
+      archived:
+        'El trabajo de campo terminó y el proyecto salió del menú; los datos siguen disponibles.',
+    },
+    meaningOn: {
+      closed:
+        'Cerrado el {{date}}: ya no se hacen entrevistas; los datos siguen disponibles para analizar y exportar.',
+      archived: 'Cerrado el {{date}} y archivado: salió del menú; los datos siguen disponibles.',
+    },
+    action: {
+      closed: 'Reabrir o archivar',
+      archived: 'Sacar del archivo',
+    },
   },
   lifecycle: {
     title: 'Estado del proyecto',

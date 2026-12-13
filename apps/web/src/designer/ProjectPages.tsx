@@ -47,6 +47,7 @@ import { dateTime, locale } from '../format.js';
 import { DeviceStatusLink } from '../device/status.js';
 import { useMedia } from '../routes/SideDrawer.js';
 import { SetupBanner } from '../wizard/hooks.js';
+import { ProjectStateBar } from '../analysis/ProjectStateBar.js';
 import { useConfirm } from '../ui/confirm.js';
 
 export interface QuestionnaireRow {
@@ -1435,7 +1436,9 @@ export function ProjectPage() {
         actions={canDevice && !deviceInTabs ? <DeviceStatusLink projectId={projectId} /> : null}
         phoneActions={canDevice ? <DeviceStatusLink projectId={projectId} icon /> : null}
       />
-      {/* A draft not ready for fieldwork: how many setup steps are left (ADR 0003). */}
+      {/* The project's state on every tab; a draft's setup steps left, or that fieldwork still
+          has to be opened (ADR 0003). */}
+      {project.data ? <ProjectStateBar project={project.data} manage={canSettings} /> : null}
       {project.data && canSettings ? (
         <SetupBanner projectId={projectId} status={project.data.status} />
       ) : null}
@@ -1473,6 +1476,7 @@ export function ProjectPage() {
             {current === 'overview' ? (
               <ProjectOverview
                 projectId={projectId}
+                status={project.data?.status}
                 goals={canMetrics}
                 onGoals={
                   canGoals || canSettings
@@ -1583,10 +1587,13 @@ export function ProjectPage() {
  */
 function ProjectOverview({
   projectId,
+  status,
   goals,
   onGoals,
 }: {
   projectId: string;
+  /** The project's status: the dashboard measures only open fieldwork against its pace. */
+  status?: string;
   /** Whether the goals can be read (metrics). */
   goals: boolean;
   onGoals?: () => void;
@@ -1597,7 +1604,7 @@ function ProjectOverview({
   return (
     <div className="flex flex-col gap-6" data-testid="project-overview">
       <RetentionNotice projectId={projectId} />
-      <DashboardTab projectId={projectId} onGoals={goals ? onGoals : undefined} />
+      <DashboardTab projectId={projectId} status={status} onGoals={goals ? onGoals : undefined} />
       {goals && !teamGoals ? (
         <div className="flex flex-col gap-2">
           <GoalsSection projectId={projectId} />

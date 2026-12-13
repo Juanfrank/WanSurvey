@@ -158,6 +158,8 @@ export const wizardEn = {
     text_one: 'Setup: {{count}} step left before fieldwork opens.',
     text_other: 'Setup: {{count}} steps left before fieldwork opens.',
     link: 'Continue the setup',
+    ready: 'All set: fieldwork still has to be opened. Until then nobody can interview.',
+    open: 'Go to open fieldwork',
   },
   activate: {
     missing: 'Setup steps not done yet:',
