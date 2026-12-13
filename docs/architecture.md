@@ -197,6 +197,7 @@ mail provider ─▶ POST /webhooks/mail (secret) ─▶ delivered / bounced ─
 - Tables: `email_templates`, `waves`, `invitations`, `suppressions`, `open_links` (all under row-level security). Respondent links and webhooks find their organisation through security-definer functions that return only an id and a tenant.
 - The respondent page (`apps/web/src/respondent/`) is outside the staff application: no sign-in, the questionnaire's language, pages on wide screens and one question per page on phones. Changes are kept in IndexedDB and sent after each page through the same numbered sync as interviewers'; navigation is recorded so the position reaches the server, and the server re-checks the path on submit.
 - The funnel per wave counts sent, delivered, opened (approximate), clicked, started, completed and bounced, plus reminders.
+- Sending cannot be called back, so the web asks first: `GET …/waves/:id/preview` gives, from the same plan the send uses, how many people the wave reaches, how many it leaves out and why (no address or number, opted out, on the do-not-contact list) and its reminders; for SMS also the segments and the cost. A links-only wave sends nothing and has no preview (400 `NOT_SENT`).
 
 ## Paper forms (slice 10)
 

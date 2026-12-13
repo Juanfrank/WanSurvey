@@ -184,6 +184,15 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
       settings: { cawi: { lawfulBasis: 'consent', senderName: 'Encuesta de hogares' } },
     });
     expect(settings.status, JSON.stringify(settings.body)).toBe(200);
+    // Before sending, the preview says whom it reaches and whom it leaves out, the same counts
+    // as the send, and queues nothing.
+    const preview = await get(pm, `/projects/${project}/waves/${wave.body.id}/preview`);
+    expect(preview.body, JSON.stringify(preview.body)).toEqual({
+      channel: 'email',
+      recipients: N,
+      skipped: { noEmail: 0, suppressed: 1, optedOut: 1 },
+      reminders: 2,
+    });
     const sent = await post(pm, `/projects/${project}/waves/${wave.body.id}/send`);
     expect(sent.body, JSON.stringify(sent.body)).toEqual({
       queued: N,

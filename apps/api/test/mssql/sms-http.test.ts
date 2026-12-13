@@ -273,8 +273,16 @@ describe.skipIf(!configured)('SQL Server: web surveys by SMS over HTTP', () => {
     expect(preview.body.skipped.suppressed).toBeGreaterThanOrEqual(1);
   });
 
-  it('keeps e-mail waves as they were, and refuses a preview for them', async () => {
+  it('keeps e-mail waves as they were: their preview counts people, with no SMS cost', async () => {
     const wave = await waveOf('email', 'Correo');
-    expect((await get(pm, `/projects/${project}/waves/${wave}/preview`)).status).toBe(400);
+    const preview = await get(pm, `/projects/${project}/waves/${wave}/preview`);
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    expect(preview.body).toMatchObject({ channel: 'email', reminders: 1 });
+    expect(preview.body).not.toHaveProperty('estimatedCost');
+    // A links-only wave sends nothing: there is nothing to preview.
+    const links = await waveOf('links', 'Enlaces');
+    expect((await get(pm, `/projects/${project}/waves/${links}/preview`)).body.code).toBe(
+      'NOT_SENT',
+    );
   });
 });
