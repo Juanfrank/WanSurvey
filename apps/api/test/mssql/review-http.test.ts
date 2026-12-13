@@ -260,9 +260,29 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
     expect(audit.map((a) => a.action)).toEqual(
       expect.arrayContaining(['interview.returned', 'interview.approved']),
     );
-    // Reopening an approved interview is for whoever runs the project: the supervisor is not
-    // offered it nor allowed it; the project manager reads the interview and reopens it.
-    expect((await sup.agent.get(`/api/v1/review/interviews/${id}`)).body.allowed).toEqual([]);
+    // Whoever approved it may take the approval back for a short while (a key pressed by
+    // mistake): an undo, not a reopening, and only theirs.
+    const justApproved = await sup.agent.get(`/api/v1/review/interviews/${id}`);
+    expect(justApproved.body.allowed).toEqual([]);
+    expect(Date.parse(justApproved.body.undoUntil)).toBeGreaterThan(Date.now());
+    expect((await reviewer.agent.get(`/api/v1/review/interviews/${id}`)).body.undoUntil).toBeNull();
+    expect(
+      (await post(reviewer, `/review/interviews/${id}/transition`, { to: 'in_review' })).status,
+    ).toBe(403);
+    await post(sup, `/review/interviews/${id}/transition`, { to: 'in_review' }).expect(200);
+    const [undone] = await rows(
+      sql`SELECT details FROM audit_log WHERE target_id = ${id} AND action = 'interview.reviewed'
+          ORDER BY at DESC, id DESC`,
+    );
+    expect(j(undone!.details)).toMatchObject({ from: 'approved', to: 'in_review', undo: true });
+    await post(sup, `/review/interviews/${id}/transition`, { to: 'approved' }).expect(200);
+    // After that, reopening an approved interview is for whoever runs the project: the
+    // supervisor is not offered it nor allowed it; the project manager reads the interview
+    // and reopens it.
+    await sql`UPDATE interviews SET reviewed_at = DATEADD(minute, -3, reviewed_at)
+              WHERE id = ${id}`.execute(t.owner);
+    const later = await sup.agent.get(`/api/v1/review/interviews/${id}`);
+    expect(later.body).toMatchObject({ allowed: [], undoUntil: null });
     const refused = await post(sup, `/review/interviews/${id}/transition`, { to: 'in_review' });
     expect(refused.status).toBe(403);
     const pm = await login(
@@ -421,6 +441,18 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
       expect(r.externalId).toContain(ext.slice(1));
     const none = await sup.agent.get(`/api/v1/projects/${project}/review/queue?q=%25`);
     expect(none.body.total).toBe(0);
+    // Rejecting has no way back: it says why, and the screen knows whether the case returns.
+    expect((await sup.agent.get(`/api/v1/review/interviews/${id}`)).body.rejectReopensCase).toBe(
+      true,
+    );
+    for (const comment of [undefined, '   ']) {
+      const bare = await post(sup, `/review/interviews/${id}/transition`, {
+        to: 'rejected',
+        ...(comment === undefined ? {} : { comment }),
+      });
+      expect(bare.status).toBe(400);
+      expect(bare.body.code).toBe('COMMENT_REQUIRED');
+    }
     await post(sup, `/review/interviews/${id}/transition`, {
       to: 'rejected',
       comment: 'Entrevista inventada',

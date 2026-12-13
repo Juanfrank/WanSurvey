@@ -92,6 +92,12 @@ const TRANSITIONS: Record<string, Partial<Record<To, Permission>>> = {
   approved: { in_review: MANAGE_PROJECT },
 };
 
+/**
+ * How long whoever approved an interview may take the approval back themselves, as an undo of
+ * a key pressed by mistake; after it, reopening is for whoever runs the project (above).
+ */
+export const UNDO_APPROVAL_MS = 2 * 60_000;
+
 /** Decisions nobody takes on an interview they conducted themselves (see `ownWork`). */
 const SELF_DECIDED: ReadonlySet<To> = new Set<To>(['approved', 'rejected']);
 
@@ -351,12 +357,29 @@ export class ReviewService implements OnModuleInit {
           ),
       comments: await this.comments(t, id),
       allowed,
+      // Whoever approved it may take that back for a short while (null: they may not).
+      undoUntil: this.undoUntil(ctx, row)?.toISOString() ?? null,
+      // Rejecting sends the case back to the field (the project's review settings), or not.
+      rejectReopensCase:
+        !!row.caseId && (await this.cases.settings(t, row.projectId)).review.rejectReopensCase,
       canCorrect:
         REVIEWABLE.includes(row.status) &&
         can(ctx.memberships, 'interviews.correct', row.projectId) &&
         this.ownWork(ctx, row) !== 'refused',
       canComment: reviewer || row.status === 'returned',
     };
+  }
+
+  /**
+   * Until when the person asking may take back their own approval of this interview (see
+   * `UNDO_APPROVAL_MS`), or null: not approved by them, too long ago, or the project closed.
+   */
+  private undoUntil(ctx: AuthContext, row: InterviewRow): Date | null {
+    if (row.status !== 'approved' || !row.reviewedAt || row.reviewedBy !== ctx.userId) return null;
+    if (isClosed(ctx, row.projectId)) return null;
+    if (!can(ctx.memberships, 'interviews.approve', row.projectId)) return null;
+    const until = new Date(new Date(row.reviewedAt).getTime() + UNDO_APPROVAL_MS);
+    return until.getTime() > Date.now() ? until : null;
   }
 
   async comments(t: ReviewTx, id: string) {
@@ -401,7 +424,10 @@ export class ReviewService implements OnModuleInit {
         code: 'BAD_TRANSITION',
         message: `An interview that is ${row.status} cannot become ${body.to}`,
       });
-    if (!can(ctx.memberships, perm, row.projectId))
+    // Whoever approved it a moment ago takes the approval back (an undo), without the
+    // permission to reopen.
+    const undo = body.to === 'in_review' && this.undoUntil(ctx, row) !== null;
+    if (!undo && !can(ctx.memberships, perm, row.projectId))
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You may not do this' });
     const own = SELF_DECIDED.has(body.to) ? this.ownWork(ctx, row) : false;
     if (own === 'refused')
@@ -416,6 +442,12 @@ export class ReviewService implements OnModuleInit {
       throw new ConflictException({
         code: 'ENTRIES_DIFFER',
         message: 'Resolve the differences between the two paper entries first',
+      });
+    // Rejecting has no way back: it is never done without saying why.
+    if (body.to === 'rejected' && !body.comment?.trim())
+      throw new BadRequestException({
+        code: 'COMMENT_REQUIRED',
+        message: 'Say why the interview is rejected',
       });
     if (body.to === 'returned') {
       if (!body.comment?.trim())
@@ -463,6 +495,7 @@ export class ReviewService implements OnModuleInit {
         externalId: row.caseId ? await t.externalIdOf(row.caseId) : null,
         // The manager decided on an interview they conducted themselves.
         ...(own === 'manager' ? { ownInterview: true } : {}),
+        ...(undo ? { undo: true } : {}),
       },
     });
     if (row.submittedAt) await this.stats.touched(t, row.tenantId, row.projectId, row.submittedAt);

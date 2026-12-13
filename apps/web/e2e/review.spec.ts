@@ -204,7 +204,7 @@ test('a reviewer returns an interview with a comment, the interviewer fixes it, 
   // The reject and correct dialogs, looked at by axe while open and cancelled.
   await sup.getByRole('button', { name: 'Reject', exact: true }).click();
   await overlaysSettled(sup, 1);
-  const reject = sup.getByRole('dialog', { name: 'Reject the interview' });
+  const reject = sup.getByRole('dialog', { name: 'Reject for good' });
   await expect(reject).toBeVisible();
   await reject.getByRole('button', { name: 'Cancel' }).click();
   await expect(reject).toBeHidden();

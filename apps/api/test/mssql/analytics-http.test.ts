@@ -207,7 +207,12 @@ describe.skipIf(!configured)(
       expect((before[0]!.interviewer_id as string).toLowerCase()).toBe(iUser.id);
       // A rejection takes it out of the completes.
       expect(
-        (await post(sup, `/review/interviews/${third}/transition`, { to: 'rejected' })).status,
+        (
+          await post(sup, `/review/interviews/${third}/transition`, {
+            to: 'rejected',
+            comment: 'Datos no confiables',
+          })
+        ).status,
       ).toBe(200);
       await jobs.drain();
       expect((await daily())[0]).toMatchObject({ completes: 2, rejected: 1 });

@@ -77,6 +77,10 @@ interface Detail {
   }[];
   comments: ReviewComment[];
   allowed: To[];
+  /** Until when this person may take back their own approval (null: they may not). */
+  undoUntil?: string | null;
+  /** Rejecting sends the case back to the field (the project's review settings). */
+  rejectReopensCase?: boolean;
   canCorrect: boolean;
   canComment: boolean;
 }
@@ -98,7 +102,9 @@ export function shownValue(v: unknown, session: InterviewSession, key: string): 
 /**
  * The review screen (R4): the interview read-only along the path it took, with time per
  * question, notes, confirmed warnings, every change and the comment threads; corrections and
- * the status changes the reviewer may make. Keys: A approve, R return.
+ * the status changes the reviewer may make. Keys (shown on the buttons, from the language so
+ * they read as the word: A approve, D "devolver" / R "return"); rejecting, which has no way back,
+ * has none. After a decision, the next interview of the queue is one click away.
  */
 export function ReviewPage() {
   const { projectId, interviewId } = useParams({
@@ -140,16 +146,39 @@ export function ReviewPage() {
   }, [d]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['review', interviewId] });
+  const keyOf: Partial<Record<To, string>> = {
+    approved: t('review.screen.keyOf.approved'),
+    returned: t('review.screen.keyOf.returned'),
+  };
+  // The next interview waiting in the queue, offered once this one is decided.
+  const decided = !!d && !['submitted', 'in_review'].includes(d.interview.status);
+  const queue = useQuery({
+    queryKey: ['review-queue', projectId, 'next'],
+    queryFn: () => api<{ rows: { id: string }[] }>(`/projects/${projectId}/review/queue?limit=2`),
+    enabled: decided,
+  });
+  const nextId = queue.data?.rows.find((r) => r.id !== interviewId)?.id;
+  // The undo of one's own approval, shown while the server allows it.
+  const [undoShown, setUndoShown] = useState(false);
+  const undoUntil = d?.undoUntil ? Date.parse(d.undoUntil) : 0;
+  useEffect(() => {
+    const left = undoUntil - Date.now();
+    setUndoShown(left > 0);
+    if (left <= 0) return;
+    const timer = setTimeout(() => setUndoShown(false), left);
+    return () => clearTimeout(timer);
+  }, [undoUntil]);
   const move = useSaveMutation({
-    mutationFn: (v: { to: To; comment?: string }) =>
+    mutationFn: ({ undo: _undo, ...v }: { to: To; comment?: string; undo?: boolean }) =>
       api(`/review/interviews/${interviewId}/transition`, { method: 'POST', body: v }),
     onSuccess: async (_r, v) => {
       setDialog(null);
       setText('');
-      setMessage({
-        key: 'review.screen.done',
-        vars: { status: { key: `interview.status.${v.to}` } },
-      });
+      setMessage(
+        v.undo
+          ? { key: 'review.screen.undone' }
+          : { key: 'review.screen.done', vars: { status: { key: `interview.status.${v.to}` } } },
+      );
       await qc.invalidateQueries({ queryKey: ['review-queue', projectId] });
       await refresh();
     },
@@ -161,10 +190,11 @@ export function ReviewPage() {
       if (!d || dialog || correcting || commenting !== undefined) return;
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'a' && d.allowed.includes('approved')) {
+      const key = e.key.toLowerCase();
+      if (key === keyOf.approved && d.allowed.includes('approved')) {
         e.preventDefault();
         move.mutate({ to: 'approved' });
-      } else if (e.key === 'r' && d.allowed.includes('returned')) {
+      } else if (key === keyOf.returned && d.allowed.includes('returned')) {
         e.preventDefault();
         setDialog('returned');
       }
@@ -266,7 +296,7 @@ export function ReviewPage() {
               variant={to === 'approved' ? 'primary' : 'secondary'}
               size="sm"
               disabled={move.isPending}
-              aria-keyshortcuts={to === 'approved' ? 'A' : to === 'returned' ? 'R' : undefined}
+              aria-keyshortcuts={keyOf[to]?.toUpperCase()}
               onClick={async () => {
                 if (to === 'returned' || to === 'rejected') return setDialog(to);
                 // Reopening an approved interview (only whoever runs the project is offered it).
@@ -276,14 +306,49 @@ export function ReviewPage() {
               }}
             >
               {t(`review.screen.actions.${reopening && to === 'in_review' ? 'reopen' : to}`)}
+              {keyOf[to] ? (
+                <kbd
+                  aria-hidden="true"
+                  className="ml-1.5 text-xs opacity-80 [@media(hover:none)]:hidden pointer-coarse:hidden"
+                >
+                  {keyOf[to].toUpperCase()}
+                </kbd>
+              ) : null}
             </Button>
           ))}
         </div>
       </header>
       <AudioPlayer projectId={projectId} interviewId={interviewId} />
-      <p role="status" aria-live="polite" className="empty:hidden" data-testid="review-message">
-        {message}
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <p role="status" aria-live="polite" className="empty:hidden" data-testid="review-message">
+          {message}
+        </p>
+        {undoShown && d.interview.status === 'approved' ? (
+          <button
+            type="button"
+            className={smallBtn}
+            disabled={move.isPending}
+            data-testid="review-undo"
+            onClick={() => move.mutate({ to: 'in_review', undo: true })}
+          >
+            {t('review.screen.undo')}
+          </button>
+        ) : null}
+        {decided && nextId ? (
+          <Link
+            to="/projects/$projectId/review/$interviewId"
+            params={{ projectId, interviewId: nextId }}
+            className="touch-link text-sm font-semibold text-indigo-ink-700 underline"
+            data-testid="review-next"
+          >
+            {t('review.screen.next')}
+          </Link>
+        ) : decided && queue.data ? (
+          <span className="text-sm text-slate-600" data-testid="review-queue-empty">
+            {t('review.screen.queueEmpty')}
+          </span>
+        ) : null}
+      </div>
       {d.interview.openDifferences ? (
         <p
           className="rounded-md border-l-4 border-amber-400 bg-amber-50 px-3 py-2"
@@ -424,13 +489,21 @@ export function ReviewPage() {
               <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
                 {t('common.cancel')}
               </Button>
-              <Button
-                type="submit"
-                form={moveFormId}
-                disabled={move.isPending || (dialog === 'returned' && !text.trim())}
-              >
-                {t('common.confirm')}
-              </Button>
+              {dialog === 'rejected' ? (
+                // Final, so drawn as destructive, and only with a reason (as returning).
+                <button
+                  type="submit"
+                  form={moveFormId}
+                  className="rounded-md border border-red-700 bg-red-700 px-4 py-2 text-sm font-semibold text-on-fill hover:border-red-800 hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={move.isPending || !text.trim()}
+                >
+                  {t('review.screen.rejectButton')}
+                </button>
+              ) : (
+                <Button type="submit" form={moveFormId} disabled={move.isPending || !text.trim()}>
+                  {t('common.confirm')}
+                </Button>
+              )}
             </>
           }
         >
@@ -439,7 +512,8 @@ export function ReviewPage() {
             className="flex flex-col gap-3 text-sm"
             onSubmit={(e) => {
               e.preventDefault();
-              move.mutate({ to: dialog, comment: text.trim() || undefined });
+              if (!text.trim()) return;
+              move.mutate({ to: dialog, comment: text.trim() });
             }}
           >
             <p>
@@ -447,12 +521,21 @@ export function ReviewPage() {
                 ? t('review.screen.returnHelp')
                 : t('review.screen.rejectHelp')}
             </p>
+            {dialog === 'rejected' ? (
+              <p className="font-medium text-red-ink-800" data-testid="reject-final">
+                {t(
+                  d.rejectReopensCase
+                    ? 'review.screen.rejectFinalReopens'
+                    : 'review.screen.rejectFinal',
+                )}
+              </p>
+            ) : null}
             <label className="flex flex-col gap-1">
               <span className="font-medium">{t('review.screen.commentText')}</span>
               <textarea
                 className={`${inputCls} min-h-[5rem]`}
                 value={text}
-                required={dialog === 'returned'}
+                required
                 onChange={(e) => setText(e.target.value)}
               />
             </label>
