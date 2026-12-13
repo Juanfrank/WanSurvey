@@ -328,3 +328,65 @@ test('an interview autosaves, survives a reload and going offline, and submits',
   await shot(sup, 'interview-history');
   await expectAccessible(sup);
 });
+
+test('an interview open in another browser is continued there on request, nothing lost', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  await openProject(page, INTERVIEWER);
+  await page.getByRole('tab', { name: 'My cases' }).click();
+  await openFilters(page);
+  await page.getByRole('combobox', { name: /^Status/ }).selectOption('assigned');
+  await closeFilters(page);
+  const row = page.getByTestId('cases-table').locator('tbody tr').first();
+  await expect(row).toContainText('Assigned');
+  const caseId = (await row.getAttribute('data-case'))!;
+  await row.getByRole('button', { name: `Start case ${caseId}` }).click();
+  const start = page.getByRole('dialog', { name: `Start an interview on case ${caseId}` });
+  await start.getByLabel('Mode').selectOption('CAPI');
+  await start.getByRole('button', { name: 'Start interview' }).click();
+  await onQuestion(page, 'A0_CONSENT_TEXT');
+  await page.keyboard.press('Enter');
+  await onQuestion(page, 'A1');
+  await page.keyboard.type('1');
+  await page.keyboard.press('Enter');
+  await onQuestion(page, 'A2');
+  await expect(saveStatus(page)).toHaveAttribute('data-status', 'saved', { timeout: 10_000 });
+  const url = page.url();
+
+  // The same interviewer opens it in another browser: it is shown, held by the first one.
+  const other = await browser.newContext({ storageState: './e2e/english-ui.json' });
+  try {
+    const second = await other.newPage();
+    await login(second, INTERVIEWER);
+    await pickOrganisation(second, 'Demo Research');
+    await second.goto(url);
+    const held = second.getByTestId('held-elsewhere');
+    await expect(held).toContainText('This interview is open on another device');
+    await expect(held).toContainText('The last change from there arrived');
+    await expect(second.getByTestId('runner')).toHaveCount(0);
+    await expectAccessible(second);
+    await shot(second, 'v2-interview-held-elsewhere', { fullPage: false });
+    await held.getByRole('button', { name: 'Continue on this device' }).click();
+    const ask = second.getByRole('dialog', { name: 'Continue the interview on this device?' });
+    await expect(ask).toContainText('The other copy stops saving');
+    await ask.getByRole('button', { name: 'Continue on this device' }).click();
+    // Continued here with what the first browser saved, and saved from here on.
+    await onQuestion(second, 'A2');
+    await expect(held).toHaveCount(0);
+    await second.keyboard.type('40');
+    await second.keyboard.press('Enter');
+    await onQuestion(second, 'A3');
+    await expect(saveStatus(second)).toHaveAttribute('data-status', 'saved', { timeout: 10_000 });
+    await expect(second.getByTestId('answers-so-far')).toContainText('40');
+
+    // The first browser learns at its next send that it no longer holds it, and can take it back.
+    await page.keyboard.type('41');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('held-elsewhere')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('runner')).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
+});

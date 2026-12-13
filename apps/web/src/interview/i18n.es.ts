@@ -23,7 +23,7 @@ export const interviewEs: typeof interviewEn = {
   },
   problem: {
     NOT_THIS_DEVICE:
-      'Esta entrevista está abierta ahora en otro dispositivo; los cambios hechos aquí no se envían. Ábrala de nuevo para continuar aquí.',
+      'Esta entrevista está abierta ahora en otro dispositivo; los cambios hechos aquí no se envían.',
     NOT_FOUND: 'Esta entrevista ya no es suya.',
     SUBMITTED: 'Esta entrevista ya fue enviada.',
     STALE_STATE:
@@ -32,6 +32,22 @@ export const interviewEs: typeof interviewEn = {
       'Este proyecto aún no está abierto: los cambios hechos aquí no se envían hasta que se abra.',
     PAPER_META_INVALID:
       'El servidor no guardó la fecha o la duración escritas en el formulario: la fecha no puede ser posterior a hoy y la duración es un número entero de minutos de 1 a 600. Corríjalas.',
+  },
+  elsewhere: {
+    title: 'Esta entrevista está abierta en otro dispositivo',
+    body: 'Está abierta con su usuario en otro navegador o dispositivo. Mientras siga allí, aquí solo puede verla: lo que responda aquí no se guardaría.',
+    lastSeen: 'El último cambio desde allí llegó {{when}}.',
+    hint: 'Para seguir aquí, continúela en este dispositivo: la otra copia dejará de guardar.',
+    takeOver: 'Continuar aquí',
+    confirmTitle: '¿Continuar la entrevista en este dispositivo?',
+    confirmBody:
+      'Sigue desde lo último que llegó al servidor. La otra copia dejará de guardar: lo que se responda allí desde ahora, o lo que allí aún no se haya enviado, no llegará. Si allí se respondió algo sin conexión, envíelo primero desde ese dispositivo.',
+    refused: {
+      CHECKED_OUT_ELSEWHERE:
+        'El caso está descargado en ese dispositivo. Para seguir aquí, envíe desde allí lo pendiente y devuelva el caso (Mi dispositivo), o pida a su supervisor que lo libere del dispositivo.',
+      PROJECT_CLOSED:
+        'El proyecto está cerrado: esta entrevista solo puede enviarse desde ese dispositivo.',
+    },
   },
   lowSpace: 'Este dispositivo casi no tiene espacio. Sincronice y libere espacio pronto.',
   side: 'Datos del caso',

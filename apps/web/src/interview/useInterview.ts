@@ -78,6 +78,17 @@ export interface InterviewPayload {
   lastNote?: { key: string; text: string; at: string } | null;
   /** Opened from this device's copy, with no connection. */
   offline?: boolean;
+  /** Held by another device or browser: this one only shows it until it takes it over. */
+  heldElsewhere?: HeldElsewhere;
+}
+
+/**
+ * An interview held by another device: when that one last reached the server, and why this one
+ * may not take it over (the case is downloaded there, or the project is closed), if so.
+ */
+export interface HeldElsewhere {
+  lastSeenAt: string | null;
+  refused: 'CHECKED_OUT_ELSEWHERE' | 'PROJECT_CLOSED' | null;
 }
 
 /**
@@ -221,6 +232,9 @@ export function useInterview(id: string) {
   const [error, setError] = useState<unknown>(null);
   const [save, setSave] = useState<SaveState>('saved');
   const [problem, setProblem] = useState<string | null>(null);
+  const [elsewhere, setElsewhere] = useState<HeldElsewhere | null>(null);
+  /** Counts the loads: a takeover loads the interview again, as this device's now. */
+  const [loads, setLoads] = useState(0);
   const [lowSpace, setLowSpace] = useState(false);
   /** The case is downloaded to this device (offline work). */
   const [onDevice, setOnDevice] = useState(false);
@@ -382,7 +396,10 @@ export function useInterview(id: string) {
         if (fromDevice) p = fromDevice;
         else
           try {
-            p = await api<InterviewPayload>(`/interviews/${id}`);
+            // Named, the device gets its own change numbers and learns if another holds it.
+            p = await api<InterviewPayload>(
+              `/interviews/${id}?deviceId=${encodeURIComponent(deviceId)}`,
+            );
           } catch (e) {
             const copy = local && isOffline(e) ? await localPayload(store, local) : null;
             if (!copy) throw e;
@@ -419,8 +436,17 @@ export function useInterview(id: string) {
         };
         clock.enter(s.currentKey());
         setOnDevice(!!local?.meta);
+        setProblem(null);
+        setElsewhere(p.heldElsewhere ?? null);
         setPayload(p);
         setSession(s);
+        // Held by another device: shown, not worked, so nothing is written here until this
+        // device takes it over (what it wrote would be refused, and the page would say so).
+        if (p.heldElsewhere) {
+          setResumed(null);
+          setSave('saved');
+          return;
+        }
         const fresh = !hasState(state);
         // The server's time of the last change, when its copy is the latest one.
         const ahead = !!local && (!!local.start || local.seq > local.acked);
@@ -458,7 +484,29 @@ export function useInterview(id: string) {
       cancelled = true;
       store?.close();
     };
-  }, [id, record, paradata, initAudio]);
+  }, [id, record, paradata, initAudio, loads]);
+
+  /**
+   * Continues here an interview held by another device (or one that took it from this one):
+   * the server moves it to this device and the other one's unsent changes are refused from now
+   * on. This device's own unsent changes go on, unless the other one changed the interview
+   * since (see `alignCopy`). Then the interview loads again, as this device's.
+   */
+  const takeOver = useCallback(async () => {
+    const store = await InterviewStore.open();
+    try {
+      const p = await api<InterviewPayload>(`/interviews/${id}/takeover`, {
+        method: 'POST',
+        body: { deviceId: await store.deviceId() },
+      });
+      await keepOnDevice(p, store);
+    } finally {
+      store.close();
+    }
+    // Nothing more is sent from the copy on screen: the load that follows makes a new one.
+    ref.current = null;
+    setLoads((n) => n + 1);
+  }, [id]);
 
   /** After every change in the runner: answer history, navigation paradata, then save. */
   const onChange = useCallback(() => {
@@ -630,6 +678,8 @@ export function useInterview(id: string) {
     error,
     save,
     problem,
+    elsewhere,
+    takeOver,
     lowSpace,
     onDevice,
     resumed,

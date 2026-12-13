@@ -22,7 +22,7 @@ export const interviewEn = {
   },
   problem: {
     NOT_THIS_DEVICE:
-      'This interview is now open on another device; changes made here are not sent. Open it again to continue here.',
+      'This interview is now open on another device; changes made here are not sent.',
     NOT_FOUND: 'This interview is no longer yours.',
     SUBMITTED: 'This interview has been submitted already.',
     STALE_STATE:
@@ -31,6 +31,21 @@ export const interviewEn = {
       'This project is not open yet: changes made here are not sent until it is opened.',
     PAPER_META_INVALID:
       'The server did not keep the date or the duration written on the form: the date cannot be later than today and the duration is a whole number of minutes from 1 to 600. Correct them.',
+  },
+  elsewhere: {
+    title: 'This interview is open on another device',
+    body: 'It is open under your user in another browser or on another device. While it is there, you can only look at it here: nothing answered here would be saved.',
+    lastSeen: 'The last change from there arrived {{when}}.',
+    hint: 'To go on here, continue it on this device: the other copy stops saving.',
+    takeOver: 'Continue on this device',
+    confirmTitle: 'Continue the interview on this device?',
+    confirmBody:
+      'It goes on from what last reached the server. The other copy stops saving: what is answered there from now on, or was not sent from there yet, will not arrive. If something was answered there without a connection, send it from that device first.',
+    refused: {
+      CHECKED_OUT_ELSEWHERE:
+        'The case is downloaded to that device. To go on here, send what is pending from there and give the case back (My device), or ask your supervisor to free it from the device.',
+      PROJECT_CLOSED: 'The project is closed: this interview can only be sent from that device.',
+    },
   },
   lowSpace: 'This device is almost out of storage space. Sync and free some space soon.',
   side: 'Case details',

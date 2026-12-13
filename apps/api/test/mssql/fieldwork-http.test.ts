@@ -500,6 +500,69 @@ describe.skipIf(!configured)('SQL Server: interviews over HTTP', () => {
     expect(r6.body).toMatchObject({ errors: {}, versions: { [id]: 5 } });
   });
 
+  it('an interview open on another device: opening it says so, and it is taken over on request', async () => {
+    const caseId = await newHeld(interviewer.id);
+    const id = randomUUID();
+    const [phone, laptop] = ['device-phone-0002', 'device-laptop-002'];
+    const s = session((await startOn(caseId, phone, id)).body as Started);
+    s.setAnswer('WORK', 1);
+    s.next();
+    await post(me, '/interviews/sync', {
+      deviceId: phone,
+      interviews: [{ id, ops: ops(s, 0), state: s.state(), baseVersion: 0 }],
+    }).expect(200);
+
+    // Opened on the laptop: only read. The laptop's own numbers, and who holds it since when.
+    const seen = await get(me, `/interviews/${id}?deviceId=${laptop}`);
+    expect(seen.body).toMatchObject({
+      interview: { deviceId: phone, state: { answers: { WORK: 1 } } },
+      lastSeq: 0,
+      heldElsewhere: { lastSeenAt: expect.any(String), refused: null },
+    });
+    // The holder itself, or no device named (as before): nothing held elsewhere.
+    expect((await get(me, `/interviews/${id}?deviceId=${phone}`)).body).toMatchObject({
+      lastSeq: 1,
+    });
+    expect((await get(me, `/interviews/${id}?deviceId=${phone}`)).body.heldElsewhere).toBe(
+      undefined,
+    );
+    expect((await get(me, `/interviews/${id}`)).body.heldElsewhere).toBe(undefined);
+    const [held] = await row(sql`SELECT device_id FROM interviews WHERE id = ${id}`);
+    expect(held!.device_id).toBe(phone);
+
+    // "Continue here": the laptop takes it; the phone's later changes are refused.
+    const taken = await post(me, `/interviews/${id}/takeover`, { deviceId: laptop });
+    expect(taken.status, JSON.stringify(taken.body)).toBe(200);
+    expect(taken.body).toMatchObject({ interview: { deviceId: laptop }, lastSeq: 0 });
+    s.setAnswer('HOURS', 40);
+    s.next();
+    const late = await post(me, '/interviews/sync', {
+      deviceId: phone,
+      interviews: [{ id, ops: ops(s, 1), state: s.state(), baseVersion: 1 }],
+    });
+    expect(late.body.errors[id]).toBe('NOT_THIS_DEVICE');
+    const back = await get(me, `/interviews/${id}?deviceId=${phone}`);
+    expect(back.body.heldElsewhere).toMatchObject({ refused: null });
+  });
+
+  it('an interview whose case is downloaded to another device is not taken over', async () => {
+    const caseId = await newHeld(interviewer.id);
+    const id = randomUUID();
+    const [tablet, laptop] = ['device-tablet-0003', 'device-laptop-003'];
+    await startOn(caseId, tablet, id);
+    await row(sql`UPDATE cases SET checked_out_device = ${tablet}, checked_out_by = ${interviewer.id},
+      checked_out_at = SYSDATETIMEOFFSET() WHERE id = ${caseId}`);
+    const seen = await get(me, `/interviews/${id}?deviceId=${laptop}`);
+    expect(seen.body.heldElsewhere).toMatchObject({ refused: 'CHECKED_OUT_ELSEWHERE' });
+    const r = await post(me, `/interviews/${id}/takeover`, { deviceId: laptop });
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe('CHECKED_OUT_ELSEWHERE');
+    const [held] = await row(sql`SELECT device_id FROM interviews WHERE id = ${id}`);
+    expect(held!.device_id).toBe(tablet);
+    // The tablet itself still may.
+    expect((await post(me, `/interviews/${id}/takeover`, { deviceId: tablet })).status).toBe(200);
+  });
+
   it('does not take over an interview open in another mode', async () => {
     const caseId = await newHeld(interviewer.id);
     const [v] = await row(

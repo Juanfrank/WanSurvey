@@ -173,6 +173,10 @@ export interface InterviewsTx extends CasesTx {
   ): Promise<InterviewRow>;
   ensureDevice(interviewId: string, deviceId: string): Promise<void>;
   deviceSeq(interviewId: string, deviceId: string): Promise<number | undefined>;
+  /** When a device last reached the server with this interview; null if it never did. */
+  deviceSeenAt(interviewId: string, deviceId: string): Promise<Date | null>;
+  /** The device a case is downloaded to (CAPI checkout), if any. */
+  caseDevice(caseId: string): Promise<string | null>;
   touchDevice(interviewId: string, deviceId: string): Promise<number>;
   insertAnswerEvents(
     interviewId: string,
@@ -637,6 +641,25 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
 
   deviceSeq(interviewId: string, deviceId: string) {
     return this.istore.deviceSeq(this.tx, interviewId, deviceId);
+  }
+
+  async deviceSeenAt(interviewId: string, deviceId: string) {
+    const r = await this.tx
+      .selectFrom('interview_devices')
+      .select('updated_at')
+      .where('interview_id', '=', interviewId)
+      .where('device_id', '=', deviceId)
+      .executeTakeFirst();
+    return r ? new Date(r.updated_at) : null;
+  }
+
+  async caseDevice(caseId: string) {
+    const r = await this.tx
+      .selectFrom('cases')
+      .select('checked_out_device')
+      .where('id', '=', caseId)
+      .executeTakeFirst();
+    return r?.checked_out_device ?? null;
   }
 
   touchDevice(interviewId: string, deviceId: string) {

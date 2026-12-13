@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
@@ -36,6 +37,8 @@ import {
 import { DeviceId, StartBody, SubmitBody, SyncBody } from './schemas.js';
 
 const TakeoverBody = z.object({ deviceId: DeviceId });
+/** The device asking: the change numbers are its own, and it learns whether another holds it. */
+const GetQuery = z.object({ deviceId: DeviceId.optional() });
 import { PAPI_REPO, type PapiRepo } from '../papi/papi-repo.js';
 import { PapiService } from '../papi/papi.service.js';
 import { personalVariables } from '../privacy/personal-variables.js';
@@ -97,16 +100,34 @@ export class InterviewsController {
     });
   }
 
-  /** Everything a device needs to resume an interview. */
+  /**
+   * Everything a device needs to resume an interview. A device that names itself gets its own
+   * change numbers and, when the interview is held by another device, `heldElsewhere`: when
+   * that one last reached the server, and why this one may not take it over (`refused`), if so.
+   */
   @Get('interviews/:id')
   @AfterClose()
   @RequirePermission(CONDUCT_OR_KEY, { anyProject: true })
-  get(@Auth() ctx: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+  get(
+    @Auth() ctx: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodPipe(GetQuery)) q: z.infer<typeof GetQuery>,
+  ) {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const row = await this.own(t, ctx, id);
-      const payload = await this.runtime.payload(t, row, row.deviceId);
+      const device = q.deviceId ?? row.deviceId;
+      const payload = await this.runtime.payload(t, row, device);
+      const elsewhere =
+        device !== row.deviceId && EDITABLE.has(row.status)
+          ? {
+              heldElsewhere: {
+                lastSeenAt: (await t.deviceSeenAt(row.id, row.deviceId))?.toISOString() ?? null,
+                refused: await this.takeoverRefusal(t, ctx, row, device),
+              },
+            }
+          : {};
       // The interviewer's own last note on it, for the card shown when it is taken up (176).
-      return { ...payload, lastNote: await t.lastNote(row.id) };
+      return { ...payload, ...elsewhere, lastNote: await t.lastNote(row.id) };
     });
   }
 
@@ -200,10 +221,14 @@ export class InterviewsController {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       await refuseRevokedDevice(t, body.deviceId);
       const row = await this.own(t, ctx, id, true);
-      // Moving an interview to another device is fieldwork: not in a closed project.
       if (isClosed(ctx, row.projectId)) throw projectClosed();
       if (!EDITABLE.has(row.status))
         throw new ConflictException({ code: 'SUBMITTED', message: 'Already submitted' });
+      if (await this.takeoverRefusal(t, ctx, row, body.deviceId))
+        throw new ConflictException({
+          code: 'CHECKED_OUT_ELSEWHERE',
+          message: 'This case is downloaded to another device',
+        });
       const moved = await t.takeOver(id, { deviceId: body.deviceId, now: new Date() });
       await t.ensureDevice(id, body.deviceId);
       return this.runtime.payload(t, moved, body.deviceId);
@@ -245,6 +270,22 @@ export class InterviewsController {
   }
 
   // -------------------------------------------------------------------------------------------
+
+  /**
+   * Why a device may not take over one of the caller's interviews, or null. Moving an interview
+   * is fieldwork: not in a closed project. Nor off a device the case is downloaded to: that one
+   * works offline and its answers would be refused (D1); it gives the case back first.
+   */
+  private async takeoverRefusal(
+    t: InterviewsTx,
+    ctx: AuthContext,
+    row: InterviewRow,
+    deviceId: string,
+  ): Promise<'PROJECT_CLOSED' | 'CHECKED_OUT_ELSEWHERE' | null> {
+    if (isClosed(ctx, row.projectId)) return 'PROJECT_CLOSED';
+    const held = row.caseId ? await t.caseDevice(row.caseId) : null;
+    return held && held !== deviceId ? 'CHECKED_OUT_ELSEWHERE' : null;
+  }
 
   private async own(t: InterviewsTx, ctx: AuthContext, id: string, lock = false) {
     const row = orNotFound(await t.interview(id, lock), 'Interview not found');

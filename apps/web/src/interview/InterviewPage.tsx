@@ -17,6 +17,7 @@ import { Dialog } from '../ui/Dialog.js';
 import { useCan } from '../ui/useCan.js';
 import { inputCls, smallBtn } from '../ui/fields.js';
 import { useNote } from '../i18n-messages.js';
+import { useConfirm } from '../ui/confirm.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { CloseIcon } from '../routes/icons.js';
 import { Button, MoreMenu, PageHeader } from '../routes/ui.js';
@@ -25,7 +26,7 @@ import { api } from '../api.js';
 import type { ReviewComment } from '../review/ReviewPage.js';
 import { ago, AnswersSoFar, CaseDetails, caseSummary, FieldworkData, SampleData } from './side.js';
 import { useOneTab } from './one-tab.js';
-import { useInterview, type SaveState } from './useInterview.js';
+import { useInterview, type HeldElsewhere, type SaveState } from './useInterview.js';
 import { chosenFormatLocale } from '../format.js';
 import { useProject } from '../queries.js';
 
@@ -163,6 +164,10 @@ function InterviewScreen() {
 
   const lang = session.state().language;
   const languages = payload.compiled.questionnaire.languages;
+  // Held by another device or browser, as opened or since (it took the interview from this
+  // one): shown, not worked, until the interviewer continues it here.
+  const held: HeldElsewhere | null =
+    iv.elsewhere ?? (iv.problem === 'NOT_THIS_DEVICE' ? { lastSeenAt: null, refused: null } : null);
   const finished = session.status().state !== 'in_progress';
   const paused = !!iv.clock?.paused;
   const sections = sectionsOf(session, lang);
@@ -393,6 +398,7 @@ function InterviewScreen() {
               <select
                 className="rounded-md border border-slate-300 px-2 py-0.5"
                 value={lang}
+                disabled={!!held}
                 onChange={(e) => iv.setLanguage(e.target.value)}
               >
                 {languages.map((l) => (
@@ -468,7 +474,7 @@ function InterviewScreen() {
         <ReturnedComments
           interviewId={interviewId}
           onGoTo={
-            paused
+            paused || held
               ? undefined
               : (key) => {
                   if (!session.canJumpTo(key)) return false;
@@ -488,7 +494,7 @@ function InterviewScreen() {
           pathKeys={session.pathKeys()}
         />
       ) : null}
-      {iv.problem ? (
+      {iv.problem && !held ? (
         <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-ink-900">
           {t(`interview.problem.${iv.problem}`, { defaultValue: iv.problem })}
         </p>
@@ -507,7 +513,15 @@ function InterviewScreen() {
           aria-label={t('interview.title', { id: payload.context.externalId ?? '' })}
           className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm [overflow-wrap:anywhere] max-sm:p-4"
         >
-          {iv.resumed && !resumeSeen && !paused && !finished ? (
+          {held ? (
+            <HeldElsewhereNotice
+              held={held}
+              place={parent.label}
+              onTakeOver={iv.takeOver}
+              onBack={() => void leave()}
+            />
+          ) : null}
+          {iv.resumed && !resumeSeen && !paused && !finished && !held ? (
             <ResumeCard
               where={(() => {
                 const key = session.currentKey();
@@ -538,7 +552,7 @@ function InterviewScreen() {
               onDismiss={() => setResumeSeen(true)}
             />
           ) : null}
-          {paused ? (
+          {held ? null : paused ? (
             <div className="flex flex-col items-start gap-3" data-testid="paused">
               <p role="status">{t('interview.paused')}</p>
               <div className="flex flex-wrap gap-3">
@@ -609,7 +623,7 @@ function InterviewScreen() {
                   <li key={s.id}>
                     <button
                       type="button"
-                      disabled={!can || paused}
+                      disabled={!can || paused || !!held}
                       aria-current={s.status === 'current' ? 'step' : undefined}
                       className="flex w-full min-w-0 justify-between gap-2 rounded px-2 py-1 text-left hover:bg-indigo-50 disabled:text-slate-500 aria-[current=step]:bg-indigo-100 pointer-coarse:min-h-11 pointer-coarse:items-center"
                       onClick={() => {
@@ -667,6 +681,7 @@ function InterviewScreen() {
         <button
           type="button"
           className={smallBtn}
+          disabled={!!held}
           onClick={() => setNoteOpen(true)}
           aria-keyshortcuts="Control+M"
         >
@@ -675,6 +690,7 @@ function InterviewScreen() {
         <button
           type="button"
           className={smallBtn}
+          disabled={!!held}
           onClick={paused ? iv.resume : iv.pause}
           aria-keyshortcuts="Control+P"
         >
@@ -851,6 +867,80 @@ function ReturnedComments({
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/**
+ * An interview held by another device or browser of the interviewer's: where it is, and a way
+ * to continue it here (the server's takeover), unless the case is downloaded to that device or
+ * the project is closed. Taking over says first what it means for the other copy.
+ */
+export function HeldElsewhereNotice({
+  held,
+  place,
+  onTakeOver,
+  onBack,
+}: {
+  held: HeldElsewhere;
+  place: string;
+  onTakeOver: () => Promise<void>;
+  onBack: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useNote();
+  const when = held.lastSeenAt ? ago(i18n.language, held.lastSeenAt) : null;
+  const takeOver = async () => {
+    const yes = await confirm({
+      title: t('interview.elsewhere.confirmTitle'),
+      message: t('interview.elsewhere.confirmBody'),
+      confirmLabel: t('interview.elsewhere.takeOver'),
+    });
+    if (!yes) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await onTakeOver();
+    } catch (e) {
+      setMessage({ error: e });
+      setBusy(false);
+    }
+  };
+  return (
+    <section
+      aria-labelledby="held-elsewhere-title"
+      className="flex flex-col items-start gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm"
+      data-testid="held-elsewhere"
+    >
+      <h2 id="held-elsewhere-title" className="text-base font-semibold" role="alert">
+        {t('interview.elsewhere.title')}
+      </h2>
+      <p>
+        {t('interview.elsewhere.body')}
+        {when ? ` ${t('interview.elsewhere.lastSeen', { when })}` : ''}
+      </p>
+      {held.refused ? (
+        <p data-testid="held-elsewhere-refused">
+          {t(`interview.elsewhere.refused.${held.refused}`)}
+        </p>
+      ) : (
+        <p>{t('interview.elsewhere.hint')}</p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {held.refused ? null : (
+          <Button type="button" disabled={busy} onClick={() => void takeOver()}>
+            {t('interview.elsewhere.takeOver')}
+          </Button>
+        )}
+        <Button type="button" variant="secondary" onClick={onBack}>
+          {t('interview.backTo', { place })}
+        </Button>
+      </div>
+      <p role="status" aria-live="polite" className="empty:hidden">
+        {message}
+      </p>
     </section>
   );
 }
