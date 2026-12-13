@@ -90,6 +90,39 @@ export const deviceEs: typeof deviceEn = {
     signOutAnyway: 'Cerrar sesión y conservarlo aquí',
     clearing: 'Borrando…',
   },
+  guide: {
+    title: 'Cómo instalar y cuidar WanSurvey en la tableta',
+    intro:
+      'Para tabletas Android con Chrome. Instalada, WanSurvey se abre desde su ícono, funciona sin conexión y el navegador conserva los casos y las entrevistas hasta que se envían.',
+    install: {
+      title: 'Instalar (una vez por tableta)',
+      1: 'Abra Chrome, entre a la dirección de WanSurvey de su organización e inicie sesión con su cuenta.',
+      2: 'Entre al proyecto y luego a Mi dispositivo.',
+      3: 'Pulse «Instalar la aplicación», arriba a la derecha, y confirme. Si no aparece, use el menú de Chrome (⋮) › «Instalar aplicación» o «Añadir a la pantalla principal». Si tampoco está, la aplicación ya está instalada: busque su ícono.',
+      4: 'Cierre Chrome y abra WanSurvey desde el ícono: se abre a pantalla completa, sin barra de direcciones.',
+      5: 'Si en Mi dispositivo aparece «Datos sin conexión no protegidos», pulse «Permitir el almacenamiento».',
+      6: 'Descargue sus casos en «Descargar casos». Los casos descargados antes de instalar también aparecen en la aplicación.',
+    },
+    permissions: {
+      title: 'Permisos que puede pedir',
+      1: 'Ubicación: si el proyecto registra dónde empieza y termina la entrevista. Permítala.',
+      2: 'Micrófono: si el proyecto graba entrevistas. Permítalo.',
+    },
+    care: {
+      title: 'Para no perder entrevistas',
+      1: 'No borre los datos de Chrome (Ajustes › Aplicaciones › Chrome › Almacenamiento) ni los del sitio de WanSurvey: se borrarían los casos y las entrevistas que no se han enviado.',
+      2: 'No desinstale la aplicación mientras tenga entrevistas por enviar. Antes de cambiar de tableta, sincronice y quite los casos de este dispositivo.',
+      3: 'Sincronice cada vez que tenga conexión: así se envían las entrevistas y sus casos pasan a la versión vigente del cuestionario.',
+      4: 'Mantenga Chrome actualizado desde Play Store.',
+    },
+    updates: {
+      title: 'Actualizaciones de WanSurvey',
+      1: 'No hace falta reinstalar: con conexión aparece «Hay una versión nueva de WanSurvey lista». Pulse «Actualizar ahora» cuando no esté en una entrevista (el aviso nunca sale durante una).',
+      2: 'Después de actualizar, pulse «Sincronizar ahora».',
+    },
+    other:
+      'En iPad o iPhone: use Safari › Compartir › «Añadir a la pantalla de inicio», y hágalo antes de descargar casos.',
+  },
   install: 'Instalar la aplicación',
   storage: {
     title: 'Datos sin conexión no protegidos',

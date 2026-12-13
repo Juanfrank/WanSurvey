@@ -88,6 +88,39 @@ export const deviceEn = {
     signOutAnyway: 'Sign out and keep it here',
     clearing: 'Removing…',
   },
+  guide: {
+    title: 'How to install and look after WanSurvey on the tablet',
+    intro:
+      'For Android tablets with Chrome. Installed, WanSurvey opens from its icon, works offline, and the browser keeps the cases and interviews until they are sent.',
+    install: {
+      title: 'Install (once per tablet)',
+      1: "Open Chrome, go to your organisation's WanSurvey address and sign in with your account.",
+      2: 'Open the project, then My device.',
+      3: "Tap “Install the app” at the top right and confirm. If it is not there, use Chrome's menu (⋮) › “Install app” or “Add to Home screen”. If that is not there either, the app is already installed: look for its icon.",
+      4: 'Close Chrome and open WanSurvey from its icon: it opens full screen, with no address bar.',
+      5: 'If My device shows “Offline data not protected”, tap “Allow storage”.',
+      6: 'Download your cases under “Download cases”. Cases downloaded before installing also show in the app.',
+    },
+    permissions: {
+      title: 'Permissions it may ask for',
+      1: 'Location: if the project records where the interview starts and ends. Allow it.',
+      2: 'Microphone: if the project records interviews. Allow it.',
+    },
+    care: {
+      title: 'So no interview is lost',
+      1: "Do not clear Chrome's data (Settings › Apps › Chrome › Storage) or the WanSurvey site's: the cases and the interviews not yet sent would be deleted.",
+      2: 'Do not uninstall the app while interviews are waiting to be sent. Before changing tablets, sync and remove the cases from this device.',
+      3: 'Sync whenever you have a connection: interviews are sent and your cases move to the questionnaire version in use.',
+      4: 'Keep Chrome up to date from the Play Store.',
+    },
+    updates: {
+      title: 'WanSurvey updates',
+      1: 'No need to reinstall: with a connection, “A new version of WanSurvey is ready” appears. Tap “Update now” when you are not in an interview (it never shows during one).',
+      2: 'After updating, tap “Sync now”.',
+    },
+    other:
+      'On an iPad or iPhone: use Safari › Share › “Add to Home Screen”, and do it before downloading cases.',
+  },
   install: 'Install the app',
   storage: {
     title: 'Offline data not protected',

@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.js';
 import { connectDb } from './db.js';
-import { downloadSelected, login, pickOrganisation, shot } from './helpers.js';
+import { downloadSelected, expectAccessible, login, pickOrganisation, shot } from './helpers.js';
 
 const INTERVIEWER = 'interviewer@demo.wansurvey.test';
 
@@ -67,6 +67,15 @@ test('a case not started moves to the version published since its download, on s
       `1 case not started moved to version ${next} of the questionnaire: new interviews use that version.`,
     );
     await shot(page, 'device-version-moved', { fullPage: false });
+    // The guide at the foot of My device: folded, opened when setting up a tablet.
+    const guide = page.getByTestId('device-guide');
+    await guide.getByText('How to install and look after WanSurvey on the tablet').click();
+    await expect(guide.getByRole('heading', { name: 'Install (once per tablet)' })).toBeVisible();
+    // As on a tablet held upright.
+    await page.setViewportSize({ width: 800, height: 1280 });
+    await guide.scrollIntoViewIfNeeded();
+    await shot(page, 'device-guide');
+    await expectAccessible(page);
     const [after] = await db.all(`SELECT device_version_id AS vid FROM cases WHERE id = ?`, [
       caseId,
     ]);

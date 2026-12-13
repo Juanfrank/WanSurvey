@@ -24,6 +24,7 @@ import { keepStorage, unsentVisits, type DeviceCase } from '../interview/store.j
 import { fieldLabel } from '../interview/side.js';
 import type { VisitInput } from '../interview/visits.js';
 import { VisitDialog } from './VisitDialog.js';
+import { DeviceGuide } from './DeviceGuide.js';
 import { useConfirm } from '../ui/confirm.js';
 import { ShowMoreButton, useShowMore } from '../routes/ShowMore.js';
 import {
@@ -724,6 +725,7 @@ export function DevicePage() {
           <FoldedHelp>{t('device.downloadHelp')}</FoldedHelp>
         </section>
       </Card>
+      <DeviceGuide />
     </div>
   );
 }
