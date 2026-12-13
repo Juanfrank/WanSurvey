@@ -1387,19 +1387,25 @@ export function ProjectPage() {
   });
   const fielded = qList.data?.some((q) => q.publishedVersions > 0);
   const firstWork = tabs.find((x) => x !== 'overview') ?? null;
-  const start: ProjectTab | null = canDesign
-    ? tabs.includes('overview')
-      ? fielded === undefined && !qList.isError
-        ? null
-        : fielded
-          ? 'overview'
+  // Not while the project is being read: its modes add or take away tabs (Calls), and a tab
+  // chosen on the tabs of the moment jumped to another once they settled (My cases to Calls).
+  // Offline the read waits ("paused") and the tabs come at once, My cases first.
+  const start: ProjectTab | null =
+    !project.data && project.fetchStatus === 'fetching'
+      ? null
+      : canDesign
+        ? tabs.includes('overview')
+          ? fielded === undefined && !qList.isError
+            ? null
+            : fielded
+              ? 'overview'
+              : firstWork
           : firstWork
-      : firstWork
-    : tabs.includes('calls')
-      ? 'calls'
-      : tabs.includes('cases')
-        ? 'cases'
-        : (tabs[0] ?? null);
+        : tabs.includes('calls')
+          ? 'calls'
+          : tabs.includes('cases')
+            ? 'cases'
+            : (tabs[0] ?? null);
   const current = tab && tabs.includes(tab) ? tab : start;
   // Each is undefined when the person may see none of its sections (its tab is not shown then).
   const cases = casesSubs.includes(casesSub) ? casesSub : casesSubs.at(-1);
