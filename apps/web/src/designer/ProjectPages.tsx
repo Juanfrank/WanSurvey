@@ -9,7 +9,7 @@ import { ProjectLogo } from '../routes/ProjectLogo.js';
 import { OverflowTabList } from '../routes/tabs.js';
 import { PageHeader } from '../routes/PageHeader.js';
 import { api, ApiError } from '../api.js';
-import { useNote } from '../i18n-messages.js';
+import { localiseError, useNote } from '../i18n-messages.js';
 import { useMe } from '../routes/AppLayout.js';
 import { Button, Card, Drawer, ErrorText, Field, FileInput, QueryState } from '../routes/ui.js';
 import { ProjectCases, type CasesSub } from '../cases/ProjectCases.js';
@@ -36,7 +36,7 @@ import { CawiTab } from '../cawi/CawiTab.js';
 import { ExportsTab } from '../analysis/ExportsTab.js';
 import { MetricsTab } from '../analysis/MetricsTab.js';
 import { ResultsTab } from '../analysis/ResultsTab.js';
-import { FieldError, inputCls, smallBtn } from '../ui/fields.js';
+import { CheckField, FieldError, inputCls, smallBtn } from '../ui/fields.js';
 import { Dialog } from '../ui/Dialog.js';
 import { type MenuEntry } from '../ui/Menu.js';
 import { DataTable } from '../routes/DataTable.js';
@@ -368,6 +368,7 @@ export function QuestionnairesSection({
   const canEdit = useCan('questionnaires.edit', projectId);
   const canPublish = useCan('questionnaires.publish', projectId);
   const [completing, setCompleting] = useState<QuestionnaireRow | null>(null);
+  const [reopening, setReopening] = useState<QuestionnaireRow | null>(null);
   const [status, setStatus] = useNote();
   // A questionnaire's web survey and paper forms are fieldwork: the project's Distribution tab.
   const openDistribution = onDistribution;
@@ -388,26 +389,41 @@ export function QuestionnairesSection({
       q: QuestionnaireRow;
       state: QuestionnaireRow['state'];
       successorId?: string | null;
+      reopenCases?: boolean;
     }) =>
-      api<{ casesClosed: number }>(`/projects/${projectId}/questionnaires/${v.q.id}/state`, {
-        method: 'POST',
-        body: { state: v.state, successorId: v.successorId ?? null },
-      }),
+      api<{ casesClosed: number; casesReopened?: number }>(
+        `/projects/${projectId}/questionnaires/${v.q.id}/state`,
+        {
+          method: 'POST',
+          body: {
+            state: v.state,
+            successorId: v.successorId ?? null,
+            ...(v.reopenCases ? { reopenCases: true } : {}),
+          },
+        },
+      ),
     onSuccess: async (r, v) => {
       setCompleting(null);
+      setReopening(null);
       setStatus(
         v.state === 'disabled'
           ? { key: 'designer.qActions.disabled', vars: { name: v.q.name } }
           : v.state === 'completed'
             ? { key: 'designer.qActions.completed', vars: { name: v.q.name, count: r.casesClosed } }
             : v.q.state === 'completed'
-              ? { key: 'designer.qActions.reopened', vars: { name: v.q.name } }
+              ? r.casesReopened
+                ? {
+                    key: 'designer.qActions.reopenedWithCases',
+                    vars: { name: v.q.name, count: r.casesReopened },
+                  }
+                : { key: 'designer.qActions.reopened', vars: { name: v.q.name } }
               : { key: 'designer.qActions.enabled', vars: { name: v.q.name } },
       );
     },
     invalidate: [
       ['questionnaires', projectId],
       ['cases', projectId],
+      ['questionnaire-closing', projectId],
     ],
     setNote: setStatus,
   });
@@ -595,7 +611,11 @@ export function QuestionnairesSection({
                 type: 'item' as const,
                 id: q.state === 'completed' ? 'reopen' : 'enable',
                 label: q.state === 'completed' ? t('common.reopen') : t('designer.qActions.enable'),
-                onSelect: () => changeState.mutate({ q, state: 'active' }),
+                // Reopening fieldwork asks what to do with the cases its closing closed.
+                onSelect: () =>
+                  q.state === 'completed'
+                    ? setReopening(q)
+                    : changeState.mutate({ q, state: 'active' }),
               },
           ...(q.state !== 'completed'
             ? [
@@ -962,12 +982,24 @@ export function QuestionnairesSection({
         />
         {completing ? (
           <CompleteDialog
+            projectId={projectId}
             q={completing}
             others={(list.data ?? []).filter((x) => x.id !== completing.id && x.state === 'active')}
             pending={changeState.isPending}
             onClose={() => setCompleting(null)}
             onConfirm={(successorId) =>
               changeState.mutate({ q: completing, state: 'completed', successorId })
+            }
+          />
+        ) : null}
+        {reopening ? (
+          <ReopenDialog
+            projectId={projectId}
+            q={reopening}
+            pending={changeState.isPending}
+            onClose={() => setReopening(null)}
+            onConfirm={(reopenCases) =>
+              changeState.mutate({ q: reopening, state: 'active', reopenCases })
             }
           />
         ) : null}
@@ -1447,6 +1479,24 @@ export function ProjectPage() {
         actions={canDevice && !deviceInTabs ? <DeviceStatusLink projectId={projectId} /> : null}
         phoneActions={canDevice ? <DeviceStatusLink projectId={projectId} icon /> : null}
       />
+      {/* The project cannot be opened (closed for field roles, or not theirs): said in words,
+          with the way back, rather than an empty page. */}
+      {project.error ? (
+        <div
+          role="alert"
+          className="flex max-w-prose flex-col gap-2 rounded-md border-l-4 border-amber-400 bg-amber-50 px-3 py-2"
+          data-testid="project-unavailable"
+        >
+          <p>
+            {project.error instanceof ApiError && project.error.code === 'PROJECT_CLOSED'
+              ? t('designer.projectClosed')
+              : localiseError(t, project.error)}
+          </p>
+          <Link to="/projects" className="touch-link self-start font-semibold underline">
+            {t('designer.backToProjects')}
+          </Link>
+        </div>
+      ) : null}
       {/* The project's state on every tab; a draft's setup steps left, or that fieldwork still
           has to be opened (ADR 0003). */}
       {project.data ? <ProjectStateBar project={project.data} manage={canSettings} /> : null}
@@ -1743,14 +1793,92 @@ function ProjectDistribution({
   );
 }
 
+/** What closing a questionnaire's fieldwork does to its cases (`GET …/closing`). */
+interface Closing {
+  /** Pending cases that close now. */
+  closable: number;
+  /** Open cases left open: on a device or being interviewed. */
+  keptOpen: number;
+  /** Cases an earlier closing closed and are still closed. */
+  closedCases: number;
+}
+
+const useClosing = (projectId: string, qid: string) =>
+  useQuery({
+    queryKey: ['questionnaire-closing', projectId, qid],
+    queryFn: () => api<Closing>(`/projects/${projectId}/questionnaires/${qid}/closing`),
+  });
+
+/**
+ * Reopening a questionnaire's fieldwork: the cases its closing closed stay closed unless they
+ * are asked back too (to whoever held them); said before, with how many.
+ */
+function ReopenDialog({
+  projectId,
+  q,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  projectId: string;
+  q: QuestionnaireRow;
+  pending: boolean;
+  onClose(): void;
+  onConfirm(reopenCases: boolean): void;
+}) {
+  const { t } = useTranslation();
+  const closing = useClosing(projectId, q.id);
+  const closed = closing.data?.closedCases ?? 0;
+  const [withCases, setWithCases] = useState(true);
+  return (
+    <Dialog
+      title={t('designer.qActions.reopenTitle', { name: q.name })}
+      onClose={onClose}
+      stackFooter
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            type="button"
+            disabled={pending || closing.isPending}
+            onClick={() => onConfirm(closed > 0 && withCases)}
+          >
+            {t('common.reopen')}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 text-sm" data-testid="reopen-questionnaire">
+        <p className="text-slate-700">{t('designer.qActions.reopenHelp')}</p>
+        <QueryState query={closing}>
+          {closed > 0 ? (
+            <CheckField
+              label={t('designer.qActions.reopenCases', { count: closed })}
+              checked={withCases}
+              onChange={setWithCases}
+              hint={t('designer.qActions.reopenCasesHint', { count: closed })}
+            />
+          ) : (
+            <p className="text-slate-600">{t('designer.qActions.reopenNoCases')}</p>
+          )}
+        </QueryState>
+      </div>
+    </Dialog>
+  );
+}
+
 /** Completing a questionnaire: what closes, and where its web links continue. */
 function CompleteDialog({
+  projectId,
   q,
   others,
   pending,
   onClose,
   onConfirm,
 }: {
+  projectId: string;
   q: QuestionnaireRow;
   others: QuestionnaireRow[];
   pending: boolean;
@@ -1760,6 +1888,7 @@ function CompleteDialog({
   const { t } = useTranslation();
   const [successor, setSuccessor] = useState('');
   const formId = useId();
+  const closing = useClosing(projectId, q.id);
   return (
     <Dialog
       title={t('designer.qActions.completeTitle', { name: q.name })}
@@ -1785,6 +1914,24 @@ function CompleteDialog({
         }}
       >
         <p className="text-slate-700">{t('designer.qActions.completeHelp')}</p>
+        {/* How many cases close, and that reopening does not bring them back by itself. */}
+        <QueryState query={closing}>
+          {closing.data ? (
+            <div className="flex flex-col gap-1" data-testid="complete-cases">
+              <p className="font-medium">
+                {t('designer.qActions.completeCases', { count: closing.data.closable })}
+              </p>
+              {closing.data.keptOpen ? (
+                <p className="text-slate-700">
+                  {t('designer.qActions.completeKeptOpen', { count: closing.data.keptOpen })}
+                </p>
+              ) : null}
+              {closing.data.closable ? (
+                <p className="text-slate-700">{t('designer.qActions.completeReopen')}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </QueryState>
         <label className="flex flex-col gap-1">
           <span className="font-medium">{t('designer.qActions.successor')}</span>
           <select

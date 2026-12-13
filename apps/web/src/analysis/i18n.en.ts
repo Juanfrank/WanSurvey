@@ -252,6 +252,34 @@ export const analysisEn = {
     projectMembers_one: '{{count}} person has access to this project only (see People)',
     projectMembers_other: '{{count}} people have access to this project only (see People)',
     changed: 'Status changed to “{{status}}”.',
+    changedClosed_one: 'Status changed to “{{status}}”; {{count}} pending case was closed.',
+    changedClosed_other: 'Status changed to “{{status}}”; {{count}} pending cases were closed.',
+    changedReopened_one:
+      'Status changed to “{{status}}”; {{count}} case the closing had closed is open again.',
+    changedReopened_other:
+      'Status changed to “{{status}}”; {{count}} cases the closing had closed are open again.',
+    casesToClose_one:
+      'On closing, {{count}} pending case closes with the result it already has (a refusal, for one) or, with none, as “Fieldwork closed”; the outcome rates stop being provisional',
+    casesToClose_other:
+      'On closing, {{count}} pending cases close with the result they already have (a refusal, for one) or, with none, as “Fieldwork closed”; the outcome rates stop being provisional',
+    casesKeptOpen_one:
+      '{{count}} case stays open because it is on a device or has an interview in progress: it closes when that interview is sent',
+    casesKeptOpen_other:
+      '{{count}} cases stay open because they are on devices or have interviews in progress: they close when those interviews are sent',
+    casesClosedByClosing_one:
+      'Closing the project closed {{count}} pending case: reopening the project opens it again, for whoever held it',
+    casesClosedByClosing_other:
+      'Closing the project closed {{count}} pending cases: reopening the project opens them again, for whoever held them',
+    pendingReviewClosing:
+      'Finish them before closing: once closed, reviewers and supervisors no longer see the project and the interviews stay waiting (not approved); only an administrator can still review them, or you reopen the project',
+    pendingReviewClosed:
+      'Reviewers and supervisors do not see a closed project: an administrator can still review them, or reopen the project so they can',
+    reviewQueue: 'Open the review queue',
+    exportsExpire:
+      'Its file is deleted on {{date}}: download it and keep it before then, or make a new one',
+    exportsLink: 'Go to Export',
+    archiveExports:
+      'The latest export’s file is deleted on {{date}}: download it and keep it before archiving.',
     casesOnDevices_one:
       '{{count}} case is on an interviewer’s device: what was done on it before closing is still received when the device syncs',
     casesOnDevices_other:
@@ -282,6 +310,8 @@ export const analysisEn = {
       title: 'What closing does',
       fieldwork:
         'Fieldwork stops: no interview is started or sent any more (face to face, telephone, paper), and no case is assigned or taken.',
+      cases:
+        'Pending cases close with their final disposition; those on a device or in an interview in progress stay open until it is sent. Reopening the project opens the cases the closing closed again.',
       web: 'Web survey links stop opening the survey: respondents see that it is closed. No invitation or reminder goes out.',
       access:
         'Field roles stop seeing the project. Their roles are kept: reopening the project gives them access again, with their cases as they were.',
@@ -481,7 +511,10 @@ export const analysisEn = {
     withCodebook: 'codebook',
     withCodebookZip: 'codebook (ZIP)',
     codebookZip: 'Add the codebook (variables and coded values, as CSV) in a ZIP with the data',
-    until: 'until {{date}}',
+    until: 'deleted on {{date}}',
+    expiryNote:
+      'Each file is deleted a few days after it is made (the date is in the “File” column), as it may hold personal data: download it and keep it before then, or export again.',
+    dispositionsNote: 'Looking for the final result of each case (its AAPOR disposition)?',
     downloaded_one: 'Downloaded {{count}} time; last by {{by}}, {{date}}',
     downloaded_other: 'Downloaded {{count}} times; last by {{by}}, {{date}}',
     repeat: 'Export again',

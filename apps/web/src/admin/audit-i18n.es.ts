@@ -186,6 +186,10 @@ export const auditLogEs: typeof auditLogEn = {
     webhook: 'Webhook',
   },
   fields: {
+    answer: 'Respuesta',
+    valuesWithheld: 'Valores',
+    casesClosed: 'Casos cerrados',
+    casesReopened: 'Casos reabiertos',
     projectId: 'Proyecto',
     caseId: 'Caso',
     externalId: 'Código del caso',
@@ -248,6 +252,7 @@ export const auditLogEs: typeof auditLogEn = {
     scope: 'Alcance',
   },
   values: {
+    personal: 'no se copian: la pregunta tiene datos personales',
     organisation: 'toda la organización',
     submitted: 'enviada',
     in_review: 'en revisión',

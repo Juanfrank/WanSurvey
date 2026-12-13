@@ -110,7 +110,10 @@ export function describeDetails(
   const arrow = (a: unknown, b: unknown, key?: string) =>
     `${formatValue(a, c, key)} → ${formatValue(b, c, key)}`;
 
-  if ('before' in d && 'after' in d) {
+  // A corrected answer: its value before and after, right under the question it belongs to.
+  const corrected = action === 'interview.corrected' && 'before' in d && 'after' in d;
+  if (corrected) skip.add('before').add('after');
+  else if ('before' in d && 'after' in d) {
     skip.add('before').add('after');
     const { before, after } = d;
     if (action === 'tenant.roles_updated' && isObject(before) && isObject(after))
@@ -135,6 +138,8 @@ export function describeDetails(
   for (const [k, v] of Object.entries(d)) {
     if (skip.has(k)) continue;
     rows.push({ label: fieldLabel(c.t, k), value: formatValue(v, c, k) });
+    if (corrected && k === 'variable')
+      rows.push({ label: fieldLabel(c.t, 'answer'), value: arrow(d.before, d.after) });
   }
   return rows;
 }

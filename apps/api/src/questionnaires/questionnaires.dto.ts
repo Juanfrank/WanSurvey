@@ -59,6 +59,11 @@ export const StateBody = z.object({
   state: z.enum(QUESTIONNAIRE_STATES),
   /** With `completed`: the questionnaire its web links continue in. */
   successorId: z.uuid().nullable().default(null),
+  /**
+   * With `active`, on a questionnaire whose fieldwork was closed: also reopen the cases that
+   * closing closed (they go back to whoever held them). Left out, they stay closed.
+   */
+  reopenCases: z.boolean().default(false),
 });
 
 export type CreateBodyInput = z.infer<typeof CreateBody>;

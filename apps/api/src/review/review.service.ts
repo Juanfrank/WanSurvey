@@ -651,12 +651,20 @@ export class ReviewService implements OnModuleInit {
     });
     if (row.caseId && disposition !== row.disposition)
       await t.setCaseDisposition(row.caseId, disposition, now);
+    // The value before and after, so the audit says what was changed and not only where; an
+    // answer to a question marked personal is not copied into the log (its answer history keeps
+    // it, masked for whoever may not see it).
+    const change = events.find((e) => e.key === body.variable);
+    const values = personalVariables(compiled).has(baseName(body.variable))
+      ? { valuesWithheld: 'personal' }
+      : { before: change?.oldValue ?? null, after: change?.newValue ?? null };
     await this.audit.audited(t, ctx, {
       action: 'interview.corrected',
       targetType: 'interview',
       targetId: id,
       details: {
         variable: body.variable,
+        ...values,
         reason: body.reason,
         cleared: r.cleared.length,
         // The project and case too, so the activity log can answer "who changed X in case Y".

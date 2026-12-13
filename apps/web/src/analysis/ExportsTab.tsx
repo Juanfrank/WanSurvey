@@ -61,6 +61,8 @@ const TAG = 'whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-xs text-s
 export function ExportsTab({ projectId }: { projectId: string }) {
   const { t, i18n } = useTranslation();
   const pii = useCan('pii.view', projectId);
+  // The final disposition of each case is a file of its own (from the outcome rates).
+  const canDispositions = useCan('metrics.team', projectId);
   const [format, setFormat] = useState<(typeof FORMATS)[number]>('csv');
   const [labels, setLabels] = useState<'codes' | 'labels'>('codes');
   const [rosters, setRosters] = useState<'wide' | 'long'>('wide');
@@ -422,6 +424,12 @@ export function ExportsTab({ projectId }: { projectId: string }) {
           {t('analysis.exports.new')}
         </Button>
       </div>
+      {/* Files are deleted after a few days: said once, before the list, not only as a date. */}
+      {list.data?.some((e) => e.availableUntil) ? (
+        <p className="max-w-prose text-slate-700" data-testid="exports-expiry">
+          {t('analysis.exports.expiryNote')}
+        </p>
+      ) : null}
       {/* A repeated export that fails says so here (the form's own errors show in it). */}
       {!creating ? <ErrorText>{error}</ErrorText> : null}
       {creating ? (
@@ -470,6 +478,18 @@ export function ExportsTab({ projectId }: { projectId: string }) {
           <p className="text-slate-600">{list.isLoading ? '…' : t('analysis.exports.none')}</p>
         )}
       </section>
+      {/* The final data in one place: the final disposition of each case is downloaded here too. */}
+      {canDispositions ? (
+        <p className="flex flex-wrap gap-x-2" data-testid="exports-dispositions">
+          <span className="text-slate-700">{t('analysis.exports.dispositionsNote')}</span>
+          <a
+            className="touch-link text-indigo-ink-700 underline"
+            href={`/api/v1/projects/${projectId}/metrics/dispositions.csv`}
+          >
+            {t('analysis.outcomes.download')}
+          </a>
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -405,7 +405,10 @@ export function CaseDrawer({
                   className={smallBtn}
                   onClick={() => patch.mutate({ status: 'fresh' })}
                 >
-                  {t('cases.detail.reopen')}
+                  {/* Named after how it closed: only an expired case is "expired". */}
+                  {c.closure === 'expired'
+                    ? t('cases.detail.reopenExpired')
+                    : t('cases.detail.reopen')}
                 </button>
               ) : c.status === 'withdrawn' ? (
                 <button

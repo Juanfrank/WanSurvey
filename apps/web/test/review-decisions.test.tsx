@@ -73,7 +73,7 @@ function detail(status: string, extra: Record<string, unknown> = {}) {
 }
 
 /** The API: the interview moves to whatever status is posted (an approval can be undone). */
-function mockFetch() {
+function mockFetch(extra: Record<string, unknown> = {}) {
   let status = 'submitted';
   const posts: unknown[] = [];
   vi.stubGlobal(
@@ -90,6 +90,7 @@ function mockFetch() {
         body = { status };
       } else if (path === '/review/interviews/i1')
         body = detail(status, {
+          ...extra,
           undoUntil: status === 'approved' ? new Date(Date.now() + 60_000).toISOString() : null,
         });
       else if (path.startsWith('/projects/p/review/queue'))
@@ -169,5 +170,24 @@ describe('review decisions', () => {
     await user.click(await screen.findByRole('button', { name: 'Undo the approval' }));
     await waitFor(() => expect(posts.at(-1)).toEqual({ to: 'in_review' }));
     expect((await screen.findByTestId('review-message')).textContent).toMatch(/Approval undone/);
+  });
+
+  it('always shows the original value of a corrected answer, even as its only change', async () => {
+    mockFetch({
+      history: [
+        {
+          variable: 'AGE',
+          oldValue: 77,
+          newValue: 30,
+          at: '2026-12-02T09:00:00Z',
+          source: 'reviewer',
+          reason: 'correction',
+          by: 'Demo supervisor',
+        },
+      ],
+    });
+    renderPage();
+    const line = await screen.findByTestId('answer-correction');
+    expect(line.textContent).toMatch(/^Answer corrected: was 77, now 30 · Demo supervisor, /);
   });
 });

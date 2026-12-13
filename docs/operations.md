@@ -190,7 +190,11 @@ assign the cases, follow fieldwork on the project's page). Opening the project
 `PROJECT_NOT_READY`, with the `missing` steps); someone with `projects.update` may open it anyway
 with `force: true`, and the activity log keeps the steps that were missing
 (`project.opened_unready`). **Active** projects work in the field; **closed** and **archived**
-ones stop it again (409 `PROJECT_CLOSED`), and reopening a closed project makes it active. A
+ones stop it again (409 `PROJECT_CLOSED`), and reopening a closed project makes it active.
+Closing an active project also closes its pending cases with their final disposition (those on a
+device or being interviewed stay open until that interview is sent), and reopening it opens
+those cases again as they were; interviews waiting for review stay waiting, and only
+administrators can still review them while the project is closed. A
 draft is opened, not closed or archived (409 `PROJECT_NOT_OPEN`). An active project can also go
 **back to draft**: fieldwork stops at once as above, nobody loses access and the interviews
 received are kept; opening it again waits for the setup steps as the first time. The status page

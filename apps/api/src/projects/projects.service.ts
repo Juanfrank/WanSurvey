@@ -20,6 +20,7 @@ import {
 } from '@wansurvey/schema';
 import { themeProblems } from '@wansurvey/schema/cawi-theme';
 import { AuditService } from '../audit/audit.service.js';
+import { CONFIG, type AppConfig } from '../config.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { ruleProblem } from '../cases/cleaning.js';
 import { ORG_REPO, type OrgRepo, type OrgTx } from './org-repo.js';
@@ -47,6 +48,7 @@ export class ProjectsService {
     @Inject(ORG_REPO) private readonly repo: OrgRepo,
     private readonly audit: AuditService,
     private readonly setup: ProjectSetupService,
+    @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
 
   list(ctx: AuthContext) {
@@ -204,15 +206,32 @@ export class ProjectsService {
           targetId: id,
           details: { missing: forcedOpen },
         });
+      // Closing (or archiving) an open project gives its pending cases their final disposition,
+      // as closing a questionnaire's fieldwork does, so its outcome rates are final; cases on a
+      // device or being interviewed are left to finish. Reopening it gives those cases back as
+      // they were held, so "reopening restores the cases as they were" stays true.
+      const closing = !!before && !isClosedStatus(before.status) && isClosedStatus(project.status);
+      const reopening =
+        !!before && isClosedStatus(before.status) && !isClosedStatus(project.status);
+      const casesClosed = closing ? await t.closePendingCases(id, ctx.userId) : 0;
+      const casesReopened = reopening ? await t.reopenClosedCases(id, ctx.userId) : 0;
       // The deadline rule or the time zone may have changed: open cases are computed again.
       if (body.settings?.fieldwork || body.timezone) await t.refreshDue(id);
       await this.audit.audited(t, ctx, {
         action: 'project.updated',
         targetType: 'project',
         targetId: id,
-        details: changes,
+        details: {
+          ...changes,
+          ...(closing ? { casesClosed } : {}),
+          ...(reopening ? { casesReopened } : {}),
+        },
       });
-      return withSettings(project);
+      return {
+        ...withSettings(project),
+        ...(closing ? { casesClosed } : {}),
+        ...(reopening ? { casesReopened } : {}),
+      };
     });
   }
 
@@ -230,7 +249,25 @@ export class ProjectsService {
         byPerson.set(g.userId, (byPerson.get(g.userId) ?? false) || stays);
       }
       const fieldPeople = [...byPerson.values()].filter((stays) => !stays).length;
-      return { status: project.status, closedAt: project.closedAt ?? null, ...open, fieldPeople };
+      // What closing does to the open cases (said in the close dialog), and, once closed, how
+      // many it closed (reopening gives them back).
+      const cases = await t.closing(id);
+      return {
+        status: project.status,
+        closedAt: project.closedAt ?? null,
+        ...open,
+        fieldPeople,
+        casesToClose: cases.closable,
+        casesKeptOpen: cases.keptOpen,
+        casesClosedByClosing: cases.closedCases,
+        // Export files are deleted EXPORT_RETENTION_DAYS after they are built: until when the
+        // latest one can still be downloaded (null: kept for good, or no export).
+        exportRetentionDays: this.config.EXPORT_RETENTION_DAYS || null,
+        lastExportAvailableUntil:
+          open.lastExportAt && this.config.EXPORT_RETENTION_DAYS
+            ? new Date(open.lastExportAt.getTime() + this.config.EXPORT_RETENTION_DAYS * 86_400_000)
+            : null,
+      };
     });
   }
 

@@ -214,7 +214,8 @@ export function ReviewPage() {
     d.warnings.some((w) => w.key === k) ||
     d.notes.some((n) => n.key === k) ||
     byKey(k).length > 0 ||
-    historyOf(k).length > 1;
+    historyOf(k).length > 1 ||
+    historyOf(k).some((h) => h.reason === 'correction');
   const issues = path.filter((e) => hasIssue(e.key)).length;
   const shown = onlyIssues ? path.filter((e) => hasIssue(e.key)) : path;
   /** An approved interview is reopened (back to review), not reviewed. */
@@ -384,6 +385,9 @@ export function ReviewPage() {
           {shown.map((e) => {
             const v = answers[e.key];
             const changes = historyOf(e.key);
+            // A reviewer's corrections, always in sight: the original value must not disappear
+            // behind the corrected one, even when it is the only change.
+            const corrections = changes.filter((h) => h.reason === 'correction');
             const notes = d.notes.filter((n) => n.key === e.key);
             const warns = d.warnings.filter((w) => w.key === e.key);
             const comments = byKey(e.key);
@@ -423,7 +427,8 @@ export function ReviewPage() {
                       <ul>
                         {changes.map((h, i) => (
                           <li key={i}>
-                            {JSON.stringify(h.oldValue)} → {JSON.stringify(h.newValue)} ·{' '}
+                            {shownValue(h.oldValue, session, e.key)} →{' '}
+                            {shownValue(h.newValue, session, e.key)} ·{' '}
                             {h.by ?? t(`interview.source.${h.source}`, { defaultValue: h.source })}
                             {h.reason
                               ? ` (${t(`interview.reason.${h.reason}`, { defaultValue: h.reason })})`
@@ -447,6 +452,20 @@ export function ReviewPage() {
                     </button>
                   ) : null}
                 </div>
+                {corrections.map((h, i) => (
+                  <p
+                    key={`c${i}`}
+                    className="text-xs text-slate-700"
+                    data-testid="answer-correction"
+                  >
+                    {t('review.screen.correction', {
+                      from: shownValue(h.oldValue, session, e.key),
+                      to: shownValue(h.newValue, session, e.key),
+                      by: h.by ?? t(`interview.source.${h.source}`, { defaultValue: h.source }),
+                      date: dateTimePlain(h.at),
+                    })}
+                  </p>
+                ))}
                 {notes.map((n, i) => (
                   <p key={`n${i}`} className="text-xs text-slate-700">
                     {t('review.screen.note', { text: n.text })}

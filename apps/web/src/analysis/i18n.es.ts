@@ -256,6 +256,34 @@ export const analysisEs: typeof analysisEn = {
     projectMembers_one: '{{count}} persona tiene acceso solo a este proyecto (ver Personas)',
     projectMembers_other: '{{count}} personas tienen acceso solo a este proyecto (ver Personas)',
     changed: 'Estado cambiado a «{{status}}».',
+    changedClosed_one: 'Estado cambiado a «{{status}}»; se cerró {{count}} caso pendiente.',
+    changedClosed_other: 'Estado cambiado a «{{status}}»; se cerraron {{count}} casos pendientes.',
+    changedReopened_one:
+      'Estado cambiado a «{{status}}»; se reabrió {{count}} caso que había cerrado el cierre.',
+    changedReopened_other:
+      'Estado cambiado a «{{status}}»; se reabrieron {{count}} casos que había cerrado el cierre.',
+    casesToClose_one:
+      'Al cerrar, {{count}} caso pendiente se cierra con el resultado que ya tenga registrado (por ejemplo, un rechazo) o, si no tiene ninguno, como «Trabajo de campo cerrado»; las tasas de resultados dejan de ser provisionales',
+    casesToClose_other:
+      'Al cerrar, {{count}} casos pendientes se cierran con el resultado que ya tengan registrado (por ejemplo, un rechazo) o, si no tienen ninguno, como «Trabajo de campo cerrado»; las tasas de resultados dejan de ser provisionales',
+    casesKeptOpen_one:
+      '{{count}} caso sigue abierto porque está en un dispositivo o tiene una entrevista en curso: se cierra cuando esa entrevista se envíe',
+    casesKeptOpen_other:
+      '{{count}} casos siguen abiertos porque están en dispositivos o tienen entrevistas en curso: se cierran cuando esas entrevistas se envíen',
+    casesClosedByClosing_one:
+      'El cierre del proyecto cerró {{count}} caso pendiente: si reabre el proyecto, vuelve a abrirse para quien lo tenía',
+    casesClosedByClosing_other:
+      'El cierre del proyecto cerró {{count}} casos pendientes: si reabre el proyecto, vuelven a abrirse para quienes los tenían',
+    pendingReviewClosing:
+      'Termínelas antes de cerrar: después del cierre, revisores y supervisores dejan de ver el proyecto y las entrevistas quedan en espera (sin aprobar); solo un administrador podrá revisarlas, o tendrá que reabrir el proyecto',
+    pendingReviewClosed:
+      'Revisores y supervisores no ven un proyecto cerrado: un administrador aún puede revisarlas, o puede reabrir el proyecto para que ellos lo hagan',
+    reviewQueue: 'Abrir la cola de revisión',
+    exportsExpire:
+      'Su archivo se borra el {{date}}: descárguelo y guárdelo antes, o haga una nueva',
+    exportsLink: 'Ir a Exportar',
+    archiveExports:
+      'El archivo de la última exportación se borra el {{date}}: descárguelo y guárdelo antes de archivar.',
     casesOnDevices_one:
       '{{count}} caso está en el dispositivo de un encuestador: lo hecho en él antes del cierre se recibe igual cuando el dispositivo sincronice',
     casesOnDevices_other:
@@ -286,6 +314,8 @@ export const analysisEs: typeof analysisEn = {
       title: 'Qué pasa al cerrar',
       fieldwork:
         'Se detiene el trabajo de campo: no se inician ni se envían más entrevistas (presenciales, telefónicas o en papel) y no se asignan ni se toman casos.',
+      cases:
+        'Los casos pendientes se cierran con su resultado definitivo; los que están en un dispositivo o en una entrevista en curso siguen abiertos hasta que se envíe. Al reabrir el proyecto, los casos que cerró el cierre vuelven a abrirse.',
       web: 'Los enlaces de la encuesta web dejan de abrirla: quien responde ve que está cerrada. No salen más invitaciones ni recordatorios.',
       access:
         'Los roles de campo dejan de ver el proyecto. Sus roles se conservan: si se reabre el proyecto, recuperan el acceso con sus casos como estaban.',
@@ -488,7 +518,10 @@ export const analysisEs: typeof analysisEn = {
     withCodebookZip: 'libro de códigos (ZIP)',
     codebookZip:
       'Añadir el libro de códigos (variables y valores codificados, en CSV) en un ZIP con los datos',
-    until: 'hasta {{date}}',
+    until: 'se borra el {{date}}',
+    expiryNote:
+      'Cada archivo se borra unos días después de hacerse (la fecha está en la columna «Archivo»), porque puede contener datos personales: descárguelo y guárdelo antes, o expórtelo de nuevo.',
+    dispositionsNote: '¿Busca el resultado final de cada caso (su disposición AAPOR)?',
     downloaded_one: 'Descargada {{count}} vez; la última por {{by}}, {{date}}',
     downloaded_other: 'Descargada {{count}} veces; la última por {{by}}, {{date}}',
     repeat: 'Repetir esta exportación',

@@ -209,7 +209,10 @@ export class LiveService implements BeforeApplicationShutdown {
     const byDisposition: Record<string, number> = {};
     for (const r of status) {
       byStatus[r.status] = (byStatus[r.status] ?? 0) + r.n;
-      if (r.disposition) byDisposition[r.disposition] = (byDisposition[r.disposition] ?? 0) + r.n;
+      // Final results only: an open case's disposition (a no-answer of a case still assigned)
+      // is provisional, and would make the results outnumber the finalised cases.
+      if (r.disposition && r.status === 'finalised')
+        byDisposition[r.disposition] = (byDisposition[r.disposition] ?? 0) + r.n;
     }
     const due = await t.callbacksDue(projectId);
     const f = await t.funnel(projectId);

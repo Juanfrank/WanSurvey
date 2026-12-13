@@ -223,9 +223,25 @@ export class QuestionnairesController {
   }
 
   /**
+   * What closing the questionnaire's fieldwork would close now, what it leaves open, and how
+   * many cases an earlier closing closed and are still closed.
+   */
+  @Get(':qid/closing')
+  @RequirePermission('questionnaires.publish', PERM)
+  closing(
+    @Auth() ctx: AuthContext,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('qid', ParseUUIDPipe) qid: string,
+  ) {
+    return this.questionnaires.closing(ctx, projectId, qid);
+  }
+
+  /**
    * Disables a questionnaire (no new fills in any mode; what was started can still be sent),
-   * enables it again, or completes it: no new fills, its pending cases close as
-   * FIELDWORK_CLOSED, and its web links may continue in another questionnaire.
+   * enables it again, or completes it: no new fills, its pending cases close with the final
+   * disposition of their history (FIELDWORK_CLOSED when nothing was recorded), and its web links
+   * may continue in another questionnaire. Enabling a completed one with `reopenCases` reopens
+   * the cases that closing closed.
    */
   @Post(':qid/state')
   @HttpCode(200)
