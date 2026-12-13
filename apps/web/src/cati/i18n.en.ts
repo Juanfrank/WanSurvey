@@ -98,7 +98,7 @@ export const catiEn = {
     minutes_one: '{{n}} min',
     minutes_other: '{{n}} min',
   },
-  skip: 'Give back without calling',
+  skip: 'Release without calling',
   saved: 'Saved: {{outcome}}.',
   savedRetry: 'Saved: {{outcome}}. Next try after {{time}}.',
   savedFinal: 'Saved: {{outcome}}. The case is finished ({{disposition}}).',

@@ -8,6 +8,7 @@ import { useMedia } from '../routes/SideDrawer.js';
 import { controlCls } from '../ui/fields.js';
 import type { VersionSummary } from './hooks.js';
 import { makeDescriber } from './useRouting.js';
+import { compareFieldLabel } from './compareLabels.js';
 
 type Pick = 'draft' | number;
 
@@ -30,7 +31,7 @@ export function ComparePanel({
   versions: VersionSummary[];
   draft: Questionnaire | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const latest = versions[0]?.version ?? null;
   // Defaults to the latest version, following new publications until the person picks one.
   const [chosen, setFrom] = useState<Pick | null>(null);
@@ -74,17 +75,18 @@ export function ComparePanel({
       );
     return v === null || v === '' ? '—' : v;
   };
-  const fieldName = (c: FieldChange) => (c.kind === 'text' ? `${c.field} (${c.lang})` : c.field);
+  // The key of a row: the field's path and language, as the comparison gives them.
+  const fieldKey = (c: FieldChange) => (c.kind === 'text' ? `${c.field} (${c.lang})` : c.field);
+  // What a person reads: the path in words ("Opción 3 · etiqueta · inglés").
+  const fieldName = (c: FieldChange) => compareFieldLabel(t, c, i18n.language);
   // On a phone one card per difference: the field, then the two versions one under the other
   // ("v1 → Current draft"), each whole (a three-column table there overlapped).
   const phone = useMedia('(max-width: 599px)');
   const cards = (changes: FieldChange[], caption: string) => (
     <ul aria-label={caption} className="flex flex-col divide-y divide-slate-100 text-xs">
       {changes.map((c) => (
-        <li key={fieldName(c)} className="flex min-w-0 flex-col gap-1 px-2 py-2" data-change="">
-          <span className="font-mono text-sm font-semibold break-all text-navy">
-            {fieldName(c)}
-          </span>
+        <li key={fieldKey(c)} className="flex min-w-0 flex-col gap-1 px-2 py-2" data-change="">
+          <span className="text-sm font-semibold break-words text-navy">{fieldName(c)}</span>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1">
             <dt className="text-slate-600">{label(from)}</dt>
             <dd className="min-w-0 break-words text-slate-700">{cell(c, 'before')}</dd>
@@ -120,8 +122,8 @@ export function ComparePanel({
           </thead>
           <tbody className="divide-y divide-slate-100 align-top">
             {changes.map((c) => (
-              <tr key={fieldName(c)}>
-                <th scope="row" className="px-2 py-1 text-left font-mono font-normal">
+              <tr key={fieldKey(c)}>
+                <th scope="row" className="px-2 py-1 text-left font-normal">
                   {fieldName(c)}
                 </th>
                 <td className="break-words px-2 py-1 text-slate-700">{cell(c, 'before')}</td>

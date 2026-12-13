@@ -19,7 +19,7 @@ export const wizardEn = {
   /** What each step is about and when it is done. */
   help: {
     settings:
-      'The fieldwork dates and target, the legal basis for contacting people in each mode, how long personal data is kept, and the cleaning rules. Done when the dates are set and every mode that needs one has a legal basis.',
+      'The fieldwork dates and target, the legal basis for contacting people in each mode, how long personal data is kept, and the sample-cleaning rules. Done when the dates are set and every mode that needs one has a legal basis.',
     members:
       'The people of the project and their roles. Done when each mode has someone to do the fieldwork: an interviewer for phone and face-to-face, a clerk for paper; the web needs none.',
     questionnaire:

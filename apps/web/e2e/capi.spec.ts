@@ -183,7 +183,7 @@ test('download cases, interview offline after a reload, and everything arrives o
     const leave = page.getByRole('dialog', { name: 'Before you sign out' });
     await expect(leave).toContainText('This device keeps 1 downloaded case, with personal data.');
     await shot(page, 'device-sign-out');
-    await leave.getByRole('button', { name: 'Give back, remove and sign out' }).click();
+    await leave.getByRole('button', { name: 'Remove them from the device and sign out' }).click();
     await expect(page).toHaveURL(/\/login/);
     const back = await db.all(`select checked_out_device from cases where external_id = ?`, [kept]);
     expect(back[0]).toMatchObject({ checked_out_device: null });

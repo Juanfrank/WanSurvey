@@ -14,6 +14,8 @@ import type { CawiTx, LinkPage, NewInvitationRow } from './cawi-repo.js';
 import { isE164, segments, smsSends, smsText } from '../sms/sms.js';
 import { badFilter, notFound, orNotFound } from '../common/errors.js';
 import { CawiLinks } from './cawi-links.js';
+import { CawiTemplates } from './cawi-templates.service.js';
+import { emptyFields } from './templates.js';
 
 export const WaveBody = z.strictObject({
   name: DisplayName,
@@ -46,6 +48,7 @@ export class CawiWaves {
     private readonly runtime: InterviewsService,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly links: CawiLinks,
+    private readonly tpl: CawiTemplates,
   ) {}
 
   async createWave(t: CawiTx, ctx: AuthContext, projectId: string, body: z.infer<typeof WaveBody>) {
@@ -218,7 +221,38 @@ export class CawiWaves {
       recipients: plan.rows.length,
       skipped: plan.skipped,
       reminders: w.reminderDays.length,
+      emptyFields: await this.emptyFieldsOf(t, projectId, w.questionnaireId, plan.rows),
     };
+  }
+
+  /**
+   * The sample fields the invitation uses (with no fallback) that some recipients have no value
+   * for, with how many: their e-mail would read "Estimado(a) :". Each recipient is checked
+   * against the wording of their own language. Without a published version yet, the
+   * questionnaire's language is not known and the project's default wording is checked.
+   */
+  private async emptyFieldsOf(
+    t: CawiTx,
+    projectId: string,
+    questionnaireId: string,
+    rows: { c: { sample: Record<string, unknown> } }[],
+  ) {
+    const compiled = await this.runtime
+      .latestVersion(t, projectId, questionnaireId, 'CAWI')
+      .then((v) => v.compiled)
+      .catch(() => null);
+    const templates = new Map<string, Awaited<ReturnType<CawiTemplates['templateFor']>>>();
+    const counts = new Map<string, number>();
+    for (const { c } of rows) {
+      const language = compiled ? this.languageOf(c.sample, compiled) : 'es';
+      let template = templates.get(language);
+      if (!template) {
+        template = await this.tpl.templateFor(t, projectId, 'invitation', language);
+        templates.set(language, template);
+      }
+      for (const f of emptyFields(template, c.sample)) counts.set(f, (counts.get(f) ?? 0) + 1);
+    }
+    return [...counts].map(([field, cases]) => ({ field, cases }));
   }
 
   // -------------------------------------------------------------------------

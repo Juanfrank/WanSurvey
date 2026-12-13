@@ -874,9 +874,18 @@ function StepBody({
   }
 }
 
+/** A language code in words in the reader's language ("es" → "español"); the code if unknown. */
+function languageName(code: string, language: string): string {
+  try {
+    return new Intl.DisplayNames([language], { type: 'language' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 /** Time zone, languages and modes: editable while the project is a draft (ADR 0003 §6). */
 function Basics({ project }: { project: Project }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const id = useId();
   const draft = project.status === 'draft';
@@ -963,8 +972,10 @@ function Basics({ project }: { project: Project }) {
         <p data-testid="setup-basics-fixed">
           {t('wizard.basics.fixed', {
             timezone: project.timezone ?? 'UTC',
-            languages: project.languages.join(', '),
-            modes: (project.modesEnabled.length ? project.modesEnabled : MODES).join(', '),
+            languages: project.languages.map((c) => languageName(c, i18n.language)).join(', '),
+            modes: (project.modesEnabled.length ? project.modesEnabled : MODES)
+              .map((m) => modeLabel(t, m))
+              .join(', '),
           })}
         </p>
         <p className="text-slate-600">{t('wizard.basics.fixedHelp')}</p>

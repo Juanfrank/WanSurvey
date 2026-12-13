@@ -19,7 +19,7 @@ export const deviceEs: typeof deviceEn = {
     revoke: 'Marcar como perdido',
     revokeTitle: '¿Marcar este dispositivo como perdido?',
     revokeBody:
-      'Úselo para un dispositivo perdido, robado o devuelto sin limpiar. La próxima vez que se conecte borrará todo lo que guarda para trabajar sin conexión y cerrará la sesión, y desde ahora no podrá enviar ni recibir trabajo. Las entrevistas que tenga sin enviar se pierden. Sus {{count}} casos de aquí se liberan ahora, para que otro dispositivo los tome.',
+      'Úselo para un dispositivo perdido, robado o entregado sin limpiar. La próxima vez que se conecte borrará todo lo que guarda para trabajar sin conexión y cerrará la sesión, y desde ahora no podrá enviar ni recibir trabajo. Las entrevistas que tenga sin enviar se pierden. Sus {{count}} casos de aquí se liberan ahora, para que otro dispositivo los tome.',
     revokeConfirm: 'Marcar como perdido',
     revoked: 'Marcado como perdido',
     revokedDone: 'El dispositivo se marcó como perdido; se liberaron {{count}} casos.',
@@ -51,7 +51,7 @@ export const deviceEs: typeof deviceEn = {
     'La última sincronización fue {{age}}. Conéctese para enviar su trabajo y recibir los cambios.',
   privacyShort: 'Estos casos contienen datos personales.',
   privacy:
-    'Si pierde el equipo o se lo roban, avise de inmediato a su supervisor. Al cerrar sesión puede devolverlos y borrarlos de este dispositivo.',
+    'Si pierde el equipo o se lo roban, avise de inmediato a su supervisor. Al cerrar sesión puede quitarlos de este dispositivo.',
   priority: 'Prioridad',
   due: 'Vence',
   overdue: 'Plazo vencido ({{date}}): termínelo o consulte a su supervisor',
@@ -82,9 +82,10 @@ export const deviceEs: typeof deviceEn = {
       'Hay grabaciones de entrevistas de este dispositivo que aún no se han subido. Se quedan aquí y se suben al abrir de nuevo la entrevista con conexión.',
     cases_one: 'Este dispositivo guarda {{count}} caso descargado, con datos personales.',
     cases_other: 'Este dispositivo guarda {{count}} casos descargados, con datos personales.',
-    clearHelp: 'Si no va a seguir trabajando en este dispositivo, devuélvalos y bórrelos de él.',
-    offlineHelp: 'Para devolverlos y borrarlos hace falta conexión.',
-    clear: 'Devolver, borrar y cerrar sesión',
+    clearHelp:
+      'Si no va a seguir trabajando en este dispositivo, quítelos de él: quedan otra vez disponibles para el proyecto.',
+    offlineHelp: 'Para quitarlos de este dispositivo hace falta conexión.',
+    clear: 'Quitarlos del dispositivo y cerrar sesión',
     keep: 'Conservarlos y cerrar sesión',
     signOutAnyway: 'Cerrar sesión y conservarlo aquí',
     clearing: 'Borrando…',
@@ -170,7 +171,7 @@ export const deviceEs: typeof deviceEn = {
     earlier: 'Visitas hasta ahora',
     none: 'Aún no hay visitas.',
   },
-  returnCase: 'Devolver {{id}}',
+  returnCase: 'Quitar {{id}} de este dispositivo',
   elsewhere: 'en un dispositivo',
   notice: {
     queued: 'Entrevista guardada en este dispositivo. Se enviará en la próxima sincronización.',

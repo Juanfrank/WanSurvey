@@ -3,6 +3,20 @@ import type { messagesEn } from './messages-i18n.en.js';
 export const messagesEs: typeof messagesEn = {
   diag: {
     syntax: 'La expresión no se puede leer (en el carácter {{at}})',
+    syntax_word:
+      'Escriba «{{use}}» en lugar de «{{word}}»: la lógica usa and (y), or (o) y not (no)',
+    syntax_end: 'La expresión termina antes de tiempo: falta un valor o una pregunta al final',
+    syntax_unterminated: 'Falta cerrar un texto entre comillas: agregue la {{quote}} final',
+    syntax_character: 'El carácter «{{found}}» no se puede usar aquí',
+    syntax_expected: 'Falta «{{expected}}» antes de «{{found}}»',
+    syntax_expected_end: 'Falta «{{expected}}» al final',
+    syntax_unexpected: 'No se esperaba «{{found}}» aquí',
+    syntax_between: 'Escriba «between … and …», por ejemplo EDAD between 18 and 65',
+    syntax_chained:
+      'No se pueden encadenar comparaciones: únalas con and (EDAD > 1 and EDAD < 5) o use between',
+    syntax_in_empty: '«in» necesita al menos un valor entre los paréntesis',
+    syntax_field: 'Falta el nombre del campo después del punto',
+    syntax_nesting: 'La expresión tiene demasiados paréntesis anidados (más de {{max}})',
     unknown_variable: 'Variable desconocida {{name}}',
     unknown_function: 'Función desconocida {{name}}()',
     arity: '{{name}}() recibe {{expected}} argumento(s), no {{got}}',
@@ -97,6 +111,18 @@ export const messagesEs: typeof messagesEn = {
       '{{name}} muestra {{fields}} antes del aviso informativo: lo ve quien abra el enlace',
     quota_target_over_max: 'La meta de la cuota {{name}} ({{target}}) supera su máximo ({{max}})',
   },
+  diagType: {
+    number: 'un número',
+    string: 'un texto',
+    boolean: 'un sí/no (verdadero o falso)',
+    date: 'una fecha',
+    code: 'un código de respuesta',
+    array: 'una respuesta múltiple',
+    roster: 'un roster',
+    row: 'una fila de roster',
+    null: 'un valor vacío (null)',
+    any: 'un valor',
+  },
   scenarioCheck: {
     add_row: 'Paso {{n}}: agregar una fila a {{name}}',
     answer: 'Paso {{n}}: responder {{name}}',
@@ -141,7 +167,7 @@ export const messagesEs: typeof messagesEn = {
       'Cierre las otras pestañas de WanSurvey en este dispositivo e intente de nuevo.',
     UNSENT_ON_DEVICE: 'Hay entrevistas de este dispositivo sin enviar. Sincronice primero.',
     CASES_NOT_RETURNED:
-      'Algunos casos de este dispositivo no se pudieron devolver; se quedan aquí. Consulte a su supervisor.',
+      'Algunos casos no se pudieron quitar de este dispositivo; se quedan aquí. Consulte a su supervisor.',
     CASE_NOT_ON_DEVICE: 'Este caso no está en este dispositivo.',
     VERSION_NOT_ON_DEVICE: 'El cuestionario no está en este dispositivo.',
     CASE_NOT_READY: 'La visita sin entrevista solo se registra en un caso no iniciado aquí.',
@@ -230,7 +256,7 @@ export const messagesEs: typeof messagesEn = {
     ALREADY_TAKEN: 'Otra persona acaba de tomar este caso.',
     DUPLICATE: 'Otra persona acaba de crear esto; recarga para verlo.',
     NOT_POOL: 'Los casos de este proyecto los reparte un supervisor.',
-    NOT_RELEASABLE: 'Solo se pueden devolver casos que aún no se han empezado.',
+    NOT_RELEASABLE: 'Solo se pueden liberar casos que aún no se han empezado.',
     NOT_FOUND: 'No se encontró: puede que no exista o que se haya borrado.',
     CHOOSE_QUESTIONNAIRE: 'Primero elija un cuestionario.',
     NO_OPEN_LINK: 'No hay un enlace abierto activo.',
@@ -371,5 +397,6 @@ export const messagesEs: typeof messagesEn = {
     NOT_SINGLE_TENANT: 'La organización se conoce solo después de iniciar sesión.',
     FORBIDDEN: 'No tiene permiso para hacer esto.',
     generic: 'Algo salió mal. Intente de nuevo.',
+    network: 'No se pudo conectar con el servidor. Revise la conexión e inténtelo de nuevo.',
   },
 };

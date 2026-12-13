@@ -49,7 +49,7 @@ export const deviceEn = {
   stale: 'The last sync was {{age}}. Connect to send your work and receive changes.',
   privacyShort: 'These cases contain personal data.',
   privacy:
-    'If this device is lost or stolen, tell your supervisor at once. When you sign out you can give them back and remove them from this device.',
+    'If this device is lost or stolen, tell your supervisor at once. When you sign out you can remove them from this device.',
   priority: 'Priority',
   due: 'Due',
   overdue: 'Past its deadline ({{date}}): finish it or ask your supervisor',
@@ -81,9 +81,9 @@ export const deviceEn = {
     cases_one: 'This device keeps {{count}} downloaded case, with personal data.',
     cases_other: 'This device keeps {{count}} downloaded cases, with personal data.',
     clearHelp:
-      'If you will not continue the work on this device, give them back and remove them from it.',
-    offlineHelp: 'Giving them back and removing them needs a connection.',
-    clear: 'Give back, remove and sign out',
+      'If you will not continue the work on this device, remove them from it: they are available to the project again.',
+    offlineHelp: 'Removing them from this device needs a connection.',
+    clear: 'Remove them from the device and sign out',
     keep: 'Keep them and sign out',
     signOutAnyway: 'Sign out and keep it here',
     clearing: 'Removing…',
@@ -167,7 +167,7 @@ export const deviceEn = {
     earlier: 'Visits so far',
     none: 'No visits yet.',
   },
-  returnCase: 'Give back {{id}}',
+  returnCase: 'Remove {{id}} from this device',
   elsewhere: 'on a device',
   notice: {
     queued: 'Interview kept on this device. It is sent at the next sync.',

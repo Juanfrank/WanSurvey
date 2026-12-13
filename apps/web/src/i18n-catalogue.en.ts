@@ -154,7 +154,7 @@ export const catalogueEn = {
   preview: {
     why: {
       onPath: 'On path',
-      shown: 'Shown: {{expr}} is true',
+      shown: 'Shown because this holds: {{expr}}',
       computed: 'Computed: {{expr}}',
       rosterFixed_one: '{{n}} fixed row',
       rosterFixed_other: '{{n}} fixed rows',
@@ -165,7 +165,7 @@ export const catalogueEn = {
       ended: 'Interview ended ({{disposition}}) at {{key}}',
       skippedToEnd: 'Skipped to end by {{key}}',
       skippedBy: 'Skipped by rule on {{key}}',
-      hidden: 'Hidden: show if {{expr}} is false',
+      hidden: 'Hidden because this does not hold: {{expr}}',
       notInMode: 'Not shown in {{mode}}',
     },
     title: 'Questionnaire preview',
@@ -224,7 +224,7 @@ export const catalogueEn = {
     scenarios: 'Test scenarios',
     runDefault: 'Run {{n}}',
     scenariosHelp:
-      'Save this run (answers and resulting path) and re-run it after changes; slice 4 runs them on every publish.',
+      'Save this run (answers and resulting path) and re-run it after changes; they run again on every publish.',
     scenarioName: 'Scenario name',
     saveScenario: 'Save current run',
     runAll: 'Run all',

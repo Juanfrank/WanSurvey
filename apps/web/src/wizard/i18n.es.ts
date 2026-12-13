@@ -19,7 +19,7 @@ export const wizardEs: typeof wizardEn = {
   },
   help: {
     settings:
-      'Las fechas y la meta del trabajo de campo, la base legal para contactar a las personas en cada modo, cuánto tiempo se guardan los datos personales y las reglas de depuración. Listo cuando las fechas están puestas y cada modo que la necesita tiene una base legal.',
+      'Las fechas y la meta del trabajo de campo, la base legal para contactar a las personas en cada modo, cuánto tiempo se guardan los datos personales y las reglas de limpieza de la muestra. Listo cuando las fechas están puestas y cada modo que la necesita tiene una base legal.',
     members:
       'Las personas del proyecto y sus roles. Listo cuando cada modo tiene quién haga el trabajo de campo: un entrevistador para teléfono y presencial, un digitador para papel; la web no necesita a nadie.',
     questionnaire:

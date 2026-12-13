@@ -71,7 +71,10 @@ export function OutcomeRatesSection({ projectId }: { projectId: string }) {
       ) : (
         <>
           <p className="text-slate-700">
-            {t('analysis.outcomes.cases', { count: o.cases, open: o.open })}{' '}
+            {t('analysis.outcomes.cases', {
+              count: o.cases,
+              open: t('analysis.outcomes.open', { count: o.open }),
+            })}{' '}
             {o.eligibility.e === null
               ? t('analysis.outcomes.eUnknown')
               : t(`analysis.outcomes.e.${o.eligibility.method}`, {
@@ -101,6 +104,9 @@ export function OutcomeRatesSection({ projectId }: { projectId: string }) {
                   <tr key={r} className="border-t border-slate-100" data-testid={`outcome-${r}`}>
                     <th scope="row" className={th}>
                       {r.toUpperCase()}
+                      <span className="block text-xs font-normal text-slate-600">
+                        {t(`analysis.outcomes.names.${r}`)}
+                      </span>
                     </th>
                     <td className={td}>{pct(o.rates[r])}</td>
                     {o.waves.map((w) => (
@@ -113,6 +119,7 @@ export function OutcomeRatesSection({ projectId }: { projectId: string }) {
               </tbody>
             </table>
           </div>
+          <p className="text-sm text-slate-600">{t('analysis.outcomes.openLink')}</p>
           <a
             className="touch-link self-start text-sm text-indigo-ink-700 underline"
             href={`/api/v1/projects/${projectId}/metrics/dispositions.csv`}

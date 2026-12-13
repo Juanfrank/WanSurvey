@@ -34,6 +34,10 @@ Comparisons cannot be chained (`1 < Q < 5` is an error); use `Q between 1 and 5`
 
 The words `and`, `or`, `not`, `in`, `between`, `true`, `false` and `null` are keywords in any letter case (`AND` is `and`), so they cannot be variable names.
 
+The Spanish connectives `y`/`e`, `o`/`u` and `no` are not aliases: `Y`, `O` and `NO` can be variable names, and a device still running an older version would not read an expression written with them. Where one can only be meant as the connective (between two complete conditions, `A1 == 1 y A2 == 2`, or `no` before a condition), the syntax error says so (`syntax_word`: "Write `and` instead of `y`") and the designer offers a button that puts the right word in its place.
+
+Syntax errors carry a translatable form (`LogicSyntaxError.msg`: `syntax_word`, `syntax_end`, `syntax_unexpected`, `syntax_expected`, `syntax_unterminated`, `syntax_character`, `syntax_between`, `syntax_chained`, `syntax_in_empty`, `syntax_field`, `syntax_nesting`), which the analyzer passes on as its diagnostic's `msg`; the designer says them in the interface language with the bit of the expression where they are, and names value types in words ("a number", "a text"). Every expression field links to an in-app «Logic language guide» with the operators, values and functions, with examples.
+
 An expression is at most 4,000 characters long, and brackets, function calls, `not` and signs nest at most 200 levels deep. Deeper nesting is a syntax error.
 
 ## Null semantics

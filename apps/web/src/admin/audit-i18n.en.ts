@@ -93,7 +93,7 @@ export const auditLogEn = {
       subject_exported: 'Exported a person’s data',
       anonymised: 'Anonymised a case',
       claimed: 'Took a case from the pool',
-      released: 'Returned a case to the pool',
+      released: 'Released a case to the pool',
       checkout_released: 'Freed a case held by a device',
     },
     device: {
@@ -189,6 +189,7 @@ export const auditLogEn = {
     valuesWithheld: 'Values',
     casesClosed: 'Cases closed',
     casesReopened: 'Cases reopened',
+    missing: 'Steps not done',
     projectId: 'Project',
     caseId: 'Case',
     externalId: 'Case code',
@@ -251,8 +252,18 @@ export const auditLogEn = {
     scope: 'Scope',
   },
   /** Recorded values shown in words; any other value is shown as it is. */
+  projectStatus: {
+    draft: 'Took a project back to draft',
+    active: 'Opened or reopened a project',
+    closed: 'Closed a project',
+    archived: 'Archived a project',
+  },
   values: {
     personal: 'not copied: the question holds personal data',
+    draft: 'draft',
+    active: 'active',
+    closed: 'closed',
+    archived: 'archived',
     organisation: 'whole organisation',
     submitted: 'submitted',
     in_review: 'in review',

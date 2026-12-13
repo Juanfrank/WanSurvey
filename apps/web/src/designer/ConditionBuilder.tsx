@@ -26,6 +26,8 @@ import { useTypeVars } from './context.js';
 import { controlCls, FieldError, Hint, inputCls, smallBtn } from '../ui/fields.js';
 import { readNames, testScope, testValue } from './testScope.js';
 import type { VarOption } from './vars.js';
+import { LogicGuideLink, SyntaxFix, syntaxErrorText } from './LogicGuide.js';
+import { localiseDiagnostic } from '../i18n-messages.js';
 import { must } from '@wansurvey/schema';
 
 const TESTS: ConditionOp[] = ['answered', 'notAnswered', 'isDK', 'isRF'];
@@ -221,7 +223,9 @@ export function ConditionBuilder({
               emit(e.target.value);
             }}
           />
-          <Hint id={`${id}-help`}>{t('designer.cond.exprHelp')}</Hint>
+          <Hint id={`${id}-help`}>
+            {t('designer.cond.exprHelp')} <LogicGuideLink />
+          </Hint>
           <div>
             <button
               type="button"
@@ -245,16 +249,25 @@ export function ConditionBuilder({
       )}
       <FieldError>
         {syntaxError
-          ? t('designer.cond.syntax', {
-              message: syntaxError.message,
-              at: syntaxError.span.start + 1,
-            })
+          ? syntaxErrorText(t, syntaxError, text)
           : unknown.length
             ? t('designer.cond.unknown', { names: unknown.join(', ') })
             : typeIssues.length
-              ? typeIssues.map((i) => i.message).join(' · ')
+              ? typeIssues.map((i) => localiseDiagnostic(t, i)).join(' · ')
               : null}
       </FieldError>
+      {syntaxError ? (
+        <div>
+          <SyntaxFix
+            error={syntaxError}
+            src={text}
+            onFix={(next) => {
+              setText(next);
+              emit(next);
+            }}
+          />
+        </div>
+      ) : null}
       {parsed?.ok ? <TryIt node={parsed.node} byName={byName} labelOf={label2} /> : null}
     </fieldset>
   );

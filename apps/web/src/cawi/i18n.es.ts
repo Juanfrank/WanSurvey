@@ -33,6 +33,8 @@ export const cawiEs: typeof cawiEn = {
     trackOpensHelp:
       'Apagado: el embudo no muestra aperturas, solo clics e inicios. Algunas leyes piden consentimiento para este tipo de medición; apáguelo si no lo necesita.',
     senderName: 'Nombre del remitente',
+    senderHelp:
+      'Así aparece quien envía en la bandeja de entrada. Si lo deja vacío, se usa el nombre de la organización: un correo de alguien desconocido parece correo no deseado.',
     completionMessage: 'Mensaje al terminar',
     completionHelp: 'Déjelo vacío para el agradecimiento por defecto en el idioma de la encuesta.',
     redirectUrl: 'Luego ir a (opcional)',
@@ -45,9 +47,14 @@ export const cawiEs: typeof cawiEn = {
     language: 'Idioma',
     subject: 'Asunto',
     body: 'Texto',
-    help: 'Use {{case.<campo>}} para datos de la muestra, {{link}} para el enlace a la encuesta y {{unsubscribe}} para el enlace de baja.',
+    help: 'Use {{case.<campo>}} para datos de la muestra, {{link}} para el enlace a la encuesta, {{unsubscribe}} para el enlace de baja, y {{project}} y {{org}} para los nombres del proyecto y de la organización. Si algún caso no tiene un dato, escriba después de | el texto que lo reemplaza: {{fallback}}.',
     preview: 'Vista previa',
     previewCase: 'Con los datos de',
+    emptyFields_one:
+      'El caso de ejemplo no tiene {{fields}}: su correo quedaría con un hueco. Escriba el texto que lo reemplaza después de |, por ejemplo {{example}}.',
+    emptyFields_other:
+      'El caso de ejemplo no tiene {{fields}}: su correo quedaría con huecos. Escriba el texto que los reemplaza después de |, por ejemplo {{example}}.',
+    fallbackWord: 'participante',
     default: 'Texto por defecto',
     save: 'Guardar el texto',
     saved: 'Texto guardado.',
@@ -140,6 +147,10 @@ export const cawiEs: typeof cawiEn = {
       'Se omiten {{count}} casos: {{noEmail}} sin correo, {{optedOut}} pidieron no recibir correos, {{suppressed}} en la lista de no enviar.',
     confirmReminders_one: 'Quien no responda recibirá {{count}} recordatorio.',
     confirmReminders_other: 'Quien no responda recibirá {{count}} recordatorios.',
+    confirmEmptyField_one:
+      'Atención: {{count}} caso no tiene «{{field}}», que el texto del correo usa; en su correo quedará un hueco. Puede darle un texto de reemplazo en Ajustes del proyecto → Web.',
+    confirmEmptyField_other:
+      'Atención: {{count}} casos no tienen «{{field}}», que el texto del correo usa; en sus correos quedará un hueco. Puede darle un texto de reemplazo en Ajustes del proyecto → Web.',
     confirmFinal: 'Una vez enviada, la difusión no se puede deshacer.',
     queued_one: '{{count}} invitación en cola.',
     queued_other: '{{count}} invitaciones en cola.',

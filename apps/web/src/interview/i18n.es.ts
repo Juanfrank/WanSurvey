@@ -44,7 +44,7 @@ export const interviewEs: typeof interviewEn = {
       'Sigue desde lo último que llegó al servidor. La otra copia dejará de guardar: lo que se responda allí desde ahora, o lo que allí aún no se haya enviado, no llegará. Si allí se respondió algo sin conexión, envíelo primero desde ese dispositivo.',
     refused: {
       CHECKED_OUT_ELSEWHERE:
-        'El caso está descargado en ese dispositivo. Para seguir aquí, envíe desde allí lo pendiente y devuelva el caso (Mi dispositivo), o pida a su supervisor que lo libere del dispositivo.',
+        'El caso está descargado en ese dispositivo. Para seguir aquí, envíe desde allí lo pendiente y quite el caso de ese dispositivo (Mi dispositivo), o pida a su supervisor que lo libere del dispositivo.',
       PROJECT_CLOSED:
         'El proyecto está cerrado: esta entrevista solo puede enviarse desde ese dispositivo.',
     },

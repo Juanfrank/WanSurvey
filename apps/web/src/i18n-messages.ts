@@ -20,8 +20,23 @@ function localiseWith(t: TFunction, group: string, m: WithMsg): string {
   });
 }
 
-/** Text of an analyzer diagnostic in the interface language. */
-export const localiseDiagnostic = (t: TFunction, d: WithMsg) => localiseWith(t, 'diag', d);
+/** Parameters of the analyzer's messages that are value types (`number`, `string`…). */
+const TYPE_PARAMS = new Set(['a', 'b', 'got', 'declared']);
+
+/**
+ * Text of an analyzer diagnostic in the interface language, its value types in words ("No se
+ * puede comparar un número con un texto", not "number con string").
+ */
+export function localiseDiagnostic(t: TFunction, d: WithMsg): string {
+  if (!d.msg?.params) return localiseWith(t, 'diag', d);
+  const params = Object.fromEntries(
+    Object.entries(d.msg.params).map(([k, v]) => [
+      k,
+      TYPE_PARAMS.has(k) && typeof v === 'string' ? t(`diagType.${v}`, { defaultValue: v }) : v,
+    ]),
+  );
+  return localiseWith(t, 'diag', { ...d, msg: { ...d.msg, params } });
+}
 
 /** Text of a scenario check (publish dialog, scenarios panel). */
 export const localiseCheck = (t: TFunction, c: WithMsg) => localiseWith(t, 'scenarioCheck', c);
@@ -30,13 +45,26 @@ export const localiseCheck = (t: TFunction, c: WithMsg) => localiseWith(t, 'scen
 export const localiseMapping = (t: TFunction, p: WithMsg) => localiseWith(t, 'mappingMsg', p);
 
 /**
- * Message for an API error: its code when known, else the server's English message. The
- * body's other plain values (`field`, `entry`, `max`) fill the message's placeholders.
+ * The words for an answer that carries no code: only the framework sends those (a route that
+ * does not exist, a crash), and its English text means nothing to the person.
+ */
+const BY_STATUS: Record<number, string> = {
+  403: 'FORBIDDEN',
+  404: 'NOT_FOUND',
+  413: 'PAYLOAD_TOO_LARGE',
+  429: 'TOO_MANY_REQUESTS',
+};
+
+/**
+ * Message for an API error: its code when known (the server's English message if the code has
+ * no words yet). The body's other plain values (`field`, `entry`, `max`) fill the message's
+ * placeholders. An answer without a code is said by its status; a request that never reached
+ * the server (the browser's "Failed to fetch") says the connection failed.
  */
 export function localiseError(t: TFunction, e: unknown): string {
   if (e instanceof ApiError) {
     const fallback = e.body.message ?? e.message;
-    if (!e.code) return fallback;
+    if (!e.code) return t(`apiError.${BY_STATUS[e.status] ?? 'generic'}`);
     const values = Object.fromEntries(
       Object.entries(e.body).filter(
         ([k, v]) =>
@@ -49,6 +77,9 @@ export function localiseError(t: TFunction, e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
   if (e instanceof Error && typeof code === 'string')
     return t(`apiError.${code}`, { defaultValue: e.message });
+  // fetch's own failure, as Chromium, Firefox and Safari word it.
+  if (e instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(e.message))
+    return t('apiError.network');
   return e instanceof Error ? e.message : t('apiError.generic');
 }
 

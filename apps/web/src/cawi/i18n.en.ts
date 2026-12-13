@@ -32,6 +32,8 @@ export const cawiEn = {
     trackOpensHelp:
       'Off: the funnel shows no opens, only clicks and starts. Some laws ask for consent for this kind of measurement, so turn it off unless you need it.',
     senderName: 'Sender name',
+    senderHelp:
+      'How the sender appears in the inbox. Left empty, the organisation’s name is used: an e-mail from someone unknown looks like spam.',
     completionMessage: 'Message when a respondent finishes',
     completionHelp: 'Leave empty for the default thank-you message in the survey’s language.',
     redirectUrl: 'Then go to (optional)',
@@ -44,9 +46,14 @@ export const cawiEn = {
     language: 'Language',
     subject: 'Subject',
     body: 'Text',
-    help: 'Use {{case.<field>}} for sample data, {{link}} for the survey link and {{unsubscribe}} for the unsubscribe link.',
+    help: 'Use {{case.<field>}} for sample data, {{link}} for the survey link, {{unsubscribe}} for the unsubscribe link, and {{project}} and {{org}} for the names of the project and the organisation. If some case has no value for a field, write the text that replaces it after |: {{fallback}}.',
     preview: 'Preview',
     previewCase: 'With the data of',
+    emptyFields_one:
+      'The example case has no {{fields}}: its e-mail would have a gap. Write the text that replaces it after |, for example {{example}}.',
+    emptyFields_other:
+      'The example case has no {{fields}}: its e-mail would have gaps. Write the text that replaces them after |, for example {{example}}.',
+    fallbackWord: 'participant',
     default: 'Default wording',
     save: 'Save wording',
     saved: 'Wording saved.',
@@ -140,6 +147,10 @@ export const cawiEn = {
       '{{count}} cases are left out: {{noEmail}} without e-mail, {{optedOut}} opted out, {{suppressed}} on the do-not-e-mail list.',
     confirmReminders_one: 'Whoever does not answer gets {{count}} reminder.',
     confirmReminders_other: 'Whoever does not answer gets {{count}} reminders.',
+    confirmEmptyField_one:
+      'Note: {{count}} case has no “{{field}}”, which the e-mail’s wording uses; its e-mail will have a gap. You can give it a replacement text in Project settings → Web.',
+    confirmEmptyField_other:
+      'Note: {{count}} cases have no “{{field}}”, which the e-mail’s wording uses; their e-mails will have a gap. You can give it a replacement text in Project settings → Web.',
     confirmFinal: 'Once sent, the outreach cannot be taken back.',
     queued_one: '{{count}} invitation queued.',
     queued_other: '{{count}} invitations queued.',

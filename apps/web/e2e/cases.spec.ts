@@ -490,7 +490,7 @@ test('interviewers see their cases automatically; in pool mode the first to take
   }
   await drawers[0]!.getByRole('button', { name: 'Take this case' }).click();
   await expect(drawers[0]!).toContainText('The case is yours now.');
-  await expect(drawers[0]!.getByRole('button', { name: 'Give the case back' })).toBeVisible();
+  await expect(drawers[0]!.getByRole('button', { name: 'Release the case' })).toBeVisible();
   await shot(interviewer, 'cases-pool-claimed');
   await expectAccessible(interviewer);
   await drawers[1]!.getByRole('button', { name: 'Take this case' }).click();

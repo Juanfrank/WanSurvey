@@ -26,6 +26,24 @@ export function actionLabel(t: DescribeContext['t'], action: string): string {
   return t(`admin.log.actions.${action}`, { defaultValue: action });
 }
 
+/**
+ * What an entry did, in words, from its action and details: a project change that only moved its
+ * status reads as what it did ("Closed the project", "Archived the project") rather than as
+ * "Changed a project"; every other entry is its action's name.
+ */
+export function entryLabel(
+  t: DescribeContext['t'],
+  action: string,
+  details: Record<string, unknown> | null | undefined,
+): string {
+  const status = details?.status;
+  if (action === 'project.updated' && typeof status === 'string' && WORD.test(status))
+    return t(`admin.log.projectStatus.${status}`, { defaultValue: actionLabel(t, action) });
+  return actionLabel(t, action);
+}
+
+const CODE = /^[A-Z][A-Z0-9_]*$/;
+
 /** A field's name in words, or the field itself. */
 const fieldLabel = (t: DescribeContext['t'], key: string) =>
   t(`admin.log.fields.${key}`, { defaultValue: key });
@@ -45,7 +63,14 @@ export function formatValue(v: unknown, c: DescribeContext, key?: string): strin
     if (key === 'action' || key === 'actions') return actionLabel(c.t, v);
     // What a role opened to an external client: permission codes, in words.
     if (key === 'opens') return c.t(permKey(v), { defaultValue: v });
+    // The steps of a project's setup left undone ("missing": settings, test).
+    if (key === 'missing') return c.t(`wizard.steps.${v}`, { defaultValue: v });
     if (WORD.test(v)) return c.t(`admin.log.values.${v}`, { defaultValue: v });
+    // Codes in capitals: a case's outcome (COMPLETE, REFUSAL) or a mode (CATI), in words.
+    if (CODE.test(v))
+      return c.t(`analysis.dispositionLabels.${v}`, {
+        defaultValue: c.t(`analysis.modes.${v}`, { defaultValue: v }),
+      });
     return v;
   }
   if (Array.isArray(v)) return v.length ? v.map((x) => formatValue(x, c, key)).join(', ') : '—';

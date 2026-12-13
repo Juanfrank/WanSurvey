@@ -162,6 +162,79 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
     ).toMatchObject({ custom: true, subject: 'Encuesta para {{case.first_name}}' });
   });
 
+  it('the default e-mail says who runs the survey and greets without a first name; a gap is said before sending', async () => {
+    // A project of its own, its sample with "nombre" where the wording expects "first_name".
+    const own = await createProject(t.owner, tenant.id);
+    const ownQ = await createQuestionnaire(t.owner, tenant.id, own, { definition, publish: true });
+    const manager = await login(
+      t,
+      await createUser(t.owner, tenant.id, [{ role: 'project_manager', projectId: own }]),
+      tenant.slug,
+    );
+    for (const [i, sample] of [
+      { nombre: 'Rosa' },
+      { nombre: 'Luis' },
+      { first_name: 'Ana' },
+    ].entries()) {
+      const id = randomUUID();
+      await sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, status)
+                VALUES (${id}, ${tenant.id}, ${own}, ${`G${i}`}, ${JSON.stringify(sample)}, 'fresh')`.execute(
+        t.owner,
+      );
+      await sql`INSERT INTO contacts (id, tenant_id, case_id, type, value, consent)
+                VALUES (${randomUUID()}, ${tenant.id}, ${id}, 'email', ${`greet${i}@example.org`}, '{}')`.execute(
+        t.owner,
+      );
+    }
+    expect(
+      (await patch(manager, `/projects/${own}`, { settings: { cawi: { lawfulBasis: 'consent' } } }))
+        .status,
+    ).toBe(200);
+    const wave = await post(manager, `/projects/${own}/waves`, {
+      name: 'Saludo',
+      questionnaireId: ownQ,
+      reminderDays: [],
+    });
+    // The default wording falls back to "participante": nothing is missing.
+    const preview = await get(manager, `/projects/${own}/waves/${wave.body.id}/preview`);
+    expect(preview.body.emptyFields).toEqual([]);
+    // Wording of its own that uses a field two cases lack: the preview says which and how many.
+    expect(
+      (
+        await put(manager, `/projects/${own}/email-templates`, {
+          kind: 'invitation',
+          language: 'es',
+          subject: 'Encuesta',
+          body: 'Hola {{case.first_name}}, {{case.nombre|vecino}}: {{link}}\nBaja: {{unsubscribe}}',
+        })
+      ).status,
+    ).toBe(200);
+    const gap = await get(manager, `/projects/${own}/waves/${wave.body.id}/preview`);
+    expect(gap.body.emptyFields).toEqual([{ field: 'first_name', cases: 2 }]);
+    // A fallback is only for a sample field.
+    const bad = await put(manager, `/projects/${own}/email-templates`, {
+      kind: 'invitation',
+      language: 'es',
+      subject: 'Encuesta',
+      body: '{{link|x}} {{unsubscribe}}',
+    });
+    expect(bad.body.problems).toEqual(['link|x', 'missing:link']);
+    // Back to the default wording, and sent: from the organisation, naming it and the project.
+    await sql`DELETE FROM email_templates WHERE project_id = ${own}`.execute(t.owner);
+    expect((await post(manager, `/projects/${own}/waves/${wave.body.id}/send`)).status).toBe(200);
+    await drain();
+    const [names] = await rows(
+      sql`SELECT p.name AS project, t.name AS org FROM projects p JOIN tenants t ON t.id = p.tenant_id WHERE p.id = ${own}`,
+    );
+    const rosa = mailsTo('greet0@example.org')[0]!;
+    expect(rosa.fromName).toBe(names!.org);
+    expect(rosa.text).toMatch(/^Estimado\(a\) participante:/);
+    expect(rosa.text).toContain(
+      `${names!.org as string} le invita a participar en la encuesta «${names!.project as string}».`,
+    );
+    expect(mailsTo('greet2@example.org')[0]!.text).toMatch(/^Estimado\(a\) Ana:/);
+  });
+
   it('sends a wave with reminders, resumes the respondent elsewhere, and tracks the funnel', async () => {
     const N = 40;
     const ids = await addCases(N, 'W');
@@ -192,6 +265,7 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
       recipients: N,
       skipped: { noEmail: 0, suppressed: 1, optedOut: 1 },
       reminders: 2,
+      emptyFields: [],
     });
     const sent = await post(pm, `/projects/${project}/waves/${wave.body.id}/send`);
     expect(sent.body, JSON.stringify(sent.body)).toEqual({

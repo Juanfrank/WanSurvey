@@ -22,7 +22,7 @@ import {
   type AuditPreset,
 } from './audit-actions.js';
 import { usePasswordLogin } from '../auth-methods.js';
-import { actionLabel, describeDetails, type DescribeContext } from './audit-details.js';
+import { actionLabel, describeDetails, entryLabel, type DescribeContext } from './audit-details.js';
 import { wordsLocale } from '../format.js';
 import { must } from '@wansurvey/schema';
 
@@ -304,7 +304,10 @@ export function AuditPage() {
           aria-label={
             isOpen
               ? t('admin.log.hideDetails')
-              : t('admin.log.viewDetailsOf', { action: actionLabel(t, e.action), who: who(e) })
+              : t('admin.log.viewDetailsOf', {
+                  action: entryLabel(t, e.action, e.details),
+                  who: who(e),
+                })
           }
           onClick={() => toggle(e.id)}
         >
@@ -358,11 +361,11 @@ export function AuditPage() {
       id: 'what',
       header: t('admin.log.what'),
       card: 'title',
-      title: (e) => `${actionLabel(t, e.action)} (${e.action})`,
+      title: (e) => `${entryLabel(t, e.action, e.details)} (${e.action})`,
       cell: (e) => (
         <>
           <span className="block font-medium break-words text-slate-800 sm:max-w-[13rem] sm:truncate">
-            {actionLabel(t, e.action)}
+            {entryLabel(t, e.action, e.details)}
           </span>
           <span className="flex items-center gap-2 text-xs font-normal whitespace-nowrap text-slate-500">
             <span className="rounded-full bg-slate-100 px-2 font-medium text-slate-700">
@@ -568,7 +571,7 @@ export function AuditPage() {
           rows={entries}
           rowKey={(e) => e.id}
           rowLabel={(e) =>
-            `${actionLabel(t, e.action)} · ${who(e)} · ${when.format(new Date(e.at))}`
+            `${entryLabel(t, e.action, e.details)} · ${who(e)} · ${when.format(new Date(e.at))}`
           }
           rowProps={(e) => ({ 'data-action': e.action })}
           busy={log.isLoading}

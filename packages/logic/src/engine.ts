@@ -639,6 +639,20 @@ export class InterviewSession {
       : null;
   }
 
+  /**
+   * The label of a row of a grid question (a grid's answer is `{ row code: column code }`), in
+   * the interview's language; null when the variable is not a grid or has no such row.
+   */
+  rowLabelOf(name: string, row: string): string | null {
+    const info = own(this.compiled.vars, name);
+    if (!info || info.kind !== 'question') return null;
+    const q = this.nodeAt(info.node).def as Question;
+    const found = q.rows?.find((r) => String(r.code) === row);
+    return found
+      ? pickLanguage(found.label, this.language, this.compiled.questionnaire.defaultLanguage)
+      : null;
+  }
+
   specialLabel(kind: SpecialKind): string {
     const cfg = this.compiled.questionnaire.settings.specialCodes[kind];
     return (

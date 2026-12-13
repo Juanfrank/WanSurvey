@@ -165,6 +165,18 @@ describe('project setup wizard', () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ step: 'calling' }));
   });
 
+  it('once open, the fixed basics name the languages and modes in words, not codes', async () => {
+    mockFetch({
+      project: project(['CATI', 'CAPI'], 'active'),
+      setup: statusAt(['CATI', 'CAPI'], 'settings'),
+    });
+    renderAt('/projects/p/setup?step=settings');
+    const fixed = await screen.findByTestId('setup-basics-fixed');
+    expect(fixed.textContent).toContain('languages Spanish');
+    expect(fixed.textContent).toContain('modes Phone, Face to face');
+    expect(fixed.textContent).not.toMatch(/CATI|CAPI/);
+  });
+
   it('a web and paper project has their steps, in the order web, phone, face to face, paper', async () => {
     mockFetch({ project: project(['PAPI', 'CAWI']), setup: statusAt(['PAPI', 'CAWI'], 'paper') });
     renderAt('/projects/p/setup');

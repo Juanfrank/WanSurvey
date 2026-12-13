@@ -96,7 +96,7 @@ test('records visits without an interview offline, sends them, and the case show
     await expect(nobodyRow.getByTestId('visits')).toHaveAttribute('data-unsent', '0');
     // Given back, so the other specs find the device and the case as they left them.
     await page.getByRole('button', { name: `More actions for case ${nobody}` }).click();
-    await page.getByRole('menuitem', { name: `Give back ${nobody}` }).click();
+    await page.getByRole('menuitem', { name: `Remove ${nobody} from this device` }).click();
     await expect(rows).toHaveCount(0);
 
     const recorded = await db.all(

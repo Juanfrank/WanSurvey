@@ -1,5 +1,6 @@
 import { CONTACT_CHANNELS, type ContactRules } from '@wansurvey/schema';
 import { useTranslation } from 'react-i18next';
+import { modeLabel } from '../i18n-messages.js';
 import { controlCls, FoldedHelp } from '../ui/fields.js';
 
 /** The project's rules for contacting people again (ADR 0002): exclusion window and permanence. */
@@ -65,7 +66,7 @@ export function ContactRulesEditor({
                 })
               }
             />
-            {c}
+            {modeLabel(t, c)}
           </label>
         ))}
       </fieldset>

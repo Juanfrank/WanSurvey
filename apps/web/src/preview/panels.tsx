@@ -6,13 +6,16 @@ import {
   type Diagnostic,
   type InterviewSession,
   type ScenarioResult,
+  tryParse,
 } from '@wansurvey/logic';
 import { pick } from '@wansurvey/renderer';
 import { MODES, Scenario, type Question, type StaticText, must } from '@wansurvey/schema';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RunOptions } from './usePreview.js';
-import { localiseCheck, localiseDiagnostic } from '../i18n-messages.js';
+import { localiseCheck, localiseDiagnostic, modeLabel } from '../i18n-messages.js';
+import { answerText } from '../answerText.js';
+import { makeDescriber } from '../designer/useRouting.js';
 
 const STATUS_STYLE: Record<string, string> = {
   active: 'bg-emerald-100 text-emerald-ink-900',
@@ -68,11 +71,12 @@ export function DiagnosticsPanel({ diagnostics }: { diagnostics: Diagnostic[] })
   );
 }
 
-function valuePreview(v: unknown): string {
-  if (v === null || v === undefined) return '';
-  if (typeof v === 'object' && '$special' in v) return (v as { $special: string }).$special;
-  const s = JSON.stringify(v);
-  return s.length > 40 ? `${s.slice(0, 39)}…` : s;
+/** An answer as the review shows it (labels, days, grid rows), cut short for the tracer. */
+function valuePreview(session: InterviewSession, key: string): string {
+  const v = session.getAnswer(key);
+  if (v === null || v === '') return '';
+  const s = answerText(v, session, key);
+  return s.length > 60 ? `${s.slice(0, 59)}…` : s;
 }
 
 /** Every item with its status and the reason for it; answered items can be jumped to. */
@@ -85,6 +89,21 @@ export function PathTracer({
 }) {
   const { t } = useTranslation();
   const current = session.currentKey();
+  const describe = useMemo(
+    () => makeDescriber(session.compiled.questionnaire, t),
+    [session.compiled.questionnaire, t],
+  );
+  // A condition in words ("Age is at least 18"), as the designer's outline says it; the
+  // formulas of computed items and roster counts stay as written.
+  const params = (code: string, raw: Record<string, string | number>) => {
+    const out: Record<string, string | number> = { ...raw };
+    if ((code === 'shown' || code === 'hidden') && typeof raw.expr === 'string') {
+      const r = tryParse(raw.expr);
+      out.expr = describe(r.ok ? r.node : null, raw.expr);
+    }
+    if (typeof raw.mode === 'string') out.mode = modeLabel(t, raw.mode);
+    return out;
+  };
   return (
     <section aria-labelledby="tracer-h" className="flex flex-col gap-2">
       <h2 id="tracer-h" className="font-semibold">
@@ -101,9 +120,7 @@ export function PathTracer({
             (e.kind === 'question' || e.kind === 'static') &&
             session.canJumpTo(e.key);
           const value =
-            e.kind === 'question' || e.kind === 'computed'
-              ? valuePreview(session.getAnswer(e.key))
-              : '';
+            e.kind === 'question' || e.kind === 'computed' ? valuePreview(session, e.key) : '';
           const body = (
             <>
               <span className="flex items-center gap-2">
@@ -116,13 +133,11 @@ export function PathTracer({
                     {t('preview.current')}
                   </span>
                 ) : null}
-                {value ? (
-                  <span className="ml-auto truncate font-mono text-slate-700">{value}</span>
-                ) : null}
+                {value ? <span className="ml-auto truncate text-slate-700">{value}</span> : null}
               </span>
               <span className="block text-xs text-slate-600">
                 {t(`preview.why.${e.why.code}`, {
-                  ...e.why.params,
+                  ...params(e.why.code, e.why.params),
                   count: Number(e.why.params.n ?? 0),
                   defaultValue: e.reason,
                 })}
@@ -197,7 +212,7 @@ export function ComparePanel({
                 data-compare-mode={mode}
               >
                 <h3 className="mb-2 flex items-center gap-2 font-semibold">
-                  {mode}
+                  {modeLabel(t, mode)}
                   <span
                     className={`rounded px-1.5 text-xs ${differs ? 'bg-amber-100 text-amber-ink-900' : 'bg-slate-100 text-slate-700'}`}
                   >
