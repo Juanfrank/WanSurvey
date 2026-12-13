@@ -481,11 +481,11 @@ export const casesEs: typeof casesEn = {
       cross_check: 'Encuestado recientemente (verificación cruzada): no se crea',
       no_contact: 'En la lista de no contacto: no se crea',
       recent_participation: 'Participó hace poco (periodo de exclusión): no se crea',
-      excluded_rule: 'Dejada fuera por una regla de depuración del proyecto',
+      excluded_rule: 'Dejada fuera por una regla de limpieza de la muestra',
       duplicate_key: 'La misma persona que una fila anterior (campos de duplicados)',
     },
     cleaning: {
-      title: 'Depuración del proyecto',
+      title: 'Limpieza de la muestra',
       rule: '{{name}}: {{count}} dejadas fuera',
       duplicates_warn: '{{count}} filas repetidas (se cargan; el proyecto solo las avisa)',
       duplicates_exclude: '{{count}} filas repetidas dejadas fuera',
@@ -604,7 +604,9 @@ export const casesEs: typeof casesEn = {
     sampleNext: 'Siguiente',
   },
   cleaning: {
-    normalizeTitle: 'Ordenar las columnas de texto',
+    intro:
+      'Estas reglas se aplican al archivo de la muestra cuando se carga: arreglan el texto y dejan fuera filas antes de que sean casos. No cambian respuestas ya recogidas; para corregir una respuesta use «Corregir» en la revisión de cada entrevista.',
+    normalizeTitle: 'Limpiar el texto de las columnas',
     spaces: 'Sin espacios dobles, sin espacios en los extremos, sin caracteres invisibles',
     symbols: "Y sin símbolos que no sean letras, números, espacios y . , ' -",
     phoneNote:
@@ -678,7 +680,7 @@ export const casesEs: typeof casesEn = {
     },
     tabs: {
       assignment: 'Asignación',
-      cleaning: 'Depuración',
+      cleaning: 'Limpieza de la muestra',
       phone: 'Teléfono',
       field: 'Presencial',
       web: 'Web',

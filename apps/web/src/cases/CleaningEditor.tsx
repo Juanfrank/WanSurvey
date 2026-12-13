@@ -30,6 +30,9 @@ export function CleaningEditor({
   const choices = [...new Set([...fields, 'phone', 'email', ...value.duplicateFields])];
   return (
     <div className="flex flex-col gap-6" data-testid="cleaning-settings">
+      <p className="max-w-prose text-sm text-slate-600" data-testid="cleaning-intro">
+        {t('cases.cleaning.intro')}
+      </p>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 font-medium">{t('cases.cleaning.normalizeTitle')}</legend>
         <label className="flex items-start gap-2">

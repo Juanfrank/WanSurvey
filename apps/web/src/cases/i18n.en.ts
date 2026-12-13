@@ -475,11 +475,11 @@ export const casesEn = {
       cross_check: 'Answered recently (cross-case check): not created',
       no_contact: 'On the no-contact list: not created',
       recent_participation: 'Took part recently (exclusion period): not created',
-      excluded_rule: 'Left out by a cleaning rule of the project',
+      excluded_rule: 'Left out by a sample-cleaning rule',
       duplicate_key: 'The same person as an earlier row (duplicate fields)',
     },
     cleaning: {
-      title: 'Cleaning of the project',
+      title: 'Sample cleaning',
       rule: '{{name}}: {{count}} left out',
       duplicates_warn: '{{count}} repeated rows (loaded; the project only reports them)',
       duplicates_exclude: '{{count}} repeated rows left out',
@@ -596,7 +596,9 @@ export const casesEn = {
     sampleNext: 'Next',
   },
   cleaning: {
-    normalizeTitle: 'Tidy the text columns',
+    intro:
+      'These rules apply to the sample file as it is loaded: they fix the text and leave rows out before they become cases. They do not change answers already collected; to correct an answer, use “Correct” in the review of each interview.',
+    normalizeTitle: 'Clean up the text in the columns',
     spaces: 'No double spaces, no spaces at the ends, no invisible characters',
     symbols: "Also no symbols other than letters, digits, spaces and . , ' -",
     phoneNote:
@@ -670,7 +672,7 @@ export const casesEn = {
     },
     tabs: {
       assignment: 'Assignment',
-      cleaning: 'Cleaning',
+      cleaning: 'Sample cleaning',
       phone: 'Phone',
       field: 'Face to face',
       web: 'Web',
