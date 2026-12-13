@@ -147,6 +147,33 @@ export function ProjectStatusSection({ project }: { project: Project }) {
       ]
     : [];
   const closed = status === 'closed' || status === 'archived';
+  /**
+   * Back to draft stops fieldwork at once, as closing does, but without the field roles losing
+   * the project: what stops, and what is waiting now (from the checklist), is said first.
+   */
+  const backToDraftAsk = () => {
+    const waiting = [
+      c?.openInterviews
+        ? t('analysis.lifecycle.draftEffects.openInterviews', { count: c.openInterviews })
+        : '',
+      c?.casesOnDevices
+        ? t('analysis.lifecycle.draftEffects.casesOnDevices', { count: c.casesOnDevices })
+        : '',
+    ].filter(Boolean);
+    return {
+      title: t('analysis.lifecycle.draftEffects.title', { name: project.name }),
+      message: [
+        t('analysis.lifecycle.draftEffects.stops'),
+        (['field', 'web', 'paper'] as const)
+          .map((k) => `• ${t(`analysis.lifecycle.draftEffects.${k}`)}`)
+          .join('\n'),
+        ...waiting,
+        t('analysis.lifecycle.draftEffects.stays'),
+      ].join('\n\n'),
+      confirmLabel: t('analysis.lifecycle.actions.backToDraft'),
+      danger: true,
+    };
+  };
 
   return (
     <section
@@ -230,7 +257,9 @@ export function ProjectStatusSection({ project }: { project: Project }) {
                 : m.action === 'close' || m.action === 'archive'
                   ? t(`analysis.lifecycle.confirm.${m.action}`, { name: project.name })
                   : null;
-              if (ask && !(await confirm({ message: ask }))) return;
+              if (m.action === 'backToDraft') {
+                if (!(await confirm(backToDraftAsk()))) return;
+              } else if (ask && !(await confirm({ message: ask }))) return;
               move.mutate({ to: m.to, force });
             }}
           >

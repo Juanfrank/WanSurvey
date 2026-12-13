@@ -186,7 +186,11 @@ The setup wizard (`GET /projects/:id/setup`) lists what is still missing. Openin
 with `force: true`, and the activity log keeps the steps that were missing
 (`project.opened_unready`). **Active** projects work in the field; **closed** and **archived**
 ones stop it again (409 `PROJECT_CLOSED`), and reopening a closed project makes it active. A
-draft is opened, not closed or archived (409 `PROJECT_NOT_OPEN`).
+draft is opened, not closed or archived (409 `PROJECT_NOT_OPEN`). An active project can also go
+**back to draft**: fieldwork stops at once as above, nobody loses access and the interviews
+received are kept; opening it again waits for the setup steps as the first time. The status page
+asks before doing it, naming what stops and what is waiting (interviews started or returned,
+cases on devices).
 
 The upgrade that brought this (migration `0047`) made active every draft that already had
 fieldwork: an interview, an invitation or personal link, an open link that is on, a case held by

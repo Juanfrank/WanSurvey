@@ -67,6 +67,7 @@ interface Fake {
   project: ReturnType<typeof project>;
   setup: SetupStatus;
   after?: SetupStatus;
+  closeout?: Record<string, unknown>;
 }
 
 function mockFetch(f: Fake) {
@@ -85,11 +86,11 @@ function mockFetch(f: Fake) {
       if (path === '/auth/me')
         body = f.me ?? meWith([{ role: 'project_manager', projectId: null }]);
       else if (path === '/projects/p' && method === 'PATCH')
-        body = { ...f.project, status: 'active' };
+        body = { ...f.project, status: (calls.at(-1)?.body as { status: string }).status };
       else if (path === '/projects/p') body = f.project;
       else if (path === '/projects/p/setup') body = f.setup;
       else if (path.startsWith('/projects/p/setup/')) body = f.after ?? f.setup;
-      else if (path.startsWith('/projects/p/closeout')) body = {};
+      else if (path.startsWith('/projects/p/closeout')) body = f.closeout ?? {};
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );
@@ -317,6 +318,39 @@ describe('setup on the project page', () => {
         status: 'active',
         force: true,
       }),
+    );
+  });
+
+  it('going back to draft says what stops and what waits, and only goes on when confirmed', async () => {
+    const user = userEvent.setup();
+    const active = project(['CATI', 'CAPI', 'CAWI'], 'active');
+    const calls = mockFetch({
+      project: active,
+      setup: statusAt(['CATI'], 'open'),
+      closeout: { openInterviews: 3, casesOnDevices: 2, openCases: 10 },
+    });
+    renderAt(
+      '/projects/p/setup',
+      <>
+        <ProjectStatusSection project={active as never} />
+        <ConfirmHost />
+      </>,
+    );
+    await screen.findByTestId('closeout');
+    await user.click(screen.getByRole('button', { name: 'Back to draft' }));
+    const ask = await screen.findByRole('dialog', { name: 'Take Household 2027 back to draft?' });
+    expect(ask.textContent).toMatch(/Fieldwork stops at once/);
+    expect(ask.textContent).toMatch(/the open link answer that the survey is not open yet/);
+    expect(ask.textContent).toMatch(/3 interviews are started or returned now/);
+    expect(ask.textContent).toMatch(/2 cases are on interviewers’ devices/);
+    expect(ask.textContent).toMatch(/Interviews already received are kept/);
+    await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Back to draft' }));
+    const again = await screen.findByRole('dialog', { name: 'Take Household 2027 back to draft?' });
+    await user.click(within(again).getByRole('button', { name: 'Back to draft' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ status: 'draft' }),
     );
   });
 });
