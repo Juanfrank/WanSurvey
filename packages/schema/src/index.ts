@@ -12,6 +12,7 @@ export * from './scenario.js';
 export * from './mapping.js';
 export * from './project.js';
 export * from './cati.js';
+export * from './visits.js';
 export * from './time.js';
 export * from './case-expiry.js';
 export * from './apikeys.js';

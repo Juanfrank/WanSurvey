@@ -544,6 +544,8 @@ export interface MssqlSchema {
     callback_at: InstantOrNull;
     note: string | null;
     interview_id: string | null;
+    /** 'CATI': a call; 'CAPI': a visit without an interview, recorded on a device. */
+    mode: Generated<string>;
   };
   review_comments: {
     id: string;

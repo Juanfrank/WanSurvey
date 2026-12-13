@@ -35,14 +35,17 @@ function expected(h: Disposition[], fallback: Disposition): Disposition {
   const refused = first('BREAK_OFF', 'REFUSAL');
   if (refused) return refused;
   if (has('LANGUAGE_BARRIER')) return 'LANGUAGE_BARRIER';
+  // An address seen not to be a home.
+  if (has('NOT_A_DWELLING')) return 'NOT_A_DWELLING';
   // Eligible, never reached in person.
-  if (has('NON_CONTACT', 'RESPONDENT_UNAVAILABLE', 'CALLBACK')) return 'NON_CONTACT';
+  if (has('NON_CONTACT', 'RESPONDENT_UNAVAILABLE', 'CALLBACK', 'NOBODY_HOME')) return 'NON_CONTACT';
   // A number that reaches nobody.
   const number = first('WRONG_NUMBER', 'DISCONNECTED');
   if (number) return number;
   // Unknown eligibility, the most informative first.
   return (
     first(
+      'ADDRESS_NOT_FOUND',
       'ANSWERING_MACHINE',
       'NO_ANSWER',
       'BUSY',
@@ -128,6 +131,18 @@ describe('finalDisposition (AAPOR hierarchy)', () => {
     // A refusal is not overwritten by the case expiring or its questionnaire closing.
     expect(finalDisposition(['REFUSAL'], 'EXPIRED')).toBe('REFUSAL');
     expect(finalDisposition(['NO_ANSWER'], 'FIELDWORK_CLOSED')).toBe('NO_ANSWER');
+  });
+
+  it('closes the usual histories of visits as AAPOR does', () => {
+    // Nobody at home on every visit: an eligible non-contact (2.20), not a step on the way.
+    expect(finalDisposition(['NOBODY_HOME', 'NOBODY_HOME'])).toBe('NON_CONTACT');
+    // The person was away, then a refusal: the refusal.
+    expect(finalDisposition(['NOBODY_HOME', 'RESPONDENT_UNAVAILABLE', 'REFUSAL'])).toBe('REFUSAL');
+    // An address not a home is not eligible; one not found stays of unknown eligibility.
+    expect(finalDisposition(['NOBODY_HOME', 'NOT_A_DWELLING'])).toBe('NOT_A_DWELLING');
+    expect(finalDisposition(['ADDRESS_NOT_FOUND'], 'EXPIRED')).toBe('ADDRESS_NOT_FOUND');
+    // A visit that found someone beats one that did not find the address.
+    expect(finalDisposition(['ADDRESS_NOT_FOUND', 'NOBODY_HOME'])).toBe('NON_CONTACT');
   });
 });
 

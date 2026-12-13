@@ -350,7 +350,8 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
   async dialCounts(f: MetricsFilter) {
     const res = await ksql<{ id: string; n: number }>`
       SELECT interviewer_id AS id, COUNT(*) AS n FROM call_attempts
-      WHERE project_id = ${f.projectId} ${this.range('started_at', f)} ${this.who('interviewer_id', f)}
+      WHERE project_id = ${f.projectId} AND mode = 'CATI'
+        ${this.range('started_at', f)} ${this.who('interviewer_id', f)}
       GROUP BY interviewer_id`.execute(this.tx);
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
   }
@@ -361,7 +362,7 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
       FROM cases c
       CROSS APPLY (
         SELECT TOP 1 a.who, a.at, a.mode FROM (
-          SELECT ca.interviewer_id AS who, ca.ended_at AS at, 'CATI' AS mode
+          SELECT ca.interviewer_id AS who, ca.ended_at AS at, ca.mode
           FROM call_attempts ca
           WHERE ca.case_id = c.id AND ca.ended_at IS NOT NULL AND ca.disposition IS NOT NULL
           UNION ALL
@@ -383,10 +384,10 @@ export class MssqlMetricsTx extends MssqlCasesTx implements MetricsTx {
   async attemptResults(f: MetricsFilter) {
     const res = await ksql<{ id: string; disposition: string | null; n: number }>`
       SELECT a.id, a.disposition, COUNT(*) AS n FROM (
+        -- Calls, and visits that ended without an interview.
         SELECT interviewer_id AS id, disposition FROM call_attempts
         WHERE project_id = ${f.projectId} AND disposition IS NOT NULL
-          ${this.range('started_at', f)} ${this.who('interviewer_id', f)}
-          ${f.mode && f.mode !== 'CATI' ? ksql`AND 1 = 0` : ksql``}
+          ${this.range('started_at', f)} ${this.mode('mode', f)} ${this.who('interviewer_id', f)}
         UNION ALL
         SELECT interviewer_id, disposition FROM interviews
         WHERE project_id = ${f.projectId} AND mode = 'CAPI' AND interviewer_id IS NOT NULL

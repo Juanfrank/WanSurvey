@@ -1,6 +1,14 @@
 import { ConflictException, Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { CompiledQuestionnaire } from '@wansurvey/logic';
-import { must } from '@wansurvey/schema';
+import {
+  finalDisposition,
+  must,
+  needsVisitTime,
+  takesVisitTime,
+  VISIT_DISPOSITION,
+  VISIT_OUTCOMES,
+  type ProjectSettings,
+} from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
@@ -19,6 +27,9 @@ import { RegistryService } from '../registry/registry.service.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { refuseRevokedDevice } from './revoked.js';
 import { notFound, orNotFound } from '../common/errors.js';
+import { CATI_REPO, type CatiRepo, type CatiTx } from '../cati/cati-repo.js';
+import { dispositionHistory } from '../cases/final-disposition.js';
+import { decideVisit } from './visits.js';
 
 /** Days a device's last synchronisation keeps its person on the supervisors' list. */
 const DEVICE_SYNC_DAYS = 14;
@@ -44,6 +55,31 @@ export const CheckinBody = z.strictObject({
 /** An offline start may be dated a little ahead of the server's clock, not more. */
 const CLOCK_SKEW_MS = 5 * 60_000;
 
+/** A visit without an interview, made on the device (offline, often) and sent when it syncs. */
+export const VisitItem = z
+  .strictObject({
+    /** Made by the device: sending the same visit again records it once. */
+    id: z.uuid(),
+    caseId: z.uuid(),
+    outcome: z.enum(VISIT_OUTCOMES),
+    /** When the visit was made, by the device's clock. */
+    at: z.iso.datetime({ offset: true }),
+    /** The date and time agreed for the next visit: needed for an appointment. */
+    appointmentAt: z.iso.datetime({ offset: true }).optional(),
+    note: z.string().max(2000).optional(),
+  })
+  .refine((v) => !needsVisitTime(v.outcome) || !!v.appointmentAt, {
+    message: 'An appointment needs its date and time',
+    path: ['appointmentAt'],
+  });
+export type VisitItem = z.infer<typeof VisitItem>;
+
+export const VisitsBody = z.strictObject({
+  deviceId: DeviceId,
+  visits: z.array(VisitItem).min(1).max(200),
+});
+export type VisitsBody = z.infer<typeof VisitsBody>;
+
 /**
  * Face-to-face interviewing on devices that go offline (spec §6.3): cases are downloaded to
  * one device (checkout), interviews can start there without a connection and reach the server
@@ -57,6 +93,7 @@ export class CapiService implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly registry: RegistryService,
     @Inject(CONFIG) private readonly config: AppConfig,
+    @Inject(CATI_REPO) private readonly attempts: CatiRepo,
   ) {}
 
   onModuleInit() {
@@ -181,6 +218,14 @@ export class CapiService implements OnModuleInit {
         compiled: versions.get(versionId)?.compiled ?? latest?.compiled,
         mode: 'CAPI',
       });
+      // The visits it already had, so the interviewer sees them with no connection.
+      const visits = (await this.attempts.extend(t).visits(c.id)).map((v) => ({
+        id: v.id,
+        at: v.at.toISOString(),
+        outcome: v.outcome,
+        appointmentAt: v.appointmentAt?.toISOString() ?? null,
+        note: v.note,
+      }));
       out.push({
         caseId: c.id,
         externalId: c.externalId,
@@ -188,6 +233,7 @@ export class CapiService implements OnModuleInit {
         questionnaireVersionId: versionId,
         interview,
         lastSeq,
+        visits,
       });
     }
     await t.noteDeviceSync(projectId, ctx.userId, body.deviceId);
@@ -217,6 +263,150 @@ export class CapiService implements OnModuleInit {
       refused,
       serverTime: now.toISOString(),
     };
+  }
+
+  /**
+   * Records the visits without an interview a device made (sent when it syncs, oldest first, as
+   * each counts the ones before it), with the project's contact rules (`decideVisit`). Each is
+   * taken or refused on its own, by the same rules as an interview started offline: only from
+   * the device holding the case, by the person it was given to, and once the project is closed
+   * only if it was made before. A visit sent again (the reply was lost) is recorded once.
+   * Answers, per visit, the case's disposition and whether it is closed now (the device then
+   * gives it back), or why it was refused.
+   */
+  async visits(t: InterviewsTx, ctx: AuthContext, projectId: string, body: VisitsBody) {
+    await refuseRevokedDevice(t, body.deviceId);
+    const ct = this.attempts.extend(t);
+    const settings = await this.cases.settings(t, projectId);
+    const results: Record<string, { disposition: string | null; final: boolean }> = {};
+    const errors: Record<string, string> = {};
+    const ordered = [...body.visits].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    for (const v of ordered) {
+      const r = await this.visit(ct, ctx, projectId, body.deviceId, v, settings);
+      if (typeof r === 'string') errors[v.id] = r;
+      else results[v.id] = r;
+    }
+    await t.noteDeviceSync(projectId, ctx.userId, body.deviceId);
+    return { results, errors };
+  }
+
+  private async visit(
+    t: CatiTx,
+    ctx: AuthContext,
+    projectId: string,
+    deviceId: string,
+    v: VisitItem,
+    settings: ProjectSettings,
+  ): Promise<{ disposition: string | null; final: boolean } | string> {
+    const c = await t.lockCaseById(v.caseId);
+    if (!c || c.projectId !== projectId) return 'NOT_FOUND';
+    const closedNow = c.status === 'finalised' || c.status === 'withdrawn';
+    // Sent again: it is recorded already, and the case says where it stands now.
+    const known = await t.attemptForUpdate(v.id);
+    if (known) {
+      if (known.caseId !== c.id || known.interviewerId !== ctx.userId || known.mode !== 'CAPI')
+        return 'NOT_FOUND';
+      return { disposition: c.disposition, final: closedNow };
+    }
+    if (c.checkedOutDevice !== deviceId || c.checkedOutBy !== ctx.userId) return 'NOT_THIS_DEVICE';
+    // The device's time, capped at the server's clock, as an interview started offline.
+    const claimed = Math.min(Date.parse(v.at), Date.now() + CLOCK_SKEW_MS);
+    const at = new Date(claimed);
+    const witnessed = new Date(Math.max(claimed, c.checkedOutAt?.getTime() ?? claimed));
+    // A case given to someone else meanwhile: only a visit made before it changed hands.
+    if (
+      c.assignedTo !== ctx.userId &&
+      !(c.assignedTo && c.assignedAt && claimed < c.assignedAt.getTime())
+    )
+      return 'NOT_THIS_DEVICE';
+    if (isClosed(ctx, projectId)) {
+      if (!lateUploadAllowed(ctx, projectId, witnessed, ['interviews.conduct']))
+        return 'PROJECT_CLOSED';
+    } else if (!can(ctx.memberships, 'interviews.conduct', projectId)) return 'NOT_FOUND';
+    if (isDraft(ctx, projectId)) return 'PROJECT_NOT_OPEN';
+
+    const now = new Date();
+    const appointmentAt =
+      takesVisitTime(v.outcome) && v.appointmentAt ? new Date(v.appointmentAt) : null;
+    const note = v.note?.trim() || null;
+    // Visits made offline may arrive after later contacts: the last one stays the last.
+    const lastAttemptAt = c.lastAttemptAt && c.lastAttemptAt > at ? c.lastAttemptAt : at;
+    const record = (disposition: string) =>
+      t.insertVisit({
+        id: v.id,
+        projectId,
+        caseId: c.id,
+        interviewerId: ctx.userId,
+        at,
+        outcome: v.outcome,
+        disposition,
+        appointmentAt,
+        note,
+      });
+    // The case was finished meanwhile (an interview, or withdrawn): the visit is recorded, and
+    // the case keeps its result, as a call made then would.
+    if (closedNow) {
+      await record(VISIT_DISPOSITION[v.outcome]);
+      await t.patchCase(c.id, { attempts: c.attempts + 1, lastAttemptAt, updatedAt: now });
+      await this.visitEvent(t, ctx, c.id, v, at, appointmentAt, c.disposition);
+      return { disposition: c.disposition, final: true };
+    }
+    // The visits of this round: a case reopened after its attempts ran out starts again (its
+    // attempts went back to 0; the visits stay in its history).
+    const visitsBefore = Math.min((await t.visits(c.id)).length, c.attempts);
+    const history = async () => (await dispositionHistory(t.handle().tx, [c.id])).get(c.id) ?? [];
+    const d = decideVisit({
+      outcome: v.outcome,
+      appointmentAt,
+      visitsBefore,
+      maxVisits: settings.capi.maxVisits,
+      history: await history(),
+    });
+    let caseDisposition = d.caseDisposition;
+    if (d.final) {
+      // An interview left open on the case stops here, as partial or break-off by how much was
+      // answered, and counts in the case's final disposition.
+      const open = await t.openInterview(c.id);
+      if (open && (await this.runtime.breakOff(t, open.id, now, settings)))
+        caseDisposition = finalDisposition([...(await history()), d.disposition], 'NON_CONTACT');
+    }
+    await record(d.disposition);
+    await t.patchCase(c.id, {
+      attempts: c.attempts + 1,
+      lastAttemptAt,
+      disposition: caseDisposition,
+      ...(d.final ? { status: 'finalised' } : {}),
+      ...(d.exhausted ? { closure: 'attempts_exhausted' } : {}),
+      nextContactAt: d.nextContactAt,
+      updatedAt: now,
+    });
+    await this.visitEvent(t, ctx, c.id, v, at, appointmentAt, caseDisposition);
+    return { disposition: caseDisposition, final: d.final };
+  }
+
+  /** The visit in the case's history, with when it was made (it may reach the server later). */
+  private async visitEvent(
+    t: CatiTx,
+    ctx: AuthContext,
+    caseId: string,
+    v: VisitItem,
+    at: Date,
+    appointmentAt: Date | null,
+    disposition: string | null,
+  ) {
+    await this.cases.events(t, ctx.userId, [
+      {
+        caseId,
+        type: 'visit',
+        details: {
+          attemptId: v.id,
+          outcome: v.outcome,
+          disposition,
+          visitedAt: at.toISOString(),
+          ...(appointmentAt ? { appointmentAt: appointmentAt.toISOString() } : {}),
+        },
+      },
+    ]);
   }
 
   /** Gives cases back from a device. Interviews in progress stay as they are on the server. */

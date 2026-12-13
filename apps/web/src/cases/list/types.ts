@@ -1,4 +1,5 @@
 import type { CaseRow } from '../hooks.js';
+import type { VisitRow } from '../CaseInterviews.js';
 
 export interface CaseDetail extends CaseRow {
   attempts?: number;
@@ -30,6 +31,9 @@ export interface CaseDetail extends CaseRow {
   canSubstitute?: boolean;
   /** Phone attempts the project allows. */
   maxAttempts?: number;
+  /** Visits without an interview, newest first, and how many the project allows. */
+  visits?: VisitRow[];
+  maxVisits?: number;
   /** Closed after its last call attempt, and the caller may give it a new round. */
   canReopenAttempts?: boolean;
   /** An expired case may be reopened by the caller (whoever runs the project). */

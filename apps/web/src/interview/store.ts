@@ -65,6 +65,28 @@ export interface DeviceVersion {
   compiled: unknown;
 }
 
+/**
+ * A visit without an interview (nobody at home, a refusal at the door, an appointment), recorded
+ * on this device, with or without a connection: it waits in the case's copy until the server has
+ * it (`sent`), so it is never lost, and stays there for the interviewer to see. Visits the case
+ * already had come with it when it is downloaded, sent.
+ */
+export interface DeviceVisit {
+  /** Made here: the server records a visit sent twice once. */
+  id: string;
+  /** When it was made, by this device's clock. */
+  at: string;
+  /** One of `VISIT_OUTCOMES`. */
+  outcome: string;
+  appointmentAt: string | null;
+  note: string | null;
+  sent: boolean;
+}
+
+/** The visits of a case the server does not have yet. */
+export const unsentVisits = (c: Pick<DeviceCase, 'visits'>) =>
+  (c.visits ?? []).filter((v) => !v.sent);
+
 /** A case downloaded to this device. */
 export interface DeviceCase {
   caseId: string;
@@ -79,7 +101,10 @@ export interface DeviceCase {
   disposition: string | null;
   problem: string | null;
   downloadedAt: string;
-  capi: { gps: 'off' | 'start_end'; gpsNotice: string };
+  /** `maxVisits`: absent from cases downloaded before visits were recorded. */
+  capi: { gps: 'off' | 'start_end'; gpsNotice: string; maxVisits?: number };
+  /** Visits without an interview, oldest first. */
+  visits?: DeviceVisit[];
   /** The project's keyboard shortcuts, kept for interviews started offline. */
   shortcuts?: ShortcutSettings;
   /** Present when the project records interviews: what the device needs to draw and ask. */
@@ -573,14 +598,28 @@ export class InterviewStore {
     return r ? this.openCase(r) : null;
   }
 
-  patchCase(id: string, fields: Partial<DeviceCase>): Promise<void> {
+  async patchCase(id: string, fields: Partial<DeviceCase>): Promise<void> {
+    await this.updateCase(id, () => fields);
+  }
+
+  /**
+   * Changes a case from what it holds now, read and written in one turn (`locked`), so two
+   * changes made together (a visit recorded while a sync marks another sent) keep both.
+   * Resolves to the case as written, or null when it is not on this device.
+   */
+  updateCase(
+    id: string,
+    change: (c: DeviceCase) => Partial<DeviceCase>,
+  ): Promise<DeviceCase | null> {
     return this.locked(async () => {
       const cur = await this.getCase(id);
-      if (!cur) return;
-      const row = await this.sealCase({ ...cur, ...fields });
+      if (!cur) return null;
+      const next = { ...cur, ...change(cur) };
+      const row = await this.sealCase(next);
       const tx = writeTx(this.db, 'cases');
       tx.objectStore('cases').put(row);
       await done(tx);
+      return next;
     });
   }
 
@@ -605,11 +644,15 @@ export class InterviewStore {
   /**
    * Forgets everything kept for offline work (cases with their personal data, questionnaires,
    * interview copies, sync times), keeping only this device's id and key. Refuses, changing
-   * nothing, while an interview still holds something unsent: that is never thrown away.
+   * nothing, while an interview or a visit still holds something unsent: that is never thrown
+   * away.
    */
   clearAll(): Promise<void> {
     return this.locked(async () => {
-      if ((await this.readCopies()).some(hasUnsent))
+      if (
+        (await this.readCopies()).some(hasUnsent) ||
+        (await this.readCases()).some((c) => unsentVisits(c).length)
+      )
         throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
       const stores = ['interviews', 'outbox', 'versions', 'cases', 'meta'];
       const tx = writeTx(this.db, stores);
@@ -640,8 +683,8 @@ export class InterviewStore {
   /**
    * Forgets everything this device keeps of one project (its cases with their personal data,
    * its interview copies, the questionnaires nothing else uses, its sync time), for a project
-   * that was closed. Refuses, changing nothing, while one of its interviews still holds
-   * something unsent: that is never thrown away. Resolves to what was removed.
+   * that was closed. Refuses, changing nothing, while one of its interviews or visits still
+   * holds something unsent: that is never thrown away. Resolves to what was removed.
    */
   purgeProject(projectId: string): Promise<{ cases: number; interviews: number }> {
     return this.locked(async () => {
@@ -650,7 +693,7 @@ export class InterviewStore {
       const mine = allCases.filter((c) => c.projectId === projectId);
       const ofCases = new Set(mine.flatMap((c) => (c.interviewId ? [c.interviewId] : [])));
       const copies = all.filter((l) => l.meta?.projectId === projectId || ofCases.has(l.id));
-      if (copies.some(hasUnsent))
+      if (copies.some(hasUnsent) || mine.some((c) => unsentVisits(c).length))
         throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
       const stores = ['interviews', 'outbox', 'versions', 'cases', 'meta'];
       const tx = writeTx(this.db, stores);

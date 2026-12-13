@@ -9,7 +9,7 @@ import { useCan } from '../../ui/useCan.js';
 import { Button } from '../../routes/ui.js';
 import { dangerBtn, Misidentified } from '../Misidentified.js';
 import { PersonalData } from '../PersonalData.js';
-import { CallHistory, InterviewHistory, StartInterview } from '../CaseInterviews.js';
+import { CallHistory, InterviewHistory, StartInterview, VisitHistory } from '../CaseInterviews.js';
 import { useMe } from '../../routes/AppLayout.js';
 import type { SampleField } from '../../designer/vars.js';
 import { InfoTip } from '../samplingControls.js';
@@ -412,6 +412,7 @@ export function CaseDrawer({
           ) : null}
           <InterviewHistory projectId={projectId} caseId={caseId} />
           <CallHistory projectId={projectId} caseId={caseId} />
+          <VisitHistory visits={c.visits ?? []} max={c.maxVisits} />
           <PersonalData
             projectId={projectId}
             caseId={caseId}
@@ -427,6 +428,9 @@ export function CaseDrawer({
                 <li key={i}>
                   <time className="text-slate-600">{dateTime(h.at)}</time> ·{' '}
                   {t(`cases.detail.event.${h.type}`, { defaultValue: h.type })}
+                  {h.type === 'visit' && typeof h.details.outcome === 'string'
+                    ? ` · ${t(`device.visit.outcomes.${h.details.outcome}`, { defaultValue: h.details.outcome })}`
+                    : ''}
                   {h.actor ? ` · ${h.actor}` : ''}
                 </li>
               ))}

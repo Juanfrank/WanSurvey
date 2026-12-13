@@ -10,7 +10,7 @@ import { CallList, type CallRow } from '../cati/CallsTab.js';
 import { startInterview } from '../interview/useInterview.js';
 import { Dialog } from '../ui/Dialog.js';
 import { Button, DataTable, type DataColumn } from '../routes/ui.js';
-import { timeOnly } from '../format.js';
+import { dateTime, timeOnly } from '../format.js';
 import { must } from '@wansurvey/schema';
 
 interface QuestionnaireRow {
@@ -455,6 +455,50 @@ export function CallHistory({ projectId, caseId }: { projectId: string; caseId: 
         {t('cati.drawer.title')}
       </h3>
       <CallList rows={rows.data} />
+    </section>
+  );
+}
+
+/** A face-to-face visit that ended without an interview, as the case's details give it. */
+export interface VisitRow {
+  id: string;
+  at: string;
+  outcome: string;
+  disposition: string | null;
+  appointmentAt: string | null;
+  note: string | null;
+  interviewer: string | null;
+}
+
+/**
+ * The case's visits without an interview (1.3), newest first: when, what happened, who went, the
+ * appointment agreed and the interviewer's note; with how many the project allows.
+ */
+export function VisitHistory({ visits, max }: { visits: VisitRow[]; max?: number }) {
+  const { t } = useTranslation();
+  if (!visits.length) return null;
+  return (
+    <section aria-labelledby="cd-visits" data-testid="case-visits">
+      <h3 id="cd-visits" className="mb-1 font-semibold">
+        {max
+          ? t('cases.detail.visitsOf', { count: visits.length, max })
+          : t('cases.detail.visits', { count: visits.length })}
+      </h3>
+      <ul className="flex flex-col gap-1">
+        {visits.map((v) => (
+          <li key={v.id}>
+            {t('cases.detail.visitRow', {
+              when: dateTime(v.at),
+              outcome: t(`device.visit.outcomes.${v.outcome}`, { defaultValue: v.outcome }),
+              who: v.interviewer ?? '—',
+            })}
+            {v.appointmentAt
+              ? ` · ${t('device.visit.appointmentAt', { date: dateTime(v.appointmentAt) })}`
+              : ''}
+            {v.note ? <span className="block text-slate-600">“{v.note}”</span> : null}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

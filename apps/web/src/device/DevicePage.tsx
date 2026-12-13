@@ -13,13 +13,16 @@ import {
   downloadCases,
   isOffline,
   noteCaseDetails,
+  recordVisit,
   rememberProject,
   returnCases,
   startOnDevice,
   syncDevice,
 } from '../interview/device.js';
-import { keepStorage, type DeviceCase } from '../interview/store.js';
+import { keepStorage, unsentVisits, type DeviceCase } from '../interview/store.js';
 import { fieldLabel } from '../interview/side.js';
+import type { VisitInput } from '../interview/visits.js';
+import { VisitDialog } from './VisitDialog.js';
 import { useConfirm } from '../ui/confirm.js';
 import { ShowMoreButton, useShowMore } from '../routes/ShowMore.js';
 import {
@@ -142,6 +145,8 @@ export function DevicePage() {
   );
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  // The case whose visit without an interview is being recorded (the dialog stays on the page).
+  const [visiting, setVisiting] = useState<DeviceCase | null>(null);
   const install = useRef<InstallPrompt | null>(null);
   const [canInstall, setCanInstall] = useState(false);
   const confirm = useConfirm();
@@ -189,10 +194,15 @@ export function DevicePage() {
       setBusy(true);
       try {
         const r = await syncDevice(projectId);
-        if (manual || r.submitted || r.checkedIn)
+        if (manual || r.submitted || r.checkedIn || r.visits)
           setMessage({
-            key: 'device.synced',
-            vars: { submitted: r.submitted, checkedIn: r.checkedIn },
+            parts: [
+              {
+                key: 'device.synced',
+                vars: { submitted: r.submitted, checkedIn: r.checkedIn },
+              },
+              ...(r.visits ? [{ key: 'device.visitsSent', vars: { count: r.visits } }] : []),
+            ],
           });
         await mine.refetch();
       } catch (e) {
@@ -301,6 +311,15 @@ export function DevicePage() {
     }
   };
 
+  // Saved on the device first, whatever the connection; sent at once when there is one.
+  const saveVisit = async (c: DeviceCase, input: VisitInput) => {
+    await recordVisit(c.caseId, input);
+    setVisiting(null);
+    setMessage({ key: 'device.visit.saved', vars: { id: c.externalId } });
+    await refresh();
+    if (navigator.onLine) void sync();
+  };
+
   // The cases on this device: on a phone a card each (the case and its state, where, when it is
   // due and its priority, and the button to start it).
   const caseColumns: DataColumn<DeviceCase>[] = [
@@ -351,6 +370,36 @@ export function DevicePage() {
           )}
         </span>
       ),
+    },
+    {
+      id: 'visits',
+      header: t('device.visit.column'),
+      priority: 2,
+      cell: (c) => {
+        const visits = c.visits ?? [];
+        const last = visits.at(-1);
+        if (!last) return '—';
+        const waiting = unsentVisits(c).length;
+        return (
+          <span data-testid="visits" data-count={visits.length} data-unsent={waiting}>
+            {t('device.visit.count', { count: visits.length })}
+            {waiting ? ` · ${t('device.visit.unsent')}` : ''}
+            <span className="block text-slate-700">
+              {t('device.visit.last', {
+                outcome: t(`device.visit.outcomes.${last.outcome}`, {
+                  defaultValue: last.outcome,
+                }),
+                date: dateTime(last.at),
+              })}
+            </span>
+            {last.appointmentAt ? (
+              <span className="block font-medium">
+                {t('device.visit.appointmentAt', { date: dateTime(last.appointmentAt) })}
+              </span>
+            ) : null}
+          </span>
+        );
+      },
     },
     {
       id: 'state',
@@ -458,6 +507,11 @@ export function DevicePage() {
           <span className="text-2xl font-bold tabular-nums">{waiting}</span>
           <span className="text-sm font-medium">{t('device.toSendLabel', { count: waiting })}</span>
         </p>
+        {state?.visitsWaiting ? (
+          <p className="text-sm font-medium" data-testid="visits-waiting">
+            {t('device.visitsWaiting', { count: state.visitsWaiting })}
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Button
             type="button"
@@ -515,6 +569,13 @@ export function DevicePage() {
         </section>
       ))}
       <StorageNotice protection={storage.protection} onProtect={() => void protect()} />
+      {visiting ? (
+        <VisitDialog
+          c={visiting}
+          onClose={() => setVisiting(null)}
+          onSave={(input) => saveVisit(visiting, input)}
+        />
+      ) : null}
       {gps ? (
         <p className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-ink-900">
           <strong>{t('device.gpsTitle')}:</strong> {t('device.gpsOn')}. {gps.gpsNotice}
@@ -547,15 +608,26 @@ export function DevicePage() {
                   ) : null
                 }
                 moreActions={(c) =>
-                  c.status === 'ready' && online
+                  c.status === 'ready'
                     ? [
+                        // With or without a connection: it waits on the device until a sync.
                         {
-                          type: 'item',
-                          id: 'return',
-                          label: t('device.returnCase', { id: c.externalId }),
-                          disabled: busy,
-                          onSelect: () => void giveBack(c),
+                          type: 'item' as const,
+                          id: 'visit',
+                          label: t('device.visit.record', { id: c.externalId }),
+                          onSelect: () => setVisiting(c),
                         },
+                        ...(online && !unsentVisits(c).length
+                          ? [
+                              {
+                                type: 'item' as const,
+                                id: 'return',
+                                label: t('device.returnCase', { id: c.externalId }),
+                                disabled: busy,
+                                onSelect: () => void giveBack(c),
+                              },
+                            ]
+                          : []),
                       ]
                     : []
                 }

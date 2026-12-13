@@ -21,6 +21,12 @@ export const CapiSettings = z.object({
   fieldworkFields: z.array(z.string().min(1).max(64)).max(50).default([]),
   /** The case's addresses (contacts of type address), likewise. */
   fieldworkAddress: z.boolean().default(false),
+  /**
+   * Visits without an interview a case may have: the one that reaches it closes the case with
+   * the final disposition of its history, unless the household asked for an appointment (as the
+   * telephone's `maxAttempts`, counted apart from the calls).
+   */
+  maxVisits: z.number().int().min(1).max(20).default(3),
 });
 export type CapiSettings = z.infer<typeof CapiSettings>;
 
