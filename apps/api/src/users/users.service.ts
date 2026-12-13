@@ -10,6 +10,7 @@ import {
   must,
   ROLE_PERMISSIONS,
   ROLE_RANK,
+  ROLES,
   roleMatrix,
   type Permission,
   twoStepRequired,
@@ -26,8 +27,16 @@ import { USERS_REPO, type UsersRepo, type UsersTx } from './users-repo.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { ORG_REPO, type OrgRepo } from '../projects/org-repo.js';
 import { notFound } from '../common/errors.js';
+import { invitationMail, mailLanguage } from './invitation-mail.js';
 
 const INVITATION_TTL_HOURS = 7 * 24;
+
+const isRole = (r: string): r is Role => (ROLES as readonly string[]).includes(r);
+
+/** Who invites, for the invitation e-mail (null: an integration key, no person). */
+interface Inviter {
+  name: string | null;
+}
 
 /**
  * The permissions a customised role carries beyond its defaults that the actor does not hold
@@ -201,14 +210,17 @@ export class UsersService {
         },
       });
       const member = must(await t.member(userId), 'the member just invited');
-      return { member, token, org: await t.slug() };
+      return { member, token, org: await t.slug(), inviter: await this.inviter(t, ctx) };
     });
     const invitationLink = await this.sendInvitation(
+      ctx,
       result.member,
       result.token,
       // An account still pending (invited elsewhere, never signed in) has no password to confirm.
       !!existing && existing.status !== 'pending',
       result.org,
+      result.inviter,
+      input.memberships,
     );
     // The link is also given to whoever invited, to pass on by other means (no e-mail yet), but
     // only when it carries no secret (Microsoft sign-in) or the account is new, made by this very
@@ -258,37 +270,63 @@ export class UsersService {
     return !link.includes('token=') || accountOnlyHere;
   }
 
+  /** Who invites: their name as the organisation knows it; none for an integration key. */
+  private async inviter(t: UsersTx, ctx: AuthContext): Promise<Inviter> {
+    if (ctx.apiKey) return { name: null };
+    return { name: (await t.member(ctx.userId))?.name ?? null };
+  }
+
+  /**
+   * Sends the invitation in the organisation's language, naming the organisation, who invites,
+   * and each role with its project. Read after the change's transaction, which must not wait for
+   * a second connection while it holds one.
+   */
   private async sendInvitation(
+    ctx: AuthContext,
     member: { email: string; name: string },
     token: string,
     existingAccount: boolean,
     org: string,
+    inviter: Inviter,
+    grants: MembershipGrant[],
   ): Promise<string> {
+    const projectIds = [...new Set(grants.flatMap((g) => (g.projectId ? [g.projectId] : [])))];
+    const { tenant, projects } = await this.org.inTenant(ctx.tenantId, async (o) => ({
+      tenant: await o.tenant(),
+      projects: await o.projects(projectIds),
+    }));
+    const projectName = (id: string) =>
+      projects.find((p) => p.id.toLowerCase() === id.toLowerCase())?.name ?? null;
+    const microsoft = !this.config.LOCAL_LOGIN_ENABLED;
     // Without passwords the invitation is accepted by signing in with Microsoft to the
     // organisation that sent it; the link carries the organisation, not the token.
-    if (!this.config.LOCAL_LOGIN_ENABLED) {
-      const link = `${this.config.PUBLIC_URL}/accept-invitation?org=${encodeURIComponent(org)}`;
-      await this.mailer.send({
-        to: member.email,
-        subject: existingAccount
-          ? 'You have been added to an organisation on WanSurvey'
-          : 'You have been invited to WanSurvey',
-        text: `Hello ${member.name},\n\nYou have been invited to WanSurvey. To accept, open this link and choose "Ingresar con Microsoft" (sign in with Microsoft) with your work account:\n${link}`,
-        idempotencyKey: `invite:${sha256Hex(token)}`,
-      });
-      return link;
-    }
-    // `existing=1`: the page asks for the account's password from the start (a wrong one uses the
-    // link up, so the person should not first type a new password there by mistake).
-    const link = `${this.config.PUBLIC_URL}/accept-invitation?token=${encodeURIComponent(token)}${existingAccount ? '&existing=1' : ''}`;
+    // With passwords, `existing=1`: the page asks for the account's password from the start (a
+    // wrong one uses the link up, so the person should not first type a new password there by
+    // mistake).
+    const link = microsoft
+      ? `${this.config.PUBLIC_URL}/accept-invitation?org=${encodeURIComponent(org)}`
+      : `${this.config.PUBLIC_URL}/accept-invitation?token=${encodeURIComponent(token)}${existingAccount ? '&existing=1' : ''}`;
+    const mail = invitationMail({
+      language: mailLanguage(
+        (tenant?.settings as { defaultLanguage?: string } | null | undefined)?.defaultLanguage,
+      ),
+      organisation: tenant?.name ?? org,
+      inviter: inviter.name,
+      invitee: member.name,
+      inviteeEmail: member.email,
+      roles: grants.map((g) => ({
+        role: g.role,
+        project: g.projectId ? projectName(g.projectId) : null,
+      })),
+      link,
+      existingAccount,
+      microsoft,
+      days: INVITATION_TTL_HOURS / 24,
+    });
     await this.mailer.send({
       to: member.email,
-      subject: existingAccount
-        ? 'You have been added to an organisation on WanSurvey'
-        : 'You have been invited to WanSurvey',
-      text: existingAccount
-        ? `Hello ${member.name},\n\nYou have been added to another organisation. Confirm with your existing password within 7 days:\n${link}`
-        : `Hello ${member.name},\n\nAccept your invitation within 7 days:\n${link}`,
+      subject: mail.subject,
+      text: mail.text,
       idempotencyKey: `invite:${sha256Hex(token)}`,
     });
     return link;
@@ -315,7 +353,11 @@ export class UsersService {
         targetType: 'user',
         targetId: userId,
       });
-      return { member, token, org: await t.slug() };
+      // The roles the invitation gives, named again in the new e-mail.
+      const grants = (await t.grants(userId)).flatMap((g) =>
+        isRole(g.role) ? [{ role: g.role, projectId: g.projectId }] : [],
+      );
+      return { member, token, org: await t.slug(), inviter: await this.inviter(t, ctx), grants };
     });
     // Whether the account is still only this organisation's invitee (see `linkShown`); read after
     // the transaction, which must not wait for a second connection while it holds one.
@@ -323,10 +365,13 @@ export class UsersService {
       result.member.userStatus === 'pending' &&
       (await this.authRepo.userTenants(userId, true, true)).every((x) => x.id === ctx.tenantId);
     const invitationLink = await this.sendInvitation(
+      ctx,
       result.member,
       result.token,
       result.member.userStatus !== 'pending',
       result.org,
+      result.inviter,
+      result.grants,
     );
     return this.linkShown(invitationLink, onlyHere) ? { invitationLink } : {};
   }

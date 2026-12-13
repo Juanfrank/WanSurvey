@@ -52,6 +52,44 @@ describe.skipIf(!configured)('SQL Server: account lifecycle over HTTP', () => {
     ).map((r) => r.action as string);
 
   describe('account lifecycle', () => {
+    it('the invitation e-mail is in the organisation’s language and says who invites, where and as what', async () => {
+      const org = await createTenant(t.owner);
+      const project = await createProject(t.owner, org.id, `ENC-${Date.now()}`);
+      const admin = await createUser(t.owner, org.id, [{ role: 'admin' }]);
+      await sql`UPDATE users SET name = 'Marta Díaz' WHERE id = ${admin.id}`.execute(t.owner);
+      const s = await login(t, admin, org.slug);
+      const invite = (email: string) =>
+        s.agent
+          .post('/api/v1/users/invite')
+          .set('x-csrf-token', s.csrf)
+          .send({
+            email,
+            name: 'Ana Torres',
+            memberships: [{ role: 'interviewer', projectId: project }],
+          });
+      // Spanish unless the organisation works in English.
+      const es = `es-${Date.now()}@example.org`;
+      expect((await invite(es)).status).toBe(201);
+      const mail = t.mailer.last(es)!;
+      expect(mail.subject).toBe(`Invitación a ${org.slug} en WanSurvey`);
+      expect(mail.text).toContain('Hola, Ana Torres:');
+      expect(mail.text).toContain(`Marta Díaz le invitó a ${org.slug}`);
+      const [p] = await rows(sql`SELECT name FROM projects WHERE id = ${project}`);
+      expect(mail.text).toContain(`Entrevistador en el proyecto «${p!.name as string}»`);
+      expect(mail.text).toMatch(/antes de 7 días/);
+      expect(mail.text).toMatch(/token=/);
+
+      await sql`UPDATE tenants SET settings = ${JSON.stringify({ defaultLanguage: 'en' })} WHERE id = ${org.id}`.execute(
+        t.owner,
+      );
+      const en = `en-${Date.now()}@example.org`;
+      expect((await invite(en)).status).toBe(201);
+      const english = t.mailer.last(en)!;
+      expect(english.subject).toBe(`Invitation to ${org.slug} on WanSurvey`);
+      expect(english.text).toContain('Marta Díaz has invited you');
+      expect(english.text).toContain('Interviewer in the project');
+    });
+
     it('invitation → accept → login', async () => {
       const admin = await createUser(t.owner, tenant.id, [{ role: 'admin' }]);
       const s = await login(t, admin, tenant.slug);
