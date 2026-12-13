@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { household, SAMPLES } from '@wansurvey/fixtures';
 import type { QuestionnaireInput } from '@wansurvey/schema';
 import { sql } from 'kysely';
@@ -341,9 +342,22 @@ describe.skipIf(!configured)('SQL Server: questionnaires over HTTP', () => {
     expect(v2.status, JSON.stringify(v2.body)).toBe(201);
     expect(v2.body.version).toBe(2);
 
+    // Two interviews started on v1 and not sent: they end on v1, as each version says.
+    const [first] = await rows(
+      sql`SELECT id FROM questionnaire_versions WHERE questionnaire_id = ${q.id} AND version = 1`,
+    );
+    for (const status of ['in_progress', 'returned', 'submitted'])
+      await sql`INSERT INTO interviews (id, tenant_id, project_id, questionnaire_version_id, mode,
+          status, language, answers, context, device_id)
+        VALUES (${randomUUID()}, ${tenant.id}, ${project}, ${first!.id as string}, 'CAPI', ${status},
+          'es', '{}', '{}', 'dev-v1')`.execute(t.owner);
     const versions = await pm.agent.get(`${url}/versions`);
     expect(versions.body.map((v: { version: number }) => v.version)).toEqual([2, 1]);
     expect(versions.body[0].hasMapping).toBe(true);
+    expect(
+      versions.body.map((v: { openInterviews: number }) => v.openInterviews),
+      'interviews in progress or returned, per version',
+    ).toEqual([0, 2]);
     const full = await pm.agent.get(`${url}/versions/2`);
     expect(full.body.mapping).toEqual(mapping);
     expect(full.body.compiled.hash).toBe(full.body.hash);

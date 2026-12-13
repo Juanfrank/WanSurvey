@@ -86,6 +86,11 @@ export interface CaseRowView {
   nextContactAt: Date | null;
   /** How the case closed without a result of its own (see `CaseFull.closure`). */
   closure: string | null;
+  /** Whom its callback is promised to (null: whoever calls first), and their name. */
+  callbackUserId: string | null;
+  callbackName: string | null;
+  /** Its latest call attempt. */
+  lastAttemptAt: Date | null;
   /** An interview of the case was sent back to its interviewer for corrections. */
   returned: boolean;
   /**
@@ -161,8 +166,9 @@ export function toCase(r: Selectable<MssqlSchema['cases']>): CaseFull {
 /** A row of the case list: the common columns plus what the list joins and computes. */
 export function toCaseRow(
   r: CaseCols &
-    Pick<Selectable<MssqlSchema['cases']>, 'due_at'> & {
+    Pick<Selectable<MssqlSchema['cases']>, 'due_at' | 'callback_user_id' | 'last_attempt_at'> & {
       assigned_name: string | null;
+      callback_name: string | null;
       returned: number | boolean;
       review: string | null;
     },
@@ -171,6 +177,9 @@ export function toCaseRow(
     ...caseCore(r),
     assignedName: r.assigned_name,
     dueAt: r.due_at,
+    callbackUserId: lowOrNull(r.callback_user_id),
+    callbackName: r.callback_name,
+    lastAttemptAt: r.last_attempt_at,
     returned: Boolean(r.returned),
     review: (r.review ?? null) as CaseRowView['review'],
   };

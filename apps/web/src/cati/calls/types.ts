@@ -77,4 +77,7 @@ export interface Peek {
   } | null;
   reason: string | null;
   nextAt: string | null;
+  /** Out of calling hours: when the first case's hours open, and the hours (respondent time). */
+  opensAt?: string | null;
+  hours?: { from: string; to: string } | null;
 }

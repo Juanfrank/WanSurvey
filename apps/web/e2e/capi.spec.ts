@@ -132,7 +132,7 @@ test('download cases, interview offline after a reload, and everything arrives o
     await context.setOffline(false);
     await expect(page.getByTestId('connection')).toHaveText('Online');
     await expect(page.getByTestId('device-message')).toContainText(
-      'Synced: 3 interviews sent, 3 cases returned.',
+      'Synced: 3 interviews sent. 3 finished cases were removed from this device',
       { timeout: 30_000 },
     );
     await expect(page.getByTestId('waiting')).toHaveAttribute('data-count', '0');

@@ -36,6 +36,8 @@ export const analysisEn = {
   modes: { CATI: 'Phone', CAPI: 'Face to face', CAWI: 'Web', PAPI: 'Paper' },
   live: {
     title: 'Live fieldwork',
+    titleDraft: 'Dashboard preview: fieldwork is not open yet',
+    titleEnded: 'Fieldwork ended',
     connected: 'Live',
     reconnecting: 'Reconnecting…',
     updated: 'Updated {{time}}',
@@ -185,6 +187,30 @@ export const analysisEn = {
       'Tonight {{count}} cases reach the period, and more on the following nights.',
     tonightNone: 'No case reaches the period tonight.',
     change: 'Project settings → Privacy',
+  },
+  state: {
+    name: {
+      draft: 'Draft',
+      active: 'In the field',
+      closed: 'Closed',
+      archived: 'Archived',
+    },
+    meaning: {
+      draft: 'Fieldwork is not open yet: nobody can interview so far.',
+      active: 'Fieldwork is open: interviews are being done.',
+      closed:
+        'Fieldwork has ended: no more interviews are done; the data stay available for analysis and exports.',
+      archived: 'Fieldwork has ended and the project left the menu; the data stay available.',
+    },
+    meaningOn: {
+      closed:
+        'Closed on {{date}}: no more interviews are done; the data stay available for analysis and exports.',
+      archived: 'Closed on {{date}} and archived: it left the menu; the data stay available.',
+    },
+    action: {
+      closed: 'Reopen or archive',
+      archived: 'Restore from the archive',
+    },
   },
   lifecycle: {
     title: 'Project status',

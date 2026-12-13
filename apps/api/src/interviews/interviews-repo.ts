@@ -813,15 +813,6 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     }));
   }
 
-  async userName(id: string) {
-    const u = await this.tx
-      .selectFrom('users')
-      .select('name')
-      .where('id', '=', id)
-      .executeTakeFirst();
-    return u?.name ?? null;
-  }
-
   async lastNote(interviewId: string) {
     const row = await this.tx
       .selectFrom('interview_paradata')

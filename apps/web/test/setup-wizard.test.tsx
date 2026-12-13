@@ -20,6 +20,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmHost } from '../src/ui/confirm.js';
 import { ProjectStatusSection } from '../src/analysis/ProjectStatusSection.js';
+import { ProjectStateBar } from '../src/analysis/ProjectStateBar.js';
 import { ProjectSetupPage } from '../src/wizard/ProjectSetupPage.js';
 import { SetupBanner } from '../src/wizard/hooks.js';
 
@@ -323,6 +324,44 @@ describe('setup on the project page', () => {
     // Calling rules, assignment and test (opening is where they lead).
     expect(banner.textContent).toMatch(/Setup: 3 steps left/);
     expect(within(banner).getByRole('link').getAttribute('href')).toBe('/projects/p/setup');
+  });
+
+  it('a draft with every step done says fieldwork still has to be opened, with a link to it', async () => {
+    const steps = setupStepsFor(['CATI'] as never).map((step): SetupStepStatus => ({
+      step,
+      state: step === 'open' ? 'todo' : 'done',
+      required: true,
+    }));
+    mockFetch({ project: project(['CATI']), setup: { steps, ready: true, next: 'open' } });
+    renderAt('/projects/p/setup', <SetupBanner projectId="p" status="draft" />);
+    const banner = await screen.findByTestId('setup-banner');
+    expect(banner.textContent).toMatch(/All set: fieldwork still has to be opened/);
+    const link = within(banner).getByRole('link', { name: 'Go to open fieldwork' });
+    expect(link.getAttribute('href')).toBe('/projects/p/setup?step=open');
+  });
+
+  it("the project's state is said on its page, with where to change it", async () => {
+    mockFetch({ project: project(['CATI']), setup: statusAt(['CATI'], 'calling') });
+    renderAt(
+      '/projects/p/setup',
+      <>
+        <ProjectStateBar project={project(['CATI']) as never} manage />
+        <ProjectStateBar
+          project={{ ...project(['CATI'], 'closed'), closedAt: '2026-12-13T15:00:00Z' } as never}
+          manage
+        />
+        <ProjectStateBar project={project(['CATI'], 'active') as never} manage={false} />
+      </>,
+    );
+    const [draft, closed, active] = await screen.findAllByTestId('project-state');
+    expect(draft!.textContent).toMatch(/^DraftFieldwork is not open yet/);
+    expect(within(draft!).queryByRole('link')).toBeNull();
+    expect(closed!.textContent).toMatch(/^ClosedClosed on .*13.*: no more interviews/);
+    expect(
+      within(closed!).getByRole('link', { name: 'Reopen or archive' }).getAttribute('href'),
+    ).toBe('/projects/p?tab=settings&topic=status');
+    expect(active!.textContent).toMatch(/^In the fieldFieldwork is open/);
+    expect(within(active!).queryByRole('link')).toBeNull();
   });
 
   it('no banner once the project is active', async () => {

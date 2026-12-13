@@ -183,6 +183,10 @@ export const messagesEs: typeof messagesEn = {
     LIBRARY_ORG_WIDE:
       'Solo quienes editan en toda la organización cambian entradas de la biblioteca que añadieron otros.',
     CASE_CLOSED: 'Este caso terminó o fue retirado.',
+    CASE_NOT_YOURS:
+      'Este caso está asignado a otra persona, así que usted no puede digitarlo. Pida a su supervisor o al responsable del proyecto que se lo asigne.',
+    CASE_WITHDRAWN:
+      'Este caso fue retirado de la muestra y ya no recibe formularios. Si no debía retirarse, pida a su supervisor o al responsable del proyecto que lo reincorpore.',
     PROJECT_CLOSED:
       'Este proyecto está cerrado: el trabajo de campo terminó. Quien administra el proyecto puede reabrirlo.',
     PROJECT_NOT_OPEN:
@@ -200,6 +204,8 @@ export const messagesEs: typeof messagesEn = {
     OUTSIDE_CALLING_HOURS:
       'Esa hora está fuera del horario de llamadas en la zona horaria del entrevistado.',
     CALLBACK_PAST: 'Esa hora ya pasó.',
+    NO_CALLBACK:
+      'Este caso ya no tiene una rellamada pendiente. Actualice el caso para ver cómo está.',
     CALLBACK_TIME: 'Elija cuándo volver a llamar.',
     CALL_CLOSED: 'Esta llamada ya fue registrada.',
     LOCK_LOST: 'Otra persona está llamando a este caso ahora.',

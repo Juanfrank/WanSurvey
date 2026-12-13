@@ -141,6 +141,20 @@ export const casesEs: typeof casesEn = {
     onlyMine: 'Solo mis casos',
     available: 'Disponibles para tomar',
     availableBadge: 'Disponible',
+    onDevice: 'En este dispositivo',
+    onDeviceHelp: 'Descargado a este dispositivo: puede trabajarlo sin conexión.',
+    onlineOnly: 'Solo en línea',
+    onlineOnlyHelp:
+      'No está en este dispositivo: necesita conexión, o descárguelo en Mi dispositivo para trabajarlo sin ella.',
+    deviceLine_one: '{{count}} de sus casos está descargado en este dispositivo.',
+    deviceLine_other: '{{count}} de sus casos están descargados en este dispositivo.',
+    offline:
+      'Sin conexión: la lista de casos necesita conexión. Los casos que descargó se trabajan desde Mi dispositivo.',
+    offlineWithCases_one:
+      'Sin conexión: la lista de casos necesita conexión. Tiene {{count}} caso descargado en Mi dispositivo.',
+    offlineWithCases_other:
+      'Sin conexión: la lista de casos necesita conexión. Tiene {{count}} casos descargados en Mi dispositivo.',
+    openDevice: 'Ir a Mi dispositivo',
     poolNote:
       'Aquí los casos están abiertos a todos los entrevistadores: tome uno para trabajarlo.',
     col: {
@@ -211,6 +225,11 @@ export const casesEs: typeof casesEn = {
     rulesShort: 'Reglas',
     hidden: 'oculto',
     returnedBadge: 'Devuelta',
+    callback: 'Rellamada {{date}} {{who}}',
+    callbackFor: 'para {{name}}',
+    callbackAnyone: 'para quien llame primero',
+    attemptsLast_one: '{{count}} intento · último: {{outcome}}',
+    attemptsLast_other: '{{count}} intentos · último: {{outcome}}',
     nextContact: 'próximo contacto {{date}}',
     start: 'Iniciar',
     startCase: 'Iniciar el caso {{id}}',
@@ -345,6 +364,12 @@ export const casesEs: typeof casesEn = {
     withdraw: 'Retirar el caso',
     reinstate: 'Reactivar el caso',
     reopen: 'Reabrir el caso vencido',
+    moveCallback: 'Mover o reasignar la rellamada',
+    callbackWhen: 'Cuándo (hora de {{tz}})',
+    callbackWho: 'Para',
+    callbackAnyone: 'Quien llame primero',
+    callbackCurrent: 'A quien está asignada ahora',
+    callbackMoved: 'Rellamada actualizada.',
     attempts_one: '{{count}} intento',
     attempts_other: '{{count}} intentos',
     visits_one: '{{count}} visita sin entrevista',
@@ -487,8 +512,10 @@ export const casesEs: typeof casesEn = {
     cleaning: {
       title: 'Depuración del proyecto',
       rule: '{{name}}: {{count}} dejadas fuera',
-      duplicates_warn: '{{count}} filas repetidas (se cargan; el proyecto solo las avisa)',
-      duplicates_exclude: '{{count}} filas repetidas dejadas fuera',
+      duplicates_warn_one: '{{count}} fila repetida (se carga; el proyecto solo la avisa)',
+      duplicates_warn_other: '{{count}} filas repetidas (se cargan; el proyecto solo las avisa)',
+      duplicates_exclude_one: '{{count}} fila repetida dejada fuera',
+      duplicates_exclude_other: '{{count}} filas repetidas dejadas fuera',
     },
     elsewhere:
       'Algunas personas podrían estar ya en otros proyectos: {{list}}. Estas filas se importan; consulte con el otro proyecto antes de contactarlas dos veces.',

@@ -48,8 +48,8 @@ export function wordsLocale(ui: string = lang()): string {
   }
 }
 
-export const dateTime = (d: string | number | Date) =>
-  new Date(d).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' });
+export const dateTime = (d: string | number | Date, timeZone?: string) =>
+  new Date(d).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short', timeZone });
 
 /** A day in figures: 31/12/2026 (es-PE), 12/31/2026 (en-US). */
 export const dateOnly = (d: string | number | Date, timeZone?: string) =>

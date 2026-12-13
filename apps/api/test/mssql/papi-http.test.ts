@@ -172,14 +172,30 @@ describe.skipIf(!configured)('SQL Server: paper forms over HTTP', () => {
     expect(c).toMatchObject({ status: 'finalised', disposition: 'COMPLETE' });
   });
 
-  it("does not find another clerk's case by its id (M4), only one waiting for a second entry", async () => {
+  it("says another clerk's case is not theirs to key without giving it away (M4), and a withdrawn one is withdrawn", async () => {
     const theirs = await newCase(clerk1.id, 'P0110');
     const look = await k2.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P0110`);
-    expect(look.status).toBe(404);
+    expect(look.status).toBe(403);
+    expect(look.body.code).toBe('CASE_NOT_YOURS');
+    // Neither the case's id nor its holder.
     expect(JSON.stringify(look.body)).not.toContain(theirs);
+    expect(JSON.stringify(look.body)).not.toContain(clerk1.id);
+    // An id that is not in the project is not found.
+    const none = await k2.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P9999`);
+    expect(none.status).toBe(404);
+    expect(none.body.code).toBe('NOT_FOUND');
     // Its holder does.
     const own = await k1.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P0110`);
     expect(own.body).toMatchObject({ caseId: theirs, pass: 1 });
+    // Withdrawn: said so, to its holder and to anyone else.
+    const gone = await newCase(clerk1.id, 'P0111');
+    await rows(sql`UPDATE cases SET status = 'withdrawn' WHERE id = ${gone}`);
+    for (const s of [k1, k2]) {
+      const w = await s.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P0111`);
+      expect(w.status).toBe(409);
+      expect(w.body.code).toBe('CASE_WITHDRAWN');
+      expect(JSON.stringify(w.body)).not.toContain(gone);
+    }
   });
 
   it('checks the date and duration written on the form on the server too (126)', async () => {
@@ -306,9 +322,9 @@ describe.skipIf(!configured)('SQL Server: paper forms over HTTP', () => {
     await key(k2, other, 50, 2, 'clerk-desk-0002');
     const [c2] = await rows(sql`SELECT status FROM cases WHERE id = ${other}`);
     expect(c2!.status).toBe('finalised');
-    // A third entry is refused: to whoever does not hold the case, it is not found at all.
+    // A third entry is refused: whoever does not hold the case is told it is not theirs.
     const third = await k2.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P0201`);
-    expect(third.body.code).toBe('NOT_FOUND');
+    expect(third.body.code).toBe('CASE_NOT_YOURS');
     expect(
       (await k1.agent.get(`/api/v1/projects/${project}/papi/lookup?externalId=P0201`)).body.code,
     ).toBe('CASE_CLOSED');

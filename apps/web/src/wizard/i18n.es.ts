@@ -188,6 +188,9 @@ export const wizardEs: typeof wizardEn = {
     text_one: 'Configuración: falta {{count}} paso antes de abrir el trabajo de campo.',
     text_other: 'Configuración: faltan {{count}} pasos antes de abrir el trabajo de campo.',
     link: 'Seguir con la configuración',
+    ready:
+      'Todo listo: falta abrir el trabajo de campo. Hasta entonces nadie puede hacer entrevistas.',
+    open: 'Ir a abrir el trabajo de campo',
   },
   activate: {
     missing: 'Pasos de la configuración sin hacer:',

@@ -20,7 +20,9 @@ import { FieldLabels } from './FieldLabels.js';
 import { AssignmentsTab } from './AssignmentsTab.js';
 import { DistributeDialog } from './DistributeDialog.js';
 import { useQuestionnaireScope } from './scope.js';
-import { useGoals, useSaveMutation } from '../queries.js';
+import { useGoals, useProject, useSaveMutation } from '../queries.js';
+import { Link } from '@tanstack/react-router';
+import { useDeviceCases, useOnline } from '../device/status.js';
 import { BulkAssign } from './list/BulkAssign.js';
 import { CaseDrawer } from './list/CaseDrawer.js';
 import { CaseFilters } from './list/CaseFilters.js';
@@ -55,6 +57,13 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   const mine = !canReadAll;
   const canOwnMetrics = useCan('metrics.own', projectId);
   const me = useMe();
+  // Face-to-face work: an interviewer's cases are worked from this device once downloaded, so
+  // the list says which are here and which need a connection (all cases looked alike).
+  const project = useProject(projectId, { enabled: mine && canConductHere });
+  const modes = project.data?.modesEnabled;
+  const capi = mine && canConductHere && !!modes && (!modes.length || modes.includes('CAPI'));
+  const device = useDeviceCases(projectId, capi);
+  const online = useOnline();
   const [status, setStatus] = useState('');
   const [assignedTo, setAssignedTo] = useState('');
   const [team, setTeam] = useState('');
@@ -199,7 +208,7 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   const hiddenFields = new Set(
     shownFields.filter((f) => rows.some((r) => r.sample[f.name] === MASK)).map((f) => f.name),
   );
-  const columns = caseColumns({ t, canReadAll, shownFields, hiddenFields, setOpen });
+  const columns = caseColumns({ t, canReadAll, shownFields, hiddenFields, setOpen, device });
   // "Show 20 more (11 left)" under the list, loading the next block.
   const left = Math.max(0, (data?.total ?? 0) - rows.length);
   const more = {
@@ -249,6 +258,39 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
   return (
     <div className="flex flex-col gap-4">
       {canConductHere ? <ReturnedToMe projectId={projectId} /> : null}
+      {/* Without a connection the list cannot load: say so, and where the downloaded cases are
+          (it used to stay at «…» and «0 cases» with no word on why). */}
+      {!online && !data && canConductHere ? (
+        <p
+          role="status"
+          data-testid="cases-offline"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-ink-900"
+        >
+          <span>
+            {device?.size
+              ? t('cases.list.offlineWithCases', { count: device.size })
+              : t('cases.list.offline')}
+          </span>
+          <Link
+            to="/projects/$projectId/device"
+            params={{ projectId }}
+            className="touch-link font-semibold text-indigo-ink-700 underline"
+          >
+            {t('cases.list.openDevice')}
+          </Link>
+        </p>
+      ) : capi && device && online ? (
+        <p className="text-sm text-slate-700" data-testid="cases-device-line">
+          {t('cases.list.deviceLine', { count: device.size })}{' '}
+          <Link
+            to="/projects/$projectId/device"
+            params={{ projectId }}
+            className="touch-link font-medium text-indigo-ink-700 underline"
+          >
+            {t('cases.list.openDevice')}
+          </Link>
+        </p>
+      ) : null}
       {SHOW_LATER ? viewSwitch : null}
       <CaseKpis
         projectId={projectId}
@@ -386,9 +428,11 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
       />
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span data-testid="cases-count">
-          {list.hasNextPage
-            ? t('cases.list.shown', { shown: rows.length, count: data?.total ?? 0 })
-            : t('cases.list.total', { count: data?.total ?? 0 })}
+          {!data
+            ? null
+            : list.hasNextPage
+              ? t('cases.list.shown', { shown: rows.length, count: data.total })
+              : t('cases.list.total', { count: data.total })}
         </span>
         <ShowMoreButton more={more} />
       </div>

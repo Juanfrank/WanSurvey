@@ -47,6 +47,7 @@ import { dateTime, locale } from '../format.js';
 import { DeviceStatusLink } from '../device/status.js';
 import { useMedia } from '../routes/SideDrawer.js';
 import { SetupBanner } from '../wizard/hooks.js';
+import { ProjectStateBar } from '../analysis/ProjectStateBar.js';
 import { useConfirm } from '../ui/confirm.js';
 
 export interface QuestionnaireRow {
@@ -911,9 +912,17 @@ export function QuestionnairesSection({
                           {t(`designer.qActions.states.${q.state}`)}
                         </span>
                       ) : null}
-                      {q.latestVersion
-                        ? t(`designer.versions.${q.latestVersion.status}`)
-                        : t('designer.unpublished')}
+                      {/* A disabled or closed questionnaire says only that: «In use» beside
+                          «Fieldwork closed» read as a contradiction. Published, it is in the
+                          field once the project is. */}
+                      {q.state !== 'active'
+                        ? null
+                        : !q.latestVersion
+                          ? t('designer.unpublished')
+                          : q.latestVersion.status === 'published' &&
+                              projectRow?.status === 'active'
+                            ? t('designer.versions.inField')
+                            : t(`designer.versions.${q.latestVersion.status}`)}
                     </span>
                     {q.state === 'completed' && q.successorId
                       ? (() => {
@@ -1248,9 +1257,12 @@ export function ProjectPage() {
   // The device's state: at the tabs' right end from 1024 px; below, on the breadcrumb's line
   // (a tablet) or as an icon in the phone's bar.
   const deviceInTabs = useMedia('(min-width: 1024px)');
+  // Only once the project is read: without it (no connection) a project without telephone work
+  // showed a Calls tab.
   const canCall =
     useCan('interviews.conduct', projectId) &&
-    (!project.data?.modesEnabled.length || project.data.modesEnabled.includes('CATI'));
+    !!project.data &&
+    (!project.data.modesEnabled.length || project.data.modesEnabled.includes('CATI'));
 
   const casesSubs: CasesSub[] = [
     ...(canImport ? (['sampling'] as const) : []),
@@ -1435,7 +1447,9 @@ export function ProjectPage() {
         actions={canDevice && !deviceInTabs ? <DeviceStatusLink projectId={projectId} /> : null}
         phoneActions={canDevice ? <DeviceStatusLink projectId={projectId} icon /> : null}
       />
-      {/* A draft not ready for fieldwork: how many setup steps are left (ADR 0003). */}
+      {/* The project's state on every tab; a draft's setup steps left, or that fieldwork still
+          has to be opened (ADR 0003). */}
+      {project.data ? <ProjectStateBar project={project.data} manage={canSettings} /> : null}
       {project.data && canSettings ? (
         <SetupBanner projectId={projectId} status={project.data.status} />
       ) : null}
@@ -1473,6 +1487,7 @@ export function ProjectPage() {
             {current === 'overview' ? (
               <ProjectOverview
                 projectId={projectId}
+                status={project.data?.status}
                 goals={canMetrics}
                 onGoals={
                   canGoals || canSettings
@@ -1583,10 +1598,13 @@ export function ProjectPage() {
  */
 function ProjectOverview({
   projectId,
+  status,
   goals,
   onGoals,
 }: {
   projectId: string;
+  /** The project's status: the dashboard measures only open fieldwork against its pace. */
+  status?: string;
   /** Whether the goals can be read (metrics). */
   goals: boolean;
   onGoals?: () => void;
@@ -1597,7 +1615,7 @@ function ProjectOverview({
   return (
     <div className="flex flex-col gap-6" data-testid="project-overview">
       <RetentionNotice projectId={projectId} />
-      <DashboardTab projectId={projectId} onGoals={goals ? onGoals : undefined} />
+      <DashboardTab projectId={projectId} status={status} onGoals={goals ? onGoals : undefined} />
       {goals && !teamGoals ? (
         <div className="flex flex-col gap-2">
           <GoalsSection projectId={projectId} />

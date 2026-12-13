@@ -34,10 +34,16 @@ import { INTERRUPTED, isTyping, localAt } from './calls/helpers.js';
 import { InterruptedNotice } from './calls/InterruptedNotice.js';
 import { OutcomePicker } from './calls/OutcomePicker.js';
 import { PhonePicker } from './calls/PhonePicker.js';
-import { QueuePeek } from './calls/QueuePeek.js';
+import { opensText, QueuePeek } from './calls/QueuePeek.js';
 import { SaveRow } from './calls/SaveRow.js';
 import { ShiftSummary } from './calls/ShiftSummary.js';
 import type { Callback, Peek, Served, Shift } from './calls/types.js';
+
+/** The calling hours an empty queue sends ("09:00-20:00"), or null. */
+const hoursOf = (h: string | null) => {
+  const [from, to] = h?.split('-') ?? [];
+  return from && to ? { from, to } : null;
+};
 
 // The history list and its row type are also read from the case drawer.
 export { CallList };
@@ -63,7 +69,12 @@ export function CallsTab({
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [served, setServed] = useState<Served | null>(null);
-  const [idle, setIdle] = useState<{ reason: string; nextAt: string | null } | null>(null);
+  const [idle, setIdle] = useState<{
+    reason: string;
+    nextAt: string | null;
+    opensAt: string | null;
+    hours: { from: string; to: string } | null;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   /** A new case has been asked for and has not come yet. */
   const [seeking, setSeeking] = useState(false);
@@ -227,6 +238,8 @@ export function CallsTab({
           setIdle({
             reason: r.headers.get('x-queue-reason') ?? 'empty',
             nextAt: r.headers.get('x-next-callback'),
+            opensAt: r.headers.get('x-calling-opens'),
+            hours: hoursOf(r.headers.get('x-calling-hours')),
           });
         } else {
           setIdle(null);
@@ -518,6 +531,9 @@ export function CallsTab({
         {!served && idle ? (
           <p className="text-slate-700" data-testid="queue-empty">
             {t(`cati.reason.${idle.reason}`, { defaultValue: t('cati.reason.empty') })}{' '}
+            {idle.reason === 'outside_hours' ? (
+              <span data-testid="calling-opens">{opensText(t, idle.opensAt, idle.hours)} </span>
+            ) : null}
             {idle.nextAt
               ? t('cati.nextCallback', {
                   time: dateTime(idle.nextAt),

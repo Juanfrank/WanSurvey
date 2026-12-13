@@ -10,7 +10,7 @@ import { toLiteral } from './ConditionBuilder.js';
 import { ApprovalSection, approvedToPublish, useApproval } from './ApprovalSection.js';
 import { Dialog } from '../ui/Dialog.js';
 import { controlCls } from '../ui/fields.js';
-import type { PublishCheckResult } from './hooks.js';
+import { useFieldwork, type PublishCheckResult } from './hooks.js';
 import type { Draft } from './tree.js';
 import { variablesOf } from './vars.js';
 import { localiseCheck, localiseDiagnostic, localiseMapping } from '../i18n-messages.js';
@@ -45,6 +45,7 @@ export function PublishDialog({
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
   const approval = useApproval(projectId, qid, revision !== null);
+  const fieldwork = useFieldwork(projectId, qid);
   const url = `/projects/${projectId}/questionnaires/${qid}`;
   const vars = variablesOf(draft, draft.defaultLanguage);
 
@@ -195,6 +196,25 @@ export function PublishDialog({
                 />
               ) : null}
             </ul>
+
+            {/* What publishing does to fieldwork: the new interviews take this version, the
+                ones under way keep theirs (a respondent halfway through a web survey stays on
+                the questions they started with); in a draft, it reaches nobody yet. */}
+            {fieldwork.open || fieldwork.projectStatus === 'draft' ? (
+              <p
+                className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sky-ink-900"
+                data-testid="publish-effect"
+              >
+                {fieldwork.projectStatus === 'draft'
+                  ? t('designer.publish.effectDraft', { version: nextVersion })
+                  : fieldwork.inProgress
+                    ? t('designer.publish.effectOpen', {
+                        version: nextVersion,
+                        count: fieldwork.inProgress,
+                      })
+                    : t('designer.publish.effectOpenNone', { version: nextVersion })}
+              </p>
+            ) : null}
 
             {[
               ...check.schemaIssues.map((i) => `${i.path}: ${i.message}`),

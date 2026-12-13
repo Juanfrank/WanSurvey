@@ -29,7 +29,13 @@ export const deviceEn = {
   never: 'Not synced yet',
   syncNow: 'Sync now',
   syncing: 'Syncing…',
-  synced: 'Synced: {{submitted}} interviews sent, {{checkedIn}} cases returned.',
+  syncedNothing: 'Synced: nothing was waiting to be sent.',
+  syncedSent_one: 'Synced: {{count}} interview sent.',
+  syncedSent_other: 'Synced: {{count}} interviews sent.',
+  syncedCleared_one:
+    '{{count}} finished case was removed from this device: it is saved on the server and needs nothing more here.',
+  syncedCleared_other:
+    '{{count}} finished cases were removed from this device: they are saved on the server and need nothing more here.',
   syncFailed: 'Could not sync now; everything stays on this device.',
   toSend_one: '{{count}} to send',
   toSend_other: '{{count}} to send',

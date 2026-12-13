@@ -7,7 +7,7 @@ import { api } from '../api.js';
 import { FoldedHelp, smallBtn } from '../ui/fields.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { dateTime, dateTimePlain } from '../format.js';
-import { dispositionLabel, useNote } from '../i18n-messages.js';
+import { dispositionLabel, useNote, type Note } from '../i18n-messages.js';
 import {
   deviceState,
   downloadCases,
@@ -18,6 +18,7 @@ import {
   returnCases,
   startOnDevice,
   syncDevice,
+  type SyncReport,
 } from '../interview/device.js';
 import { keepStorage, unsentVisits, type DeviceCase } from '../interview/store.js';
 import { fieldLabel } from '../interview/side.js';
@@ -130,6 +131,28 @@ export function toReach(c: Pick<DeviceCase, 'context'>, t: TFunction) {
  * everything back when online (automatically, or with "Sync now"). Works from the device's
  * own copy when there is no connection.
  */
+/**
+ * What a sync did, said as it happened: interviews sent, and finished cases that left the device
+ * because the server has them. An interview sent online leaves nothing to send, and its case
+ * then leaves the device; "0 interviews sent, 1 cases returned" read like a failure.
+ */
+export function syncNote(
+  r: Pick<SyncReport, 'submitted' | 'checkedIn'> & { visits?: number },
+): Note {
+  return {
+    parts: [
+      // "Nothing left to send" only when no interview and no visit went.
+      ...(r.submitted
+        ? [{ key: 'device.syncedSent', vars: { count: r.submitted } }]
+        : r.visits
+          ? []
+          : [{ key: 'device.syncedNothing' }]),
+      ...(r.visits ? [{ key: 'device.visitsSent', vars: { count: r.visits } }] : []),
+      ...(r.checkedIn ? [{ key: 'device.syncedCleared', vars: { count: r.checkedIn } }] : []),
+    ],
+  };
+}
+
 export function DevicePage() {
   const { projectId } = useParams({ from: '/app/projects/$projectId/device' });
   const search = useSearch({ from: '/app/projects/$projectId/device' });
@@ -194,16 +217,7 @@ export function DevicePage() {
       setBusy(true);
       try {
         const r = await syncDevice(projectId);
-        if (manual || r.submitted || r.checkedIn || r.visits)
-          setMessage({
-            parts: [
-              {
-                key: 'device.synced',
-                vars: { submitted: r.submitted, checkedIn: r.checkedIn },
-              },
-              ...(r.visits ? [{ key: 'device.visitsSent', vars: { count: r.visits } }] : []),
-            ],
-          });
+        if (manual || r.submitted || r.checkedIn || r.visits) setMessage(syncNote(r));
         await mine.refetch();
       } catch (e) {
         if (manual) setMessage(isOffline(e) ? { key: 'device.syncFailed' } : { error: e });

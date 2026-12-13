@@ -6,6 +6,8 @@ export const papiEs: typeof papiEn = {
     caseId: 'Id del caso en el formulario (escríbalo o escanee el código QR)',
     start: 'Digitar formulario',
     done: 'Formulario digitado. Escanee o escriba el siguiente.',
+    noCase:
+      'No hay ningún caso con el número {{id}} en este proyecto. Revise el número del formulario.',
   },
   print: {
     title: 'Imprimir formularios',

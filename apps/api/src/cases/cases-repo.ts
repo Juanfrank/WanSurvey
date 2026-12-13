@@ -75,6 +75,8 @@ export interface CasesTx {
   connection(): { tx: MssqlTx; tenantId: string };
   // ─── Project, people, dictionary ────────────────────────────────────────────────────
   project(projectId: string): Promise<ProjectView | null>;
+  /** A person's name (whom a callback is promised to), or null. */
+  userName(userId: string): Promise<string | null>;
   piiFields(projectId: string): Promise<Set<string>>;
   fields(projectId: string): Promise<FieldView[]>;
   updateField(
@@ -395,6 +397,15 @@ export class MssqlCasesTx extends MssqlTxBase implements CasesTx {
     return r ? toProjectView(parseProject(r)) : null;
   }
 
+  async userName(userId: string) {
+    const r = await this.tx
+      .selectFrom('users')
+      .select('name')
+      .where('id', '=', userId)
+      .executeTakeFirst();
+    return r?.name ?? null;
+  }
+
   async piiFields(projectId: string) {
     const rows = await this.tx
       .selectFrom('sample_fields')
@@ -574,10 +585,15 @@ export class MssqlCasesTx extends MssqlTxBase implements CasesTx {
           ? 'c.updated_at'
           : 'c.external_id';
     let query = this.base(q)
+      // Whom a callback is promised to, by name: a supervisor reads it in the list.
+      .leftJoin('users as cb', 'cb.id', 'c.callback_user_id')
       .select([
         ksql<number>`CASE WHEN ${RETURNED} THEN 1 ELSE 0 END`.as('returned'),
         REVIEW.as('review'),
         'c.next_contact_at',
+        'c.callback_user_id',
+        'cb.name as callback_name',
+        'c.last_attempt_at',
         'c.id',
         'c.external_id',
         'c.sample',

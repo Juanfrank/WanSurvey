@@ -15,7 +15,8 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { useDrawer, useMedia } from '../routes/SideDrawer.js';
-import { Button } from '../routes/ui.js';
+import { Badge, Button } from '../routes/ui.js';
+import { useFieldwork } from './hooks.js';
 import { OverflowTabList, tabCls, type TrailingLink } from '../routes/tabs.js';
 import { TypeEnvContext } from './context.js';
 import { FoldHintsContext, smallBtn } from '../ui/fields.js';
@@ -66,6 +67,7 @@ export function DesignerPage() {
     queryFn: () => api<{ id: string; state: string }[]>(`/projects/${projectId}/questionnaires`),
   });
   const qState = qList.data?.find((x) => x.id === qid)?.state;
+  const fieldwork = useFieldwork(projectId, qid);
   const canEdit = useCan('questionnaires.edit', projectId);
   const canPublish = useCan('questionnaires.publish', projectId);
   const search = useSearch({ from: '/app/projects/$projectId/questionnaires/$qid' });
@@ -405,6 +407,19 @@ export function DesignerPage() {
                   langTool={langTool}
                   setPublishing={setPublishing}
                 />
+                {/* In the field: said here, so a change is not taken for a draft no one uses. */}
+                {fieldwork.open ? (
+                  <p
+                    role="status"
+                    data-testid="q-infield"
+                    className="flex flex-wrap items-center gap-2 text-sm text-slate-700"
+                  >
+                    <Badge tone="success" dot>
+                      {t('designer.inField.badge')}
+                    </Badge>
+                    <span>{t('designer.inField.text', { version: fieldwork.current })}</span>
+                  </p>
+                ) : null}
                 {qState && qState !== 'active' ? (
                   <p
                     role="status"

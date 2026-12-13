@@ -1,8 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { callWindowOf, type CallWindow } from '@wansurvey/schema';
+import { callWindowOf, hoursOpenAt, localMinutes, type CallWindow } from '@wansurvey/schema';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createQuestionnaire, get, newCase, newContact, post, setSettings } from './fixtures.js';
+import {
+  createQuestionnaire,
+  get,
+  newCase,
+  newContact,
+  patch,
+  post,
+  setSettings,
+} from './fixtures.js';
 import {
   bootstrap,
   configured,
@@ -585,5 +593,99 @@ describe.skipIf(!configured)('SQL Server: telephone interviewing over HTTP', () 
     expect((await post(me!, `/cati/attempts/${a.body.attempt.id}/release`)).status).toBe(200);
     const [free] = await rows(sql`SELECT call_lock_user_id FROM cases WHERE id = ${id}`);
     expect(free!.call_lock_user_id).toBeNull();
+  });
+  it('out of calling hours, says when calling can start (respondent time)', async () => {
+    const { project, users, sessions, newCase: mk, hours } = await setup();
+    const [u] = users;
+    const [me] = sessions;
+    await mk(u!.id);
+    // A one-hour window two hours from now in Lima: closed now.
+    const h = Math.floor(localMinutes(new Date(), 'America/Lima') / 60);
+    const pad = (n: number) => `${String(n % 24).padStart(2, '0')}:00`;
+    const window = { from: pad(h + 2), to: pad(h + 3) };
+    await hours(window);
+    const expected = hoursOpenAt(new Date(), 'America/Lima', window).getTime();
+    const none = await post(me!, `/projects/${project}/cati/next`);
+    expect(none.status).toBe(204);
+    expect(none.headers['x-queue-reason']).toBe('outside_hours');
+    expect(none.headers['x-calling-hours']).toBe(`${window.from}-${window.to}`);
+    expect(Date.parse(none.headers['x-calling-opens'] as string)).toBe(expected);
+    const peek = await get(me!, `/projects/${project}/cati/peek`);
+    expect(peek.body).toMatchObject({ next: null, reason: 'outside_hours', hours: window });
+    expect(Date.parse(peek.body.opensAt)).toBe(expected);
+  });
+
+  it('lets a supervisor move a callback and give it to someone else, and says it on the case', async () => {
+    const { project, users, sessions, newCase: mk } = await setup();
+    const [u, v] = users;
+    const [me, other] = sessions;
+    const sup = await createUser(t.owner, tenant.id, [{ role: 'supervisor', projectId: project }]);
+    const boss = await login(t, sup, tenant.slug);
+    const id = await mk(u!.id, { timezone: 'UTC' });
+    const plain = await mk(u!.id);
+    const a = await post(me!, `/projects/${project}/cati/next`);
+    expect(a.body.case.id).toBe(id);
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    await post(me!, `/cati/attempts/${a.body.attempt.id}/outcome`, {
+      outcome: 'appointment',
+      callbackAt: tomorrow.toISOString(),
+      callbackFor: 'me',
+    }).expect(200);
+
+    // The list and the case say when and for whom.
+    const list = await get(boss, `/projects/${project}/cases`);
+    const row = list.body.rows.find((r: { id: string }) => r.id === id);
+    expect(row).toMatchObject({
+      callbackUserId: u!.id,
+      callbackName: u!.email,
+      attempts: 1,
+      timezone: 'UTC',
+    });
+    expect(Date.parse(row.nextContactAt)).toBe(Date.parse(tomorrow.toISOString()));
+    const before = await get(boss, `/projects/${project}/cases/${id}`);
+    expect(before.body).toMatchObject({
+      callbackName: u!.email,
+      timezone: 'UTC',
+      canMoveCallback: true,
+      disposition: 'CALLBACK',
+    });
+
+    // Interviewers cannot move it; a time past or outside hours is refused.
+    expect(
+      (await patch(me!, `/projects/${project}/cati/callbacks/${id}`, { userId: null })).status,
+    ).toBe(403);
+    const past = await patch(boss, `/projects/${project}/cati/callbacks/${id}`, {
+      at: new Date(Date.now() - 3_600_000).toISOString(),
+    });
+    expect(past.body.code).toBe('CALLBACK_PAST');
+    const none = await patch(boss, `/projects/${project}/cati/callbacks/${plain}`, {
+      userId: null,
+    });
+    expect(none.status).toBe(409);
+    expect(none.body.code).toBe('NO_CALLBACK');
+
+    // Moved to the day after, and to the other interviewer: the case goes to them with it.
+    const later = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    const moved = await patch(boss, `/projects/${project}/cati/callbacks/${id}`, {
+      at: later,
+      userId: v!.id,
+    });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect(moved.body).toMatchObject({ userId: v!.id, assignedTo: v!.id });
+    expect(Date.parse(moved.body.at)).toBe(Date.parse(later));
+    const cbs = await get(other!, `/projects/${project}/cati/callbacks`);
+    expect(cbs.body).toEqual([expect.objectContaining({ caseId: id, mine: true })]);
+    expect((await get(me!, `/projects/${project}/cati/callbacks`)).body).toEqual([]);
+    const after = await get(boss, `/projects/${project}/cases/${id}`);
+    expect(after.body.history.map((e: { type: string }) => e.type)).toContain('callback_moved');
+    // Not giving it to someone outside the project.
+    const elsewhere = await createProject(t.owner, tenant.id);
+    const stranger = await createUser(t.owner, tenant.id, [
+      { role: 'interviewer', projectId: elsewhere },
+    ]);
+    const bad = await patch(boss, `/projects/${project}/cati/callbacks/${id}`, {
+      userId: stranger.id,
+    });
+    expect(bad.status).toBe(400);
   });
 });

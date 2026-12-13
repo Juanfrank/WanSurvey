@@ -82,6 +82,24 @@ export function fieldPace(v: {
   return { state, totalDays, day, expected, remaining, requiredPerDay, currentPerDay, forecast };
 }
 
+/**
+ * The pace as the project's status allows: only open fieldwork can fall behind. A draft has not
+ * started, whatever its planned dates say, and a closed or archived project has ended, its target
+ * met or not; neither needs completes per day nor has a forecast. The dashboard of a closed
+ * project used to call it behind and count that among its risks.
+ */
+export function paceInState(p: Pace | null, status: string): Pace | null {
+  if (!p || status === 'active') return p;
+  const draft = status === 'draft';
+  return {
+    ...p,
+    state: p.state === 'met' ? 'met' : draft ? 'upcoming' : 'ended',
+    expected: draft ? 0 : p.expected,
+    requiredPerDay: null,
+    forecast: null,
+  };
+}
+
 export type QuotaState = 'full' | 'near_full' | 'behind' | 'met' | 'on_track';
 
 /** Share of the cap from which a cell is nearly full. */
@@ -139,6 +157,15 @@ export function quotaStatus(quotas: QuotaRow[], progress: number | null): QuotaS
         (a.share ?? 1) - (b.share ?? 1),
     );
 }
+
+/**
+ * The share of planned days gone, for the quota states, only while fieldwork is open: a cell is
+ * not behind a pace in a draft, nor in a project whose fieldwork has ended.
+ */
+export const quotaProgress = (
+  status: string,
+  plan: { startsOn: string | null; endsOn: string | null; today: string } | undefined,
+) => (plan && status === 'active' ? planProgress(plan.startsOn, plan.endsOn, plan.today) : null);
 
 /** Share (0–1) of the planned fieldwork days gone before today, or null without dates. */
 export function planProgress(

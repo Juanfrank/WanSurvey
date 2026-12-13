@@ -28,7 +28,7 @@ A new route `/projects/$projectId/setup`. After "Create project", the drawer ope
 
 Each step **embeds the editor that already does that work** (the settings topics, `ProjectPeople`, `QuestionnairesSection`, `SamplingTab`, `AssignmentsTab`, `CawiTab`, `PaperTab`), so the wizard adds an order and a state, not a second copy of each screen.
 
-While the project is a draft and a required step is not done, the project page shows a banner, "Setup: n steps left", with a link back to the wizard. Leaving the wizard is always possible, and it opens again at the first step that is not done.
+While the project is a draft and a required step is not done, the project page shows a banner, "Setup: n steps left", with a link back to the wizard. Once every required step is done and the project is still a draft, the banner stays and says so ("All set: fieldwork still has to be opened"), with a link to the Open step: a ready draft used to lose its banner, and nothing then said that fieldwork was not open. Leaving the wizard is always possible, and it opens again at the first step that is not done.
 
 ### 2. The order: settings, members, then the steps of each mode
 

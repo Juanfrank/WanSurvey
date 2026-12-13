@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   type OnModuleInit,
@@ -151,17 +152,23 @@ export class PapiService implements OnModuleInit {
    * person may key is found: one they hold (or a free one, when cases are taken from a pool),
    * any for whoever may see every case, and otherwise only a case waiting for its second
    * keying (done by someone who does not hold it) or their own entry in progress.
+   *
+   * A case that exists but is not the person's to key says so (`CASE_NOT_YOURS`), and a
+   * withdrawn one that it is withdrawn (`CASE_WITHDRAWN`), so a clerk with the form in hand knows
+   * whom to ask instead of doubting the id (M4). Neither names the case's holder nor sends its
+   * internal id; only an id that is not in the project is not found.
    */
   async lookup(tx: PapiTx, ctx: AuthContext, projectId: string, externalId: string) {
     const c = await tx.caseByExternalId(projectId, externalId.trim());
     if (!c) throw notFound('No case with this id');
+    if (c.status === 'withdrawn') throw caseWithdrawn();
     const holds =
       c.assignedTo === ctx.userId ||
       can(ctx.memberships, 'cases.read_all', projectId) ||
       (!c.assignedTo && (await this.cases.settings(tx, projectId)).assignmentMode === 'pool');
     const open = (await tx.paperInterviews(c.id)).find((i) => i.status === 'in_progress');
     if (open) {
-      if (!holds && open.interviewerId !== ctx.userId) throw notFound('No case with this id');
+      if (!holds && open.interviewerId !== ctx.userId) throw notYours();
       return {
         caseId: c.id,
         externalId: c.externalId,
@@ -171,11 +178,9 @@ export class PapiService implements OnModuleInit {
     }
     if (!holds) {
       const pass = await this.nextPass(tx, ctx, projectId, c.id).catch(() => 0);
-      if (pass !== 2 || c.status === 'withdrawn') throw notFound('No case with this id');
+      if (pass !== 2) throw notYours();
       return { caseId: c.id, externalId: c.externalId, pass, resume: null };
     }
-    if (c.status === 'withdrawn')
-      throw new ConflictException({ code: 'CASE_CLOSED', message: 'This case is withdrawn' });
     const pass = await this.nextPass(tx, ctx, projectId, c.id);
     return { caseId: c.id, externalId: c.externalId, pass, resume: null };
   }
@@ -324,3 +329,13 @@ export class PapiService implements OnModuleInit {
     return { resolved: true, value, caseFinished: finished };
   }
 }
+
+/** The case is someone else's to key: who may give it to the caller is said by the client. */
+const notYours = () =>
+  new ForbiddenException({
+    code: 'CASE_NOT_YOURS',
+    message: 'This case is not yours to key; a supervisor or the project manager can assign it',
+  });
+
+const caseWithdrawn = () =>
+  new ConflictException({ code: 'CASE_WITHDRAWN', message: 'This case was withdrawn' });

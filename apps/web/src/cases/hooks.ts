@@ -23,6 +23,14 @@ export interface CaseRow {
   dueAt?: string | null;
   /** When a callback or appointment is due, if one is. */
   nextContactAt?: string | null;
+  /** The respondent's time zone, in which the callback was booked (sent with one). */
+  timezone?: string | null;
+  /** Whom the callback is promised to (null: whoever calls first), and their name. */
+  callbackUserId?: string | null;
+  callbackName?: string | null;
+  /** Call attempts made, and when the latest was. */
+  attempts?: number;
+  lastAttemptAt?: string | null;
   /** An interview of the case was sent back for corrections. */
   returned?: boolean;
   /** Where its latest submitted interview stands in review. */

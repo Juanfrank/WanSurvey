@@ -34,6 +34,8 @@ interface Ids {
   rule(): Promise<string>;
   /** A fresh, uncommitted import with one staged row; returns its id. */
   importId(): Promise<string>;
+  /** A fresh case with a callback booked for tomorrow; returns its id. */
+  callbackCase(): Promise<string>;
 }
 
 interface Endpoint {
@@ -287,6 +289,15 @@ const ENDPOINTS: Endpoint[] = [
     name: 'GET cati/callbacks',
     permission: 'interviews.conduct',
     call: (s, ids) => s.agent.get(`/api/v1/projects/${ids.project}/cati/callbacks`),
+  },
+  {
+    name: 'PATCH cati/callbacks/:caseId',
+    permission: 'cases.assign',
+    call: async (s, ids) =>
+      s.agent
+        .patch(`/api/v1/projects/${ids.project}/cati/callbacks/${await ids.callbackCase()}`)
+        .set('x-csrf-token', s.csrf)
+        .send({ userId: null }),
   },
   {
     name: 'POST capi/checkout',
@@ -560,6 +571,15 @@ describe.skipIf(!configured)('SQL Server: role-based access control', () => {
       await run(
         sql`INSERT INTO assignments (id, tenant_id, project_id, user_id, kind, filter, active)
             VALUES (${id}, ${tenant.id}, ${project}, ${interviewerId}, 'rule', 'case.region == 9', 0)`,
+      );
+      return id;
+    },
+    async callbackCase() {
+      const id = randomUUID();
+      await run(
+        sql`INSERT INTO cases (id, tenant_id, project_id, external_id, sample, disposition, next_contact_at)
+            VALUES (${id}, ${tenant.id}, ${project}, ${`CB-${id.slice(0, 8)}`}, '{}', 'CALLBACK',
+              DATEADD(day, 1, SYSDATETIMEOFFSET()))`,
       );
       return id;
     },

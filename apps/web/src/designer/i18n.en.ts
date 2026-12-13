@@ -891,8 +891,19 @@ export const designerEn = {
     newCode: 'New code',
     newCodeFor: 'New code for {{code}}',
     discard: 'Discard these answers',
+    effectDraft:
+      'The project is still a draft: version {{version}} reaches nobody until fieldwork opens.',
+    effectOpenNone: 'Fieldwork is open: new interviews will use version {{version}}.',
+    effectOpen_one:
+      'Fieldwork is open: new interviews will use version {{version}}; the {{count}} interview in progress ends on the version it started on.',
+    effectOpen_other:
+      'Fieldwork is open: new interviews will use version {{version}}; the {{count}} interviews in progress end on the version they started on.',
     publishVersion: 'Publish version {{version}}',
     done: 'Version {{version}} published.',
+  },
+  inField: {
+    badge: 'In the field',
+    text: 'New interviews get version {{version}}. What you change here reaches the field when you publish it.',
   },
   versions: {
     title: 'Published versions',
@@ -902,7 +913,15 @@ export const designerEn = {
     publishedAt: 'Published',
     mapping: 'Data mapping',
     yes: 'Yes',
-    published: 'In use',
+    published: 'Published',
+    inField: 'In the field',
+    current: 'Current version: new interviews get it',
+    latest: 'Latest version published (takes no new interviews)',
+    olderOpen_one: 'Earlier: {{count}} interview in progress still on it',
+    olderOpen_other: 'Earlier: {{count}} interviews in progress still on it',
+    olderDone: 'Earlier: no interviews in progress on it',
+    stillOpen_one: '{{count}} interview in progress still on it',
+    stillOpen_other: '{{count}} interviews in progress still on it',
     retired: 'Retired',
     retire: 'Retire',
     confirmRetire:

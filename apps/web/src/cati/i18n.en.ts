@@ -5,7 +5,7 @@ export const catiEn = {
   loading: 'Finding the next case…',
   reason: {
     empty: 'No case can be called now.',
-    outside_hours: 'The remaining cases are outside calling hours in their time zone.',
+    outside_hours: 'No case can be called now: it is outside calling hours.',
     max_attempts: 'The remaining cases have used all their attempts.',
     window_tried:
       'The remaining cases have used their attempts, and wait for a time of the week they have not been called at yet.',
@@ -14,6 +14,8 @@ export const catiEn = {
     not_yours: 'No case of yours can be called now.',
     no_basis: 'Calls are not enabled in this project yet.',
   },
+  hoursAre: 'Calling hours are {{from}} to {{to}}, each respondent’s own time.',
+  opensAt: 'Calling can start at {{time}}.',
   nextCallback: 'Your next callback is at {{time}}.',
   peek: {
     label: 'Next:',

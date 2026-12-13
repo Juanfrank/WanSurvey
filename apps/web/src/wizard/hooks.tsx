@@ -63,28 +63,33 @@ export function missingText(t: TFunction, exists: (key: string) => boolean, key:
 }
 
 /**
- * On the project page, while the project is a draft and not ready: how many steps are left,
- * with a link back to the wizard.
+ * On the project page, for as long as the project is a draft: how many steps are left, with a
+ * link back to the wizard; once none is, that fieldwork still has to be opened, with a link to
+ * the Open step. A draft whose steps are all done used to lose its banner, and nothing then said
+ * that the project was still waiting to be opened.
  */
 export function SetupBanner({ projectId, status }: { projectId: string; status: string }) {
   const { t } = useTranslation();
   const draft = status === 'draft';
   const setup = useSetupStatus(projectId, draft);
   const left = stepsLeft(setup.data).length;
-  if (!draft || !setup.data || setup.data.ready || !left) return null;
+  if (!draft || !setup.data) return null;
+  const ready = setup.data.ready || !left;
   return (
     <div
       role="status"
       data-testid="setup-banner"
+      data-ready={ready}
       className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-ink-900"
     >
-      <span>{t('wizard.banner.text', { count: left })}</span>
+      <span>{ready ? t('wizard.banner.ready') : t('wizard.banner.text', { count: left })}</span>
       <Link
         to="/projects/$projectId/setup"
         params={{ projectId }}
+        search={ready ? { step: 'open' } : {}}
         className="touch-link font-semibold text-indigo-ink-700 underline"
       >
-        {t('wizard.banner.link')}
+        {ready ? t('wizard.banner.open') : t('wizard.banner.link')}
       </Link>
     </div>
   );

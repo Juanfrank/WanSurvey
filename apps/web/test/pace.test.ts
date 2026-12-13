@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { fieldPace, planProgress, quotaStatus } from '../src/analysis/pace.js';
+import {
+  fieldPace,
+  paceInState,
+  planProgress,
+  quotaProgress,
+  quotaStatus,
+} from '../src/analysis/pace.js';
 
 const days = (from: number, counts: number[]) =>
   counts.map((n, i) => ({ day: `2026-11-${String(from + i).padStart(2, '0')}`, completes: n }));
@@ -90,5 +96,45 @@ describe('quota status', () => {
     const [row] = quotaStatus([{ id: 'a', name: 'A', max: 100, target: null, count: 1 }], null);
     expect(row!.state).toBe('on_track');
     expect(row!.expected).toBeNull();
+  });
+});
+
+describe('pace and quotas by the project status', () => {
+  const plan = { target: 120, startsOn: '2026-11-13', endsOn: '2026-11-24' };
+  // Day 7 of 12 with 20 completes: behind while fieldwork is open.
+  const behind = fieldPace({ ...plan, completes: 20, today: '2026-11-19', byDay: [] });
+
+  it('only open fieldwork is behind its pace', () => {
+    expect(behind!.state).toBe('behind');
+    expect(paceInState(behind, 'active')).toBe(behind);
+    // Closed or archived: ended, with nothing more to do each day and no forecast.
+    for (const status of ['closed', 'archived'])
+      expect(paceInState(behind, status)).toMatchObject({
+        state: 'ended',
+        requiredPerDay: null,
+        forecast: null,
+        expected: 60,
+      });
+    // A draft has not started, whatever its dates say: nothing was due yet.
+    expect(paceInState(behind, 'draft')).toMatchObject({
+      state: 'upcoming',
+      expected: 0,
+      requiredPerDay: null,
+    });
+    // A target met stays met.
+    const met = fieldPace({ ...plan, completes: 120, today: '2026-11-19', byDay: [] });
+    expect(paceInState(met, 'closed')!.state).toBe('met');
+    expect(paceInState(null, 'closed')).toBeNull();
+  });
+
+  it('no quota cell is behind outside open fieldwork', () => {
+    const dates = { startsOn: '2026-11-13', endsOn: '2026-11-24', today: '2026-11-19' };
+    const cell = [{ id: 'a', name: 'Women', max: 150, target: 100, count: 16 }];
+    expect(quotaStatus(cell, quotaProgress('active', dates))[0]!.state).toBe('behind');
+    for (const status of ['draft', 'closed', 'archived']) {
+      expect(quotaProgress(status, dates)).toBeNull();
+      expect(quotaStatus(cell, quotaProgress(status, dates))[0]!.state).toBe('on_track');
+    }
+    expect(quotaProgress('active', undefined)).toBeNull();
   });
 });

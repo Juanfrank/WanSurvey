@@ -160,7 +160,7 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await page.getByRole('tab', { name: 'Cuestionarios', exact: true }).click();
   const row = page.getByRole('row', { name: /Satisfacción con servicios/ });
   await expect(row).toContainText('v1');
-  await expect(row).toContainText('En uso');
+  await expect(row).toContainText('Publicado');
 
   // 3. The sample: a frame of 30, a simple random sample for 6 interviews at 75 % response,
   // in the setup's sample step (the banner leads back to the setup).

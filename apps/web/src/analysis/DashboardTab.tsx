@@ -11,7 +11,8 @@ import { BarTable, DayColumns, fmtNum, fmtPct, Progress } from './charts.js';
 import {
   fieldPace,
   PACE_DAYS,
-  planProgress,
+  paceInState,
+  quotaProgress,
   quotaStatus,
   type PaceState,
   type QuotaState,
@@ -108,9 +109,19 @@ const RETRY_STREAM_MAX_MS = 10 * 60_000;
 
 /**
  * The live dashboard (M2): Server-Sent Events, reconnecting on its own. `onGoals` opens where
- * the goals are set (the project settings), from the goals card.
+ * the goals are set (the project settings), from the goals card. `status` is the project's:
+ * the title says whether fieldwork is live, not open yet or over, and only open fieldwork is
+ * measured against its pace (nothing is late in a draft, or after the project closed).
  */
-export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoals?: () => void }) {
+export function DashboardTab({
+  projectId,
+  status = 'active',
+  onGoals,
+}: {
+  projectId: string;
+  status?: string;
+  onGoals?: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const [snap, setSnap] = useState<LiveSnapshot | null>(null);
   const [live, setLive] = useState(false);
@@ -165,7 +176,8 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
   const day = dayMonth;
   const plan = snap?.plan;
   const funnel = snap?.funnel;
-  const pace =
+  const running = status === 'active';
+  const pace = paceInState(
     snap && plan
       ? fieldPace({
           target: snap.target,
@@ -175,11 +187,13 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
           today: plan.today,
           byDay: snap.byDay,
         })
-      : null;
+      : null,
+    status,
+  );
   const quotas = snap
     ? quotaStatus(
         snap.quotas.map((q) => ({ ...q, target: q.target ?? null })),
-        plan ? planProgress(plan.startsOn, plan.endsOn, plan.today) : null,
+        quotaProgress(status, plan),
       )
     : [];
   const quotasBehind = quotas.filter((q) => q.state === 'behind').length;
@@ -266,7 +280,7 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
         ...(quotasBehind
           ? [{ key: 'quotas', text: t('analysis.live.quotasBehind', { count: quotasBehind }) }]
           : []),
-        ...(risks.data.expiringSoon
+        ...(running && risks.data.expiringSoon
           ? [
               {
                 key: 'expiring',
@@ -283,15 +297,27 @@ export function DashboardTab({ projectId, onGoals }: { projectId: string; onGoal
   return (
     <div className="flex flex-col gap-4 text-sm" data-testid="dashboard">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold">{t('analysis.live.title')}</h2>
-        <span
-          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-            live ? 'bg-emerald-100 text-emerald-ink-900' : 'bg-amber-100 text-amber-ink-900'
-          }`}
-          data-testid="live-status"
-        >
-          {live ? t('analysis.live.connected') : t('analysis.live.reconnecting')}
-        </span>
+        <h2 className="text-lg font-semibold" data-testid="dashboard-title">
+          {t(
+            running
+              ? 'analysis.live.title'
+              : status === 'draft'
+                ? 'analysis.live.titleDraft'
+                : 'analysis.live.titleEnded',
+          )}
+        </h2>
+        {/* Whether the figures follow fieldwork as it happens: said only while it is open, where
+            "live" is true (it read «Live» on drafts and closed projects too). */}
+        {running ? (
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+              live ? 'bg-emerald-100 text-emerald-ink-900' : 'bg-amber-100 text-amber-ink-900'
+            }`}
+            data-testid="live-status"
+          >
+            {live ? t('analysis.live.connected') : t('analysis.live.reconnecting')}
+          </span>
+        ) : null}
         {snap ? (
           <span className="text-slate-600" aria-live="polite">
             {t('analysis.live.updated', { time: time(snap.at) })}
