@@ -97,6 +97,11 @@ export class QuestionnairesService {
           'Version not found',
         );
         definition = found;
+      } else if (src.kind === 'draft') {
+        // A copy of the draft of a questionnaire in the same project, unpublished edits included.
+        definition = structuredClone(
+          (await this.questionnaire(t, projectId, src.questionnaireId)).draft,
+        );
       } else if (src.kind === 'json') {
         definition = src.definition;
       } else {

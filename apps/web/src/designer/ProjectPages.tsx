@@ -410,6 +410,30 @@ export function QuestionnairesSection({
     ],
     setNote: setStatus,
   });
+  // A copy of the questionnaire as it stands (its draft), opened in the designer: the way to start
+  // a variant of a survey without retyping it.
+  const duplicate = useSaveMutation({
+    mutationFn: ({ q, name }: { q: QuestionnaireRow; name: string }) =>
+      api<{ id: string }>(`/projects/${projectId}/questionnaires`, {
+        method: 'POST',
+        body: {
+          name,
+          // The project's modes may have changed since: the copy keeps those still in it.
+          modes: projectRow?.modesEnabled.length
+            ? q.modes.filter((m) => projectRow.modesEnabled.includes(m))
+            : q.modes,
+          source: { kind: 'draft', questionnaireId: q.id },
+        },
+      }),
+    onSuccess: async (r) => {
+      await navigate({
+        to: '/projects/$projectId/questionnaires/$qid',
+        params: { projectId, qid: r.id },
+      });
+    },
+    invalidate: [['questionnaires', projectId]],
+    setNote: setStatus,
+  });
   const remove = useSaveMutation({
     mutationFn: (q: QuestionnaireRow) =>
       api(`/projects/${projectId}/questionnaires/${q.id}`, { method: 'DELETE' }),
@@ -545,6 +569,22 @@ export function QuestionnairesSection({
               );
               if (name && name.trim() && name.trim() !== q.name)
                 rename.mutate({ id: q.id, name: name.trim() });
+            },
+          },
+          {
+            type: 'item' as const,
+            id: 'duplicate',
+            label: t('designer.qActions.duplicate'),
+            onSelect: async () => {
+              const copy = t('designer.qActions.duplicateName', { name: q.name });
+              if (
+                await confirm({
+                  title: t('designer.qActions.duplicateTitle', { name: q.name }),
+                  message: t('designer.qActions.confirmDuplicate', { name: q.name, copy }),
+                  confirmLabel: t('designer.qActions.duplicateConfirm'),
+                })
+              )
+                duplicate.mutate({ q, name: copy });
             },
           },
         ]

@@ -27,7 +27,7 @@ import { PipeVariablesContext } from './PipeAssist.js';
 import { openCounts, useComments } from './CommentsPanel.js';
 import { useCollab } from './useCollab.js';
 import { SETTINGS_PARTS, type SettingsPart } from './SettingsEditor.js';
-import { isSection, locate, type TreeNode } from './tree.js';
+import { isSection, locate, type Draft, type TreeNode } from './tree.js';
 import { useDraft } from './useDraft.js';
 import { useRouting } from './useRouting.js';
 import { caseVariables, nodeName, variablesOf, type SampleField } from './vars.js';
@@ -606,8 +606,14 @@ export function DesignerPage() {
                         <VersionsPanel
                           projectId={projectId}
                           qid={qid}
+                          name={d.name}
                           canPublish={canPublish}
+                          canEdit={canEdit}
                           draft={d.questionnaire}
+                          onRestore={(definition, version) => {
+                            d.change(definition as Draft);
+                            setMessage({ key: 'designer.versions.restored', vars: { version } });
+                          }}
                         />
                       </Tabs.Content>
                     </Tabs.Root>

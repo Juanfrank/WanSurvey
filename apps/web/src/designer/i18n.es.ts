@@ -219,6 +219,12 @@ export const designerEs: typeof designerEn = {
     editFeedbackFor: 'Editar las preguntas de {{name}}',
     rename: 'Renombrar…',
     renamePrompt: 'Nuevo nombre para «{{name}}»',
+    duplicate: 'Duplicar…',
+    duplicateName: '{{name}} (copia)',
+    duplicateTitle: '¿Duplicar «{{name}}»?',
+    confirmDuplicate:
+      'Se crea «{{copy}}», un cuestionario nuevo en borrador con el contenido actual de «{{name}}», incluidos los cambios aún sin publicar. Sus versiones, entrevistas y casos no se copian. Puede cambiarle el nombre después.',
+    duplicateConfirm: 'Duplicar',
     web: 'Encuesta web',
     paper: 'Formularios en papel',
     delete: 'Eliminar…',
@@ -935,6 +941,18 @@ export const designerEs: typeof designerEn = {
     confirmRetire:
       '¿Retirar la versión {{version}}? Las entrevistas nuevas no la usarán; las existentes se conservan.',
     download: 'Descargar JSON',
+    duplicate: 'Duplicar como cuestionario nuevo…',
+    duplicateName: '{{name}} (copia de v{{version}})',
+    duplicateTitle: '¿Duplicar la versión {{version}}?',
+    confirmDuplicate:
+      'Se crea «{{copy}}», un cuestionario nuevo en borrador con el contenido de la versión {{version}}. Este cuestionario no cambia.',
+    restore: 'Restaurar el borrador desde esta versión…',
+    restoreTitle: '¿Restaurar el borrador desde la versión {{version}}?',
+    confirmRestore:
+      'El borrador pasa a ser igual a la versión {{version}}: los cambios aún sin publicar se reemplazan. Puede volver atrás con Deshacer mientras no recargue la página; las versiones publicadas no cambian.',
+    restoreConfirm: 'Restaurar el borrador',
+    restored:
+      'El borrador es ahora igual a la versión {{version}}. Use Deshacer para volver atrás.',
     actions: 'Acciones de la versión {{version}}',
   },
 };

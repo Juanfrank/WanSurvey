@@ -220,6 +220,12 @@ export const designerEn = {
     editFeedbackFor: 'Edit the questions of {{name}}',
     rename: 'Rename…',
     renamePrompt: 'New name for “{{name}}”',
+    duplicate: 'Duplicate…',
+    duplicateName: '{{name}} (copy)',
+    duplicateTitle: 'Duplicate “{{name}}”?',
+    confirmDuplicate:
+      'This creates “{{copy}}”, a new draft questionnaire with what “{{name}}” holds now, edits not yet published included. Its versions, interviews and cases are not copied. You can rename it afterwards.',
+    duplicateConfirm: 'Duplicate',
     web: 'Web survey',
     paper: 'Paper forms',
     delete: 'Delete…',
@@ -925,6 +931,17 @@ export const designerEn = {
     confirmRetire:
       'Retire version {{version}}? New interviews will not use it; existing ones are kept.',
     download: 'Download JSON',
+    duplicate: 'Duplicate as a new questionnaire…',
+    duplicateName: '{{name}} (copy of v{{version}})',
+    duplicateTitle: 'Duplicate version {{version}}?',
+    confirmDuplicate:
+      'This creates “{{copy}}”, a new draft questionnaire with what version {{version}} holds. This questionnaire does not change.',
+    restore: 'Restore the draft from this version…',
+    restoreTitle: 'Restore the draft from version {{version}}?',
+    confirmRestore:
+      'The draft becomes the same as version {{version}}: edits not yet published are replaced. Undo takes it back until the page is reloaded; published versions do not change.',
+    restoreConfirm: 'Restore the draft',
+    restored: 'The draft is now the same as version {{version}}. Undo takes it back.',
     actions: 'Actions for version {{version}}',
   },
 };

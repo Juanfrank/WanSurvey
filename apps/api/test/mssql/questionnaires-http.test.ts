@@ -690,6 +690,38 @@ describe.skipIf(!configured)('SQL Server: questionnaires over HTTP', () => {
     expect(copy.body.draft.id).toBe(household.id);
   });
 
+  it("duplicates a questionnaire's draft as it stands, in its project only", async () => {
+    const qid = (await post(pm, base, { modes: ALL_MODES, name: 'To copy' })).body.id;
+    const got = (await pm.agent.get(`${base}/${qid}`)).body;
+    const edited = { ...got.draft, title: { es: 'Editado sin publicar' } };
+    const saved = await pm.agent
+      .put(`${base}/${qid}/draft`)
+      .set('x-csrf-token', pm.csrf)
+      .send({ definition: edited, baseRevision: got.draftRevision });
+    expect(saved.status).toBe(200);
+    const copy = await post(pm, base, {
+      modes: ['CAWI'],
+      name: 'To copy (copia)',
+      source: { kind: 'draft', questionnaireId: qid },
+    });
+    expect(copy.status).toBe(201);
+    expect(copy.body.id).not.toBe(qid);
+    expect(copy.body.draft).toMatchObject({
+      title: { es: 'Editado sin publicar' },
+      modes: ['CAWI'],
+    });
+    const elsewhere = await createProject(t.owner, tenant.id);
+    expect(
+      (
+        await post(pm, `/api/v1/projects/${elsewhere}/questionnaires`, {
+          modes: ['CAWI'],
+          name: 'x',
+          source: { kind: 'draft', questionnaireId: qid },
+        })
+      ).status,
+    ).toBe(404);
+  });
+
   it('keeps questionnaires inside their project and tenant', async () => {
     const qid = await createQuestionnaire(t.owner, tenant.id, project);
     const otherProject = await createProject(t.owner, tenant.id);

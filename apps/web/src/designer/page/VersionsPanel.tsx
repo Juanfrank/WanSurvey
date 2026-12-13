@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api.js';
+import { useNote } from '../../i18n-messages.js';
+import { useSaveMutation } from '../../queries.js';
 import { DataTable } from '../../routes/DataTable.js';
 import { Card } from '../../routes/ui.js';
 import { download, useRetire, useVersions } from '../hooks.js';
@@ -13,18 +16,54 @@ import { useConfirm } from '../../ui/confirm.js';
 export function VersionsPanel({
   projectId,
   qid,
+  name,
   canPublish,
+  canEdit,
   draft,
+  onRestore,
 }: {
   projectId: string;
   qid: string;
+  /** The questionnaire's name, for the name of a copy. */
+  name: string;
   canPublish: boolean;
+  canEdit: boolean;
   draft: DraftApi['questionnaire'];
+  /** Puts a version's content in the draft, as one change that Undo takes back. */
+  onRestore(definition: unknown, version: number): void;
 }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
+  const navigate = useNavigate();
   const versions = useVersions(projectId, qid);
   const retire = useRetire(projectId, qid);
+  const [note, setNote] = useNote();
+  const definitionOf = (version: number) =>
+    api<{ definition: unknown }>(
+      `/projects/${projectId}/questionnaires/${qid}/versions/${version}`,
+    ).then((r) => r.definition);
+  // Back to what was published: an edit that went wrong (an option removed, its translation lost)
+  // used to have to be redone by hand once the page had been reloaded and Undo was gone.
+  const restore = useSaveMutation({
+    mutationFn: (version: number) => definitionOf(version),
+    onSuccess: async (definition, version) => onRestore(definition, version),
+    setNote,
+  });
+  const duplicate = useSaveMutation({
+    mutationFn: ({ version, copy, modes }: { version: number; copy: string; modes: string[] }) =>
+      api<{ id: string }>(`/projects/${projectId}/questionnaires`, {
+        method: 'POST',
+        body: { name: copy, modes, source: { kind: 'version', questionnaireId: qid, version } },
+      }),
+    onSuccess: async (r) => {
+      await navigate({
+        to: '/projects/$projectId/questionnaires/$qid',
+        params: { projectId, qid: r.id },
+      });
+    },
+    invalidate: [['questionnaires', projectId]],
+    setNote,
+  });
   const [viewing, setViewing] = useState<number | null>(null);
   const full = useQuery({
     queryKey: ['version', qid, viewing],
@@ -47,6 +86,11 @@ export function VersionsPanel({
       {/* A table from 600 px; on a phone one card per version (its status beside it, the
       date and the data mapping under it, download and retire behind its «⋯»). */}
       <h2 className="mb-2 font-semibold">{t('designer.versions.title')}</h2>
+      {note ? (
+        <p role="alert" className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-ink-800">
+          {note}
+        </p>
+      ) : null}
       <DataTable
         label={t('designer.versions.title')}
         className=""
@@ -106,6 +150,54 @@ export function VersionsPanel({
             label: t('designer.versions.download'),
             onSelect: () => setViewing(v.version),
           },
+          ...(canEdit
+            ? [
+                {
+                  type: 'item' as const,
+                  id: 'restore',
+                  label: t('designer.versions.restore'),
+                  onSelect: async () => {
+                    if (
+                      await confirm({
+                        title: t('designer.versions.restoreTitle', { version: v.version }),
+                        message: t('designer.versions.confirmRestore', { version: v.version }),
+                        confirmLabel: t('designer.versions.restoreConfirm'),
+                        danger: true,
+                      })
+                    )
+                      restore.mutate(v.version);
+                  },
+                },
+                {
+                  type: 'item' as const,
+                  id: 'duplicate',
+                  label: t('designer.versions.duplicate'),
+                  onSelect: async () => {
+                    const copy = t('designer.versions.duplicateName', { name, version: v.version });
+                    if (
+                      await confirm({
+                        title: t('designer.versions.duplicateTitle', { version: v.version }),
+                        message: t('designer.versions.confirmDuplicate', {
+                          copy,
+                          version: v.version,
+                        }),
+                        confirmLabel: t('designer.qActions.duplicateConfirm'),
+                      })
+                    ) {
+                      // The copy is fielded in the modes the version was made for.
+                      const def = (await definitionOf(v.version).catch(() => null)) as {
+                        modes?: string[];
+                      } | null;
+                      duplicate.mutate({
+                        version: v.version,
+                        copy,
+                        modes: def?.modes?.length ? def.modes : (draft?.modes ?? []),
+                      });
+                    }
+                  },
+                },
+              ]
+            : []),
           ...(canPublish && v.status === 'published'
             ? [
                 {
