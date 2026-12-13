@@ -1257,9 +1257,12 @@ export function ProjectPage() {
   // The device's state: at the tabs' right end from 1024 px; below, on the breadcrumb's line
   // (a tablet) or as an icon in the phone's bar.
   const deviceInTabs = useMedia('(min-width: 1024px)');
+  // Only once the project is read: without it (no connection) a project without telephone work
+  // showed a Calls tab.
   const canCall =
     useCan('interviews.conduct', projectId) &&
-    (!project.data?.modesEnabled.length || project.data.modesEnabled.includes('CATI'));
+    !!project.data &&
+    (!project.data.modesEnabled.length || project.data.modesEnabled.includes('CATI'));
 
   const casesSubs: CasesSub[] = [
     ...(canImport ? (['sampling'] as const) : []),

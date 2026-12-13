@@ -50,6 +50,32 @@ export const tone = (online: boolean, waiting: number) =>
 
 const POLL_MS = 15_000;
 
+/**
+ * The ids of this project's cases downloaded to this device, kept current while shown (the
+ * work list marks them); null until read, or when the device has no offline storage.
+ */
+export function useDeviceCases(projectId: string, enabled = true) {
+  const [ids, setIds] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const read = () =>
+      deviceState(projectId).then(
+        (s) => {
+          if (live) setIds(new Set(s.cases.map((c) => c.caseId)));
+        },
+        () => undefined,
+      );
+    void read();
+    const timer = setInterval(() => void read(), POLL_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [projectId, enabled]);
+  return enabled ? ids : null;
+}
+
 /** The colour of a sync state's dot (the phone's icon): no connection, waiting, all sent. */
 const dot = (online: boolean, waiting: number) =>
   !online ? 'bg-amber-500' : waiting ? 'bg-sky-500' : 'bg-emerald-500';

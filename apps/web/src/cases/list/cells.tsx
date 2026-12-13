@@ -17,12 +17,34 @@ const reviewTone: Record<NonNullable<CaseRow['review']>, Tone> = {
  * A case's state in the list: its status and, below, what to know about it — free to take,
  * returned, its result and review once finished, or its next contact.
  */
-export function StatusCell({ r, own }: { r: CaseRow; own: boolean }) {
+export function StatusCell({
+  r,
+  own,
+  onDevice,
+}: {
+  r: CaseRow;
+  own: boolean;
+  /**
+   * The interviewer's own list on a project with face-to-face work: whether this case is
+   * downloaded to this device (it can be worked without a connection) or not; undefined: not said.
+   */
+  onDevice?: boolean;
+}) {
   const { t } = useTranslation();
   const open = r.status === 'assigned' || r.status === 'in_progress';
   return (
     <>
       <StatusBadge status={r.status} />
+      {onDevice !== undefined && open && r.assignedTo ? (
+        <span
+          className={`ml-1.5 rounded px-1.5 py-0.5 text-xs ${onDevice ? 'bg-emerald-100 text-emerald-ink-900' : 'bg-slate-100 text-slate-700'}`}
+          data-testid="device-badge"
+          data-on-device={onDevice}
+          title={t(onDevice ? 'cases.list.onDeviceHelp' : 'cases.list.onlineOnlyHelp')}
+        >
+          {t(onDevice ? 'cases.list.onDevice' : 'cases.list.onlineOnly')}
+        </span>
+      ) : null}
       {own && !r.assignedTo ? (
         <span className="ml-1.5 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-ink-900">
           {t('cases.list.availableBadge')}

@@ -141,6 +141,20 @@ export const casesEs: typeof casesEn = {
     onlyMine: 'Solo mis casos',
     available: 'Disponibles para tomar',
     availableBadge: 'Disponible',
+    onDevice: 'En este dispositivo',
+    onDeviceHelp: 'Descargado a este dispositivo: puede trabajarlo sin conexión.',
+    onlineOnly: 'Solo en línea',
+    onlineOnlyHelp:
+      'No está en este dispositivo: necesita conexión, o descárguelo en Mi dispositivo para trabajarlo sin ella.',
+    deviceLine_one: '{{count}} de sus casos está descargado en este dispositivo.',
+    deviceLine_other: '{{count}} de sus casos están descargados en este dispositivo.',
+    offline:
+      'Sin conexión: la lista de casos necesita conexión. Los casos que descargó se trabajan desde Mi dispositivo.',
+    offlineWithCases_one:
+      'Sin conexión: la lista de casos necesita conexión. Tiene {{count}} caso descargado en Mi dispositivo.',
+    offlineWithCases_other:
+      'Sin conexión: la lista de casos necesita conexión. Tiene {{count}} casos descargados en Mi dispositivo.',
+    openDevice: 'Ir a Mi dispositivo',
     poolNote:
       'Aquí los casos están abiertos a todos los entrevistadores: tome uno para trabajarlo.',
     col: {

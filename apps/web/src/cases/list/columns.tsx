@@ -17,6 +17,7 @@ export function caseColumns({
   shownFields,
   hiddenFields,
   setOpen,
+  device,
 }: {
   t: TFunction;
   canReadAll: boolean;
@@ -24,6 +25,8 @@ export function caseColumns({
   /** The personal fields this person sees as «hidden». */
   hiddenFields: Set<string>;
   setOpen: (id: string) => void;
+  /** The cases downloaded to this device, on an interviewer's list where that matters. */
+  device?: Set<string> | null;
 }): DataColumn<CaseRow>[] {
   return [
     {
@@ -48,7 +51,9 @@ export function caseColumns({
       card: 'status',
       // One line per case, as before: the table scrolls sideways with the id in view.
       className: 'whitespace-nowrap',
-      cell: (r) => <StatusCell r={r} own={!canReadAll} />,
+      cell: (r) => (
+        <StatusCell r={r} own={!canReadAll} onDevice={device ? device.has(r.id) : undefined} />
+      ),
     },
     ...(canReadAll
       ? ([

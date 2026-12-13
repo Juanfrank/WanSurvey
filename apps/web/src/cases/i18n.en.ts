@@ -139,6 +139,20 @@ export const casesEn = {
     onlyMine: 'Only my cases',
     available: 'Available to claim',
     availableBadge: 'Available',
+    onDevice: 'On this device',
+    onDeviceHelp: 'Downloaded to this device: it can be worked without a connection.',
+    onlineOnly: 'Online only',
+    onlineOnlyHelp:
+      'Not on this device: it needs a connection, or download it in My device to work it without one.',
+    deviceLine_one: '{{count}} of your cases is downloaded to this device.',
+    deviceLine_other: '{{count}} of your cases are downloaded to this device.',
+    offline:
+      'No connection: the case list needs one. The cases you downloaded are worked from My device.',
+    offlineWithCases_one:
+      'No connection: the case list needs one. You have {{count}} case downloaded in My device.',
+    offlineWithCases_other:
+      'No connection: the case list needs one. You have {{count}} cases downloaded in My device.',
+    openDevice: 'Go to My device',
     poolNote: 'Cases are open to all interviewers here: claim one to work on it.',
     col: {
       externalId: 'Case id',
