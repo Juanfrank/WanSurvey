@@ -77,6 +77,8 @@ export function useDraft(projectId: string, qid: string) {
     future: Draft[];
   } | null>(null);
   const [status, setStatus] = useState<SaveStatus>('saved');
+  /** Raised when a save ends with edits still to send: the autosave waits for them anew. */
+  const [again, setAgain] = useState(0);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const revision = useRef(0);
   const lastCoalesce = useRef<{ key: string; at: number } | null>(null);
@@ -102,12 +104,17 @@ export function useDraft(projectId: string, qid: string) {
   }, [query.data]);
 
   if (state) latest.current = { draft: state.draft, name: state.name };
+  const conflictRef = useRef(conflict);
+  conflictRef.current = conflict;
 
   /**
    * Applies an edit. Edits with the same `coalesce` key within a second (typing in one field)
    * become one undo step.
    */
   const change = useCallback((next: Draft, coalesce?: string) => {
+    // Known at once, not at the next render: a save answered before the page draws again
+    // must not take this edit for saved (it would then be left out of the version published).
+    if (latest.current) latest.current = { ...latest.current, draft: next };
     setState((s) => {
       if (!s) return s;
       const now = Date.now();
@@ -128,6 +135,7 @@ export function useDraft(projectId: string, qid: string) {
   }, []);
 
   const rename = useCallback((name: string) => {
+    if (latest.current) latest.current = { ...latest.current, name };
     setState((s) => (s ? { ...s, name } : s));
     setStatus((st) => (st === 'conflict' ? st : 'dirty'));
   }, []);
@@ -136,9 +144,9 @@ export function useDraft(projectId: string, qid: string) {
     lastCoalesce.current = null;
     setState((s) => {
       const prev = s?.past.at(-1);
-      return s && prev
-        ? { ...s, draft: prev, past: s.past.slice(0, -1), future: [s.draft, ...s.future] }
-        : s;
+      if (!s || !prev) return s;
+      latest.current = { draft: prev, name: s.name };
+      return { ...s, draft: prev, past: s.past.slice(0, -1), future: [s.draft, ...s.future] };
     });
     setStatus((st) => (st === 'conflict' ? st : 'dirty'));
   }, []);
@@ -147,9 +155,9 @@ export function useDraft(projectId: string, qid: string) {
     lastCoalesce.current = null;
     setState((s) => {
       const next = s?.future[0];
-      return s && next
-        ? { ...s, draft: next, past: [...s.past, s.draft], future: s.future.slice(1) }
-        : s;
+      if (!s || !next) return s;
+      latest.current = { draft: next, name: s.name };
+      return { ...s, draft: next, past: [...s.past, s.draft], future: s.future.slice(1) };
     });
     setStatus((st) => (st === 'conflict' ? st : 'dirty'));
   }, []);
@@ -174,9 +182,12 @@ export function useDraft(projectId: string, qid: string) {
         queryClient.setQueryData<QuestionnaireDoc>(questionnaireKey(projectId, qid), (old) =>
           old ? { ...old, draftRevision: res.draftRevision, updatedAt: res.updatedAt } : old,
         );
-        // More edits may have arrived while saving.
+        // More edits may have arrived while saving: they are saved in turn (the autosave that
+        // ran out meanwhile only joined this save).
         const now = latest.current;
-        setStatus(now && now.draft === sent.draft && now.name === sent.name ? 'saved' : 'dirty');
+        const done = !!now && now.draft === sent.draft && now.name === sent.name;
+        setStatus(done ? 'saved' : 'dirty');
+        if (!done) setAgain((n) => n + 1);
         return true;
       } catch (e) {
         if (e instanceof ApiError && e.code === 'DRAFT_CONFLICT') {
@@ -253,7 +264,7 @@ export function useDraft(projectId: string, qid: string) {
     if (status !== 'dirty' && status !== 'error') return;
     const timer = setTimeout(() => void save(), status === 'error' ? 5000 : AUTOSAVE_MS);
     return () => clearTimeout(timer);
-  }, [status, state, save]);
+  }, [status, state, save, again]);
 
   // Warn before leaving with unsaved work.
   useEffect(() => {
@@ -278,13 +289,24 @@ export function useDraft(projectId: string, qid: string) {
     await save();
   }, [conflict, save]);
 
-  /** Saves everything now (before publishing); resolves to the saved revision, or null. */
+  /**
+   * Saves everything now (before publishing); resolves to the saved revision, or null. Read
+   * from refs, not from the render it was made in: a dialog keeps the flush it opened with.
+   */
   const flush = useCallback(async (): Promise<number | null> => {
-    if (conflict) return null;
+    if (conflictRef.current) return null;
     if (inFlight.current && !(await inFlight.current)) return null;
-    if (status !== 'saved' && !(await save())) return null;
+    const now = latest.current;
+    const kept = base.current;
+    const unsaved =
+      statusRef.current !== 'saved' ||
+      !now ||
+      !kept ||
+      now.draft !== kept.draft ||
+      now.name !== kept.name;
+    if (unsaved && !(await save())) return null;
     return revision.current;
-  }, [conflict, status, save]);
+  }, [save]);
 
   const deferred = useDeferredValue(state?.draft);
   const checked = useMemo(() => (deferred ? diagnose(deferred) : null), [deferred]);
