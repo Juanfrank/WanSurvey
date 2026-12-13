@@ -78,6 +78,15 @@ export const catalogueEn = {
       body: 'This address does not lead to any page. It may have been mistyped, or the page may have moved.',
       home: 'Go to the home page',
     },
+    routeError: {
+      title: 'This page could not be shown',
+      body: 'Something failed while showing it. What was already saved is kept. Try again, or go back and carry on from there; if it happens again, tell your administrator what you were doing.',
+      bodyRespondent:
+        'Something failed while showing it. What you already answered is kept. Try again in a moment.',
+      retry: 'Try again',
+      project: 'Back to the project',
+      details: 'Technical details',
+    },
   },
   login: {
     title: 'Sign in',

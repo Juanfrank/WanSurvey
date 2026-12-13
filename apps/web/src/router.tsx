@@ -10,6 +10,7 @@ import { isRespondentPath, loadCatalogue } from './i18n.js';
 import { parseFeedbackSearch, type FeedbackSearch } from './respondent/public-routes.js';
 import { usePageTitle } from './routes/pageTitle.js';
 import { PageLoadBar } from './routes/PageLoadBar.js';
+import { RouteError } from './routes/RouteError.js';
 
 // Every page loads when opened: a web respondent downloads none of the staff application (H6).
 const AppLayout = lazyRouteComponent(() => import('./routes/AppLayout.js'), 'AppLayout');
@@ -399,7 +400,13 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 // Every unknown address shows the same page, outside the application's frame.
-export const router = createRouter({ routeTree, notFoundMode: 'root' });
+// A page that fails shows the application's own error page, in place of the page (not the
+// router's, in English and with no way on).
+export const router = createRouter({
+  routeTree,
+  notFoundMode: 'root',
+  defaultErrorComponent: RouteError,
+});
 
 declare module '@tanstack/react-router' {
   interface Register {

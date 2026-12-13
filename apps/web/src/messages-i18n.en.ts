@@ -295,6 +295,10 @@ export const messagesEn = {
     APPROVAL_STALE: 'The draft changed after the request: ask for approval again.',
     SELF_APPROVAL: 'Someone else has to approve what you ask to publish.',
     NOT_PENDING: 'This request has already been answered.',
+    QUESTIONNAIRE_FILE_MISSING:
+      'The file is not a complete questionnaire: “{{path}}” is missing. Import a file made with “Download JSON” of a version of a WanSurvey questionnaire.',
+    QUESTIONNAIRE_FILE_INVALID:
+      'The file is not a valid questionnaire: “{{path}}” is not as expected ({{problem}}). Import a file made with “Download JSON” of a version of a WanSurvey questionnaire.',
     MODES_NOT_IN_PROJECT: 'The project does not use some of these modes.',
     HAS_REPLIES: 'A comment with replies cannot be deleted; resolve the thread instead.',
     NOT_A_THREAD: 'Replies and resolving apply to the first comment of a thread.',

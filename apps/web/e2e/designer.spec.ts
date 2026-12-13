@@ -791,3 +791,32 @@ test('the routing map, outline arcs and nested condition builder on the househol
   await toDistribution.click();
   await expect(page.getByRole('tab', { name: 'Web survey', selected: true })).toBeVisible();
 });
+
+test('an incomplete questionnaire file is refused in the dialog, naming what is missing', async ({
+  page,
+}) => {
+  await login(page);
+  await pickOrganisation(page, 'Demo Research');
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Projects', exact: true })
+    .click();
+  await page.getByRole('main').getByRole('link', { name: 'Household Survey 2026' }).click();
+  await page.getByRole('tab', { name: 'Questionnaires', exact: true }).click();
+  await page.getByRole('button', { name: 'New questionnaire', exact: true }).click();
+  await page.getByLabel('Questionnaire name').fill('Imported, incomplete');
+  await page.getByRole('radio', { name: 'A JSON file' }).check();
+  await page.getByLabel('Open JSON file').setInputFiles({
+    name: 'incomplete.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({ id: 'X', title: { es: 'X' }, defaultLanguage: 'es', languages: ['es'] }),
+    ),
+  });
+  await page.getByRole('button', { name: 'Create and open' }).click();
+  // Said beside the file, the dialog still open: nothing was created, no broken designer.
+  await expect(page.getByRole('dialog')).toContainText(
+    'The file is not a complete questionnaire: “sections” is missing.',
+  );
+  await expect(page.getByRole('tree', { name: 'Outline' })).toHaveCount(0);
+});

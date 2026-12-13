@@ -152,6 +152,34 @@ describe.skipIf(!configured)('SQL Server: questionnaires over HTTP', () => {
     expect(list.body[0].latestVersion).toBeNull();
   });
 
+  it('refuses a file that is not a questionnaire, naming what is missing or wrong', async () => {
+    const before = (await pm.agent.get(base)).body.length;
+    const send = (definition: object) =>
+      post(pm, base, { modes: ALL_MODES, name: 'Imported', source: { kind: 'json', definition } });
+    const { sections: _, ...noSections } = small();
+    const missing = await send(noSections);
+    expect(missing.status).toBe(400);
+    expect(missing.body).toMatchObject({
+      code: 'QUESTIONNAIRE_FILE_MISSING',
+      path: 'sections',
+      issues: [expect.objectContaining({ path: 'sections' })],
+    });
+    // Inside an item: the problem of the kind of item it says it is, not "no variant fits".
+    const q = small();
+    const item = q.sections[0]!.items[1] as Record<string, unknown>;
+    delete item.type;
+    const noType = await send(q);
+    expect(noType.body).toMatchObject({
+      code: 'QUESTIONNAIRE_FILE_MISSING',
+      path: 'sections[0].items[1].type',
+    });
+    const wrong = await send({ ...small(), languages: 'en' });
+    expect(wrong.body).toMatchObject({ code: 'QUESTIONNAIRE_FILE_INVALID', path: 'languages' });
+    expect(wrong.body.problem).toEqual(expect.any(String));
+    // Nothing was created.
+    expect((await pm.agent.get(base)).body).toHaveLength(before);
+  });
+
   it('saves drafts with optimistic locking, keeping invalid work', async () => {
     const q = await create();
     const url = `${base}/${q.id}/draft`;

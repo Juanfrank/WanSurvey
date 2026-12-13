@@ -85,6 +85,15 @@ export const catalogueEs: Catalogue = {
       body: 'Esta dirección no lleva a ninguna página. Puede que esté mal escrita o que la página se haya movido.',
       home: 'Ir a Inicio',
     },
+    routeError: {
+      title: 'No se pudo mostrar esta página',
+      body: 'Algo falló al mostrarla. Lo que ya estaba guardado se conserva. Vuelva a intentarlo, o regrese y siga desde allí; si vuelve a pasar, cuéntele a su administrador qué estaba haciendo.',
+      bodyRespondent:
+        'Algo falló al mostrarla. Lo que ya respondió se conserva. Vuelva a intentarlo en un momento.',
+      retry: 'Volver a intentar',
+      project: 'Volver al proyecto',
+      details: 'Detalles técnicos',
+    },
   },
   login: {
     title: 'Iniciar sesión',

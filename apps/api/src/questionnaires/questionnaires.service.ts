@@ -104,6 +104,10 @@ export class QuestionnairesService {
       }
       // The chosen modes replace those of a sample, a copied version or a file.
       definition = { ...definition, modes: body.modes };
+      // A file is checked before it becomes a draft: the designer cannot open one that is not
+      // a questionnaire (no sections, a question without a type), and it would only show that
+      // something went wrong. Samples and versions are questionnaires already.
+      if (src.kind === 'json') refuseInvalidFile(definition);
       const id = await t.create({
         projectId,
         name: body.name,
@@ -575,6 +579,67 @@ export class QuestionnairesService {
       latestVersion: await t.latestVersion(qid),
     };
   }
+}
+
+/** A problem zod found, as a plain record (a union's own problems are in `errors`). */
+interface FileIssue {
+  code: string;
+  path: PropertyKey[];
+  message: string;
+  errors?: FileIssue[][];
+}
+
+/**
+ * The problem itself behind "no variant fits" (an item of a section, a skip): the variant the
+ * value says it is by its `kind` (a question), else the only one, followed down to its first
+ * problem.
+ */
+function innermost(issue: FileIssue, base: PropertyKey[] = []): FileIssue {
+  const path = [...base, ...issue.path];
+  if (issue.code === 'invalid_union' && issue.errors?.length) {
+    const ofKind = (errs: FileIssue[]) =>
+      !errs.some((e) => e.code === 'invalid_value' && e.path.length === 1 && e.path[0] === 'kind');
+    const branch = issue.errors.length === 1 ? issue.errors[0] : issue.errors.filter(ofKind).at(0);
+    const first = branch?.[0];
+    if (first) return innermost(first, path);
+  }
+  return { ...issue, path };
+}
+
+/**
+ * Refuses an imported file that is not a questionnaire, naming its first problem: where in the
+ * file (`sections[0].items[2].type`), and whether it is missing or wrong. All of them (up to
+ * 50) go in `issues`.
+ */
+function refuseInvalidFile(definition: Record<string, unknown>) {
+  const parsed = Questionnaire.safeParse(definition);
+  if (parsed.success) return;
+  const where = (path: PropertyKey[]) =>
+    path
+      .map((p, i) => (typeof p === 'number' ? `[${p}]` : `${i ? '.' : ''}${String(p)}`))
+      .join('') || '/';
+  const valueAt = (path: PropertyKey[]) =>
+    path.reduce<unknown>(
+      (v, k) => (v && typeof v === 'object' ? (v as Record<PropertyKey, unknown>)[k] : undefined),
+      definition,
+    );
+  const found = parsed.error.issues.map((i) => innermost(i as unknown as FileIssue));
+  const issues = found.map((i) => ({ path: where(i.path), message: i.message }));
+  const first = must(found[0], 'a problem of a file that does not parse');
+  const missing =
+    first.path.length > 0 &&
+    ['invalid_type', 'invalid_value'].includes(first.code) &&
+    valueAt(first.path) === undefined;
+  const path = where(first.path);
+  throw new BadRequestException({
+    code: missing ? 'QUESTIONNAIRE_FILE_MISSING' : 'QUESTIONNAIRE_FILE_INVALID',
+    message: missing
+      ? `The file is not a complete questionnaire: ${path} is missing`
+      : `The file is not a valid questionnaire: ${path}: ${first.message}`,
+    path,
+    problem: first.message,
+    issues: issues.slice(0, 50),
+  });
 }
 
 function diagnosticsOf(definition: unknown) {

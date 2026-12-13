@@ -302,6 +302,10 @@ export const messagesEs: typeof messagesEn = {
     APPROVAL_STALE: 'El borrador cambió después de la solicitud: vuelva a pedir la aprobación.',
     SELF_APPROVAL: 'Otra persona tiene que aprobar lo que usted pide publicar.',
     NOT_PENDING: 'Esta solicitud ya fue respondida.',
+    QUESTIONNAIRE_FILE_MISSING:
+      'El archivo no es un cuestionario completo: falta «{{path}}». Importe un archivo descargado con «Descargar JSON» desde una versión de un cuestionario de WanSurvey.',
+    QUESTIONNAIRE_FILE_INVALID:
+      'El archivo no es un cuestionario válido: «{{path}}» no tiene la forma esperada ({{problem}}). Importe un archivo descargado con «Descargar JSON» desde una versión de un cuestionario de WanSurvey.',
     MODES_NOT_IN_PROJECT: 'El proyecto no usa algunos de estos modos.',
     HAS_REPLIES: 'Un comentario con respuestas no se puede borrar; resuelva el hilo en su lugar.',
     NOT_A_THREAD: 'Las respuestas y la resolución se aplican al primer comentario de un hilo.',

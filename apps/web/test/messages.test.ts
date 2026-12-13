@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import i18next from 'i18next';
+import { ApiError } from '../src/api.js';
+import { localiseError } from '../src/i18n-messages.js';
 import { messagesEn, messagesEs } from '../src/messages-i18n.js';
 
 const logic = (file: string) =>
@@ -45,5 +48,27 @@ describe('message catalogues', () => {
   it('has the same keys in both languages', () => {
     for (const group of ['diag', 'scenarioCheck', 'mappingMsg', 'apiError'] as const)
       expect(Object.keys(messagesEs[group]).sort()).toEqual(Object.keys(messagesEn[group]).sort());
+  });
+
+  it('says where an imported questionnaire file is incomplete or wrong', async () => {
+    const t = i18next.t.bind(i18next);
+    const missing = new ApiError(400, {
+      code: 'QUESTIONNAIRE_FILE_MISSING',
+      message: 'The file is not a complete questionnaire: sections[0].items[1].type is missing',
+      path: 'sections[0].items[1].type',
+      problem: 'Invalid option',
+      issues: [],
+    });
+    expect(localiseError(t, missing)).toMatch(
+      /^The file is not a complete questionnaire: “sections\[0\]\.items\[1\]\.type” is missing\. Import a file made with “Download JSON”/,
+    );
+    await i18next.changeLanguage('es');
+    try {
+      expect(localiseError(t, missing)).toMatch(
+        /^El archivo no es un cuestionario completo: falta «sections\[0\]\.items\[1\]\.type»\./,
+      );
+    } finally {
+      await i18next.changeLanguage('en');
+    }
   });
 });

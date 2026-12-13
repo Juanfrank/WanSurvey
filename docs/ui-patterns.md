@@ -79,6 +79,15 @@ after 150 ms (a quick page shows none), never for refreshes of data already on s
 dashboards, polling), fills and fades when done, and stands still with reduced motion. It is
 decorative (`aria-hidden`): the parts that wait say so themselves (`aria-busy`).
 
+### A page that fails
+
+A page that throws while it loads or draws shows `RouteError` (`routes/RouteError.tsx`, the
+router's `defaultErrorComponent`) in its place, inside the application's frame: "This page could
+not be shown", in the interface's language, with "Try again", the way back to the page's project
+(or home) and the error's text folded under "Technical details". It is loaded with the router
+and uses no staff component, so it shows also when loading the page itself failed, and on a
+respondent's page (with "Try again" only). An address that leads nowhere is `NotFoundPage`.
+
 ### By width
 
 - **Phone (under 640 px): one bar of about 56 px**, in the side panel's colours: ☰, the title,
