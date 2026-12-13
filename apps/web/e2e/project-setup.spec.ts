@@ -33,8 +33,17 @@ test('a phone project from creation to open fieldwork, through its setup', async
   // Created with one mode, the telephone: the setup opens at its first step.
   await page.getByRole('button', { name: 'New project' }).click();
   const form = page.getByRole('form', { name: 'New project' });
+  // Sent with something wrong, the form says what beside the field, instead of a grey button.
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(form.getByText('Type the project’s name.')).toBeVisible();
+  await expect(form.getByLabel('Name')).toBeFocused();
   await form.getByLabel('Name').fill(NAME);
+  await form.getByLabel('Code').fill('tel 2027');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(form.getByText(/no spaces/)).toBeVisible();
+  await expect(form.getByLabel('Code')).toHaveAttribute('aria-invalid', 'true');
   await form.getByLabel('Code').fill(CODE);
+  await expect(form.getByText(/no spaces/)).toHaveCount(0);
   for (const m of ['Face to face', 'Web', 'Paper'])
     await form.getByRole('checkbox', { name: m, exact: true }).uncheck();
   await page.getByRole('button', { name: 'Create project' }).click();

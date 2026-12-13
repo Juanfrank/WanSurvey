@@ -88,10 +88,17 @@ test('design a questionnaire with the keyboard, preview it and publish v1 and v2
   await section.focus();
   await addWithKeyboard(page, 0); // Single choice, inside the section
   await expect(outlineItem(page, 'A1')).toBeFocused();
+  // A question just added keeps its problems to itself while it is being written: no red
+  // before anything was typed, nor in the outline (its wording is still missing).
+  await expect(outlineItem(page, 'A1')).not.toContainText('error');
   await rename(page, 'A_WORK');
   await page.getByLabel('Question wording (es)').fill('¿Trabaja?');
-  // Options without a label are marked beside their field, with the reason read out, and the
-  // item's checks are listed above its fields.
+  await expect(page.getByTestId('option-no-label')).toHaveCount(0);
+  await expect(page.getByTestId('item-problems')).toHaveCount(0);
+  // Left and opened again: options without a label are marked beside their field, with the
+  // reason read out, and the item's checks are listed above its fields.
+  await outlineItem(page, 'SEC_A').click();
+  await outlineItem(page, 'A_WORK').click();
   await expect(page.getByTestId('option-no-label')).toHaveCount(2);
   await expect(page.getByLabel('Label of option 1 (es)')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByTestId('item-problems')).toContainText(

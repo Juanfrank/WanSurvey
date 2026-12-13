@@ -95,6 +95,13 @@ describe('static analysis', () => {
     );
   });
 
+  it('says the text is missing, not a translation, when the main language is empty', () => {
+    const r = analyze(q([{ ...single('A'), text: {} } as never], { languages: ['es', 'en'] }));
+    const codes = r.diagnostics.filter((d) => d.itemId !== undefined).map((d) => d.msg);
+    expect(codes).toContainEqual({ id: 'missing_text', params: { lang: 'es' } });
+    expect(codes).toContainEqual({ id: 'missing_translation', params: { langs: 'en' } });
+  });
+
   it('gives every diagnostic a message id', () => {
     const r = analyze(
       q([single('A', { showIf: 'NOPE == 1', skips: [{ when: 'A == 1', to: 'X' }] }), num('B')]),

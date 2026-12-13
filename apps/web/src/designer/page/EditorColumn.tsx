@@ -9,10 +9,12 @@ import { SETTINGS_ID } from '../Outline.js';
 import { CommentsPanel } from '../CommentsPanel.js';
 import { type Draft } from '../tree.js';
 import { type DraftApi } from '../useDraft.js';
+import { QuietItemContext } from '../context.js';
 
 /** The selected item's editor, with its header, problems and the comments drawer. */
 export function EditorColumn({
   d,
+  quiet,
   draft,
   selected,
   setSelected,
@@ -33,6 +35,8 @@ export function EditorColumn({
   onGoSettings,
 }: {
   d: DraftApi;
+  /** The selected item has no wording yet: its problems wait until it is left. */
+  quiet: boolean;
   draft: Draft;
   selected: string;
   setSelected: (id: string) => void;
@@ -96,7 +100,9 @@ export function EditorColumn({
               : undefined
           }
         />
-        <ItemProblems diagnostics={d.diagnostics.filter((x) => x.itemId === selected)} />
+        <ItemProblems
+          diagnostics={quiet ? [] : d.diagnostics.filter((x) => x.itemId === selected)}
+        />
         <fieldset disabled={!canEdit} className="min-w-0">
           {selected === SETTINGS_ID ? (
             <p className="text-sm text-slate-600">
@@ -104,16 +110,18 @@ export function EditorColumn({
               {draft.sections.length === 0 ? t('designer.emptyEditor') : t('designer.pickItem')}
             </p>
           ) : (
-            <ItemEditor
-              key={selected}
-              draft={draft}
-              id={selected}
-              lang={lang}
-              variables={variables}
-              change={d.change}
-              focusNameSignal={renameTick}
-              select={setSelected}
-            />
+            <QuietItemContext.Provider value={quiet}>
+              <ItemEditor
+                key={selected}
+                draft={draft}
+                id={selected}
+                lang={lang}
+                variables={variables}
+                change={d.change}
+                focusNameSignal={renameTick}
+                select={setSelected}
+              />
+            </QuietItemContext.Provider>
           )}
         </fieldset>
       </section>

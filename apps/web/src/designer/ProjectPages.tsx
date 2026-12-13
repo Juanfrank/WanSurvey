@@ -35,7 +35,7 @@ import { CawiTab } from '../cawi/CawiTab.js';
 import { ExportsTab } from '../analysis/ExportsTab.js';
 import { MetricsTab } from '../analysis/MetricsTab.js';
 import { ResultsTab } from '../analysis/ResultsTab.js';
-import { inputCls, smallBtn } from '../ui/fields.js';
+import { FieldError, inputCls, smallBtn } from '../ui/fields.js';
 import { Dialog } from '../ui/Dialog.js';
 import { type MenuEntry } from '../ui/Menu.js';
 import { DataTable } from '../routes/DataTable.js';
@@ -132,6 +132,9 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [codeTouched, setCodeTouched] = useState(false);
+  // Errors show once a field is left or the form is sent, never while it is first typed.
+  const [codeLeft, setCodeLeft] = useState(false);
+  const [tried, setTried] = useState(false);
   const [modes, setModes] = useState<Mode[]>([...MODES]);
   // The organisation's defaults of new projects (Administration > Organisation); the browser's
   // zone only when the organisation has none. What is shown is what is sent.
@@ -161,6 +164,16 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
     },
   });
   const codeOk = /^[A-Za-z0-9_-]{1,32}$/.test(code);
+  const nameError = tried && !name.trim() ? t('designer.newProject.nameRequired') : '';
+  const codeError =
+    (tried || codeLeft) && !codeOk
+      ? code.trim()
+        ? t('designer.newProject.codeInvalid')
+        : tried
+          ? t('designer.newProject.codeRequired')
+          : ''
+      : '';
+  const modesError = tried && !modes.length ? t('designer.newProject.modesRequired') : '';
   const formId = 'new-project-form';
   return (
     <Drawer
@@ -171,12 +184,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
           <Button type="button" variant="secondary" onClick={onCancel}>
             {t('common.cancel')}
           </Button>
-          <Button
-            type="submit"
-            form={formId}
-            busy={create.isPending}
-            disabled={waiting || !name.trim() || !codeOk || !modes.length}
-          >
+          <Button type="submit" form={formId} busy={create.isPending} disabled={waiting}>
             {t('designer.newProject.create')}
           </Button>
         </>
@@ -186,37 +194,61 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
         id={formId}
         className="flex flex-col gap-4"
         aria-label={t('designer.newProject.title')}
+        // The form says itself what is wrong, beside each field (the browser's bubble would not).
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && codeOk && modes.length && !create.isPending) create.mutate();
+          if (name.trim() && codeOk && modes.length) {
+            if (!create.isPending) create.mutate();
+            return;
+          }
+          // Says what is wrong, beside the field, and goes to the first one.
+          setTried(true);
+          const first = !name.trim()
+            ? 'new-project-name'
+            : !codeOk
+              ? 'new-project-code'
+              : 'new-project-modes';
+          document.getElementById(first)?.focus();
         }}
       >
         <div className="grid gap-4">
-          <Field
-            id="new-project-name"
-            label={t('common.name')}
-            value={name}
-            required
-            maxLength={200}
-            autoFocus
-            onChange={(e) => {
-              setName(e.target.value);
-              if (!codeTouched) setCode(codeFrom(e.target.value));
-            }}
-          />
-          <Field
-            id="new-project-code"
-            label={t('designer.newProject.code')}
-            value={code}
-            required
-            maxLength={32}
-            pattern="[A-Za-z0-9_\-]{1,32}"
-            aria-describedby="new-project-code-help"
-            onChange={(e) => {
-              setCode(e.target.value);
-              setCodeTouched(true);
-            }}
-          />
+          <div className="flex flex-col gap-1">
+            <Field
+              id="new-project-name"
+              label={t('common.name')}
+              value={name}
+              required
+              maxLength={200}
+              autoFocus
+              aria-invalid={nameError ? true : undefined}
+              aria-describedby={nameError ? 'new-project-name-error' : undefined}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!codeTouched) setCode(codeFrom(e.target.value));
+              }}
+            />
+            <FieldError id="new-project-name-error">{nameError}</FieldError>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Field
+              id="new-project-code"
+              label={t('designer.newProject.code')}
+              value={code}
+              required
+              maxLength={32}
+              aria-invalid={codeError ? true : undefined}
+              aria-describedby={
+                codeError ? 'new-project-code-error new-project-code-help' : 'new-project-code-help'
+              }
+              onBlur={() => setCodeLeft(true)}
+              onChange={(e) => {
+                setCode(e.target.value);
+                setCodeTouched(true);
+              }}
+            />
+            <FieldError id="new-project-code-error">{codeError}</FieldError>
+          </div>
         </div>
         <p id="new-project-code-help" className="-mt-2 text-sm text-slate-600">
           {t('designer.newProject.codeHelp')}
@@ -225,10 +257,12 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
           <legend className="mb-1 text-sm font-medium text-slate-700">
             {t('designer.newProject.modes')}
           </legend>
-          {MODES.map((m) => (
+          {MODES.map((m, i) => (
             <label key={m} className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
+                id={i === 0 ? 'new-project-modes' : undefined}
+                aria-describedby={modesError ? 'new-project-modes-error' : undefined}
                 checked={modes.includes(m)}
                 onChange={(e) =>
                   setModes((cur) =>
@@ -242,6 +276,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
             </label>
           ))}
         </fieldset>
+        <FieldError id="new-project-modes-error">{modesError}</FieldError>
         {!waiting && (
           <p className="text-sm text-slate-600">{t('designer.newProject.zone', { zone })}</p>
         )}

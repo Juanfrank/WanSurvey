@@ -66,6 +66,7 @@ export const messagesEs: typeof messagesEn = {
     variant_unused_mode: '{{name}} tiene texto para {{mode}}, un modo que este cuestionario no usa',
     script_unused_mode: 'El guion {{name}} es para modos que este cuestionario no usa',
     missing_translation: 'Falta traducción: {{langs}}',
+    missing_text: 'Falta el texto ({{lang}})',
     unknown_script_anchor: 'El guion {{name}} está asociado a un ítem que no existe',
     reserved_name: '{{name}} es una palabra reservada',
     duplicate_variable: 'La variable {{name}} está definida dos veces',

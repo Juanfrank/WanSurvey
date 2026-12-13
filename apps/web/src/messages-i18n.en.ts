@@ -68,6 +68,7 @@ export const messagesEn = {
     variant_unused_mode: '{{name}} has wording for {{mode}}, which this questionnaire does not use',
     script_unused_mode: 'Script {{name}} is for modes this questionnaire does not use',
     missing_translation: 'Missing translation: {{langs}}',
+    missing_text: 'Missing text ({{lang}})',
     unknown_script_anchor: 'Script {{name}} is attached to an item that does not exist',
     reserved_name: '{{name}} is a reserved word',
     duplicate_variable: 'Variable {{name}} is defined twice',

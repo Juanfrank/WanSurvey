@@ -27,7 +27,7 @@ import { PipeVariablesContext } from './PipeAssist.js';
 import { openCounts, useComments } from './CommentsPanel.js';
 import { useCollab } from './useCollab.js';
 import { SETTINGS_PARTS, type SettingsPart } from './SettingsEditor.js';
-import { locate } from './tree.js';
+import { isSection, locate, type TreeNode } from './tree.js';
 import { useDraft } from './useDraft.js';
 import { useRouting } from './useRouting.js';
 import { caseVariables, nodeName, variablesOf, type SampleField } from './vars.js';
@@ -189,16 +189,32 @@ export function DesignerPage() {
     () => (d.questionnaire ? buildModel(d.questionnaire).vars : null),
     [d.questionnaire],
   );
+  // An item selected while it has no wording yet (just added) keeps its problems to itself
+  // until it is left: no red before anything was typed. Publishing checks everything.
+  const [quiet, setQuiet] = useState<string | null>(null);
+  const decidedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!draft || decidedFor.current === selected) return;
+    const at = selected === SETTINGS_ID ? null : locate(draft, selected);
+    // The new item may reach the draft a moment after it is selected: decide then.
+    if (!at && selected !== SETTINGS_ID) return;
+    decidedFor.current = selected;
+    setQuiet(at && wordless(at.node) ? selected : null);
+  }, [draft, selected]);
+  const diagnostics = useMemo(
+    () => (quiet ? d.diagnostics.filter((x) => x.itemId !== quiet) : d.diagnostics),
+    [d.diagnostics, quiet],
+  );
   const errorsById = useMemo(() => {
     const m = new Map<string, number>();
-    for (const x of d.diagnostics)
+    for (const x of diagnostics)
       if (x.severity === 'error' && x.itemId) m.set(x.itemId, (m.get(x.itemId) ?? 0) + 1);
     return m;
-  }, [d.diagnostics]);
-  const errorCount = d.diagnostics.filter((x) => x.severity === 'error').length;
+  }, [diagnostics]);
+  const errorCount = diagnostics.filter((x) => x.severity === 'error').length;
   const problemsById = useMemo(() => {
     const m = new Map<string, { errors: number; warnings: number }>();
-    for (const x of d.diagnostics) {
+    for (const x of diagnostics) {
       if (!x.itemId) continue;
       const p = m.get(x.itemId) ?? { errors: 0, warnings: 0 };
       if (x.severity === 'error') p.errors++;
@@ -206,7 +222,7 @@ export function DesignerPage() {
       m.set(x.itemId, p);
     }
     return m;
-  }, [d.diagnostics]);
+  }, [diagnostics]);
   const [highlight, setHighlight] = useState(false);
 
   // Start on the first section once loaded.
@@ -540,6 +556,7 @@ export function DesignerPage() {
                         </OutlinePane>
                         <EditorColumn
                           d={d}
+                          quiet={quiet === selected}
                           draft={draft}
                           selected={selected}
                           setSelected={setSelected}
@@ -662,4 +679,24 @@ export function DesignerPage() {
       </PipeVariablesContext.Provider>
     </TypeEnvContext.Provider>
   );
+}
+
+/** An item none of whose texts or labels says anything yet: one just added. */
+function wordless(node: TreeNode): boolean {
+  if (isSection(node)) return false;
+  let said = false;
+  const walk = (v: unknown, key: string | undefined) => {
+    if (said || !v || typeof v !== 'object') return;
+    if (
+      (key === 'text' || key === 'label' || key === 'title') &&
+      !Array.isArray(v) &&
+      Object.values(v).some((x) => typeof x === 'string' && x.trim() !== '')
+    ) {
+      said = true;
+      return;
+    }
+    for (const [k, x] of Object.entries(v)) walk(x, Array.isArray(v) ? key : k);
+  };
+  walk(node, undefined);
+  return !said;
 }

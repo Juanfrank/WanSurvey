@@ -163,7 +163,19 @@ export function checkTexts(
         : node.rosterChain;
     checkTemplate(model, node, field, text, allowSelf, chain, specialCodes, add);
     if (field === 'text' || field === 'title') {
-      const missing = languages.filter((l) => !text[l]);
+      const main = languages[0];
+      // The main language empty is the text itself missing, not a translation.
+      if (main !== undefined && !text[main]) {
+        add({
+          severity: 'error',
+          code: 'missing_text',
+          message: `Missing text (${main})`,
+          msg: { id: 'missing_text', params: { lang: main } },
+          itemId: node.id,
+          field,
+        });
+      }
+      const missing = languages.slice(1).filter((l) => !text[l]);
       if (missing.length) {
         add({
           severity: 'error',

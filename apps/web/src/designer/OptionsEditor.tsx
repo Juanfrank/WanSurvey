@@ -6,6 +6,7 @@ import { inputCls, smallBtn } from '../ui/fields.js';
 import { useShownLanguages, useSourceLanguage } from './localized.js';
 import { PipeField } from './PipeAssist.js';
 import { must } from '@wansurvey/schema';
+import { useQuietItem } from './context.js';
 
 type Row = { code: Code; label: LocalizedText } & Partial<
   Pick<AnswerOption, 'exclusive' | 'otherSpecify' | 'fixedPosition'>
@@ -48,7 +49,8 @@ export function OptionsEditor({
   const table = useRef<HTMLTableElement>(null);
   const uid = useId();
   // The same rule as the analyzer's empty_option_label / empty_row_label: no text in any language.
-  const unlabelled = (r: Row) => !Object.values(r.label).some((v) => v.trim() !== '');
+  const quiet = useQuietItem();
+  const unlabelled = (r: Row) => !quiet && !Object.values(r.label).some((v) => v.trim() !== '');
   const duplicates = new Set(
     rows.map((r) => String(r.code)).filter((c, i, all) => all.indexOf(c) !== i),
   );
