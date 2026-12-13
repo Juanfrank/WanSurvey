@@ -151,7 +151,7 @@ describe('the notice of an interview held elsewhere', () => {
     );
     expect(screen.queryByRole('button', { name: 'Continue on this device' })).toBeNull();
     expect(screen.getByTestId('held-elsewhere-refused').textContent).toContain(
-      'give the case back (My device)',
+      'remove the case from that device (My device)',
     );
   });
 });
