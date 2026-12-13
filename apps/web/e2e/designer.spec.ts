@@ -208,7 +208,7 @@ test('design a questionnaire with the keyboard, preview it and publish v1 and v2
   await expect(compare.getByTestId('compare-summary')).toHaveText('No differences.');
   await compare.getByLabel('Compare').selectOption({ label: 'v1' });
   await expect(compare.locator('[data-compare-item="A_WORK"]')).toContainText('Edited');
-  await expect(compare.locator('[data-compare-item="A_WORK"]')).toContainText('options[3].code');
+  await expect(compare.locator('[data-compare-item="A_WORK"]')).toContainText('Option 3 · code');
   await shot(page, 'designer-compare');
   await expectAccessible(page);
 
