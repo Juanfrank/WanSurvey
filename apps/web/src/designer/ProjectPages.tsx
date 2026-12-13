@@ -135,7 +135,9 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
   // Errors show once a field is left or the form is sent, never while it is first typed.
   const [codeLeft, setCodeLeft] = useState(false);
   const [tried, setTried] = useState(false);
-  const [modes, setModes] = useState<Mode[]>([...MODES]);
+  // None to begin with: each mode adds its own steps to the setup (a legal basis, calling rules,
+  // devices, paper), so a project takes only the ones it will use.
+  const [modes, setModes] = useState<Mode[]>([]);
   // The organisation's defaults of new projects (Administration > Organisation); the browser's
   // zone only when the organisation has none. What is shown is what is sent.
   const me = useMe();
@@ -257,12 +259,19 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
           <legend className="mb-1 text-sm font-medium text-slate-700">
             {t('designer.newProject.modes')}
           </legend>
+          <p id="new-project-modes-help" className="mb-1 w-full text-sm text-slate-600">
+            {t('designer.newProject.modesHelp')}
+          </p>
           {MODES.map((m, i) => (
             <label key={m} className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 id={i === 0 ? 'new-project-modes' : undefined}
-                aria-describedby={modesError ? 'new-project-modes-error' : undefined}
+                aria-describedby={
+                  modesError
+                    ? 'new-project-modes-error new-project-modes-help'
+                    : 'new-project-modes-help'
+                }
                 checked={modes.includes(m)}
                 onChange={(e) =>
                   setModes((cur) =>
@@ -600,14 +609,14 @@ export function QuestionnairesSection({
   const [sample, setSample] = useState(() => must(SAMPLES[0], 'a sample questionnaire').id);
   const [json, setJson] = useState<{ name: string; definition: unknown } | null>(null);
   const [error, setError] = useNote();
-  // The modes the questionnaire is fielded in, chosen now (Q1) among the project's. A mixed
-  // design is a decision: nothing is ticked unless the project has a single mode.
+  // The modes the questionnaire is fielded in, chosen now (Q1) among the project's: those the
+  // project was created with are ticked, to untick the ones this questionnaire is not for.
   const project = useProject(projectId);
   const offered: readonly Mode[] = project.data?.modesEnabled.length
     ? MODES.filter((m) => project.data.modesEnabled.includes(m))
     : MODES;
   const [modes, setModes] = useState<Mode[] | null>(null);
-  const chosen = modes ?? (offered.length === 1 ? [...offered] : []);
+  const chosen = modes ?? [...offered];
 
   const [format, setFormat] = useState<NewFormat>('questionnaire');
   const [draft, setDraft] = useState<FeedbackDraft>({
@@ -615,6 +624,16 @@ export function QuestionnairesSection({
     faces: 3,
     askComment: true,
   });
+  // Closed without creating: the next one starts from a blank form.
+  const closeCreate = () => {
+    setCreating(false);
+    setName('');
+    setKind('blank');
+    setJson(null);
+    setModes(null);
+    setFormat('questionnaire');
+    setDraft({ question: '', faces: 3, askComment: true });
+  };
   const createFeedback = useSaveMutation({
     mutationFn: () =>
       api<FeedbackPoint>(`/projects/${projectId}/feedback`, {
@@ -918,24 +937,20 @@ export function QuestionnairesSection({
         <Drawer
           wide
           title={t('designer.create.title')}
-          onClose={() => {
-            // Closed without creating: the next one starts from a blank form.
-            setCreating(false);
-            setName('');
-            setKind('blank');
-            setJson(null);
-            setModes(null);
-            setFormat('questionnaire');
-            setDraft({ question: '', faces: 3, askComment: true });
-          }}
+          onClose={closeCreate}
           footer={
-            <Button
-              type="submit"
-              form="new-q-form"
-              disabled={create.isPending || createFeedback.isPending}
-            >
-              {format === 'feedback' ? t('feedback.add') : t('designer.create.submit')}
-            </Button>
+            <>
+              <Button type="button" variant="secondary" onClick={closeCreate}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                form="new-q-form"
+                disabled={create.isPending || createFeedback.isPending}
+              >
+                {format === 'feedback' ? t('feedback.add') : t('designer.create.submit')}
+              </Button>
+            </>
           }
         >
           <form
@@ -1013,8 +1028,8 @@ export function QuestionnairesSection({
                             )
                           }
                         />
-                        <span className="font-semibold">{m}</span>
-                        <span className="text-slate-600">{t(`designer.modeNames.${m}`)}</span>
+                        <span className="font-semibold">{t(`designer.modeNames.${m}`)}</span>
+                        <span className="text-xs text-slate-500">{m}</span>
                       </label>
                     ))}
                   </div>

@@ -34,6 +34,8 @@ export const designerEs: typeof designerEn = {
     code: 'Código',
     codeHelp: 'Corto y único en la organización: letras, números, - y _ (p. ej., HH2026).',
     modes: 'Modos que usará',
+    modesHelp:
+      'Cada modo agrega sus pasos a la configuración (base legal, reglas de llamada, dispositivos, papel): marque solo los que usará.',
     zone: 'Zona horaria: {{zone}} (puede cambiarse en la configuración mientras el proyecto es un borrador).',
     create: 'Crear proyecto',
     nameRequired: 'Escriba el nombre del proyecto.',

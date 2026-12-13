@@ -55,7 +55,11 @@ test('the information notice is part of the questionnaire: added from the design
   await page.getByRole('tab', { name: 'Questionnaires', exact: true }).click();
   await page.getByRole('button', { name: 'New questionnaire', exact: true }).click();
   await page.getByLabel('Questionnaire name').fill('Con aviso');
-  await page.getByTestId('new-q-modes').getByRole('checkbox', { name: /^CAPI/ }).check();
+  for (const m of ['CATI', 'CAPI', 'CAWI', 'PAPI'])
+    await page
+      .getByTestId('new-q-modes')
+      .getByRole('checkbox', { name: new RegExp(m) })
+      .setChecked(m === 'CAPI');
   await page.getByRole('button', { name: 'Create and open' }).click();
   await expect(page.getByRole('tree', { name: 'Outline' })).toBeVisible();
   await page

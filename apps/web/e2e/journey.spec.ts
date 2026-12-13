@@ -66,6 +66,9 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await page.getByRole('button', { name: 'Nuevo proyecto' }).click();
   await page.getByLabel('Nombre').fill(`Encuesta de satisfacción vecinal ${CODE}`);
   await page.getByLabel('Código').fill(CODE);
+  // No mode is ticked for you: each adds its steps. This one uses all four.
+  for (const m of ['Teléfono', 'Presencial', 'Web', 'Papel'])
+    await page.getByRole('checkbox', { name: m, exact: true }).check();
   await shot(page, 'journey-new-project');
   await page.getByRole('button', { name: 'Crear proyecto' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -89,10 +92,10 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await expect(step('Cuestionario')).toHaveAttribute('aria-current', 'step');
   await page.getByRole('button', { name: 'Nuevo cuestionario', exact: true }).click();
   await page.getByLabel('Nombre del cuestionario').fill('Satisfacción con servicios');
-  // No mode is chosen for you: this one is fielded in all four, as before.
+  // The project's four modes are ticked for you: this one is fielded in all of them.
   const modes = page.getByTestId('new-q-modes');
   for (const m of ['CATI', 'CAPI', 'CAWI', 'PAPI'])
-    await modes.getByRole('checkbox', { name: new RegExp(`^${m}`) }).check();
+    await expect(modes.getByRole('checkbox', { name: new RegExp(m) })).toBeChecked();
   await page.getByRole('button', { name: 'Crear y abrir' }).click();
   // Its id comes from the name, as the exports will show it (Ajustes → General).
   const sections = page.getByRole('tablist', { name: 'Secciones del cuestionario' });

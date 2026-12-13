@@ -46,11 +46,12 @@ async function newQuestionnaire(
   await expect(page.getByRole('link', { name: 'Household questionnaire' })).toBeVisible();
   await page.getByRole('button', { name: 'New questionnaire', exact: true }).click();
   await page.getByLabel('Questionnaire name').fill(name);
-  // A mixed-mode design is a decision: nothing is ticked to begin with, and ticking several
-  // modes warns about mode effects.
+  // The project's modes are ticked to begin with (all four here); several warn about mode
+  // effects. Only the ones asked for are kept.
   const boxes = page.getByTestId('new-q-modes');
-  await expect(boxes.getByRole('checkbox', { checked: true })).toHaveCount(0);
-  for (const m of modes) await boxes.getByRole('checkbox', { name: new RegExp(`^${m}`) }).check();
+  await expect(boxes.getByRole('checkbox', { checked: true })).toHaveCount(4);
+  for (const m of ['CATI', 'CAPI', 'CAWI', 'PAPI'])
+    await boxes.getByRole('checkbox', { name: new RegExp(m) }).setChecked(modes.includes(m));
   await expect(page.getByTestId('new-q-mixed')).toHaveCount(modes.length > 1 ? 1 : 0);
   await page.getByRole('button', { name: 'Create and open' }).click();
   await expect(page.getByRole('tree', { name: 'Outline' })).toBeVisible();

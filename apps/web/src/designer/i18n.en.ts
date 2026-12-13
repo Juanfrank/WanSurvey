@@ -37,6 +37,8 @@ export const designerEn = {
     code: 'Code',
     codeHelp: 'Short and unique in the organisation: letters, digits, - and _ (e.g. HH2026).',
     modes: 'Modes it will use',
+    modesHelp:
+      'Each mode adds its own steps to the setup (legal basis, calling rules, devices, paper): tick only the ones you will use.',
     zone: 'Time zone: {{zone}} (it can be changed in the setup while the project is a draft).',
     create: 'Create project',
     nameRequired: 'Type the project’s name.',

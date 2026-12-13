@@ -44,8 +44,9 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await expect(form.getByLabel('Code')).toHaveAttribute('aria-invalid', 'true');
   await form.getByLabel('Code').fill(CODE);
   await expect(form.getByText(/no spaces/)).toHaveCount(0);
-  for (const m of ['Face to face', 'Web', 'Paper'])
-    await form.getByRole('checkbox', { name: m, exact: true }).uncheck();
+  // No mode is ticked for you.
+  await expect(form.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await form.getByRole('checkbox', { name: 'Phone', exact: true }).check();
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page).toHaveURL(/\/projects\/[^/]+\/setup/);
   const setupUrl = page.url().replace(/\?.*$/, '');
@@ -124,7 +125,7 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await page.getByLabel('Questionnaire name').fill('Phone questionnaire');
   // The project's one mode is ticked for you.
   await expect(
-    page.getByTestId('new-q-modes').getByRole('checkbox', { name: /^CATI/ }),
+    page.getByTestId('new-q-modes').getByRole('checkbox', { name: /CATI/ }),
   ).toBeChecked();
   await page.getByRole('button', { name: 'Create and open' }).click();
   await expect(page.getByRole('tree', { name: 'Outline' })).toBeVisible();
