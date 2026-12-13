@@ -396,6 +396,7 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await exportForm.getByRole('button', { name: 'Exportar', exact: true }).click();
   const download = page.waitForEvent('download');
   await page
+    .getByTestId('exports-list')
     .getByRole('link', { name: /^Descargar/ })
     .first()
     .click({ timeout: 30_000 });
