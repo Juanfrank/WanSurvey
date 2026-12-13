@@ -10,7 +10,12 @@ import { CAWI_REPO, type CawiRepo, type CawiTx, type InvitationView } from './ca
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { caseTimezone } from '../cati/queue.js';
 import { SMS_PROVIDER, smsText, type SmsProvider } from '../sms/sms.js';
-import { renderTemplate, type Template, type TemplateKind } from './templates.js';
+import {
+  renderTemplate,
+  type Template,
+  type TemplateKind,
+  type TemplateSenders,
+} from './templates.js';
 import { CawiLinks } from './cawi-links.js';
 import { CawiTemplates } from './cawi-templates.service.js';
 
@@ -156,6 +161,7 @@ export class CawiDispatch {
           case: prepared.case,
           link: this.links.clickUrl(token),
           unsubscribe: this.links.unsubscribeUrl(inv.id),
+          senders: prepared.senders,
         });
         await this.mailer.send({
           to,
@@ -165,8 +171,10 @@ export class CawiDispatch {
             t.body,
             prepared.settings.cawi.trackOpens ? this.links.pixelUrl(inv.id) : null,
           ),
-          ...(prepared.settings.cawi.senderName
-            ? { fromName: prepared.settings.cawi.senderName }
+          // Without a sender name of its own, the e-mail comes from the organisation: an address
+          // alone reads as spam to someone who has never heard of it.
+          ...(prepared.settings.cawi.senderName || prepared.senders.org
+            ? { fromName: prepared.settings.cawi.senderName || prepared.senders.org }
             : {}),
           headers: {
             'List-Unsubscribe': `<${this.links.unsubscribeUrl(inv.id)}>`,
@@ -203,6 +211,7 @@ export class CawiDispatch {
         case: Record<string, unknown>;
         settings: ProjectSettings;
         template: Template;
+        senders: TemplateSenders;
       }
     | null
   > {
@@ -245,10 +254,12 @@ export class CawiDispatch {
     const template = await once(`template:${inv.projectId}:${kind}:${inv.language}`, () =>
       this.tpl.templateFor(t, inv.projectId, kind, inv.language),
     );
+    const senders = await once(`senders:${inv.projectId}`, () => t.senders(inv.projectId));
     return {
       case: c ? this.cases.pii.read(c) : {},
       settings,
       template,
+      senders,
     };
   }
 

@@ -237,6 +237,8 @@ export interface CawiTx extends InterviewsTx {
   logo(projectId: string): Promise<{ contentType: string; image: Buffer } | null>;
   /** The organisation's regional format of dates and numbers (null: the language's). */
   formatLocale(): Promise<string | null>;
+  /** Who runs a project's survey, as its e-mails say: the project's and the organisation's names. */
+  senders(projectId: string): Promise<{ project: string; org: string }>;
   setInterviewContext(id: string, context: unknown): Promise<void>;
   /** The case's sample for piping, as stored. */
   casePiping(caseId: string): Promise<{ sample: unknown; samplePii: string | null } | null>;
@@ -859,6 +861,16 @@ export class MssqlCawiTx extends MssqlInterviewsTx implements CawiTx {
       .where('project_id', '=', projectId)
       .executeTakeFirst();
     return l ? { contentType: l.content_type, image: l.image } : null;
+  }
+
+  async senders(projectId: string) {
+    const p = await this.tx
+      .selectFrom('projects')
+      .innerJoin('tenants', 'tenants.id', 'projects.tenant_id')
+      .select(['projects.name as project', 'tenants.name as org'])
+      .where('projects.id', '=', projectId)
+      .executeTakeFirst();
+    return p ?? { project: '', org: '' };
   }
 
   async formatLocale() {

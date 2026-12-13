@@ -17,6 +17,8 @@ import { Button, Drawer, type MenuEntry } from '../routes/ui.js';
 import { DataTable, type DataColumn } from '../routes/DataTable.js';
 import { queryKeys, useSaveMutation } from '../queries.js';
 import { useConfirm } from '../ui/confirm.js';
+import { useMe } from '../routes/AppLayout.js';
+import { emptyFieldsIn, fillTemplate } from './templateText.js';
 
 interface TemplateRow {
   kind: 'invitation' | 'reminder';
@@ -76,20 +78,9 @@ const LITERAL = {
   case: { field: '{{case.field}}', campo: '{{case.campo}}' },
   link: '{{link}}',
   unsubscribe: '{{unsubscribe}}',
+  project: '{{project.name}}',
+  org: '{{org.name}}',
 };
-
-/** Fills a template the way the server does, for the preview. */
-function preview(text: string, sample: Record<string, unknown>) {
-  return text.replace(/\{\{\s*([a-zA-Z_][\w.]*)\s*\}\}/g, (_m, name: string) => {
-    if (name === 'link') return 'https://…/s/••••••';
-    if (name === 'unsubscribe') return 'https://…/u/••••••';
-    if (name.startsWith('case.')) {
-      const v = sample[name.slice(5)];
-      return v === null || v === undefined ? '' : String(v);
-    }
-    return '';
-  });
-}
 
 /**
  * Web surveys for project staff: the lawful basis and completion page, e-mail wording with a
@@ -118,7 +109,7 @@ export function CawiProjectSettings({ project }: { project: Project }) {
   return (
     <div className="flex flex-col gap-8 text-sm">
       <SendingSettings project={project} />
-      <TemplatesSection projectId={project.id} />
+      <TemplatesSection project={project} />
       <Suppressions projectId={project.id} />
     </div>
   );
@@ -191,11 +182,15 @@ function SendingSettings({ project }: { project: Project }) {
         <span className="font-medium">{t('cawi.settings.senderName')}</span>
         <input
           className={inputCls}
+          aria-describedby="cawi-sender-help"
           value={form.senderName}
           maxLength={100}
           onChange={(e) => setForm({ ...form, senderName: e.target.value })}
         />
       </label>
+      <FoldedHelp id="cawi-sender-help" className="-mt-2 max-w-prose">
+        {t('cawi.settings.senderHelp')}
+      </FoldedHelp>
       <label className="flex flex-col gap-1">
         <span className="font-medium">{t('cawi.settings.completionMessage')}</span>
         <textarea
@@ -231,8 +226,14 @@ function SendingSettings({ project }: { project: Project }) {
   );
 }
 
-function TemplatesSection({ projectId }: { projectId: string }) {
+function TemplatesSection({ project }: { project: Project }) {
+  const projectId = project.id;
   const { t } = useTranslation();
+  const me = useMe();
+  const senders = {
+    project: project.name,
+    org: me.data?.tenants.find((x) => x.id === me.data.tenantId)?.name ?? '',
+  };
   const qc = useQueryClient();
   const list = useQuery({
     queryKey: ['email-templates', projectId],
@@ -275,13 +276,21 @@ function TemplatesSection({ projectId }: { projectId: string }) {
   });
   const example = sample.data?.rows[0];
   const shown = example?.sample ?? {};
+  // A field the wording uses that the example case has no value for: its e-mail would read
+  // "Estimado(a) :". Said beside the preview, with the way to give it a fallback.
+  const missing = example ? emptyFieldsIn(`${subject}\n${body}`, shown) : [];
 
   return (
     <section aria-labelledby="cawi-templates" className="flex flex-col gap-3">
       <h2 id="cawi-templates" className="text-base font-semibold">
         {t('cawi.templates.title')}
       </h2>
-      <FoldedHelp className="max-w-prose">{t('cawi.templates.help', LITERAL)}</FoldedHelp>
+      <FoldedHelp className="max-w-prose">
+        {t('cawi.templates.help', {
+          ...LITERAL,
+          fallback: `{{case.first_name|${t('cawi.templates.fallbackWord')}}}`,
+        })}
+      </FoldedHelp>
       <div className="flex flex-wrap gap-4">
         <label className="flex flex-col gap-1">
           <span className="font-medium">{t('cawi.templates.kind')}</span>
@@ -360,8 +369,21 @@ function TemplatesSection({ projectId }: { projectId: string }) {
             {t('cawi.templates.preview')}
             {example ? ` · ${t('cawi.templates.previewCase')} ${example.externalId}` : ''}
           </p>
-          <p className="font-semibold">{preview(subject, shown)}</p>
-          <p className="mt-2 whitespace-pre-line">{preview(body, shown)}</p>
+          <p className="font-semibold">{fillTemplate(subject, shown, senders)}</p>
+          <p className="mt-2 whitespace-pre-line">{fillTemplate(body, shown, senders)}</p>
+          {missing.length ? (
+            <p
+              className="mt-3 rounded-md border-l-4 border-amber-400 bg-amber-50 px-3 py-2 text-xs"
+              data-testid="template-empty-fields"
+            >
+              {t('cawi.templates.emptyFields', {
+                count: missing.length,
+                fields: missing.join(', '),
+                example: `{{case.${missing[0]}|${t('cawi.templates.fallbackWord')}}}`,
+                interpolation: { escapeValue: false },
+              })}
+            </p>
+          ) : null}
         </section>
       </div>
     </section>
@@ -499,12 +521,17 @@ function WavesSection({
         recipients: number;
         skipped: { noEmail: number; optedOut: number; suppressed: number };
         reminders: number;
+        emptyFields?: { field: string; cases: number }[];
       }>(`/projects/${projectId}/waves/${w.id}/preview`);
       const left = p.skipped.noEmail + p.skipped.optedOut + p.skipped.suppressed;
       const message = [
         t('cawi.waves.confirm', { name: w.name, count: p.recipients }),
         left ? t('cawi.waves.confirmSkipped', { count: left, ...p.skipped }) : '',
         p.reminders ? t('cawi.waves.confirmReminders', { count: p.reminders }) : '',
+        // A sample field the wording uses that some recipients have no value for.
+        ...(p.emptyFields ?? []).map((f) =>
+          t('cawi.waves.confirmEmptyField', { count: f.cases, field: f.field }),
+        ),
         t('cawi.waves.confirmFinal'),
       ]
         .filter(Boolean)
