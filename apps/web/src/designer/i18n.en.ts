@@ -430,7 +430,8 @@ export const designerEn = {
   opt: {
     code: 'Code',
     label: 'Label',
-    flags: 'Options',
+    flags: 'Behaviour',
+    flagsKey: 'Behaviour buttons:',
     actions: 'Actions',
     codeN: 'Code of option {{n}}',
     labelN: 'Label of option {{n}} ({{lang}})',
@@ -562,6 +563,7 @@ export const designerEn = {
   },
   /** The (i) that unfolds a long explanation (FoldedHelp), for screen readers. */
   moreHelp: 'More information',
+  moreHelpShort: 'Show more',
   comments: {
     title: 'Comments',
     /** The button that opens the item's comments beside the editor; n: its open threads. */

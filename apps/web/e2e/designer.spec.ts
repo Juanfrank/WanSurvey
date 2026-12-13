@@ -95,6 +95,8 @@ test('design a questionnaire with the keyboard, preview it and publish v1 and v2
   await rename(page, 'A_WORK');
   await page.getByLabel('Question wording (es)').fill('¿Trabaja?');
   await expect(page.getByTestId('option-no-label')).toHaveCount(0);
+  // The signs on each option's toggles are named under the table.
+  await expect(page.getByTestId('option-flags-key')).toContainText('Exclusive');
   await expect(page.getByTestId('item-problems')).toHaveCount(0);
   // Left and opened again: options without a label are marked beside their field, with the
   // reason read out, and the item's checks are listed above its fields.

@@ -445,15 +445,13 @@ export function DesignerPage() {
                   onValueChange={(v) => go(v as Top)}
                   className="flex flex-col gap-4"
                 >
-                  {/* One row: Design / Settings, the open one's topics (moved in from below,
-                  the ones that do not fit in "More") and the link to the distribution. */}
-                  <div
-                    className="flex min-w-0 flex-wrap items-center gap-x-2 border-b border-slate-200"
-                    data-testid="designer-tabs-row"
-                  >
+                  {/* Two rows: Design / Settings underlined, and under them the open one's
+                  topics as pills (the ones that do not fit in "More") with the link to the
+                  distribution. Side by side they read as two tabs chosen at once. */}
+                  <div className="flex min-w-0 flex-col gap-2" data-testid="designer-tabs-row">
                     <Tabs.List
                       aria-label={t('designer.top.label')}
-                      className="flex flex-none gap-1 self-end"
+                      className="flex min-w-0 gap-1 border-b border-slate-200"
                     >
                       {TOPS.map((x) => (
                         <Tabs.Trigger
@@ -465,11 +463,7 @@ export function DesignerPage() {
                         </Tabs.Trigger>
                       ))}
                     </Tabs.List>
-                    <span aria-hidden="true" className="h-5 w-px flex-none bg-slate-300" />
-                    {/* No min-w-0: the topics' row asks for room for the open one and "More"
-                    (minFit), and when that is not left beside Design / Settings it wraps to a
-                    line of its own instead of cutting the open topic. */}
-                    <div ref={setSubSlot} className="flex flex-1 py-1" />
+                    <div ref={setSubSlot} className="flex min-w-0" />
                   </div>
                   <Tabs.Content value="design">
                     <Tabs.Root value={tab} onValueChange={setTab} className="flex flex-col gap-4">

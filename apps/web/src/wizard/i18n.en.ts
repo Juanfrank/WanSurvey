@@ -110,13 +110,37 @@ export const wizardEn = {
     nothing: 'There are no changes to save.',
     pending: 'There are changes not saved.',
   },
+  summary: {
+    calling_one:
+      'Confirming keeps: calls from {{from}} to {{to}}, {{count}} attempt per case; with no answer, the next call {{retry}} minutes later.',
+    calling_other:
+      'Confirming keeps: calls from {{from}} to {{to}}, up to {{count}} attempts per case; with no answer, the next call {{retry}} minutes later.',
+    devices_one:
+      'Confirming keeps: location {{gps}}; {{count}} personal field reaches the tablets to find the household.',
+    devices_other:
+      'Confirming keeps: location {{gps}}; {{count}} personal fields reach the tablets to find the household.',
+    gps: { off: 'not recorded', start_end: 'recorded at the start and end of each interview' },
+    paperOnce: 'Confirming keeps: each paper form is keyed once.',
+    paperDouble:
+      'Confirming keeps: each paper form is keyed twice, by different people, and the differences are resolved.',
+    assignment: {
+      assigned: 'Confirming keeps: cases are handed out by a supervisor or by assignment rules.',
+      pool: 'Confirming keeps: interviewers take free cases from an open pool.',
+    },
+    test: 'Confirming records that you tried the questionnaire in the preview of each mode.',
+  },
   basics: {
     title: 'Time zone, languages and modes',
     help: 'They can be changed while the project is a draft. The list of steps follows the modes.',
     timezone: 'Time zone',
     languages: 'Languages',
-    languagesHelp: 'Language codes separated by commas, the main one first (for example: es, en).',
-    languagesInvalid: 'Write language codes such as es or en, separated by commas.',
+    languagesHelp:
+      'The main one comes first: the texts are written in it before they are translated.',
+    languagesInvalid: 'Choose at least one language.',
+    main: 'main',
+    makeMain: 'Make main',
+    removeLanguage: 'Remove {{name}}',
+    addLanguage: '+ Add a language…',
     modes: 'Modes',
     modesRequired: 'Choose at least one mode.',
     saved: 'Saved.',

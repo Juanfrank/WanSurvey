@@ -110,14 +110,36 @@ export const wizardEs: typeof wizardEn = {
     nothing: 'No hay cambios que guardar.',
     pending: 'Hay cambios sin guardar.',
   },
+  summary: {
+    calling_one:
+      'Al confirmar: se llama de {{from}} a {{to}}, con {{count}} intento por caso; sin respuesta, se vuelve a llamar a los {{retry}} minutos.',
+    calling_other:
+      'Al confirmar: se llama de {{from}} a {{to}}, con hasta {{count}} intentos por caso; sin respuesta, se vuelve a llamar a los {{retry}} minutos.',
+    devices_one:
+      'Al confirmar: ubicación {{gps}}; {{count}} dato personal llega a las tabletas para ubicar el hogar.',
+    devices_other:
+      'Al confirmar: ubicación {{gps}}; {{count}} datos personales llegan a las tabletas para ubicar el hogar.',
+    gps: { off: 'no registrada', start_end: 'registrada al inicio y al final de cada entrevista' },
+    paperOnce: 'Al confirmar: cada formulario en papel se digita una vez.',
+    paperDouble:
+      'Al confirmar: cada formulario en papel se digita dos veces, por personas distintas, y se resuelven las diferencias.',
+    assignment: {
+      assigned: 'Al confirmar: los casos los asigna un supervisor o las reglas de asignación.',
+      pool: 'Al confirmar: los entrevistadores toman casos libres de una bolsa abierta.',
+    },
+    test: 'Al confirmar, deja constancia de que probó el cuestionario en la vista previa de cada modo.',
+  },
   basics: {
     title: 'Zona horaria, idiomas y modos',
     help: 'Se pueden cambiar mientras el proyecto es un borrador. La lista de pasos sigue a los modos.',
     timezone: 'Zona horaria',
     languages: 'Idiomas',
-    languagesHelp:
-      'Códigos de idioma separados por comas, el principal primero (por ejemplo: es, en).',
-    languagesInvalid: 'Escriba códigos de idioma como es o en, separados por comas.',
+    languagesHelp: 'El principal va primero: en él se escriben los textos antes de traducirlos.',
+    languagesInvalid: 'Elija al menos un idioma.',
+    main: 'principal',
+    makeMain: 'Hacer principal',
+    removeLanguage: 'Quitar {{name}}',
+    addLanguage: '+ Agregar un idioma…',
     modes: 'Modos',
     modesRequired: 'Elija al menos un modo.',
     saved: 'Guardado.',

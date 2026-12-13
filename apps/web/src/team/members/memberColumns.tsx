@@ -51,15 +51,17 @@ export function memberColumns({
       id: 'roles',
       header: t('team.columns.roles'),
       title: (m) => m.memberships.map(grantText).join('\n') || undefined,
+      clamp: false,
       cell: (m) => {
-        // Two roles in view, one per line; the others behind "+n", named in full.
+        // Two roles in view, each whole (a long project name wraps rather than being cut at a
+        // laptop's width); the others behind "+n", named in full.
         const first = m.memberships.slice(0, 2);
         const rest = m.memberships.slice(2);
         return m.memberships.length ? (
           <ul className={`flex flex-col ${m.status === 'deactivated' ? 'text-slate-500' : ''}`}>
             {first.map((g, i) => (
-              <li key={i} className="flex min-w-0 items-center whitespace-nowrap">
-                <span className="max-w-[12rem] min-w-0 truncate">
+              <li key={i} className="flex min-w-0 items-start">
+                <span className="min-w-0 max-w-[18rem] break-words">
                   <span className="font-medium">{t(`team.roleNames.${g.role}`)}</span>{' '}
                   <span className="text-slate-600">· {scope(g)}</span>
                 </span>
@@ -91,6 +93,7 @@ export function memberColumns({
       header: t('common.status'),
       card: 'status',
       maxWidth: '10rem',
+      clamp: false,
       cell: (m) => (
         <>
           <StatusChip status={statusOf(m)} />

@@ -262,6 +262,23 @@ export function OptionsEditor({
             ))}
           </tbody>
         </table>
+        {flags ? (
+          // What each toggle's sign means, in view (their names are also on each button).
+          <p
+            className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600"
+            data-testid="option-flags-key"
+          >
+            <span>{t('designer.opt.flagsKey')}</span>
+            {FLAGS.map(([f, icon]) => (
+              <span key={f} className="whitespace-nowrap">
+                <span aria-hidden="true" className="font-semibold text-slate-800">
+                  {icon}
+                </span>{' '}
+                {t(`designer.opt.${f}`)}
+              </span>
+            ))}
+          </p>
+        ) : null}
       </div>
       {duplicates.size ? (
         <p className="text-xs text-red-ink-800">

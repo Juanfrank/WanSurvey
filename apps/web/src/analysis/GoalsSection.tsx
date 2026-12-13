@@ -156,7 +156,12 @@ export function GoalsSection({
           </Button>
         ) : null}
       </div>
-      {manage ? null : (
+      {manage ? (
+        // Beside the project's total target (just above in the settings), what these add.
+        <p className="max-w-4xl text-sm text-slate-600" data-testid="goals-lead">
+          {t('analysis.goals.manageLead')}
+        </p>
+      ) : (
         <p className="max-w-4xl text-slate-600">
           {canOpenGoals ? (
             <>

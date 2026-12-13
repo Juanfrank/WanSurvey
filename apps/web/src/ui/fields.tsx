@@ -3,6 +3,8 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
   type InputHTMLAttributes,
   type ReactNode,
@@ -104,6 +106,19 @@ export function FoldedHelp({
   className?: string;
 }) {
   const { t } = useTranslation();
+  // Closed, two lines; when that cuts the text, a visible "more" says the rest opens.
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [children]);
   return (
     <details className={`group text-xs text-slate-600 ${className}`} data-folded-help="">
       <summary className="flex cursor-pointer list-none items-start gap-1.5 rounded hover:text-slate-800 [&::-webkit-details-marker]:hidden">
@@ -114,8 +129,22 @@ export function FoldedHelp({
           i
         </span>
         {/* What the eye reads: one line, all of it once open. */}
-        <span aria-hidden="true" className="line-clamp-1 min-w-0 group-open:line-clamp-none">
-          {children}
+        <span className="flex min-w-0 flex-col items-start">
+          <span
+            ref={textRef}
+            aria-hidden="true"
+            className="line-clamp-2 min-w-0 group-open:line-clamp-none"
+          >
+            {children}
+          </span>
+          {cut ? (
+            <span
+              aria-hidden="true"
+              className="font-medium text-indigo-ink-700 underline group-open:hidden"
+            >
+              {t('designer.moreHelpShort')}
+            </span>
+          ) : null}
         </span>
         <span className="sr-only">{t('designer.moreHelp')}</span>
       </summary>

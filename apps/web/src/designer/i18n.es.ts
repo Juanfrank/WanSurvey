@@ -438,7 +438,8 @@ export const designerEs: typeof designerEn = {
   opt: {
     code: 'Código',
     label: 'Etiqueta',
-    flags: 'Opciones',
+    flags: 'Comportamiento',
+    flagsKey: 'Botones de comportamiento:',
     actions: 'Acciones',
     codeN: 'Código de la opción {{n}}',
     labelN: 'Etiqueta de la opción {{n}} ({{lang}})',
@@ -568,6 +569,7 @@ export const designerEs: typeof designerEn = {
     checkbox: 'Casillas',
   },
   moreHelp: 'Más información',
+  moreHelpShort: 'Ver más',
   comments: {
     title: 'Comentarios',
     open: 'Comentarios ({{count}})',

@@ -3,7 +3,7 @@ import type { analysisEn } from './i18n.en.js';
 export const analysisEs: typeof analysisEn = {
   settings: {
     title: 'Trabajo de campo',
-    target: 'Meta de entrevistas completas de todo el proyecto (en el tablero)',
+    target: 'Total del proyecto: entrevistas completas a lograr (en el tablero)',
     startsOn: 'Inicio del trabajo de campo',
     endsOn: 'Fin del trabajo de campo',
     planHelp:
@@ -118,6 +118,8 @@ export const analysisEs: typeof analysisEn = {
   goals: {
     title: 'Metas',
     list: 'Metas fijadas',
+    manageLead:
+      'Metas parciales, además del total del proyecto: para una persona o el equipo, entre dos fechas o por día, semana o mes.',
     help: 'Encuestas completas a lograr entre dos fechas, una vez para todo el período o cada día, día hábil, semana o mes; para una persona o para todo el equipo. Cuentan las entrevistas completas enviadas (no las rechazadas); el ritmo indica cuántas correspondían a hoy.',
     progressHelp: 'Avance de las metas; se fijan en Ajustes del proyecto → Metas.',
     progressHelpLead: 'Avance de las metas; se fijan en',

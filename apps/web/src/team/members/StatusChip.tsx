@@ -11,7 +11,10 @@ export function StatusChip({ status }: { status: StatusFilter }) {
           ? 'bg-amber-50 text-amber-ink-800'
           : 'bg-slate-100 text-slate-700';
   return (
-    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}>
+    // Wraps in a narrow column rather than being cut ("Esperand…").
+    <span
+      className={`inline-block rounded-xl px-2 py-0.5 text-xs font-semibold leading-tight ${tone}`}
+    >
       {status ? t(`team.status.${status}`) : ''}
     </span>
   );

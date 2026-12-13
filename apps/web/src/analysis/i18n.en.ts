@@ -2,7 +2,7 @@
 export const analysisEn = {
   settings: {
     title: 'Fieldwork',
-    target: 'Target completes for the whole project (on the dashboard)',
+    target: 'Project total: completes to reach (on the dashboard)',
     startsOn: 'Fieldwork starts',
     endsOn: 'Fieldwork ends',
     planHelp:
@@ -117,6 +117,8 @@ export const analysisEn = {
   goals: {
     title: 'Goals',
     list: 'Goals set',
+    manageLead:
+      'Partial goals, besides the project total: for one person or the team, between two dates or per day, week or month.',
     help: 'Completes to reach between two dates, once for the period or each day, business day, week or month; for one person or the whole team. Complete interviews submitted count (rejected ones do not); the pace says how many were due by today.',
     progressHelp: 'Progress of the goals; they are set in Project settings → Goals.',
     progressHelpLead: 'Progress of the goals; they are set in',

@@ -402,6 +402,9 @@ export function ProjectSetupPage() {
               </p>
             )}
             <div className="flex flex-col gap-2">
+              {status?.state === 'todo' && can[current] && has(CONFIRMABLE_STEPS, current) ? (
+                <ConfirmSummary step={current} project={p} />
+              ) : null}
               <p role="status" aria-live="polite" className="text-sm empty:hidden">
                 {note}
               </p>
@@ -428,7 +431,12 @@ export function ProjectSetupPage() {
                     busy={act.isPending}
                     onAct={(what, undo) => {
                       setNote(null);
-                      act.mutate({ step: current, what, undo });
+                      // Changes not saved yet are saved first: a confirmation is of what is kept.
+                      if (what === 'confirm' && !undo && dirty)
+                        void saveAll().then(
+                          (ok) => ok && act.mutate({ step: current, what, undo }),
+                        );
+                      else act.mutate({ step: current, what, undo });
                     }}
                   />
                 ) : null}
@@ -567,6 +575,47 @@ function MissingList({ items, onJump }: { items: string[]; onJump(key: string): 
       </ul>
     </div>
   );
+}
+
+/**
+ * What "Confirm" keeps, in one sentence from the saved settings: these steps have defaults, so
+ * confirming without looking would otherwise accept values never seen.
+ */
+function ConfirmSummary({ step, project }: { step: SetupStep; project: Project }) {
+  const { t } = useTranslation();
+  const s = project.settings;
+  const text = (() => {
+    switch (step) {
+      case 'calling':
+        return t('wizard.summary.calling', {
+          from: s.cati.callingHours.from,
+          to: s.cati.callingHours.to,
+          count: s.cati.maxAttempts,
+          retry: s.cati.retryMinutes.no_answer,
+        });
+      case 'devices':
+        return t('wizard.summary.devices', {
+          gps: t(`wizard.summary.gps.${s.capi.gps}`),
+          count: s.capi.fieldworkFields.length + (s.capi.fieldworkAddress ? 1 : 0),
+        });
+      case 'paper':
+        return t(s.papi.doubleEntry ? 'wizard.summary.paperDouble' : 'wizard.summary.paperOnce');
+      case 'assignment':
+        return t(`wizard.summary.assignment.${s.assignmentMode}`);
+      case 'test':
+        return t('wizard.summary.test');
+      default:
+        return null;
+    }
+  })();
+  return text ? (
+    <p
+      className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-ink-950"
+      data-testid="setup-confirm-summary"
+    >
+      {text}
+    </p>
+  ) : null;
 }
 
 /** Confirm, skip, or undo either, where the contract allows it for the step. */
@@ -830,19 +879,16 @@ function Basics({ project }: { project: Project }) {
   const id = useId();
   const draft = project.status === 'draft';
   const [timezone, setTimezone] = useState(project.timezone ?? 'UTC');
-  const [languages, setLanguages] = useState(project.languages.join(', '));
+  const [codes, setCodes] = useState<string[]>(project.languages);
   const [modes, setModes] = useState<Mode[]>(
     MODES.filter((m) => !project.modesEnabled.length || project.modesEnabled.includes(m)),
   );
   const [message, setMessage] = useNote();
   const [error, setError] = useNote();
-  const codes = languages
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const codesOk =
-    codes.length > 0 && codes.every((c) => /^[a-zA-Z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c));
+  const codesOk = codes.length > 0;
   const zones = useZones();
+  // Every zone to pick from, the saved one first if the browser does not know it.
+  const zoneList = zones.includes(timezone) ? zones : [timezone, ...zones];
   const savedModes = MODES.filter(
     (m) => !project.modesEnabled.length || project.modesEnabled.includes(m),
   );
@@ -903,7 +949,7 @@ function Basics({ project }: { project: Project }) {
     },
     discard: () => {
       setTimezone(project.timezone ?? 'UTC');
-      setLanguages(project.languages.join(', '));
+      setCodes(project.languages);
       setModes(savedModes);
       setError(null);
     },
@@ -944,35 +990,22 @@ function Basics({ project }: { project: Project }) {
           <p className="text-slate-600">{t('wizard.basics.help')}</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
+          {/* Picked from the list (typing in it jumps to the zone), never typed in full. */}
           <label className="flex min-w-0 flex-col gap-1">
             <span className="font-medium text-slate-700">{t('wizard.basics.timezone')}</span>
-            <input
-              className={controlCls}
+            <select
+              className={`${controlCls} py-2`}
               value={timezone}
-              list={`${id}-zones`}
-              required
               onChange={(e) => setTimezone(e.target.value)}
-            />
-            <datalist id={`${id}-zones`}>
-              {zones.map((z) => (
-                <option key={z} value={z} />
+            >
+              {zoneList.map((z) => (
+                <option key={z} value={z}>
+                  {z.replace(/_/g, ' ')}
+                </option>
               ))}
-            </datalist>
+            </select>
           </label>
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className="font-medium text-slate-700">{t('wizard.basics.languages')}</span>
-            <input
-              className={controlCls}
-              value={languages}
-              required
-              aria-describedby={`${id}-languages-help`}
-              aria-invalid={!codesOk || undefined}
-              onChange={(e) => setLanguages(e.target.value)}
-            />
-            <span id={`${id}-languages-help`} className="text-slate-600">
-              {t('wizard.basics.languagesHelp')}
-            </span>
-          </label>
+          <LanguagePicker id={id} codes={codes} onChange={setCodes} invalid={!codesOk} />
         </div>
         <fieldset className="flex flex-wrap gap-2">
           <legend className="mb-1 font-medium text-slate-700">{t('wizard.basics.modes')}</legend>
@@ -1013,6 +1046,100 @@ function Basics({ project }: { project: Project }) {
 }
 
 /** The IANA zones the browser knows, for the time zone's suggestions. */
+/** Languages offered by name; the project may keep others it already has. */
+const COMMON_LANGUAGES = ['es', 'en', 'pt', 'fr', 'qu', 'ay', 'gn', 'it', 'de', 'zh', 'ar', 'ht'];
+
+/** The project's languages by name, the main one first: add from a list, remove, or make main. */
+function LanguagePicker({
+  id,
+  codes,
+  onChange,
+  invalid,
+}: {
+  id: string;
+  codes: string[];
+  onChange(codes: string[]): void;
+  invalid: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const name = useMemo(() => {
+    const names = new Intl.DisplayNames([i18n.language], { type: 'language' });
+    return (code: string) => {
+      try {
+        return names.of(code) ?? code;
+      } catch {
+        return code;
+      }
+    };
+  }, [i18n.language]);
+  const left = COMMON_LANGUAGES.filter((c) => !codes.includes(c));
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span id={`${id}-languages`} className="font-medium text-slate-700">
+        {t('wizard.basics.languages')}
+      </span>
+      <ul
+        className="flex flex-wrap gap-2"
+        aria-labelledby={`${id}-languages`}
+        data-testid="setup-languages"
+      >
+        {codes.map((c, i) => (
+          <li
+            key={c}
+            className="flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 bg-white py-1 pl-3 pr-1"
+          >
+            <span>
+              {name(c)} <span className="font-mono text-xs text-slate-500">{c}</span>
+            </span>
+            {i === 0 ? (
+              <span className="rounded bg-indigo-50 px-1.5 text-xs text-indigo-ink-800">
+                {t('wizard.basics.main')}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="min-h-9 rounded px-2 text-xs text-indigo-ink-700 underline hover:no-underline"
+                onClick={() => onChange([c, ...codes.filter((x) => x !== c)])}
+              >
+                {t('wizard.basics.makeMain')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="flex size-9 items-center justify-center rounded text-slate-600 hover:bg-slate-100"
+              aria-label={t('wizard.basics.removeLanguage', { name: name(c) })}
+              title={t('wizard.basics.removeLanguage', { name: name(c) })}
+              onClick={() => onChange(codes.filter((x) => x !== c))}
+            >
+              <span aria-hidden>✕</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {left.length ? (
+        <select
+          className={`${controlCls} py-2`}
+          aria-label={t('wizard.basics.addLanguage')}
+          aria-describedby={`${id}-languages-help`}
+          aria-invalid={invalid || undefined}
+          value=""
+          onChange={(e) => e.target.value && onChange([...codes, e.target.value])}
+        >
+          <option value="">{t('wizard.basics.addLanguage')}</option>
+          {left.map((c) => (
+            <option key={c} value={c}>
+              {name(c)} ({c})
+            </option>
+          ))}
+        </select>
+      ) : null}
+      <span id={`${id}-languages-help`} className="text-slate-600">
+        {t('wizard.basics.languagesHelp')}
+      </span>
+    </div>
+  );
+}
+
 function useZones(): string[] {
   const [zones] = useState(() => {
     try {

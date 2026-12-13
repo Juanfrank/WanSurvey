@@ -67,6 +67,8 @@ export interface DataColumn<T> {
   title?: (row: T) => string | undefined;
   /** A width the cell wraps at (e.g. '16rem'), up to two lines and then «…». */
   maxWidth?: string;
+  /** false: the cell shows whole, however many lines (a short list that must not be cut). */
+  clamp?: false;
   /**
    * Its place in a card: 'title' (default: the sticky column, else the first), 'status' (beside
    * the title) or 'hidden' (not on the card). Other columns of priority 1–2 give the pairs.
@@ -158,7 +160,7 @@ function Clamp<T>({ col, row }: { col: DataColumn<T>; row: T }) {
   const value = col.cell(row);
   return (
     <div
-      className="line-clamp-2 break-words"
+      className={col.clamp === false ? 'break-words' : 'line-clamp-2 break-words'}
       style={col.maxWidth ? { maxWidth: col.maxWidth } : undefined}
       title={titleOf(col, row, value)}
     >

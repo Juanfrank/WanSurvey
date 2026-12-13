@@ -88,6 +88,13 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await expect(
     page.getByTestId('setup-basics').getByRole('checkbox', { name: 'Phone', exact: true }),
   ).toBeChecked();
+  // Languages by name, picked from a list: add English, then take it away again.
+  const languages = page.getByTestId('setup-languages');
+  await expect(languages).toContainText('es');
+  await page.getByRole('combobox', { name: '+ Add a language…' }).selectOption('en');
+  await expect(languages.getByRole('listitem')).toHaveCount(2);
+  await languages.getByRole('button', { name: /^Remove / }).last().click();
+  await expect(languages.getByRole('listitem')).toHaveCount(1);
   await page.getByLabel('Fieldwork starts').fill('2027-01-11');
   await page.getByLabel('Fieldwork ends').fill('2027-02-26');
   await page.getByRole('button', { name: 'Save settings' }).click();
@@ -201,6 +208,10 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await actions(page).getByRole('button', { name: 'Continue' }).click();
   await expect(heading(page, 'Calling rules')).toBeFocused();
   await expect(page.getByTestId('cati-settings')).toBeVisible();
+  // What "Confirm" keeps is said first: these steps have defaults.
+  await expect(page.getByTestId('setup-confirm-summary')).toContainText(
+    'Confirming keeps: calls from 09:00 to 21:00',
+  );
   await actions(page).getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(page.getByText('“Calling rules” is confirmed.')).toBeVisible();
   await expect(step(page, 'Calling rules')).toHaveAttribute('data-state', 'done');
