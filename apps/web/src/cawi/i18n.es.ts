@@ -76,6 +76,11 @@ export const cawiEs: typeof cawiEn = {
     makeShort: 'Generar los enlaces',
     made_one: 'Se generó {{count}} enlace personal.',
     made_other: 'Se generaron {{count}} enlaces personales.',
+    sentBy: {
+      email:
+        'Son los enlaces que se enviaron por correo. Uno revocado ya no abre la encuesta ni recibe recordatorios (ni se envía, si aún no salió); prorrogar su vencimiento le da más plazo a esa persona.',
+      sms: 'Son los enlaces que se enviaron por SMS. Uno revocado ya no abre la encuesta ni recibe recordatorios (ni se envía, si aún no salió); prorrogar su vencimiento le da más plazo a esa persona.',
+    },
     show: 'Enlaces',
     help: 'Cada enlace abre la encuesta solo para su caso. Los parámetros que agregue aquí van en todos los enlaces.',
     params: 'Otros parámetros para todos los enlaces (avanzado, opcional)',

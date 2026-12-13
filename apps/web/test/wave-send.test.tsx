@@ -18,7 +18,7 @@ const wave = {
   linksExpireAt: null,
 };
 
-function mockFetch() {
+function mockFetch(theWave: Record<string, unknown> = wave) {
   const calls: { path: string; method: string }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -27,7 +27,7 @@ function mockFetch() {
       const path = url.replace('/api/v1', '');
       calls.push({ path, method });
       let body: unknown = [];
-      if (path === '/projects/p/waves') body = [wave];
+      if (path === '/projects/p/waves') body = [theWave];
       else if (path === '/projects/p/questionnaires')
         body = [{ id: 'q1', name: 'Q', publishedVersions: 1 }];
       else if (path === '/projects/p/waves/w1/preview')
@@ -39,6 +39,17 @@ function mockFetch() {
         };
       else if (path === '/projects/p/waves/w1/send')
         body = { queued: 38, skipped: { noEmail: 1, optedOut: 2, suppressed: 0 } };
+      else if (path.startsWith('/projects/p/waves/w1/links'))
+        body = [
+          {
+            id: 'l1',
+            externalId: 'HH1',
+            url: 'https://x/s/abcdefghijklmnop',
+            status: 'notStarted',
+            expiresAt: null,
+            revokedAt: null,
+          },
+        ];
       else if (path.startsWith('/projects/p/open-link')) body = null;
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -85,5 +96,22 @@ describe('sending an e-mail outreach', () => {
     expect((await screen.findByTestId('waves-message')).textContent).toMatch(
       /38 invitations queued/,
     );
+  });
+});
+
+describe('the links of an e-mail outreach', () => {
+  it('lists them once sent, to revoke one or give it more time', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch({ ...wave, status: 'sent' });
+    renderTab();
+    await user.click(await screen.findByRole('button', { name: 'Links' }));
+    expect((await screen.findByTestId('links-sent')).textContent).toMatch(
+      /links sent by e-mail\. A revoked one no longer opens the survey/,
+    );
+    await screen.findAllByText('HH1');
+    expect(calls.some((c) => c.path.startsWith('/projects/p/waves/w1/links'))).toBe(true);
+    await user.click(screen.getAllByRole('button', { name: 'Actions for the link of HH1' })[0]!);
+    expect(screen.getByRole('menuitem', { name: 'Revoke the link of HH1' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Change the expiry date…' })).toBeTruthy();
   });
 });
