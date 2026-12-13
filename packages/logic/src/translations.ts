@@ -24,6 +24,16 @@ export interface TextEntry {
   texts: LocalizedText;
   /** Where the text lives in the questionnaire JSON. */
   path: (string | number)[];
+  /** The item the text belongs to; none for the questionnaire's own texts. */
+  itemId?: string;
+  /**
+   * Where the text is, as the analyzer's diagnostics name it: `text`, `title`,
+   * `options[2].label`, `validations.<rule id>.message`, `variants.CATI.text`,
+   * `answerSets.<name>[0].label`, `scripts.<id>`.
+   */
+  field: string;
+  /** A text the questionnaire may leave out (a unit, a mode's wording): empty in all is fine. */
+  optional?: boolean;
 }
 
 type Path = (string | number)[];
@@ -37,68 +47,101 @@ export function extractTexts(q: Questionnaire): TextEntry[] {
     scripts?: Questionnaire['scripts'];
   } = q;
   const out: TextEntry[] = [];
-  const add = (key: string, context: string, texts: LocalizedText | undefined, path: Path) => {
-    if (texts) out.push({ key, context, texts: { ...texts }, path });
+  const add = (
+    key: string,
+    context: string,
+    texts: LocalizedText | undefined,
+    path: Path,
+    where: { field: string; itemId?: string; optional?: boolean },
+  ) => {
+    if (texts) out.push({ key, context, texts: { ...texts }, path, ...where });
   };
-  add('title', 'Questionnaire title', q.title, ['title']);
+  add('title', 'Questionnaire title', q.title, ['title'], { field: 'title' });
 
   const item = (it: ContainerItem | Section, path: Path) => {
     const kind = 'kind' in it ? it.kind : 'section';
     const name = 'name' in it && it.name && it.name !== it.id ? ` (${it.name})` : '';
     const what = `${kind.charAt(0).toUpperCase()}${kind.slice(1)} ${it.id}${name}`;
-    if ('title' in it) add(`${it.id}.title`, `${what}: title`, it.title, [...path, 'title']);
-    if ('text' in it) add(`${it.id}.text`, `${what}: wording`, it.text, [...path, 'text']);
+    const at = (field: string, optional?: boolean) => ({
+      field,
+      itemId: it.id,
+      ...(optional ? { optional } : {}),
+    });
+    if ('title' in it)
+      add(`${it.id}.title`, `${what}: title`, it.title, [...path, 'title'], at('title'));
+    if ('text' in it)
+      add(`${it.id}.text`, `${what}: wording`, it.text, [...path, 'text'], at('text'));
     if ('kind' in it && it.kind === 'question') {
-      add(`${it.id}.unit`, `${what}: unit`, it.unit, [...path, 'unit']);
+      add(`${it.id}.unit`, `${what}: unit`, it.unit, [...path, 'unit'], at('unit', true));
       if (it.scale) {
-        add(`${it.id}.minLabel`, `${what}: label of the lowest value`, it.scale.minLabel, [
-          ...path,
-          'scale',
-          'minLabel',
-        ]);
-        add(`${it.id}.maxLabel`, `${what}: label of the highest value`, it.scale.maxLabel, [
-          ...path,
-          'scale',
-          'maxLabel',
-        ]);
+        add(
+          `${it.id}.minLabel`,
+          `${what}: label of the lowest value`,
+          it.scale.minLabel,
+          [...path, 'scale', 'minLabel'],
+          at('scale.minLabel', true),
+        );
+        add(
+          `${it.id}.maxLabel`,
+          `${what}: label of the highest value`,
+          it.scale.maxLabel,
+          [...path, 'scale', 'maxLabel'],
+          at('scale.maxLabel', true),
+        );
       }
       it.options?.forEach((o, i) =>
-        add(`${it.id}.option.${o.code}`, `${what}: option ${o.code}`, o.label, [
-          ...path,
-          'options',
-          i,
-          'label',
-        ]),
+        add(
+          `${it.id}.option.${o.code}`,
+          `${what}: option ${o.code}`,
+          o.label,
+          [...path, 'options', i, 'label'],
+          at(`options[${i}].label`),
+        ),
       );
       it.rows?.forEach((r, i) =>
-        add(`${it.id}.row.${r.code}`, `${what}: grid row ${r.code}`, r.label, [
-          ...path,
-          'rows',
-          i,
-          'label',
-        ]),
+        add(
+          `${it.id}.row.${r.code}`,
+          `${what}: grid row ${r.code}`,
+          r.label,
+          [...path, 'rows', i, 'label'],
+          at(`rows[${i}].label`),
+        ),
       );
       it.validations?.forEach((v, i) =>
-        add(`${it.id}.check.${v.id}`, `${what}: message of check ${v.id}`, v.message, [
-          ...path,
-          'validations',
-          i,
-          'message',
-        ]),
+        add(
+          `${it.id}.check.${v.id}`,
+          `${what}: message of check ${v.id}`,
+          v.message,
+          [...path, 'validations', i, 'message'],
+          at(`validations.${v.id}.message`),
+        ),
       );
     }
     if ('variants' in it && it.variants)
       for (const [mode, v] of Object.entries<ModeVariant | undefined>(it.variants)) {
         if (!v) continue;
         const vp = [...path, 'variants', mode];
-        add(`${it.id}.${mode}.text`, `${what}: ${mode} wording`, v.text, [...vp, 'text']);
+        add(
+          `${it.id}.${mode}.text`,
+          `${what}: ${mode} wording`,
+          v.text,
+          [...vp, 'text'],
+          at(`variants.${mode}.text`, true),
+        );
         add(
           `${it.id}.${mode}.instruction`,
           `${what}: ${mode} interviewer instruction`,
           v.interviewerInstruction,
           [...vp, 'interviewerInstruction'],
+          at(`variants.${mode}.interviewerInstruction`, true),
         );
-        add(`${it.id}.${mode}.help`, `${what}: ${mode} help`, v.helpText, [...vp, 'helpText']);
+        add(
+          `${it.id}.${mode}.help`,
+          `${what}: ${mode} help`,
+          v.helpText,
+          [...vp, 'helpText'],
+          at(`variants.${mode}.helpText`, true),
+        );
       }
     if ('items' in it && Array.isArray(it.items))
       it.items.forEach((child, i) => item(child, [...path, 'items', i]));
@@ -107,22 +150,26 @@ export function extractTexts(q: Questionnaire): TextEntry[] {
 
   for (const [name, options] of Object.entries(stored.answerSets ?? {}))
     options.forEach((o, i) =>
-      add(`answerSet.${name}.${o.code}`, `Answer set ${name}: option ${o.code}`, o.label, [
-        'answerSets',
-        name,
-        i,
-        'label',
-      ]),
+      add(
+        `answerSet.${name}.${o.code}`,
+        `Answer set ${name}: option ${o.code}`,
+        o.label,
+        ['answerSets', name, i, 'label'],
+        { field: `answerSets.${name}[${i}].label` },
+      ),
     );
   for (const kind of ['DK', 'RF', 'NA'] as const)
-    add(`special.${kind}`, `Special code ${kind}`, stored.settings?.specialCodes?.[kind]?.label, [
-      'settings',
-      'specialCodes',
-      kind,
-      'label',
-    ]);
+    add(
+      `special.${kind}`,
+      `Special code ${kind}`,
+      stored.settings?.specialCodes?.[kind]?.label,
+      ['settings', 'specialCodes', kind, 'label'],
+      { field: `settings.specialCodes.${kind}.label`, optional: true },
+    );
   (stored.scripts ?? []).forEach((s, i) =>
-    add(`script.${s.id}`, `Interviewer script ${s.id}`, s.body, ['scripts', i, 'body']),
+    add(`script.${s.id}`, `Interviewer script ${s.id}`, s.body, ['scripts', i, 'body'], {
+      field: `scripts.${s.id}`,
+    }),
   );
   return out;
 }

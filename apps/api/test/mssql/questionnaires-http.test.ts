@@ -120,13 +120,24 @@ describe.skipIf(!configured)('SQL Server: questionnaires over HTTP', () => {
     const blank = await post(pm, base, { modes: ALL_MODES, name: 'Blank one' });
     expect(blank.status).toBe(201);
     expect(blank.body.draft.sections).toHaveLength(1);
-    // New questionnaires are in Spanish; other languages are added later.
+    // A new questionnaire is in the project's languages (Spanish alone here).
     expect(blank.body.draft).toMatchObject({
       title: { es: 'Blank one' },
       defaultLanguage: 'es',
       languages: ['es'],
     });
     expect(blank.body.draftRevision).toBe(1);
+    // In a project in English and Spanish, it is in both, the project's main one first; the
+    // title waits for its translation.
+    await sql`UPDATE projects SET languages = '["en","es"]' WHERE id = ${project}`.execute(t.owner);
+    const both = await post(pm, base, { modes: ALL_MODES, name: 'Both' });
+    await sql`UPDATE projects SET languages = '["es"]' WHERE id = ${project}`.execute(t.owner);
+    expect(both.body.draft).toMatchObject({
+      title: { en: 'Both' },
+      defaultLanguage: 'en',
+      languages: ['en', 'es'],
+      sections: [{ title: { en: 'Section A', es: 'Sección A' } }],
+    });
 
     const sample = await post(pm, base, {
       modes: ALL_MODES,

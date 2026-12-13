@@ -665,6 +665,7 @@ export function DesignerPage() {
                   setMessage={setMessage}
                   setNotice={setNotice}
                   setTab={setTab}
+                  onGoSettings={() => go('settings', 'general')}
                 />
               </div>
             </FoldHintsContext.Provider>

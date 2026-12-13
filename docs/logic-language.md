@@ -123,6 +123,8 @@ Publishing is blocked by any of these errors:
 - Missing or malformed pipes, including pipes in shared answer set labels and unknown filter arguments
 - Duplicate ids or variables, or reserved names (keywords in any case, `mode`, `index`, `code`, `i`, `today`, `roster` and the context names `case`, `interviewer`, `project`, `respondent`)
 - Duplicate codes, or codes that clash with the special codes
+- Comparing with a code that is not in the answer set (`A == 7`)
 - Unknown answer sets, empty option lists and invalid ranges or patterns
+- A text empty in the main language, or not translated into another of the questionnaire's languages: any text shown, the questionnaire's title, options, grid rows, checks' messages, answer sets and scripts included (a unit or a mode's own wording only once it has one)
 
-These only produce warnings: comparing against a code that is not in the answer set, missing translations, an item hidden in every mode, and a computed type that differs from the declared one.
+These only produce warnings: an item hidden in every mode, and a computed type that differs from the declared one.

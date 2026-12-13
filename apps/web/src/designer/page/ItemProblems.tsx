@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { type DraftApi } from '../useDraft.js';
 import { localiseDiagnostic } from '../../i18n-messages.js';
-import { rulePlace } from '../rulePlace.js';
+import { rulePlace, textPlace } from '../rulePlace.js';
 
 /**
  * The checks' errors and warnings for the selected item, above its fields, so a warning such as a
@@ -33,6 +33,8 @@ export function ItemProblems({
       <ul className="flex flex-col gap-0.5">
         {diagnostics.map((x, i) => {
           const place = rulePlace(t, x.field, node);
+          // A text's problem says which text ("Missing translation: en (in option 2)").
+          const text = place ? null : textPlace(t, x.field);
           return (
             <li
               key={i}
@@ -43,6 +45,7 @@ export function ItemProblems({
                 {t(x.severity === 'error' ? 'designer.problemError' : 'designer.problemWarning')}
               </span>
               {localiseDiagnostic(t, x)}
+              {text ? ` ${t('designer.rule.in', { place: text })}` : null}
               {place ? (
                 <>
                   {' '}

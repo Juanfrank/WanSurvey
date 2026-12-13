@@ -13,6 +13,7 @@ import { controlCls } from '../ui/fields.js';
 import type { PublishCheckResult } from './hooks.js';
 import type { Draft } from './tree.js';
 import { variablesOf } from './vars.js';
+import { rulePlace, textPlace } from './rulePlace.js';
 import { localiseCheck, localiseDiagnostic, localiseMapping } from '../i18n-messages.js';
 
 /**
@@ -26,6 +27,7 @@ export function PublishDialog({
   flush,
   onClose,
   onPublished,
+  onGoTo,
 }: {
   projectId: string;
   qid: string;
@@ -33,6 +35,11 @@ export function PublishDialog({
   flush(): Promise<number | null>;
   onClose(): void;
   onPublished(version: number): void;
+  /**
+   * Closes the dialog on the item a problem is in, or on the questionnaire's settings for a
+   * problem of the questionnaire itself (its title).
+   */
+  onGoTo?(itemId: string | null): void;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -196,16 +203,38 @@ export function PublishDialog({
               ) : null}
             </ul>
 
-            {[
-              ...check.schemaIssues.map((i) => `${i.path}: ${i.message}`),
-              ...errors.map((d) => localiseDiagnostic(t, d)),
-            ]
-              .slice(0, 8)
-              .map((m, i) => (
-                <p key={i} className="-mt-3 pl-6 text-red-ink-800">
-                  {m}
+            {check.schemaIssues.slice(0, 8).map((i, n) => (
+              <p key={`s${n}`} className="-mt-3 pl-6 text-red-ink-800">
+                {`${i.path}: ${i.message}`}
+              </p>
+            ))}
+            {errors.slice(0, Math.max(0, 8 - check.schemaIssues.length)).map((d, n) => {
+              // Where the problem is, with the way there: "Go to A1 · Missing translation: en
+              // (in option 2)". A problem of the questionnaire itself leads to its settings.
+              const place = rulePlace(t, d.field) ?? textPlace(t, d.field, !!d.itemId);
+              const onItem = !!d.itemId || d.field === 'title';
+              return (
+                <p key={`d${n}`} className="-mt-3 pl-6 text-red-ink-800">
+                  {onGoTo && onItem ? (
+                    <>
+                      <button
+                        type="button"
+                        className="touch-link font-medium text-indigo-ink-700 underline"
+                        onClick={() => onGoTo(d.itemId ?? null)}
+                      >
+                        {d.itemId
+                          ? t('designer.goTo', { id: d.itemId })
+                          : t('designer.publish.goToSettings')}
+                      </button>{' '}
+                    </>
+                  ) : d.itemId ? (
+                    <span className="font-mono">{d.itemId} </span>
+                  ) : null}
+                  {localiseDiagnostic(t, d)}
+                  {place ? ` ${t('designer.rule.in', { place })}` : null}
                 </p>
-              ))}
+              );
+            })}
 
             {failing.map((s) => (
               <div key={s.id} className="-mt-3 pl-6">
