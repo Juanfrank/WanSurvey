@@ -35,7 +35,10 @@ export const designerEn = {
     open: 'New project',
     title: 'New project',
     code: 'Code',
-    codeHelp: 'Short and unique in the organisation: letters, digits, - and _ (e.g. HH2026).',
+    codeHelp:
+      'Proposed from the name; you can change it. Short and unique in the organisation: letters, digits, - and _.',
+    movedOn: 'The proposed code was already used in the organisation; {{code}} is proposed now.',
+    useSuggestion: 'Use the proposed one: {{code}}',
     modes: 'Modes it will use',
     modesHelp:
       'Each mode adds its own steps to the setup (legal basis, calling rules, devices, paper): tick only the ones you will use.',

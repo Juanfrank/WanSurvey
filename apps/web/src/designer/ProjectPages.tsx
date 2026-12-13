@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { SAMPLES } from '@wansurvey/fixtures';
 import { MODES, type Mode, must } from '@wansurvey/schema';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectLogo } from '../routes/ProjectLogo.js';
 import { OverflowTabList } from '../routes/tabs.js';
@@ -31,6 +31,7 @@ import { CodingTab, ReviewTab, useCanCode, useCodingPending } from '../review/Re
 import { DashboardTab } from '../analysis/DashboardTab.js';
 import { RetentionNotice } from '../analysis/RetentionNotice.js';
 import { GoalsSection } from '../analysis/GoalsSection.js';
+import { suggestCode } from './projectCode.js';
 import { CawiTab } from '../cawi/CawiTab.js';
 import { ExportsTab } from '../analysis/ExportsTab.js';
 import { MetricsTab } from '../analysis/MetricsTab.js';
@@ -114,24 +115,16 @@ export function ProjectsPage() {
 }
 
 /** A code from the name: capitals and digits, as in HH2026 (the person can change it). */
-const codeFrom = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((w) => (/^\d+$/.test(w) ? w : w.charAt(0).toUpperCase()))
-    .join('')
-    .slice(0, 32);
-
 /** A new project: name, code, the modes it uses and its time zone; its setup opens at once. */
 function NewProjectForm({ onCancel }: { onCancel: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [codeTouched, setCodeTouched] = useState(false);
+  // Typed by the user; until then the field shows the code proposed from the name.
+  const [typed, setTyped] = useState<string | null>(null);
+  // Codes the server said are taken (a project this user does not see, or made meanwhile).
+  const [refused, setRefused] = useState<string[]>([]);
   // Errors show once a field is left or the form is sent, never while it is first typed.
   const [codeLeft, setCodeLeft] = useState(false);
   const [tried, setTried] = useState(false);
@@ -147,6 +140,20 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
       api<{ settings: { defaultLanguage?: string; defaultTimezone?: string } }>('/tenant'),
     enabled: !!me.data,
   });
+  // The organisation's codes in view, so the proposal is not one already used.
+  const known = useQuery({
+    queryKey: ['projects', me.data?.tenantId],
+    queryFn: () => api<Project[]>('/projects'),
+    enabled: !!me.data,
+  });
+  const taken = useMemo(
+    () =>
+      new Set([...(known.data ?? []).map((p) => p.code), ...refused].map((c) => c.toLowerCase())),
+    [known.data, refused],
+  );
+  const suggestion = suggestCode(name, taken);
+  const code = typed ?? suggestion;
+  const isTaken = taken.has(code.toLowerCase());
   // Until they arrive (if they can: without the user, the browser's zone is all there is).
   const waiting = tenant.isPending && !me.isError;
   const defaults = tenant.data?.settings;
@@ -159,6 +166,14 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
         method: 'POST',
         body: { name, code, modesEnabled: modes, timezone: zone, languages: [language] },
       }),
+    onError: (e) => {
+      // Taken by a project not in view: said at the field, and the proposal moves on.
+      if (e instanceof ApiError && e.status === 409) {
+        setRefused((cur) => [...cur, code]);
+        setCodeLeft(true);
+        document.getElementById('new-project-code')?.focus();
+      }
+    },
     onSuccess: async (p) => {
       await qc.invalidateQueries({ queryKey: ['projects'] });
       // The setup wizard takes the new project from here to fieldwork (ADR 0003).
@@ -168,13 +183,15 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
   const codeOk = /^[A-Za-z0-9_-]{1,32}$/.test(code);
   const nameError = tried && !name.trim() ? t('designer.newProject.nameRequired') : '';
   const codeError =
-    (tried || codeLeft) && !codeOk
-      ? code.trim()
-        ? t('designer.newProject.codeInvalid')
-        : tried
-          ? t('designer.newProject.codeRequired')
-          : ''
-      : '';
+    (tried || codeLeft) && isTaken
+      ? t('designer.newProject.duplicate')
+      : (tried || codeLeft) && !codeOk
+        ? code.trim()
+          ? t('designer.newProject.codeInvalid')
+          : tried
+            ? t('designer.newProject.codeRequired')
+            : ''
+        : '';
   const modesError = tried && !modes.length ? t('designer.newProject.modesRequired') : '';
   const formId = 'new-project-form';
   return (
@@ -200,7 +217,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && codeOk && modes.length) {
+          if (name.trim() && codeOk && !isTaken && modes.length) {
             if (!create.isPending) create.mutate();
             return;
           }
@@ -208,7 +225,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
           setTried(true);
           const first = !name.trim()
             ? 'new-project-name'
-            : !codeOk
+            : !codeOk || isTaken
               ? 'new-project-code'
               : 'new-project-modes';
           document.getElementById(first)?.focus();
@@ -225,10 +242,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
               autoFocus
               aria-invalid={nameError ? true : undefined}
               aria-describedby={nameError ? 'new-project-name-error' : undefined}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (!codeTouched) setCode(codeFrom(e.target.value));
-              }}
+              onChange={(e) => setName(e.target.value)}
             />
             <FieldError id="new-project-name-error">{nameError}</FieldError>
           </div>
@@ -244,12 +258,28 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
                 codeError ? 'new-project-code-error new-project-code-help' : 'new-project-code-help'
               }
               onBlur={() => setCodeLeft(true)}
-              onChange={(e) => {
-                setCode(e.target.value);
-                setCodeTouched(true);
-              }}
+              onChange={(e) => setTyped(e.target.value)}
             />
             <FieldError id="new-project-code-error">{codeError}</FieldError>
+            {typed === null && refused.length && !isTaken ? (
+              <p role="status" className="text-sm text-slate-600">
+                {t('designer.newProject.movedOn', { code })}
+              </p>
+            ) : null}
+            {/* Changed by hand: the proposal stays one click away. */}
+            {typed !== null && suggestion && typed !== suggestion ? (
+              <button
+                type="button"
+                className="self-start text-sm font-medium text-indigo-ink-700 underline hover:no-underline pointer-coarse:min-h-11"
+                data-testid="new-project-code-suggestion"
+                onClick={() => {
+                  setTyped(null);
+                  document.getElementById('new-project-code')?.focus();
+                }}
+              >
+                {t('designer.newProject.useSuggestion', { code: suggestion })}
+              </button>
+            ) : null}
           </div>
         </div>
         <p id="new-project-code-help" className="-mt-2 text-sm text-slate-600">
@@ -289,7 +319,7 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
         {!waiting && (
           <p className="text-sm text-slate-600">{t('designer.newProject.zone', { zone })}</p>
         )}
-        {create.isError && (
+        {create.isError && !(create.error instanceof ApiError && create.error.status === 409) && (
           <ErrorText>
             {create.error instanceof ApiError && create.error.status === 409
               ? t('designer.newProject.duplicate')

@@ -32,7 +32,10 @@ export const designerEs: typeof designerEn = {
     open: 'Nuevo proyecto',
     title: 'Nuevo proyecto',
     code: 'Código',
-    codeHelp: 'Corto y único en la organización: letras, números, - y _ (p. ej., HH2026).',
+    codeHelp:
+      'Se propone a partir del nombre; puede cambiarlo. Corto y único en la organización: letras, números, - y _.',
+    movedOn: 'El código propuesto ya existía en la organización; ahora se propone {{code}}.',
+    useSuggestion: 'Usar el propuesto: {{code}}',
     modes: 'Modos que usará',
     modesHelp:
       'Cada modo agrega sus pasos a la configuración (base legal, reglas de llamada, dispositivos, papel): marque solo los que usará.',

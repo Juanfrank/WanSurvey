@@ -37,11 +37,21 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(form.getByText('Type the project’s name.')).toBeVisible();
   await expect(form.getByLabel('Name')).toBeFocused();
+  // The code is proposed from the name's initials, and never one the organisation has
+  // (the demo project is HH2026).
+  await form.getByLabel('Name').fill('Hogares de Hoy 2026');
+  await expect(form.getByLabel('Code')).toHaveValue('HH2026-2');
   await form.getByLabel('Name').fill(NAME);
   await form.getByLabel('Code').fill('tel 2027');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(form.getByText(/no spaces/)).toBeVisible();
   await expect(form.getByLabel('Code')).toHaveAttribute('aria-invalid', 'true');
+  // Changed by hand, the proposal is one click away.
+  const proposed = form.getByTestId('new-project-code-suggestion');
+  await expect(proposed).toContainText('Use the proposed one:');
+  await proposed.click();
+  await expect(form.getByLabel('Code')).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(proposed).toHaveCount(0);
   await form.getByLabel('Code').fill(CODE);
   await expect(form.getByText(/no spaces/)).toHaveCount(0);
   // No mode is ticked for you.
