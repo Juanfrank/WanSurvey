@@ -144,6 +144,9 @@ export const messagesEs: typeof messagesEn = {
       'Algunos casos de este dispositivo no se pudieron devolver; se quedan aquí. Consulte a su supervisor.',
     CASE_NOT_ON_DEVICE: 'Este caso no está en este dispositivo.',
     VERSION_NOT_ON_DEVICE: 'El cuestionario no está en este dispositivo.',
+    CASE_NOT_READY: 'La visita sin entrevista solo se registra en un caso no iniciado aquí.',
+    VISIT_TIME_REQUIRED: 'Elija la fecha y la hora acordadas para la cita.',
+    VISIT_TIME_PAST: 'La hora para volver ya pasó.',
     NO_DEVICE_USER: 'Inicie sesión para usar los datos sin conexión de este dispositivo.',
     DEVICE_REVOKED:
       'Este dispositivo se marcó como perdido o revocado: ya no puede enviar ni recibir trabajo.',

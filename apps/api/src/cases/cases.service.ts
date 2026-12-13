@@ -40,9 +40,15 @@ import type { Assignee } from './cases-repo.js';
 import { chunks } from '../common/chunks.js';
 import { badFilter, notFound, orNotFound, projectClosed } from '../common/errors.js';
 
-/** Closed once its call attempts ran out (with the final disposition of its calls). */
+/** Closed once its attempts (calls or visits) ran out, with the final disposition of its history. */
 const exhausted = (c: { status: string; closure: string | null; attempts: number }, max: number) =>
   c.status === 'finalised' && c.closure === 'attempts_exhausted' && c.attempts >= max;
+
+/**
+ * The fewest attempts that can have closed a case: its calls (`cati.maxAttempts`) or its visits
+ * without an interview (`capi.maxVisits`), which both count among its attempts.
+ */
+const attemptLimit = (s: ProjectSettings) => Math.min(s.cati.maxAttempts, s.capi.maxVisits);
 
 /** Closed by its deadline or with its questionnaire: reopened as a fresh case. */
 const closedWithoutResult = (c: { status: string; closure: string | null }) =>
@@ -609,6 +615,7 @@ export class CasesService {
       }
       const cs = await t.contacts(caseId);
       const history = await t.history(caseId);
+      const visits = await t.visits(caseId);
       const hasPii = pii.size > 0 || cs.length > 0;
       // The same phone or e-mail in other projects, for people who see all cases: named only
       // where they also see all cases, otherwise just «in a project you cannot see».
@@ -637,6 +644,8 @@ export class CasesService {
         sample: maskSample(c.sample, pii, show),
         contacts: cs.map((x) => maskContact(x, show)),
         history,
+        // Visits that ended without an interview, with the interviewer's note.
+        visits,
         pii: { masked: hasPii && !show, canReveal: canSee && hasPii && !show, auto },
         assignmentMode: settings.assignmentMode,
         caseExpiry: caseExpiryOf(settings.fieldwork),
@@ -652,8 +661,10 @@ export class CasesService {
         // Phone attempts: how many the project allows, and whether a case closed after the last
         // one may be given a new round (by whoever runs the project, while fieldwork goes on).
         maxAttempts: settings.cati.maxAttempts,
+        // Visits without an interview: how many the project allows before the case closes.
+        maxVisits: settings.capi.maxVisits,
         canReopenAttempts:
-          exhausted(c, settings.cati.maxAttempts) && manager && !isClosed(ctx, projectId),
+          exhausted(c, attemptLimit(settings)) && manager && !isClosed(ctx, projectId),
         // An expired case (or one closed with its questionnaire) reopened as a fresh one: the same.
         canReopen: closedWithoutResult(c) && manager && !isClosed(ctx, projectId),
       };
@@ -766,7 +777,7 @@ export class CasesService {
     return this.repo.inTenant(ctx.tenantId, async (t) => {
       const settings = await this.settings(t, projectId);
       const before = await this.loadCase(t, ctx, projectId, caseId);
-      const max = settings.cati.maxAttempts;
+      const max = attemptLimit(settings);
       if (!exhausted(before, max) || !(await t.reopenExhausted(caseId)))
         throw new BadRequestException({
           code: 'NOT_EXHAUSTED',

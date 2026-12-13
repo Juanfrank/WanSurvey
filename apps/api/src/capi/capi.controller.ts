@@ -20,7 +20,7 @@ import {
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { INTERVIEWS_REPO, type InterviewsRepo } from '../interviews/interviews-repo.js';
-import { CapiService, CheckinBody, CheckoutBody, DeviceBody } from './capi.service.js';
+import { CapiService, CheckinBody, CheckoutBody, DeviceBody, VisitsBody } from './capi.service.js';
 
 /** Devices for face-to-face interviewing: download cases, give them back. */
 @ApiTags('capi')
@@ -59,6 +59,23 @@ export class CapiController {
     return this.repo.inTenant(ctx.tenantId, (t) =>
       this.capi.checkin(t, ctx, projectId, body.deviceId, body.caseIds),
     );
+  }
+
+  /**
+   * Visits without an interview made on this device (nobody at home, a refusal at the door, an
+   * appointment), sent when it syncs; each is taken or refused on its own.
+   */
+  @Post('projects/:projectId/capi/visits')
+  @AfterClose()
+  @HttpCode(200)
+  @RequirePermission('interviews.conduct', PERM)
+  @ApiBody({ schema: z.toJSONSchema(VisitsBody, { io: 'input' }) as object })
+  visits(
+    @Auth() ctx: AuthContext,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body(new ZodPipe(VisitsBody)) body: VisitsBody,
+  ) {
+    return this.repo.inTenant(ctx.tenantId, (t) => this.capi.visits(t, ctx, projectId, body));
   }
 
   /** Cases on devices and the last synchronisation, per interviewer (those who follow the team). */

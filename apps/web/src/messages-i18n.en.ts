@@ -144,6 +144,9 @@ export const messagesEn = {
       'Some cases on this device could not be given back; they stay here. Ask your supervisor.',
     CASE_NOT_ON_DEVICE: 'This case is not on this device.',
     VERSION_NOT_ON_DEVICE: 'The questionnaire is not on this device.',
+    CASE_NOT_READY: 'A visit without an interview is recorded only on a case not started here.',
+    VISIT_TIME_REQUIRED: 'Choose the date and time agreed for the appointment.',
+    VISIT_TIME_PAST: 'The time to come back has already passed.',
     NO_DEVICE_USER: 'Sign in to use the offline data of this device.',
     DEVICE_REVOKED:
       'This device was marked lost or revoked: it can no longer send or receive work.',

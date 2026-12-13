@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { caseVisits, type VisitRow } from '../capi/visits-store.mssql.js';
 import { must } from '@wansurvey/schema';
 import { sql as ksql, type Selectable } from 'kysely';
 import { randomUUID } from 'node:crypto';
@@ -139,6 +140,8 @@ export interface CasesTx {
   history(
     caseId: string,
   ): Promise<{ type: string; details: unknown; at: Date; actor: string | null }[]>;
+  /** The case's visits without an interview (made on a device), newest first. */
+  visits(caseId: string): Promise<VisitRow[]>;
   caseRef(id: string): Promise<{ id: string; externalId: string } | null>;
   substituteOf(
     projectId: string,
@@ -739,6 +742,10 @@ export class MssqlCasesTx extends MssqlTxBase implements CasesTx {
       lng: r.lng,
       geocodeQuality: r.geocode_quality,
     })) as ContactView[];
+  }
+
+  visits(caseId: string) {
+    return caseVisits(this.tx, caseId);
   }
 
   async history(caseId: string) {

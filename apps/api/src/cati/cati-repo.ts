@@ -41,6 +41,8 @@ export interface AttemptRow {
   callbackAt: Date | null;
   note: string | null;
   interviewId: string | null;
+  /** 'CATI': a call; 'CAPI': a visit without an interview, recorded on a device. */
+  mode: string;
 }
 
 export interface QueueFilter {
@@ -133,6 +135,21 @@ export interface CatiTx extends InterviewsTx {
     userId: string,
     since: Date,
   ): Promise<{ calls: number; contacts: number; completes: number; talkMs: number }>;
+  /**
+   * Records a visit made on a device as a finished attempt (`mode` CAPI), under the device's own
+   * id, so sending it again finds it (`attemptForUpdate`).
+   */
+  insertVisit(v: {
+    id: string;
+    projectId: string;
+    caseId: string;
+    interviewerId: string;
+    at: Date;
+    outcome: string;
+    disposition: string;
+    appointmentAt: Date | null;
+    note: string | null;
+  }): Promise<void>;
   /** Ends the call of the interview with its disposition and frees the case. */
   closeCallOfInterview(interview: InterviewRow, disposition: string): Promise<void>;
   /** Releases the caller's lock on a case. */
@@ -195,6 +212,7 @@ function toAttempt(r: Selectable<MssqlSchema['call_attempts']>): AttemptRow {
     callbackAt: r.callback_at,
     note: r.note,
     interviewId: lowOrNull(r.interview_id),
+    mode: r.mode,
   };
 }
 
@@ -261,6 +279,8 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
         .selectFrom('call_attempts')
         .select(['case_id', 'started_at'])
         .where('case_id', 'in', caseIds.slice(k, k + 1000))
+        // The call windows are about calls: a visit at the door says nothing of them.
+        .where('mode', '=', 'CATI')
         .execute();
       for (const r of rows) {
         const id = low(r.case_id);
@@ -427,6 +447,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
         'u.name as interviewer',
       ])
       .where('a.case_id', '=', caseId)
+      .where('a.mode', '=', 'CATI')
       .orderBy('a.started_at', 'desc')
       .execute();
     return rows.map((r) => ({
@@ -485,7 +506,7 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
           THEN DATEDIFF_BIG(millisecond, started_at, ended_at) ELSE 0 END) AS talk_ms
       FROM call_attempts
       WHERE project_id = ${projectId} AND interviewer_id = ${userId} AND outcome IS NOT NULL
-        AND (started_at >= ${from} OR ended_at >= ${from})`.execute(this.tx)
+        AND mode = 'CATI' AND (started_at >= ${from} OR ended_at >= ${from})`.execute(this.tx)
       ).rows;
     return {
       calls: Number(r?.calls ?? 0),
@@ -493,6 +514,41 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       completes: Number(r?.completes ?? 0),
       talkMs: Number(r?.talk_ms ?? 0),
     };
+  }
+
+  async insertVisit(v: {
+    id: string;
+    projectId: string;
+    caseId: string;
+    interviewerId: string;
+    at: Date;
+    outcome: string;
+    disposition: string;
+    appointmentAt: Date | null;
+    note: string | null;
+  }) {
+    await this.tx
+      .insertInto('call_attempts')
+      .values({
+        id: v.id,
+        tenant_id: this.tenantId,
+        project_id: v.projectId,
+        case_id: v.caseId,
+        interviewer_id: v.interviewerId,
+        contact_id: null,
+        number_masked: null,
+        started_at: instant(v.at),
+        ended_at: instant(v.at),
+        connected_ms: null,
+        wrap_up_ms: null,
+        outcome: v.outcome,
+        disposition: v.disposition,
+        callback_at: v.appointmentAt ? instant(v.appointmentAt) : null,
+        note: v.note,
+        interview_id: null,
+        mode: 'CAPI',
+      })
+      .execute();
   }
 
   async closeCallOfInterview(row: InterviewRow, disposition: string) {
@@ -536,11 +592,11 @@ export class MssqlCatiTx extends MssqlInterviewsTx implements CatiTx {
       SELECT TOP (200) c.*,
         (SELECT u.name FROM users u WHERE u.id = c.callback_user_id) AS for_user_name,
         (SELECT TOP (1) a.outcome FROM call_attempts a
-          WHERE a.case_id = c.id AND a.callback_at IS NOT NULL ORDER BY a.ended_at DESC) AS b_outcome,
+          WHERE a.case_id = c.id AND a.callback_at IS NOT NULL AND a.mode = 'CATI' ORDER BY a.ended_at DESC) AS b_outcome,
         (SELECT TOP (1) a.note FROM call_attempts a
-          WHERE a.case_id = c.id AND a.callback_at IS NOT NULL ORDER BY a.ended_at DESC) AS b_note,
+          WHERE a.case_id = c.id AND a.callback_at IS NOT NULL AND a.mode = 'CATI' ORDER BY a.ended_at DESC) AS b_note,
         (SELECT TOP (1) u.name FROM call_attempts a LEFT JOIN users u ON u.id = a.interviewer_id
-          WHERE a.case_id = c.id AND a.callback_at IS NOT NULL ORDER BY a.ended_at DESC) AS b_by,
+          WHERE a.case_id = c.id AND a.callback_at IS NOT NULL AND a.mode = 'CATI' ORDER BY a.ended_at DESC) AS b_by,
         CASE WHEN EXISTS (SELECT 1 FROM contacts ct WHERE ct.case_id = c.id AND ct.type = 'phone' AND ct.valid = 1) THEN 1 ELSE 0 END AS has_phone,
         CASE WHEN EXISTS (SELECT 1 FROM interviews iv WHERE iv.case_id = c.id AND iv.status = 'in_progress' AND iv.mode <> 'CATI') THEN 1 ELSE 0 END AS other_mode
       FROM cases c

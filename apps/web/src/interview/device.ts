@@ -8,14 +8,17 @@ import {
   LEGACY_DB,
   openExisting,
   type DeviceCase,
+  type DeviceVisit,
   DeviceError,
   hasUnsent,
   keepStorage,
   serverCopy,
   stopDeviceUser,
+  unsentVisits,
   userDbName,
 } from './store.js';
 import { noteIfRevoked, Syncer } from './sync.js';
+import { recordVisitIn, sendVisits, type VisitInput } from './visits.js';
 
 interface CheckoutResponse {
   project: { id: string; name: string };
@@ -42,6 +45,8 @@ interface CheckoutResponse {
       totalMs: number;
     } | null;
     lastSeq: number;
+    /** The visits without an interview it already had (absent from older servers). */
+    visits?: Omit<DeviceVisit, 'sent'>[];
   }[];
   refused: { caseId: string; code: string }[];
   serverTime: string;
@@ -105,6 +110,13 @@ export function downloadCases(projectId: string, caseIds: string[]) {
         questionnaireVersionId: c.questionnaireVersionId,
         interviewId: c.interview?.id ?? existing?.interviewId ?? null,
         status: c.interview ? 'started' : (existing?.status ?? 'ready'),
+        // The server's visits, and those made here it does not have yet.
+        visits: [
+          ...(c.visits ?? []).map((v) => ({ ...v, sent: true })),
+          ...(existing ? unsentVisits(existing) : []).filter(
+            (v) => !c.visits?.some((s) => s.id === v.id),
+          ),
+        ].sort((a, b) => a.at.localeCompare(b.at)),
         disposition: null,
         problem: null,
         downloadedAt: existing?.downloadedAt ?? now,
@@ -165,6 +177,8 @@ export function startOnDevice(caseId: string) {
 export interface SyncReport {
   sent: number;
   submitted: number;
+  /** Visits without an interview the server took. */
+  visits: number;
   checkedIn: number;
   problems: Record<string, string>;
   at: string;
@@ -208,7 +222,7 @@ export async function settleClosedProject(
   );
   // Nothing left of it here (removed on an earlier sync): the notice stays as it was.
   if (!cases.length && !copies.length) return null;
-  const kept = copies.filter(hasUnsent).length;
+  const kept = copies.filter(hasUnsent).length + cases.filter((c) => unsentVisits(c).length).length;
   let removed = 0;
   if (!kept) {
     if (cases.length) {
@@ -240,6 +254,7 @@ export function syncDevice(projectId: string): Promise<SyncReport> {
     const report: SyncReport = {
       sent: 0,
       submitted: 0,
+      visits: 0,
       checkedIn: 0,
       problems: {},
       at: new Date().toISOString(),
@@ -274,6 +289,9 @@ export function syncDevice(projectId: string): Promise<SyncReport> {
         } else throw e;
       }
     }
+    // Visits without an interview: a case one of them closed is given back with the others.
+    const visits = await sendVisits(store, projectId, deviceId);
+    report.visits = visits.sent;
     const done = (await store.cases(projectId)).filter((c) => c.status === 'done');
     if (done.length) {
       await api(`/projects/${projectId}/capi/checkin`, {
@@ -350,9 +368,14 @@ export function sweepClosedProjects(): Promise<string[]> {
   return sweeping;
 }
 
-/** Gives back cases not started on this device. */
+/** Gives back cases not started on this device (not one with a visit still to send). */
 export function returnCases(projectId: string, caseIds: string[]) {
   return withStore(async (store) => {
+    for (const id of caseIds) {
+      const c = await store.getCase(id);
+      if (c && unsentVisits(c).length)
+        throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
+    }
     const deviceId = await store.deviceId();
     await api(`/projects/${projectId}/capi/checkin`, {
       method: 'POST',
@@ -371,6 +394,8 @@ export function deviceState(projectId: string) {
     return {
       cases,
       waiting,
+      /** Visits without an interview made here and not sent yet. */
+      visitsWaiting: cases.reduce((n, c) => n + unsentVisits(c).length, 0),
       /** Projects found closed, this one first: what was removed from the device or kept. */
       closed: Object.values(await store.metaWith<ClosedNotice>('closed:')).sort(
         (a, b) => Number(b.projectId === projectId) - Number(a.projectId === projectId),
@@ -379,6 +404,11 @@ export function deviceState(projectId: string) {
       projectName: cases[0]?.projectName ?? (await store.getMeta<string>(`project:${projectId}`)),
     };
   });
+}
+
+/** Records a visit without an interview on a downloaded case; it is sent on the next sync. */
+export function recordVisit(caseId: string, input: VisitInput) {
+  return withStore((store) => recordVisitIn(store, caseId, input));
 }
 
 export function rememberProject(projectId: string, name: string) {
@@ -432,7 +462,10 @@ async function segmentsIn(name: string): Promise<number> {
  */
 export function deviceSummary() {
   return withStore(async (store) => ({
-    unsent: (await store.all()).filter(hasUnsent).length,
+    // Interviews and visits without an interview not sent yet.
+    unsent:
+      (await store.all()).filter(hasUnsent).length +
+      (await store.allCases()).reduce((n, c) => n + unsentVisits(c).length, 0),
     recordings: await recordingsWaiting(),
     cases: (await store.allCases()).length,
   }));
@@ -445,7 +478,11 @@ export function deviceSummary() {
  */
 export function clearDevice() {
   return withStore(async (store) => {
-    if ((await store.all()).some(hasUnsent) || (await recordingsWaiting()))
+    if (
+      (await store.all()).some(hasUnsent) ||
+      (await store.allCases()).some((c) => unsentVisits(c).length) ||
+      (await recordingsWaiting())
+    )
       throw new DeviceError('UNSENT_ON_DEVICE', 'Interviews on this device are not sent yet');
     const deviceId = await store.deviceId();
     const byProject = new Map<string, string[]>();
