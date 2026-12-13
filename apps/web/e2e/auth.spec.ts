@@ -108,7 +108,7 @@ test('someone without a role lands on the waiting page', async ({ page }) => {
   await login(page, 'waiting@demo.wansurvey.test');
   await expect(page).toHaveURL(/\/waiting$/);
   await expect(page.getByTestId('access-message')).toContainText(
-    'no role has been assigned to you in Demo Research yet',
+    'You have no role in Demo Research yet',
   );
   await expectAccessible(page);
   await shot(page, 'waiting');

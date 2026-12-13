@@ -221,9 +221,9 @@ export const deviceEs: typeof deviceEn = {
   },
   closed: {
     title: 'Proyecto cerrado',
-    removed_one: '{{name}} se cerró. Su {{count}} caso, ya enviado, se borró de aquí el {{date}}.',
-    removed_other: '{{name}} se cerró. Sus {{count}} casos, ya enviados, se borraron de aquí el {{date}}.',
-    removedNone: '{{name}} se cerró. Todo estaba enviado y se borró de aquí el {{date}}.',
+    removed_one: '{{name}} se cerró. Su {{count}} caso, ya enviado, se borró de este dispositivo el {{date}}.',
+    removed_other: '{{name}} se cerró. Sus {{count}} casos, ya enviados, se borraron de este dispositivo el {{date}}.',
+    removedNone: '{{name}} se cerró. Todo estaba enviado y se borró de este dispositivo el {{date}}.',
     kept_one:
       '{{name}} se cerró con {{count}} entrevista sin enviar, que queda aquí. No borre los datos del navegador y avise a quien administra el proyecto: se enviará si lo reabre.',
     kept_other:

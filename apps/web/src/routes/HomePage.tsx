@@ -209,7 +209,10 @@ export function HomePage() {
       </Card>
       {canPreview ? (
         <p className="text-sm">
-          <Link to="/preview" className="font-medium text-indigo-ink-700 hover:underline">
+          <Link
+            to="/preview"
+            className="inline-flex min-h-11 items-center font-medium text-indigo-ink-700 hover:underline"
+          >
             {t('home.openPreview')}
           </Link>
         </p>

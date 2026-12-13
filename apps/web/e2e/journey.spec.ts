@@ -248,7 +248,7 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await page.getByRole('tab', { name: 'Estado del proyecto', exact: true }).click();
   await expect(page.getByTestId('setup-left')).toContainText('Prueba');
   await page.getByRole('button', { name: 'Activar', exact: true }).click();
-  await acceptConfirm(page, 'no están hechos');
+  await acceptConfirm(page, 'Faltan pasos de la configuración');
   await expect(page.getByTestId('project-status-current')).toHaveText(
     'Estado actual: Activo: campo abierto',
   );

@@ -219,9 +219,9 @@ export const deviceEn = {
   },
   closed: {
     title: 'Project closed',
-    removed_one: '{{name}} was closed. Its {{count}} case, already sent, was removed from here on {{date}}.',
-    removed_other: '{{name}} was closed. Its {{count}} cases, already sent, were removed from here on {{date}}.',
-    removedNone: '{{name}} was closed. Everything was sent and removed from here on {{date}}.',
+    removed_one: '{{name}} was closed. Its {{count}} case, already sent, was removed from this device on {{date}}.',
+    removed_other: '{{name}} was closed. Its {{count}} cases, already sent, were removed from this device on {{date}}.',
+    removedNone: '{{name}} was closed. Everything was sent and removed from this device on {{date}}.',
     kept_one:
       '{{name}} was closed with {{count}} interview not sent, kept here. Do not clear the browser’s data and tell whoever runs the project: it is sent if they reopen it.',
     kept_other:

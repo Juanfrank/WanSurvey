@@ -240,7 +240,7 @@ test('exports are built by the worker and download with the expected header', as
   // The same table as a query over the analysis model.
   await newExport.click();
   await form.getByLabel('Format').selectOption('sql');
-  await expect(form.getByText(/one query per sheet of the Excel export/)).toBeVisible();
+  await expect(form.getByText(/One query per Excel sheet/)).toBeVisible();
   await form.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(list.locator('tr[data-status="done"]')).toHaveCount(3, { timeout: 30_000 });
   const sqlDownload = page.waitForEvent('download');
