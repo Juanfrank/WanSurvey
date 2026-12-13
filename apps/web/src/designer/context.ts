@@ -17,3 +17,24 @@ export const useTypeVars = () => useContext(TypeEnvContext);
 export const QuietItemContext = createContext(false);
 
 export const useQuietItem = () => useContext(QuietItemContext);
+
+/** The questionnaire being edited, for editors that look at its published versions. */
+export const QuestionnaireRefContext = createContext<{ projectId: string; qid: string } | null>(
+  null,
+);
+
+export const useQuestionnaireRef = () => useContext(QuestionnaireRefContext);
+
+/**
+ * A rule of the selected item to open and focus ("Go to the rule" beside a problem): its
+ * analyzer field, such as `skips[0]` or `validations.check1`. `tick` repeats a jump to the
+ * same rule.
+ */
+export interface RuleTarget {
+  field: string;
+  tick: number;
+}
+
+export const RuleTargetContext = createContext<RuleTarget | null>(null);
+
+export const useRuleTarget = () => useContext(RuleTargetContext);

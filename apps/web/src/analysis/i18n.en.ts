@@ -234,6 +234,24 @@ export const analysisEn = {
       '{{count}} person with a field role (interviewer, supervisor, reviewer) stops seeing the project',
     fieldPeople_other:
       '{{count}} people with field roles (interviewers, supervisors, reviewers) stop seeing the project',
+    draftEffects: {
+      title: 'Take {{name}} back to draft?',
+      stops: 'Fieldwork stops at once, as when closing:',
+      field:
+        'no interview is started or sent: the call queue serves no case, devices download no case and what they send is not taken;',
+      web: 'web survey links and the open link answer that the survey is not open yet, and no invitation or reminder goes out;',
+      paper: 'paper data entry stops.',
+      openInterviews_one:
+        '{{count}} interview is started or returned now: it cannot be saved or sent until fieldwork opens again.',
+      openInterviews_other:
+        '{{count}} interviews are started or returned now: they cannot be saved or sent until fieldwork opens again.',
+      casesOnDevices_one:
+        '{{count}} case is on an interviewer’s device: what is done on it is not taken while the project is a draft.',
+      casesOnDevices_other:
+        '{{count}} cases are on interviewers’ devices: what is done on them is not taken while the project is a draft.',
+      stays:
+        'Interviews already received are kept and nobody loses access. To go on, fieldwork has to be opened again, with the setup steps done.',
+    },
     effects: {
       title: 'What closing does',
       fieldwork:

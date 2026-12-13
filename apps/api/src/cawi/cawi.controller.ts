@@ -118,7 +118,10 @@ export class CawiController {
     );
   }
 
-  /** For an SMS wave: who it would write to, how many messages and what that costs. */
+  /**
+   * Before sending: who the wave would write to, who it leaves out and why, and the reminders;
+   * for an SMS wave also how many messages and what that costs.
+   */
   @Get('waves/:waveId/preview')
   @RequirePermission('cawi.waves', PERM)
   preview(
@@ -127,7 +130,7 @@ export class CawiController {
     @Param('waveId', ParseUUIDPipe) waveId: string,
   ) {
     return this.repo.inTenant(ctx.tenantId, (t) =>
-      this.waveService.previewSmsWave(t, projectId, waveId),
+      this.waveService.previewWave(t, projectId, waveId),
     );
   }
 

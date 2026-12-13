@@ -5,6 +5,7 @@ import { Button } from '../../routes/ui.js';
 import { smallBtn } from '../../ui/fields.js';
 import { type DraftApi } from '../useDraft.js';
 import { localiseDiagnostic } from '../../i18n-messages.js';
+import { rulePlace } from '../rulePlace.js';
 
 /**
  * "Check the logic": runs the questionnaire's checks and answers in a floating bubble, either
@@ -99,6 +100,9 @@ export function LogicCheck({
                         }
                       >
                         {localiseDiagnostic(t, x)}
+                        {rulePlace(t, x.field)
+                          ? ` ${t('designer.rule.in', { place: rulePlace(t, x.field) })}`
+                          : null}
                       </span>
                     </li>
                   ))}

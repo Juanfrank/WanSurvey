@@ -152,6 +152,37 @@ export const wizardEs: typeof wizardEn = {
     button: 'Abrir el trabajo de campo',
     opened: 'El trabajo de campo está abierto: el proyecto está activo.',
     already: 'El proyecto está {{status}}: el trabajo de campo ya no es un borrador.',
+    confirm: {
+      title: '¿Abrir el trabajo de campo de {{name}}?',
+      starts: 'Al abrirlo empieza el campo:',
+      mode: {
+        CATI: 'la cola de llamadas entrega casos a los entrevistadores;',
+        CAPI: 'los dispositivos descargan sus casos y envían las entrevistas;',
+        CAWI: 'los enlaces web y el enlace abierto abren la encuesta, y las difusiones se pueden enviar;',
+        PAPI: 'se pueden digitar los formularios en papel.',
+      },
+      fixed:
+        'Quedan como están: zona horaria {{timezone}}, idiomas {{languages}} y modos {{modes}}; la configuración ya no los cambia.',
+      pending: 'Pendiente, sin impedir la apertura:',
+    },
+    pending: {
+      unassigned_one: '{{count}} caso sin asignar: nadie lo trabaja hasta que se asigne.',
+      unassigned_other: '{{count}} casos sin asignar: nadie los trabaja hasta que se asignen.',
+      unsentWaves_one:
+        '{{count}} difusión sin enviar: no sale ninguna invitación hasta pulsar «Enviar ahora».',
+      unsentWaves_other:
+        '{{count}} difusiones sin enviar: no sale ninguna invitación hasta pulsar «Enviar ahora».',
+      startsLater:
+        'Las fechas del proyecto ponen el inicio del campo el {{date}}; si lo abre ahora, se puede trabajar desde hoy.',
+    },
+    next: {
+      title: 'Siguientes pasos',
+      send_one: 'Enviar la difusión ({{count}} sin enviar)',
+      send_other: 'Enviar las difusiones ({{count}} sin enviar)',
+      assign_one: 'Asignar el caso sin asignar',
+      assign_other: 'Asignar los {{count}} casos sin asignar',
+      follow: 'Seguir el campo en la página del proyecto',
+    },
   },
   banner: {
     text_one: 'Configuración: falta {{count}} paso antes de abrir el trabajo de campo.',

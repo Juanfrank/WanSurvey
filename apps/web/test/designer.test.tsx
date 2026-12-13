@@ -462,15 +462,18 @@ describe('editors', () => {
     const vars = variablesOf(d, 'en');
     const first = flatten(d).find((x) => 'type' in x.node)!.node.id;
     const { container, unmount } = render(
-      <ItemEditor
-        draft={d}
-        id={first}
-        lang="en"
-        variables={vars}
-        change={() => {}}
-        focusNameSignal={0}
-        select={() => {}}
-      />,
+      // Removing an answer looks at the published versions.
+      <QueryClientProvider client={new QueryClient()}>
+        <ItemEditor
+          draft={d}
+          id={first}
+          lang="en"
+          variables={vars}
+          change={() => {}}
+          focusNameSignal={0}
+          select={() => {}}
+        />
+      </QueryClientProvider>,
     );
     await expectAccessible(container);
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Logic' }));

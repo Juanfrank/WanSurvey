@@ -107,8 +107,14 @@ export const reviewEs: typeof reviewEn = {
     reopenConfirm: '¿Reabrir esta entrevista aprobada? Vuelve a la cola de revisión.',
     returnTitle: 'Devolver al entrevistador',
     returnHelp: 'Indique qué corregir; el entrevistador lo verá junto a la entrevista.',
-    rejectTitle: 'Rechazar la entrevista',
-    rejectHelp: 'Se conserva para la auditoría pero no entra en los datos. Indique el motivo.',
+    rejectTitle: 'Rechazar definitivamente',
+    rejectHelp:
+      'Se conserva para la auditoría pero no entra en los datos. Indique el motivo (obligatorio).',
+    rejectFinal:
+      'No se puede deshacer: la entrevista sale de los datos para siempre y el caso queda cerrado.',
+    rejectFinalReopens:
+      'No se puede deshacer: la entrevista sale de los datos para siempre. El caso vuelve al campo para entrevistarlo de nuevo.',
+    rejectButton: 'Rechazar definitivamente',
     done: 'Estado cambiado a {{status}}.',
     correctTitle: 'Corregir {{key}}',
     value: 'Nuevo valor',
@@ -116,7 +122,12 @@ export const reviewEs: typeof reviewEn = {
     corrected: 'Corregido. {{cleared}}',
     cleared: 'Respuestas quitadas por el nuevo recorrido: {{keys}}.',
     restored: 'Respuestas recuperadas: {{keys}}.',
-    keys: 'A: aprobar · R: devolver · ?: estas teclas',
+    keys: 'Teclas: A aprueba · D devuelve · ? las muestra. Rechazar no tiene tecla.',
+    keyOf: { approved: 'a', returned: 'd' },
+    undo: 'Deshacer la aprobación',
+    undone: 'Aprobación deshecha: la entrevista vuelve a estar en revisión.',
+    next: 'Siguiente en la cola →',
+    queueEmpty: 'No quedan entrevistas por revisar en la cola.',
   },
   returned: {
     title: 'Devueltas a mí',

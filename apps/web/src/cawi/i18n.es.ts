@@ -131,6 +131,16 @@ export const cawiEs: typeof cawiEn = {
     created: 'Difusión creada. Envíela cuando esté lista.',
     send: 'Enviar {{name}}',
     sendConfirm: 'Enviar ahora',
+    confirmTitle: 'Enviar «{{name}}»',
+    confirm_one: '«{{name}}» se enviará ahora por correo a {{count}} persona.',
+    confirm_other: '«{{name}}» se enviará ahora por correo a {{count}} personas.',
+    confirmSkipped_one:
+      'Se omite {{count}} caso: {{noEmail}} sin correo, {{optedOut}} pidieron no recibir correos, {{suppressed}} en la lista de no enviar.',
+    confirmSkipped_other:
+      'Se omiten {{count}} casos: {{noEmail}} sin correo, {{optedOut}} pidieron no recibir correos, {{suppressed}} en la lista de no enviar.',
+    confirmReminders_one: 'Quien no responda recibirá {{count}} recordatorio.',
+    confirmReminders_other: 'Quien no responda recibirá {{count}} recordatorios.',
+    confirmFinal: 'Una vez enviada, la difusión no se puede deshacer.',
     queued_one: '{{count}} invitación en cola.',
     queued_other: '{{count}} invitaciones en cola.',
     skipped:

@@ -52,6 +52,9 @@ export function Misidentified({ projectId, caseId }: { projectId: string; caseId
       }}
     >
       <p>{t('cases.misidentified.explain')}</p>
+      <p className="font-medium text-red-ink-800" data-testid="misidentified-final">
+        {t('cases.misidentified.final')}
+      </p>
       <label className="flex flex-col gap-1">
         <span className="font-medium">{t('cases.misidentified.note')}</span>
         <textarea

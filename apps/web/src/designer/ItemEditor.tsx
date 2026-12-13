@@ -28,7 +28,11 @@ import {
   FoldedHelp,
 } from '../ui/fields.js';
 import { LocalizedField } from './localized.js';
-import { ExpressionField, LogicEditor } from './LogicEditor.js';
+import { ExpressionField, LogicEditor, ruleFocusCls } from './LogicEditor.js';
+import { ruleTab } from './rulePlace.js';
+import { useRuleTarget } from './context.js';
+import { scrollIntoView } from '../browser.js';
+import { useOptionRemovalCheck } from './optionRemoval.js';
 import { KindIcon, questionMenu } from './kinds.js';
 import { below, Menu } from '../ui/Menu.js';
 import { PIPE_EXAMPLES } from './i18n.js';
@@ -307,13 +311,15 @@ function TypePicker({ value, onChange }: { value: QuestionType; onChange(t: Ques
 function ShowIf(props: EditorProps & { value: string | undefined; patch: Patch }) {
   const { t } = useTranslation();
   return (
-    <ConditionBuilder
-      label={t('designer.logic.showIf')}
-      hint={t('designer.logic.showIfHelp')}
-      value={props.value}
-      variables={props.variables}
-      onChange={(showIf) => props.patch({ showIf })}
-    />
+    <div data-rule="showIf" tabIndex={-1} className={ruleFocusCls}>
+      <ConditionBuilder
+        label={t('designer.logic.showIf')}
+        hint={t('designer.logic.showIfHelp')}
+        value={props.value}
+        variables={props.variables}
+        onChange={(showIf) => props.patch({ showIf })}
+      />
+    </div>
   );
 }
 
@@ -565,8 +571,24 @@ function EditorTabs({
   modes: ReactNode;
 }) {
   const { t } = useTranslation();
+  // "Go to the rule" beside a problem opens the tab that holds the rule and focuses it.
+  const target = useRuleTarget();
+  const [tab, setTab] = useState<string>(() => (target ? ruleTab(target.field) : 'basics'));
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!target) return;
+    setTab(ruleTab(target.field));
+    const frame = requestAnimationFrame(() => {
+      const rule = root.current?.querySelector<HTMLElement>(
+        `[data-rule="${CSS.escape(target.field)}"]`,
+      );
+      scrollIntoView(rule ?? null, { block: 'center' });
+      rule?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
   return (
-    <Tabs.Root defaultValue="basics" className="flex flex-col gap-4">
+    <Tabs.Root ref={root} value={tab} onValueChange={setTab} className="flex flex-col gap-4">
       <Tabs.List
         aria-label={t('designer.editorTabs')}
         className="inline-flex gap-0.5 self-start rounded-lg border border-slate-200 bg-slate-100 p-0.5"
@@ -645,6 +667,8 @@ function QuestionEditor(props: EditorProps & { node: Question; patch: Patch }) {
   const langs = props.draft.languages;
   const answerSets = Object.keys(props.draft.answerSets ?? {});
   const p = (x: Partial<Question>, coalesce?: string) => props.patch<Question>(x, coalesce);
+  // Removing an answer that data or a rule uses asks first, saying where.
+  const removalCheck = useOptionRemovalCheck(props.draft, q.id);
 
   const changeType = (type: QuestionType) => {
     const next: Partial<Question> = { type };
@@ -743,6 +767,7 @@ function QuestionEditor(props: EditorProps & { node: Question; patch: Patch }) {
               rows={q.options ?? []}
               languages={langs}
               onChange={(options) => p({ options }, 'options')}
+              onRemove={removalCheck}
             />
           ) : null}
           {q.type !== 'grid' ? (

@@ -489,6 +489,37 @@ function WavesSection({
     }
   };
 
+  /**
+   * An e-mail wave cannot be called back once sent: whom it reaches, whom it leaves out and why,
+   * and the reminders that follow are said first, from the same plan the send uses.
+   */
+  const sendEmail = async (w: Wave) => {
+    try {
+      const p = await api<{
+        recipients: number;
+        skipped: { noEmail: number; optedOut: number; suppressed: number };
+        reminders: number;
+      }>(`/projects/${projectId}/waves/${w.id}/preview`);
+      const left = p.skipped.noEmail + p.skipped.optedOut + p.skipped.suppressed;
+      const message = [
+        t('cawi.waves.confirm', { name: w.name, count: p.recipients }),
+        left ? t('cawi.waves.confirmSkipped', { count: left, ...p.skipped }) : '',
+        p.reminders ? t('cawi.waves.confirmReminders', { count: p.reminders }) : '',
+        t('cawi.waves.confirmFinal'),
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      const ok = await confirm({
+        title: t('cawi.waves.confirmTitle', { name: w.name }),
+        message,
+        confirmLabel: t('cawi.waves.sendConfirm'),
+      });
+      if (ok) send.mutate({ id: w.id });
+    } catch (e) {
+      setMessage({ error: e });
+    }
+  };
+
   return (
     <section aria-labelledby="cawi-waves" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -536,7 +567,11 @@ function WavesSection({
                         : t('cawi.waves.send', { name: w.name })
                     }
                     onClick={() =>
-                      w.channel === 'sms' ? void sendSms(w) : send.mutate({ id: w.id })
+                      w.channel === 'sms'
+                        ? void sendSms(w)
+                        : w.channel === 'links'
+                          ? send.mutate({ id: w.id })
+                          : void sendEmail(w)
                     }
                   >
                     {w.channel === 'links'

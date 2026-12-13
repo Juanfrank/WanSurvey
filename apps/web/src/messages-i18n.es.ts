@@ -335,6 +335,7 @@ export const messagesEs: typeof messagesEn = {
       'No se pudieron actualizar las cifras en vivo; se volverá a intentar en breve.',
     CONFIRM_REQUIRED: 'Confirme para enviar esta difusión.',
     NOT_SMS: 'Esta difusión no se envía por SMS.',
+    NOT_SENT: 'Una difusión solo de enlaces no envía nada: no hay nada que previsualizar.',
     SMS_NOT_CONFIGURED:
       'Este servidor no tiene un proveedor de SMS configurado, así que no se enviaría nada. Pida al administrador que configure SMS_PROVIDER.',
     SURVEY_NOT_STARTED: 'La encuesta todavía no ha empezado.',

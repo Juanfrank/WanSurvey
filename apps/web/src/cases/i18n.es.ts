@@ -627,7 +627,15 @@ export const casesEs: typeof casesEn = {
   },
   withdraw: {
     open: 'Retirar seleccionados',
-    title: 'Retirar {{count}} casos',
+    title_one: 'Retirar {{count}} caso',
+    title_other: 'Retirar {{count}} casos',
+    oneTitle: 'Retirar el caso {{id}}',
+    oneHelp:
+      'Sale de las listas de trabajo y no se vuelve a asignar. Se puede reactivar después desde esta ficha.',
+    onDevice:
+      'Este caso está en el dispositivo de un encuestador desde el {{time}}: al retirarlo, lo que haga en él ya no se recibe.',
+    reasonOptional: 'Motivo (opcional, queda en el historial)',
+    doneOne: 'Caso retirado.',
     help: 'Salen de las listas de trabajo y no se vuelven a asignar; un mismo motivo para todos queda en el historial de cada uno. Los casos que alguien está trabajando, o que ya terminaron, se omiten.',
     reason: 'Motivo',
     confirm: 'Retirar',
@@ -638,6 +646,8 @@ export const casesEs: typeof casesEn = {
     open: 'Persona mal identificada',
     explain:
       'La persona contactada no es la del registro. El caso se cierra como no elegible y las entrevistas hechas con esa persona se rechazan, así que ningún reporte las cuenta. Queda en el historial del caso.',
+    final:
+      'No se puede deshacer: el caso queda cerrado y las entrevistas rechazadas no vuelven a los datos.',
     note: 'Qué ocurrió',
     confirm: 'Marcar como persona mal identificada',
   },

@@ -1,4 +1,4 @@
-import type { ComponentProps, RefObject } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps, type RefObject } from 'react';
 import { EditorHeader } from './EditorHeader.js';
 import { ItemProblems } from './ItemProblems.js';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +9,12 @@ import { SETTINGS_ID } from '../Outline.js';
 import { CommentsPanel } from '../CommentsPanel.js';
 import { type Draft, flatten, insert, isSection, locate } from '../tree.js';
 import { type DraftApi } from '../useDraft.js';
-import { QuietItemContext } from '../context.js';
+import {
+  QuestionnaireRefContext,
+  QuietItemContext,
+  RuleTargetContext,
+  type RuleTarget,
+} from '../context.js';
 
 /** The selected item's editor, with its header, problems and the comments drawer. */
 export function EditorColumn({
@@ -58,6 +63,12 @@ export function EditorColumn({
   onGoSettings: () => void;
 }) {
   const { t } = useTranslation();
+  // The rule "Go to the rule" opens, for the item it was asked on; another item, or the same
+  // one chosen again, starts on its first tab.
+  const [rule, setRule] = useState<(RuleTarget & { itemId: string }) | null>(null);
+  const ruleHere = rule?.itemId === selected ? rule : null;
+  useEffect(() => setRule(null), [selected]);
+  const ref = useMemo(() => ({ projectId, qid }), [projectId, qid]);
   // Nothing but sections (or nothing at all): offer the first question, inside the section
   // in view, or a first section made for it.
   const empty = flatten(draft).every((r) => isSection(r.node));
@@ -137,6 +148,10 @@ export function EditorColumn({
         ) : null}
         <ItemProblems
           diagnostics={quiet ? [] : d.diagnostics.filter((x) => x.itemId === selected)}
+          node={selectedNode}
+          onGoToRule={(field) =>
+            setRule((r) => ({ field, itemId: selected, tick: (r?.tick ?? 0) + 1 }))
+          }
         />
         <fieldset disabled={!canEdit} className="min-w-0">
           {selected === SETTINGS_ID ? (
@@ -146,16 +161,20 @@ export function EditorColumn({
             </p>
           ) : (
             <QuietItemContext.Provider value={quiet}>
-              <ItemEditor
-                key={selected}
-                draft={draft}
-                id={selected}
-                lang={lang}
-                variables={variables}
-                change={d.change}
-                focusNameSignal={renameTick}
-                select={setSelected}
-              />
+              <RuleTargetContext.Provider value={ruleHere}>
+                <QuestionnaireRefContext.Provider value={ref}>
+                  <ItemEditor
+                    key={selected}
+                    draft={draft}
+                    id={selected}
+                    lang={lang}
+                    variables={variables}
+                    change={d.change}
+                    focusNameSignal={renameTick}
+                    select={setSelected}
+                  />
+                </QuestionnaireRefContext.Provider>
+              </RuleTargetContext.Provider>
             </QuietItemContext.Provider>
           )}
         </fieldset>

@@ -76,6 +76,9 @@ export const catiEn = {
   note: 'Note (optional)',
   save: 'Save outcome',
   saveKey: 'Ctrl+Enter',
+  closesCase:
+    '“{{outcome}}” closes the case: it is not called again and this cannot be undone. Press again to confirm, or choose another outcome.',
+  confirmClose: 'Confirm: close the case',
   start: 'Start interview',
   why: {
     outcome: 'Choose what happened.',

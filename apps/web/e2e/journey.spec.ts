@@ -306,6 +306,9 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   // A refusal, and an appointment for tomorrow.
   await call('7 Rechazo');
   await iv.getByRole('button', { name: /^Guardar resultado/ }).click();
+  // A refusal closes the case for good: it is said, and saved on a second press.
+  await expect(iv.getByTestId('closes-case')).toContainText('«Rechazo» cierra el caso');
+  await iv.getByRole('button', { name: /^Confirmar: cierra el caso/ }).click();
   await expect(nextCase).toBeVisible();
   await call('9 Cita');
   await iv.getByRole('button', { name: 'Mañana 10:00' }).click();

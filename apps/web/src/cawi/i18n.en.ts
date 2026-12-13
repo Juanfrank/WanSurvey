@@ -131,6 +131,16 @@ export const cawiEn = {
     created: 'Outreach created. Send it when ready.',
     send: 'Send {{name}}',
     sendConfirm: 'Send now',
+    confirmTitle: 'Send “{{name}}”',
+    confirm_one: '“{{name}}” will be e-mailed now to {{count}} person.',
+    confirm_other: '“{{name}}” will be e-mailed now to {{count}} people.',
+    confirmSkipped_one:
+      '{{count}} case is left out: {{noEmail}} without e-mail, {{optedOut}} opted out, {{suppressed}} on the do-not-e-mail list.',
+    confirmSkipped_other:
+      '{{count}} cases are left out: {{noEmail}} without e-mail, {{optedOut}} opted out, {{suppressed}} on the do-not-e-mail list.',
+    confirmReminders_one: 'Whoever does not answer gets {{count}} reminder.',
+    confirmReminders_other: 'Whoever does not answer gets {{count}} reminders.',
+    confirmFinal: 'Once sent, the outreach cannot be taken back.',
     queued_one: '{{count}} invitation queued.',
     queued_other: '{{count}} invitations queued.',
     skipped:

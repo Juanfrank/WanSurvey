@@ -237,6 +237,24 @@ export const analysisEs: typeof analysisEn = {
       '{{count}} persona con un rol de campo (encuestador, supervisor, revisor) deja de ver el proyecto',
     fieldPeople_other:
       '{{count}} personas con roles de campo (encuestadores, supervisores, revisores) dejan de ver el proyecto',
+    draftEffects: {
+      title: '¿Volver {{name}} a borrador?',
+      stops: 'El trabajo de campo se detiene de inmediato, como al cerrar:',
+      field:
+        'no se inician ni se envían entrevistas: la cola de llamadas no entrega casos, los dispositivos no descargan casos y lo que envíen no se recibe;',
+      web: 'los enlaces de la encuesta web y el enlace abierto responden que la encuesta todavía no está abierta, y no salen invitaciones ni recordatorios;',
+      paper: 'se detiene la digitación de formularios en papel.',
+      openInterviews_one:
+        'Ahora hay {{count}} entrevista iniciada o devuelta: no se podrá guardar ni enviar hasta abrir de nuevo el campo.',
+      openInterviews_other:
+        'Ahora hay {{count}} entrevistas iniciadas o devueltas: no se podrán guardar ni enviar hasta abrir de nuevo el campo.',
+      casesOnDevices_one:
+        '{{count}} caso está en el dispositivo de un encuestador: lo hecho en él no se recibe mientras el proyecto sea borrador.',
+      casesOnDevices_other:
+        '{{count}} casos están en dispositivos de encuestadores: lo hecho en ellos no se recibe mientras el proyecto sea borrador.',
+      stays:
+        'Las entrevistas ya recibidas se conservan y nadie pierde el acceso. Para seguir, hay que abrir el trabajo de campo de nuevo, con los pasos de la configuración listos.',
+    },
     effects: {
       title: 'Qué pasa al cerrar',
       fieldwork:

@@ -128,6 +128,33 @@ export class CawiWaves {
   }
 
   /**
+   * Who an e-mail wave would write to: the cases its rule lets through that are not finished,
+   * each with an address the person has not refused and that is not on the list of those who
+   * asked to stop. Sending and its preview share it, so the count asked about is the count sent.
+   */
+  private async emailPlan(
+    t: CawiTx,
+    projectId: string,
+    w: { questionnaireId: string; filter: string | null },
+  ) {
+    const candidates = await this.candidatesOf(t, projectId, w);
+    const emails = await t.emailContacts(candidates.map((c) => c.id));
+    const suppressed = await t.suppressedHashes();
+    const skipped = { noEmail: 0, suppressed: 0, optedOut: 0 };
+    const rows: { c: (typeof candidates)[number]; email: (typeof emails)[number] }[] = [];
+    for (const c of candidates) {
+      const all = emails.filter((e) => e.caseId === c.id);
+      const usable = all.filter((e) => (e.consent as { email?: boolean }).email !== false);
+      const e = usable.find((x) => !suppressed.has(contactSeal.hash(x.value)));
+      if (!all.length) skipped.noEmail++;
+      else if (!usable.length) skipped.optedOut++;
+      else if (!e) skipped.suppressed++;
+      if (e) rows.push({ c, email: e });
+    }
+    return { rows, skipped };
+  }
+
+  /**
    * Queues an invitation for every eligible case of the wave: matching its rule, not
    * finished, with a usable e-mail address that is not suppressed, and only once the project
    * has declared its lawful basis for e-mailing (W4). The dispatcher sends them.
@@ -147,21 +174,10 @@ export class CawiWaves {
       throw new ConflictException({ code: 'WAVE_SENT', message: 'This wave has been sent' });
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
     const compiled = v.compiled;
-    const candidates = await this.candidatesOf(t, projectId, w);
-    const emails = await t.emailContacts(candidates.map((c) => c.id));
-    const suppressed = await t.suppressedHashes();
-    const skipped = { noEmail: 0, suppressed: 0, optedOut: 0 };
-    const rows: NewInvitationRow[] = [];
-    for (const c of candidates) {
-      const all = emails.filter((e) => e.caseId === c.id);
-      const usable = all.filter((e) => (e.consent as { email?: boolean }).email !== false);
-      const e = usable.find((x) => !suppressed.has(contactSeal.hash(x.value)));
-      if (!all.length) skipped.noEmail++;
-      else if (!usable.length) skipped.optedOut++;
-      else if (!e) skipped.suppressed++;
-      if (!e) continue;
+    const plan = await this.emailPlan(t, projectId, w);
+    const rows: NewInvitationRow[] = plan.rows.map(({ c, email: e }) => {
       const { tokenHash, tokenEnc } = this.links.newToken(t);
-      rows.push({
+      return {
         projectId,
         questionnaireId: w.questionnaireId,
         waveId: w.id,
@@ -171,8 +187,8 @@ export class CawiWaves {
         tokenHash,
         tokenEnc,
         language: this.languageOf(c.sample, compiled),
-      });
-    }
+      };
+    });
     await t.insertInvitations(rows);
     await t.setWaveStatus(w.id, 'sending');
     await this.cases.events(
@@ -180,7 +196,29 @@ export class CawiWaves {
       ctx.userId,
       rows.map((r) => ({ caseId: r.caseId, type: 'invited', details: { waveId: w.id } })),
     );
-    return { queued: rows.length, skipped };
+    return { queued: rows.length, skipped: plan.skipped };
+  }
+
+  /**
+   * What sending a wave would do, before it is sent: how many people it reaches, who is left
+   * out and why, and how many reminders follow. An SMS wave adds what it costs.
+   */
+  async previewWave(t: CawiTx, projectId: string, waveId: string) {
+    const channel = orNotFound(await t.waveChannel(projectId, waveId), 'Wave not found');
+    if (channel === 'sms') return { channel, ...(await this.previewSmsWave(t, projectId, waveId)) };
+    if (channel !== 'email')
+      throw new BadRequestException({
+        code: 'NOT_SENT',
+        message: 'A links-only wave sends nothing: there is nothing to preview',
+      });
+    const w = orNotFound(await t.lockWave(projectId, waveId), 'Wave not found');
+    const plan = await this.emailPlan(t, projectId, w);
+    return {
+      channel,
+      recipients: plan.rows.length,
+      skipped: plan.skipped,
+      reminders: w.reminderDays.length,
+    };
   }
 
   // -------------------------------------------------------------------------

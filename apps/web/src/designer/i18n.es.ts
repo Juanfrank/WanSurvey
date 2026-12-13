@@ -85,6 +85,37 @@ export const designerEs: typeof designerEn = {
   editorTabs: 'Propiedades del ítem',
   editor: 'Editor del ítem',
   itemProblems: 'Avisos de este ítem',
+  rule: {
+    in: '(en {{place}})',
+    goTo: 'Ir a {{place}}',
+    skip: 'el salto {{n}}',
+    end: 'el fin {{n}}',
+    check: 'la verificación {{n}}',
+    checkId: 'la verificación «{{id}}»',
+    showIf: '«Mostrar solo si»',
+    optionFilter: 'el filtro de opciones',
+    prefill: 'la precarga',
+    formula: 'la fórmula',
+    count: 'el número de filas',
+    rowLabel: 'la etiqueta de fila',
+    minDate: 'la fecha más temprana',
+    maxDate: 'la fecha más tardía',
+  },
+  optRemove: {
+    title: '¿Quitar la respuesta {{code}} de {{name}}?',
+    published_one:
+      'La versión {{versions}}, ya publicada, tiene esta respuesta: puede haber entrevistas con el código {{code}}, y sus datos quedarían con un código que la pregunta ya no tiene.',
+    published_other:
+      'Las versiones {{versions}}, ya publicadas, tienen esta respuesta: puede haber entrevistas con el código {{code}}, y sus datos quedarían con un código que la pregunta ya no tiene.',
+    rules_one: 'Esta regla la usa y dejaría de funcionar:',
+    rules_other: 'Estas reglas la usan y dejarían de funcionar:',
+    use: '{{where}}, {{place}}',
+    instead:
+      'Para no ofrecerla en entrevistas nuevas, considere ocultarla con «Mostrar solo las opciones donde» en lugar de quitarla.',
+    fixRules:
+      'Cambie esas reglas después de quitarla; si no, el cuestionario no se podrá publicar.',
+    confirm: 'Quitar la respuesta',
+  },
   problemError: 'Error:',
   problemWarning: 'Advertencia:',
   readOnly: 'Puede ver este cuestionario, pero no modificarlo.',

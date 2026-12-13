@@ -55,7 +55,12 @@ test('a wave is e-mailed, answered on a phone with a resume, and the funnel show
   await form.getByRole('button', { name: 'Create outreach' }).click();
   await expect(form).toBeHidden();
   await expect(page.getByTestId('waves-message')).toContainText('Outreach created');
+  // An e-mail cannot be called back: whom it reaches is said first, and sending is confirmed.
   await page.getByRole('button', { name: 'Send Ola 1' }).click();
+  const sending = page.getByRole('dialog', { name: 'Send “Ola 1”' });
+  await expect(sending).toContainText(/“Ola 1” will be e-mailed now to \d+ (person|people)\./);
+  await expect(sending).toContainText('Whoever does not answer gets 1 reminder.');
+  await sending.getByRole('button', { name: 'Send now' }).click();
   await expect(page.getByTestId('waves-message')).toContainText(/\d+ invitations queued/);
 
   // The dispatcher sends them; the first e-mail has the link.
