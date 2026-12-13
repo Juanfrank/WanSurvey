@@ -476,7 +476,14 @@ test('interviewers see their cases automatically; in pool mode the first to take
   await openProject(clerk, CLERK);
   for (const p of [interviewer, clerk]) {
     await p.reload();
-    await p.getByRole('tab', { name: 'My cases' }).click();
+    // The tabs settle once the project is read (the Calls tab waits for it): the click is made
+    // again until My cases is the one shown.
+    const mine = p.getByRole('tab', { name: 'My cases' });
+    await expect(async () => {
+      await mine.click();
+      await expect(mine).toHaveAttribute('aria-selected', 'true', { timeout: 1_000 });
+      await expect(p.getByLabel('Search id or sample data')).toBeVisible({ timeout: 1_000 });
+    }).toPass();
     await openFilters(p);
     await p.getByRole('combobox', { name: /^Show/ }).selectOption({ label: 'Available to claim' });
     await closeFilters(p);

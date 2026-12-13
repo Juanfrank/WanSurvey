@@ -220,7 +220,10 @@ test('a project from scratch: questionnaire, sample, calls, a web link, results 
   await page.getByLabel('Intentos por caso').fill('1');
   await page.getByRole('button', { name: 'Guardar ajustes' }).click();
   await expect(page.getByText('Ajustes guardados.')).toBeVisible();
-  await page.getByTestId('setup-actions').getByRole('button', { name: 'Confirmar' }).click();
+  await page
+    .getByTestId('setup-actions')
+    .getByRole('button', { name: 'Confirmar y seguir' })
+    .click();
   await expect(page.getByText('«Reglas de llamada» está confirmado.')).toBeVisible();
   await expect(step('Reglas de llamada')).toHaveAttribute('data-state', 'done');
   // The confirmed step leads on to the next one.
