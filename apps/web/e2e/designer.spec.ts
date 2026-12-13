@@ -178,7 +178,9 @@ test('design a questionnaire with the keyboard, preview it and publish v1 and v2
   await shot(page, 'designer-publish-v1');
   await dialog.getByRole('button', { name: 'Publish version 1' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByTestId('versions').locator('[data-version="1"]')).toContainText('In use');
+  await expect(page.getByTestId('versions').locator('[data-version="1"]')).toContainText(
+    'Current version: new interviews get it',
+  );
 
   // Change code 2 to 3: v2 needs a mapping for the old answers.
   await designerTab(page, 'Form');

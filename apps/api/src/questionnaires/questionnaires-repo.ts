@@ -102,6 +102,8 @@ export interface QuestionnairesTx {
       publishedAt: Date;
       publishedBy: string | null;
       retiredAt: Date | null;
+      /** Interviews started on it and not submitted yet (in progress or returned): they end on it. */
+      openInterviews: number;
     }[]
   >;
   version(id: string, version: number): Promise<VersionView | null>;
@@ -422,6 +424,11 @@ export class MssqlQuestionnairesTx extends MssqlTxBase implements Questionnaires
         'v.published_at',
         'u.name as published_by',
         'v.retired_at',
+        // An interview keeps the version it started on: these are still to end on this one.
+        ksql<number>`(SELECT COUNT(*) FROM interviews i
+          WHERE i.questionnaire_version_id = v.id AND i.status IN ('in_progress', 'returned'))`.as(
+          'open_interviews',
+        ),
       ])
       .where('v.questionnaire_id', '=', id)
       .orderBy('v.version', 'desc')
@@ -434,6 +441,7 @@ export class MssqlQuestionnairesTx extends MssqlTxBase implements Questionnaires
       publishedAt: r.published_at,
       publishedBy: r.published_by,
       retiredAt: r.retired_at,
+      openInterviews: Number(r.open_interviews),
     }));
   }
 

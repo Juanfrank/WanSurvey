@@ -870,8 +870,20 @@ export const designerEs: typeof designerEn = {
     newCode: 'Código nuevo',
     newCodeFor: 'Código nuevo para {{code}}',
     discard: 'Descartar estas respuestas',
+    effectDraft:
+      'El proyecto aún es un borrador: la versión {{version}} no llega a nadie hasta que se abra el trabajo de campo.',
+    effectOpenNone:
+      'El trabajo de campo está abierto: las entrevistas nuevas usarán la versión {{version}}.',
+    effectOpen_one:
+      'El trabajo de campo está abierto: las entrevistas nuevas usarán la versión {{version}}; la {{count}} entrevista en curso termina en la versión en que empezó.',
+    effectOpen_other:
+      'El trabajo de campo está abierto: las entrevistas nuevas usarán la versión {{version}}; las {{count}} entrevistas en curso terminan en la versión en que empezaron.',
     publishVersion: 'Publicar la versión {{version}}',
     done: 'Versión {{version}} publicada.',
+  },
+  inField: {
+    badge: 'En campo',
+    text: 'Las entrevistas nuevas reciben la versión {{version}}. Lo que cambie aquí llega al campo cuando lo publique.',
   },
   versions: {
     title: 'Versiones publicadas',
@@ -881,7 +893,15 @@ export const designerEs: typeof designerEn = {
     publishedAt: 'Publicada',
     mapping: 'Correspondencia de datos',
     yes: 'Sí',
-    published: 'En uso',
+    published: 'Publicado',
+    inField: 'En campo',
+    current: 'Versión actual: la reciben las entrevistas nuevas',
+    latest: 'Última versión publicada (no acepta entrevistas nuevas)',
+    olderOpen_one: 'Anterior: sigue en {{count}} entrevista en curso',
+    olderOpen_other: 'Anterior: sigue en {{count}} entrevistas en curso',
+    olderDone: 'Anterior: sin entrevistas en curso',
+    stillOpen_one: 'sigue en {{count}} entrevista en curso',
+    stillOpen_other: 'sigue en {{count}} entrevistas en curso',
     retired: 'Retirada',
     retire: 'Retirar',
     confirmRetire:

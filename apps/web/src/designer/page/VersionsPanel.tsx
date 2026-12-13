@@ -4,7 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api.js';
 import { DataTable } from '../../routes/DataTable.js';
 import { Card } from '../../routes/ui.js';
-import { download, useRetire, useVersions } from '../hooks.js';
+import {
+  currentVersion,
+  download,
+  useFieldwork,
+  useRetire,
+  useVersions,
+  type VersionSummary,
+} from '../hooks.js';
 import { ComparePanel } from '../ComparePanel.js';
 import { type DraftApi } from '../useDraft.js';
 import { dateTime } from '../../format.js';
@@ -24,7 +31,26 @@ export function VersionsPanel({
   const { t } = useTranslation();
   const confirm = useConfirm();
   const versions = useVersions(projectId, qid);
+  const fieldwork = useFieldwork(projectId, qid);
   const retire = useRetire(projectId, qid);
+  const current = currentVersion(versions.data);
+  // Which version new interviews get, and what each older one is still used for: every version
+  // published and not retired used to read «In use», the current one and the older alike (and
+  // beside «Fieldwork closed» too).
+  const statusOf = (v: VersionSummary) => {
+    const open = v.openInterviews ?? 0;
+    if (v.status !== 'published')
+      return open
+        ? `${t('designer.versions.retired')} · ${t('designer.versions.stillOpen', { count: open })}`
+        : t('designer.versions.retired');
+    if (v.version === current)
+      return fieldwork.questionnaireState && fieldwork.questionnaireState !== 'active'
+        ? t('designer.versions.latest')
+        : t('designer.versions.current');
+    return open
+      ? t('designer.versions.olderOpen', { count: open })
+      : t('designer.versions.olderDone');
+  };
   const [viewing, setViewing] = useState<number | null>(null);
   const full = useQuery({
     queryKey: ['version', qid, viewing],
@@ -67,7 +93,9 @@ export function VersionsPanel({
             id: 'status',
             header: t('designer.versions.status'),
             card: 'status',
-            cell: (v) => t(`designer.versions.${v.status}`),
+            maxWidth: '20rem',
+            title: (v) => statusOf(v),
+            cell: (v) => <span data-testid="version-status">{statusOf(v)}</span>,
           },
           {
             id: 'published',

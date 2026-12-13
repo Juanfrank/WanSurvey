@@ -912,9 +912,17 @@ export function QuestionnairesSection({
                           {t(`designer.qActions.states.${q.state}`)}
                         </span>
                       ) : null}
-                      {q.latestVersion
-                        ? t(`designer.versions.${q.latestVersion.status}`)
-                        : t('designer.unpublished')}
+                      {/* A disabled or closed questionnaire says only that: «In use» beside
+                          «Fieldwork closed» read as a contradiction. Published, it is in the
+                          field once the project is. */}
+                      {q.state !== 'active'
+                        ? null
+                        : !q.latestVersion
+                          ? t('designer.unpublished')
+                          : q.latestVersion.status === 'published' &&
+                              projectRow?.status === 'active'
+                            ? t('designer.versions.inField')
+                            : t(`designer.versions.${q.latestVersion.status}`)}
                     </span>
                     {q.state === 'completed' && q.successorId
                       ? (() => {

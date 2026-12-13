@@ -104,7 +104,7 @@ questionnaire_scenarios (saved test runs) ──run on every publish──┘
 - **Translations** (`translations.ts` in logic) key every text by item id and field, option code, check id or mode, export CSV or XLIFF 2.0, and apply imports with a preview as one undoable change.
 - **Version comparison** (`compareVersions` in logic) matches items by id and reports added, removed, edited and minimally moved items, field by field.
 - **Question library** (`library_items`, per organisation) stores an item, block or roster with the answer sets it uses. `insertFromLibrary` gives clashing ids and names fresh ones (updating references inside the entry) and reuses or renames answer sets.
-- Interviews bind to a version (see _Interview runtime_); exports (slice 12) apply the stored mappings to line up data across versions.
+- Interviews bind to a version (see _Interview runtime_); exports (slice 12) apply the stored mappings to line up data across versions. `GET …/versions` gives each version's `openInterviews` (started on it, in progress or returned): the designer's Versions tab names the current version as the one new interviews get and each older one by the interviews still to end on it, the publish dialog says, when fieldwork is open, that new interviews take the new version and those under way keep theirs, and the designer shows "In the field" while the project is active, the questionnaire takes interviews and a version is out.
 
 ## Cases, sample import and assignments
 
