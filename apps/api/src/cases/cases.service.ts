@@ -22,6 +22,7 @@ import { can, isClosed } from '../common/auth-context.js';
 import { dayBounds, localDay } from '../stats/zoned-day.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { keysOf } from '../common/keys.js';
+import { caseTimezone } from '../cati/queue.js';
 import type { ProjectView } from '../projects/org-repo.js';
 import { compileRule, maskContact, maskSample, ruleError, ruleSummary } from './case-logic.js';
 import { CASES_REPO, type CaseQuery, type CasesRepo, type CasesTx } from './cases-repo.js';
@@ -548,6 +549,10 @@ export class CasesService {
       const auto = this.autoReveal(ctx, projectId, settings);
       const clear = (r: { assignedTo: string | null }) => auto && r.assignedTo === ctx.userId;
       if (pii.size) await this.recordAutoViews(t, ctx, projectId, rows.filter(clear), 'list');
+      // A callback is read in the respondent's time zone, in which it was booked (K3).
+      const projectTz = rows.some((r) => r.nextContactAt)
+        ? (await this.project(t, projectId)).timezone
+        : null;
       return {
         total,
         page: q.page,
@@ -573,6 +578,8 @@ export class CasesService {
         canReveal: canSee,
         rows: rows.map((r) => ({
           ...r,
+          timezone:
+            projectTz && r.nextContactAt ? caseTimezone(r.sample.timezone, projectTz) : null,
           sample: maskSample(r.sample, pii, clear(r)),
         })),
       };
@@ -625,8 +632,21 @@ export class CasesService {
       // The sample keeps its history: the case this one substitutes, and its own substitute.
       const original = c.substituteFor ? await t.caseRef(c.substituteFor) : null;
       const substitute = await t.substituteOf(projectId, caseId);
+      // Its phone work as a supervisor reads it: whom a callback is promised to, and the
+      // respondent's time zone, in which callbacks and calling hours are set (K3).
+      const callbackName = c.callbackUserId ? await t.userName(c.callbackUserId) : null;
+      const timezone = caseTimezone(c.sample.timezone, (await this.project(t, projectId)).timezone);
       return {
         ...c,
+        callbackName,
+        timezone,
+        // Who runs the field work may move a callback, or give it to someone else.
+        canMoveCallback:
+          !!c.nextContactAt &&
+          c.disposition === 'CALLBACK' &&
+          (c.status === 'fresh' || c.status === 'assigned') &&
+          can(ctx.memberships, 'cases.assign', projectId) &&
+          !isClosed(ctx, projectId),
         substitutes: original ?? null,
         substitutedBy: substitute ?? null,
         canSubstitute:

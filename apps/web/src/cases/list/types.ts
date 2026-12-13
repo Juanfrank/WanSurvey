@@ -1,7 +1,8 @@
 import type { CaseRow } from '../hooks.js';
 
 export interface CaseDetail extends CaseRow {
-  attempts?: number;
+  /** A supervisor may move the callback or give it to someone else. */
+  canMoveCallback?: boolean;
   contacts: {
     id: string;
     type: string;

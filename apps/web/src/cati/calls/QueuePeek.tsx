@@ -1,6 +1,24 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { dateTime, timeOnly } from '../../format.js';
 import type { Peek } from './types.js';
+
+/**
+ * Out of calling hours, the hours (each respondent's own time) and when calling can start, so
+ * an interviewer with an empty queue knows when to come back; empty when not said.
+ */
+export function opensText(
+  t: TFunction,
+  opensAt: string | null | undefined,
+  hours: { from: string; to: string } | null | undefined,
+) {
+  return [
+    hours ? t('cati.hoursAre', hours) : '',
+    opensAt ? t('cati.opensAt', { time: dateTime(opensAt) }) : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 export function QueuePeek({
   peek,
@@ -18,8 +36,10 @@ export function QueuePeek({
     new Date(at).toDateString() === new Date(now).toDateString() ? timeOnly(at) : dateTime(at);
   const text = !n
     ? `${t(`cati.reason.${peek.reason ?? 'empty'}`, { defaultValue: t('cati.reason.empty') })}${
-        peek.nextAt ? ` ${t('cati.nextCallback', { time: dateTime(peek.nextAt) })}` : ''
-      }`
+        peek.reason === 'outside_hours' && (peek.opensAt || peek.hours)
+          ? ` ${opensText(t, peek.opensAt, peek.hours)}`
+          : ''
+      }${peek.nextAt ? ` ${t('cati.nextCallback', { time: dateTime(peek.nextAt) })}` : ''}`
     : n.kind === 'new'
       ? t('cati.peek.new')
       : n.kind === 'retry'

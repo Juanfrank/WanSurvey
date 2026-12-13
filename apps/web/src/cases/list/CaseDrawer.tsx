@@ -16,7 +16,8 @@ import { InfoTip } from '../samplingControls.js';
 import { dateTime } from '../../format.js';
 import { useConfirm } from '../../ui/confirm.js';
 import { assignedAge } from './helpers.js';
-import { FieldName, SampleValue, StatusBadge } from './cells.js';
+import { CallState, FieldName, SampleValue, StatusBadge } from './cells.js';
+import { MoveCallback } from './MoveCallback.js';
 import { SamplingFacts } from './SamplingFacts.js';
 import type { CaseDetail } from './types.js';
 import { useSaveMutation } from '../../queries.js';
@@ -174,6 +175,23 @@ export function CaseDrawer({
           </span>
         ) : null}
       </div>
+      {c.nextContactAt && ['fresh', 'assigned', 'in_progress'].includes(c.status) ? (
+        <div className="flex flex-wrap items-center gap-2 text-slate-700">
+          <CallState c={c} attempts={false} className="" />
+          {c.canMoveCallback ? (
+            <MoveCallback
+              // A fresh form for each callback it shows.
+              key={`${c.nextContactAt}-${c.callbackUserId ?? ''}`}
+              projectId={projectId}
+              caseId={caseId}
+              at={c.nextContactAt}
+              tz={c.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
+              userId={c.callbackUserId ?? null}
+              onDone={refresh}
+            />
+          ) : null}
+        </div>
+      ) : null}
       {c.checkedOutAt ? (
         <p className="flex flex-wrap items-center gap-2 text-slate-700" data-testid="checked-out">
           {t('cases.detail.onDevice', {

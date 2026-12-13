@@ -32,6 +32,8 @@ export function StatusCell({
 }) {
   const { t } = useTranslation();
   const open = r.status === 'assigned' || r.status === 'in_progress';
+  // Phone work stands on cases not yet finished, free ones included (a callback for anyone).
+  const pending = open || r.status === 'fresh';
   return (
     <>
       <StatusBadge status={r.status} />
@@ -74,9 +76,56 @@ export function StatusCell({
           ) : null}
         </span>
       ) : null}
-      {r.nextContactAt && open ? (
-        <span className="block text-xs text-slate-600" data-col="next-contact">
-          {t('cases.list.nextContact', { date: dateTime(r.nextContactAt) })}
+      {pending ? <CallState c={r} className="block text-xs text-slate-600" /> : null}
+    </>
+  );
+}
+
+/** A moment in the respondent's time zone, naming the zone when it is not the viewer's. */
+export function respondentTime(at: string, tz: string | null | undefined) {
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return tz && tz !== here ? `${dateTime(at, tz)} (${tz})` : dateTime(at);
+}
+
+/**
+ * Where a case's phone work stands, as a supervisor reads it: when its callback is due (in the
+ * respondent's time) and for whom, then its attempts and the latest outcome.
+ */
+export function CallState({
+  c,
+  className,
+  attempts = true,
+}: {
+  c: Pick<
+    CaseRow,
+    'nextContactAt' | 'timezone' | 'disposition' | 'callbackName' | 'callbackUserId' | 'attempts'
+  >;
+  className: string;
+  /** Said apart where the attempts already show (the case's own header). */
+  attempts?: boolean;
+}) {
+  const { t } = useTranslation();
+  const callback = c.disposition === 'CALLBACK';
+  return (
+    <>
+      {c.nextContactAt ? (
+        <span className={className} data-col="next-contact" data-testid="call-next">
+          {callback
+            ? t('cases.list.callback', {
+                date: respondentTime(c.nextContactAt, c.timezone),
+                who: c.callbackUserId
+                  ? t('cases.list.callbackFor', { name: c.callbackName ?? '' })
+                  : t('cases.list.callbackAnyone'),
+              })
+            : t('cases.list.nextContact', { date: respondentTime(c.nextContactAt, c.timezone) })}
+        </span>
+      ) : null}
+      {attempts && c.attempts && c.disposition ? (
+        <span className={className} data-testid="call-attempts">
+          {t('cases.list.attemptsLast', {
+            count: c.attempts,
+            outcome: dispositionLabel(t, c.disposition),
+          })}
         </span>
       ) : null}
     </>

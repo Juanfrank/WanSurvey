@@ -194,6 +194,8 @@ export const messagesEn = {
     WAVE_SENT: 'This outreach has already been sent.',
     OUTSIDE_CALLING_HOURS: 'That time is outside calling hours in the respondent’s time zone.',
     CALLBACK_PAST: 'That time has already passed.',
+    NO_CALLBACK:
+      'This case has no callback waiting any more. Refresh the case to see where it stands.',
     CALLBACK_TIME: 'Choose when to call back.',
     CALL_CLOSED: 'This call has already been recorded.',
     LOCK_LOST: 'Someone else is calling this case now.',

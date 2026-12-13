@@ -10,6 +10,7 @@ import {
   CALL_OUTCOMES,
   OUTCOME_DISPOSITION,
   finalDisposition,
+  hoursOpenAt,
   isFinalOutcome,
   must,
   needsCallbackTime,
@@ -38,6 +39,7 @@ import {
   telLink,
   windowsOf,
   type QueueCase,
+  type QueueOptions,
 } from './queue.js';
 import { notFound, orNotFound, projectClosed } from '../common/errors.js';
 
@@ -53,6 +55,19 @@ export const NextBody = z.strictObject({
   /** Call this case now (from the caller's callbacks), if the queue rules allow it. */
   caseId: z.uuid().optional(),
 });
+
+/** A supervisor moves a callback to another time, or promises it to someone else (or anyone). */
+export const MoveCallbackBody = z
+  .strictObject({
+    /** UTC instant of the new time, inside calling hours in the respondent's time zone. */
+    at: z.iso.datetime({ offset: true }).optional(),
+    /** Whom it is promised to: a person of the project, or null for whoever calls first. */
+    userId: z.uuid().nullable().optional(),
+  })
+  .refine((b) => b.at !== undefined || b.userId !== undefined, {
+    message: 'Give a new time, a person, or both',
+  });
+export type MoveCallbackBody = z.infer<typeof MoveCallbackBody>;
 
 export const OutcomeBody = z.strictObject({
   outcome: z.enum(CALL_OUTCOMES),
@@ -199,13 +214,14 @@ export class CatiService implements OnModuleInit {
       }
     }
     if (!c) {
-      const pick = nextEligible(
-        rows.map((r) => this.queueCase(r, tried.get(r.id))),
-        options,
-      );
+      const queue = rows.map((r) => this.queueCase(r, tried.get(r.id)));
+      const pick = nextEligible(queue, options);
+      const reason = 'reason' in pick ? pick.reason : 'locked';
       return {
-        reason: 'reason' in pick ? pick.reason : 'locked',
+        reason,
         nextAt: await t.upcoming(projectId, ctx.userId),
+        opensAt: reason === 'outside_hours' ? this.opensAt(queue, options) : null,
+        hours: settings.cati.callingHours,
       };
     }
     return this.open(t, ctx, projectId, c, now, questionnaireId);
@@ -250,7 +266,14 @@ export class CatiService implements OnModuleInit {
     const queue = rows.map((r) => this.queueCase(r, tried.get(r.id)));
     const pick = nextEligible(queue, options);
     if (!('case' in pick))
-      return { next: null, reason: pick.reason, nextAt: await t.upcoming(projectId, ctx.userId) };
+      return {
+        next: null,
+        reason: pick.reason,
+        nextAt: await t.upcoming(projectId, ctx.userId),
+        ...(pick.reason === 'outside_hours'
+          ? { opensAt: this.opensAt(queue, options), hours: settings.cati.callingHours }
+          : {}),
+      };
     const q = pick.case;
     const kind =
       q.pinnedBy === ctx.userId
@@ -290,6 +313,25 @@ export class CatiService implements OnModuleInit {
     if (c.queuePinUserId) await t.patchCase(c.id, { queuePinUserId: null });
     const attempt = await t.startAttempt({ projectId, caseId: c.id, interviewerId: ctx.userId });
     return this.serve(t, ctx, projectId, c, attempt, questionnaireId);
+  }
+
+  /**
+   * With nobody to call because of the hour: when calling hours next open for one of the cases
+   * waiting for them, in its respondent's time zone (the earliest), so the queue can say when
+   * calling can start instead of only that it cannot.
+   */
+  private opensAt(queue: QueueCase[], o: QueueOptions): Date | null {
+    let first: Date | null = null;
+    for (const c of queue) {
+      if (ineligible(c, o) !== 'outside_hours') continue;
+      const at = hoursOpenAt(
+        o.now,
+        caseTimezone(c.timezone, o.projectTimezone),
+        o.settings.callingHours,
+      );
+      if (!first || at < first) first = at;
+    }
+    return first;
   }
 
   /** A callback may be called before its time when the caller chooses to (still in calling hours). */
@@ -789,6 +831,80 @@ export class CatiService implements OnModuleInit {
     } else if (c.queuePinUserId !== ctx.userId) return { pinned: false };
     await t.patchCase(c.id, { queuePinUserId: on ? ctx.userId : null, updatedAt: c.updatedAt });
     return { pinned: on };
+  }
+
+  /**
+   * Moves a callback or appointment (who runs the field work: an interviewer away, a
+   * respondent who asked for another day). The new time follows the rules of booking one:
+   * not past, inside calling hours in the respondent's time zone. Promised to someone else, a
+   * case held by another person goes to them with it, or nobody could call it (a case held by
+   * one person is called by that person only). Recorded in the case's history.
+   */
+  async moveCallback(
+    t: CatiTx,
+    ctx: AuthContext,
+    projectId: string,
+    caseId: string,
+    body: MoveCallbackBody,
+  ) {
+    const c = await t.caseOf(caseId);
+    if (c?.projectId !== projectId) throw notFound('Case not found');
+    if (
+      c.disposition !== 'CALLBACK' ||
+      !c.nextContactAt ||
+      (c.status !== 'fresh' && c.status !== 'assigned')
+    )
+      throw new ConflictException({
+        code: 'NO_CALLBACK',
+        message: 'This case has no callback waiting',
+      });
+    const settings = await this.cases.settings(t, projectId);
+    const now = new Date();
+    let at: Date | undefined;
+    if (body.at) {
+      at = new Date(body.at);
+      const tz = caseTimezone(
+        (c.sample as Record<string, unknown>).timezone,
+        await this.projectTimezone(t, projectId),
+      );
+      if (at.getTime() < now.getTime() - 60_000)
+        throw new BadRequestException({ code: 'CALLBACK_PAST', message: 'The time has passed' });
+      if (!withinHours(at, tz, settings.cati.callingHours))
+        throw new BadRequestException({
+          code: 'OUTSIDE_CALLING_HOURS',
+          message: 'The callback is outside calling hours in the respondent’s time zone',
+        });
+    }
+    const to = body.userId;
+    if (to) await this.cases.assertAssignee(t, projectId, to);
+    if (to && c.assignedTo && c.assignedTo !== to)
+      await this.cases.assign(t, ctx, projectId, [c.id], to, 'callback', {
+        statuses: ['assigned'],
+      });
+    await t.patchCase(c.id, {
+      ...(at ? { nextContactAt: at } : {}),
+      ...(to !== undefined ? { callbackUserId: to } : {}),
+      // A pin was the previous person's choice to call it next.
+      ...(to !== undefined && to !== c.callbackUserId ? { queuePinUserId: null } : {}),
+      updatedAt: now,
+    });
+    await this.cases.events(t, ctx.userId, [
+      {
+        caseId: c.id,
+        type: 'callback_moved',
+        details: {
+          ...(at ? { from: c.nextContactAt, at } : {}),
+          ...(to !== undefined ? { fromUser: c.callbackUserId, toUser: to } : {}),
+        },
+      },
+    ]);
+    const after = must(await t.caseOf(c.id), 'the case just changed');
+    return {
+      caseId: c.id,
+      at: after.nextContactAt,
+      userId: after.callbackUserId,
+      assignedTo: after.assignedTo,
+    };
   }
 
   /**

@@ -7,6 +7,7 @@ import {
   Inject,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Res,
@@ -25,7 +26,7 @@ import {
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { CATI_REPO, type CatiRepo } from './cati-repo.js';
-import { CatiService, NextBody, OutcomeBody } from './cati.service.js';
+import { CatiService, MoveCallbackBody, NextBody, OutcomeBody } from './cati.service.js';
 import { notFound } from '../common/errors.js';
 
 const CONDUCT = 'interviews.conduct';
@@ -63,6 +64,11 @@ export class CatiController {
       res.status(204);
       res.setHeader('x-queue-reason', out.reason);
       if (out.nextAt) res.setHeader('x-next-callback', new Date(out.nextAt).toISOString());
+      // Out of calling hours: when they open, and what they are (the respondent's local time).
+      if (out.opensAt) {
+        res.setHeader('x-calling-opens', out.opensAt.toISOString());
+        res.setHeader('x-calling-hours', `${out.hours.from}-${out.hours.to}`);
+      }
       return;
     }
     return out;
@@ -163,6 +169,25 @@ export class CatiController {
     @Param('caseId', ParseUUIDPipe) caseId: string,
   ) {
     return this.repo.inTenant(ctx.tenantId, (t) => this.cati.pin(t, ctx, projectId, caseId, false));
+  }
+
+  /**
+   * Moves a case's callback to another time, or promises it to someone else (`userId`, or
+   * null for whoever calls first): for who assigns cases, while fieldwork is open.
+   */
+  @Patch('projects/:projectId/cati/callbacks/:caseId')
+  @FieldWork()
+  @RequirePermission('cases.assign', PERM)
+  @ApiBody({ schema: z.toJSONSchema(MoveCallbackBody, { io: 'input' }) as object })
+  moveCallback(
+    @Auth() ctx: AuthContext,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('caseId', ParseUUIDPipe) caseId: string,
+    @Body(new ZodPipe(MoveCallbackBody)) body: MoveCallbackBody,
+  ) {
+    return this.repo.inTenant(ctx.tenantId, (t) =>
+      this.cati.moveCallback(t, ctx, projectId, caseId, body),
+    );
   }
 
   /** A case's calls, newest first (numbers by their last digits). */

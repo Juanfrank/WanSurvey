@@ -97,3 +97,20 @@ export function utcToZoned(at: Date, tz: string): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
+
+/**
+ * When calling hours (`from`–`to`, local in `tz`) next open, from `at`: `at` itself while they
+ * are open, otherwise the next local `from` (today's, or tomorrow's once it has passed), across
+ * daylight saving. The call queue says it when nobody can be called now.
+ */
+export function hoursOpenAt(at: Date, tz: string, hours: { from: string; to: string }): Date {
+  if (withinHours(at, tz, hours)) return at;
+  const day = utcToZoned(at, tz).slice(0, 10);
+  const today = zonedToUtc(`${day}T${hours.from}`, tz);
+  if (today > at) return today;
+  const [y, m, d] = day.split('-').map(Number);
+  const next = new Date(Date.UTC(must(y, 'a year'), must(m, 'a month') - 1, must(d, 'a day') + 1))
+    .toISOString()
+    .slice(0, 10);
+  return zonedToUtc(`${next}T${hours.from}`, tz);
+}

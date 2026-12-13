@@ -6,7 +6,7 @@ export const catiEs: typeof catiEn = {
   loading: 'Buscando el siguiente caso…',
   reason: {
     empty: 'Ahora no hay casos para llamar.',
-    outside_hours: 'Los casos restantes están fuera del horario de llamadas en su zona horaria.',
+    outside_hours: 'Ahora no se puede llamar: es fuera del horario de llamadas.',
     max_attempts: 'Los casos restantes ya usaron todos sus intentos.',
     window_tried:
       'Los casos restantes ya usaron sus intentos y esperan un horario de la semana en que aún no se los llamó.',
@@ -15,6 +15,8 @@ export const catiEs: typeof catiEn = {
     not_yours: 'Ahora no tiene casos para llamar.',
     no_basis: 'Las llamadas aún no están habilitadas en este proyecto.',
   },
+  hoursAre: 'El horario es de {{from}} a {{to}}, hora de cada entrevistado.',
+  opensAt: 'Se podrá llamar desde {{time}}.',
   nextCallback: 'Su próxima rellamada es a las {{time}}.',
   peek: {
     label: 'Siguiente:',
