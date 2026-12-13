@@ -161,7 +161,7 @@ export const catalogueEs: Catalogue = {
   preview: {
     why: {
       onPath: 'En el recorrido',
-      shown: 'Se muestra: {{expr}} es verdadero',
+      shown: 'Se muestra porque se cumple: {{expr}}',
       computed: 'Calculado: {{expr}}',
       rosterFixed_one: '{{n}} fila fija',
       rosterFixed_other: '{{n}} filas fijas',
@@ -172,7 +172,7 @@ export const catalogueEs: Catalogue = {
       ended: 'La entrevista terminó ({{disposition}}) en {{key}}',
       skippedToEnd: 'Salto al final desde {{key}}',
       skippedBy: 'Saltado por la regla de {{key}}',
-      hidden: 'Oculto: «mostrar si» {{expr}} es falso',
+      hidden: 'Oculto porque no se cumple: {{expr}}',
       notInMode: 'No se muestra en {{mode}}',
     },
     title: 'Vista previa del cuestionario',
@@ -234,7 +234,7 @@ export const catalogueEs: Catalogue = {
     scenarios: 'Escenarios de prueba',
     runDefault: 'Prueba {{n}}',
     scenariosHelp:
-      'Guarde esta ejecución (respuestas y flujo resultante) y vuelva a ejecutarla tras los cambios; la etapa 4 los ejecuta en cada publicación.',
+      'Guarde esta ejecución (respuestas y flujo resultante) y vuelva a ejecutarla tras los cambios; se vuelven a ejecutar al publicar.',
     scenarioName: 'Nombre del escenario',
     saveScenario: 'Guardar ejecución actual',
     runAll: 'Ejecutar todos',
