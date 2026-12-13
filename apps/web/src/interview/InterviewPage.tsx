@@ -914,9 +914,12 @@ export function HeldElsewhereNotice({
       className="flex flex-col items-start gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm"
       data-testid="held-elsewhere"
     >
-      <h2 id="held-elsewhere-title" className="text-base font-semibold" role="alert">
-        {t('interview.elsewhere.title')}
-      </h2>
+      {/* Announced when it appears; a heading itself cannot take the alert role. */}
+      <div role="alert">
+        <h2 id="held-elsewhere-title" className="text-base font-semibold">
+          {t('interview.elsewhere.title')}
+        </h2>
+      </div>
       <p>
         {t('interview.elsewhere.body')}
         {when ? ` ${t('interview.elsewhere.lastSeen', { when })}` : ''}
