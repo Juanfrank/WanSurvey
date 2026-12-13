@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { FoldedHelp, smallBtn } from '../ui/fields.js';
@@ -18,6 +19,7 @@ import {
   syncDevice,
 } from '../interview/device.js';
 import { keepStorage, type DeviceCase } from '../interview/store.js';
+import { fieldLabel } from '../interview/side.js';
 import { useConfirm } from '../ui/confirm.js';
 import { ShowMoreButton, useShowMore } from '../routes/ShowMore.js';
 import {
@@ -68,12 +70,57 @@ interface InstallPrompt extends Event {
   prompt(): Promise<void>;
 }
 
+/** Sample columns that name where a case is, smallest first, in English or Spanish. */
+const PLACE_FIELDS = [
+  'district',
+  'distrito',
+  'sector',
+  'barrio',
+  'city',
+  'ciudad',
+  'municipio',
+  'province',
+  'provincia',
+  'region',
+];
+/** What a personal value the interviewer may not see is sent as. */
+const MASK = '•••';
+
 const place = (c: { sample?: Record<string, unknown>; context?: Record<string, unknown> }) => {
   const sample = c.sample ?? (c.context?.case as Record<string, unknown> | undefined) ?? {};
-  return [sample.city, sample.district, sample.region]
-    .filter((v) => typeof v === 'string' || typeof v === 'number')
+  // Matched whatever the case of the column's name ("Ciudad", "CITY").
+  const byName = new Map(Object.entries(sample).map(([k, v]) => [k.toLowerCase(), v]));
+  return [...new Set(PLACE_FIELDS.map((k) => byName.get(k)))]
+    .filter((v) => (typeof v === 'string' && v.trim() && v !== MASK) || typeof v === 'number')
     .join(', ');
 };
+
+/**
+ * What the interviewer needs to find the household with no connection: the case's addresses
+ * and the personal fields the project marks as needed in the field (Settings › To reach the
+ * household), then the place. They come with the downloaded case as this interviewer may see
+ * them (the server masks what they may not, and those are left out here), so nothing more is
+ * shown than the interview itself shows.
+ */
+export function toReach(c: Pick<DeviceCase, 'context'>, t: TFunction) {
+  const ctx = c.context as {
+    case?: Record<string, unknown>;
+    fieldwork?: string[];
+    addresses?: { value: string; label: string | null }[];
+  };
+  const seen = (v: unknown): v is string | number =>
+    (typeof v === 'string' && !!v.trim() && v !== MASK) || typeof v === 'number';
+  const lines: { label: string; value: string }[] = [];
+  for (const a of ctx.addresses ?? [])
+    if (seen(a.value)) lines.push({ label: a.label ?? t('interview.address'), value: a.value });
+  for (const k of ctx.fieldwork ?? []) {
+    const v = ctx.case?.[k];
+    if (seen(v)) lines.push({ label: fieldLabel(t, k), value: String(v) });
+  }
+  const where = place(c);
+  if (where) lines.push({ label: t('device.place'), value: where });
+  return lines;
+}
 
 /**
  * Offline work on this device (D1–D3): download cases, interview with no connection, and send
@@ -264,7 +311,27 @@ export function DevicePage() {
       className: 'whitespace-nowrap font-medium',
       cell: (c) => c.externalId,
     },
-    { id: 'place', header: t('device.place'), maxWidth: '16rem', cell: (c) => place(c) },
+    {
+      id: 'reach',
+      header: t('interview.fieldwork'),
+      // An address is read whole: it is what the interviewer goes by.
+      clamp: false,
+      cell: (c) => {
+        const lines = toReach(c, t);
+        return lines.length ? (
+          <dl className="grid max-w-[22rem] grid-cols-[auto_1fr] gap-x-2" data-testid="reach">
+            {lines.map((l, i) => (
+              <div key={i} className="contents">
+                <dt className="text-slate-600">{l.label}</dt>
+                <dd className="min-w-0 break-words">{l.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          '—'
+        );
+      },
+    },
     { id: 'priority', header: t('device.priority'), priority: 2, cell: (c) => c.priority ?? '—' },
     {
       id: 'due',

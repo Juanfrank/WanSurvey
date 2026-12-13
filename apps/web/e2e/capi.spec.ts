@@ -106,6 +106,8 @@ test('download cases, interview offline after a reload, and everything arrives o
     await expect(page.getByText('Available when the connection is back.')).toBeVisible();
     await expect(rows).toHaveCount(3);
     await expect(page.getByTestId('due').first()).not.toHaveText('—');
+    // Where to go, from the device's copy: here the place (the project marks no address).
+    await expect(page.getByTestId('reach').first()).toContainText('Lima');
     await shot(page, 'device-offline');
     await expectAccessible(page);
 
