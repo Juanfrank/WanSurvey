@@ -27,3 +27,19 @@ describe('sample cleaning and contact rules', () => {
     expect(screen.getByRole('group', { name: 'Limpiar el texto de las columnas' })).toBeTruthy();
   });
 });
+
+describe('the duplicate check', () => {
+  it('names the phone and e-mail in words', async () => {
+    await i18n.changeLanguage('es');
+    render(
+      <CleaningEditor
+        value={CleaningSettings.parse({})}
+        fields={['first_name']}
+        onChange={() => {}}
+      />,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Teléfono' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Correo' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'phone' })).toBeNull();
+  });
+});

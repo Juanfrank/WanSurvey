@@ -91,3 +91,21 @@ describe('analyzer messages in Spanish', () => {
     ).toBe('Escriba «and» en lugar de «y»: la lógica usa and (y), or (o) y not (no)');
   });
 });
+
+describe('errors without a code', () => {
+  it('are said in the interface language, not in the English of the framework', async () => {
+    const t = i18next.t.bind(i18next);
+    await i18next.changeLanguage('es');
+    try {
+      const crash = new ApiError(500, { statusCode: 500, message: 'Internal server error' });
+      expect(localiseError(t, crash)).toBe('Algo salió mal. Intente de nuevo.');
+      const route = new ApiError(404, { statusCode: 404, message: 'Cannot GET /api/v1/x' });
+      expect(localiseError(t, route)).toMatch(/^No se encontró/);
+      expect(localiseError(t, new TypeError('Failed to fetch'))).toMatch(
+        /^No se pudo conectar con el servidor/,
+      );
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+  });
+});

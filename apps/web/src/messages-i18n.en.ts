@@ -380,5 +380,6 @@ export const messagesEn = {
     NOT_SINGLE_TENANT: 'The organisation is known only after signing in.',
     FORBIDDEN: 'You do not have permission to do this.',
     generic: 'Something went wrong. Please try again.',
+    network: 'The server could not be reached. Check the connection and try again.',
   },
 };

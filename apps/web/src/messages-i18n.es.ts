@@ -391,5 +391,6 @@ export const messagesEs: typeof messagesEn = {
     NOT_SINGLE_TENANT: 'La organización se conoce solo después de iniciar sesión.',
     FORBIDDEN: 'No tiene permiso para hacer esto.',
     generic: 'Algo salió mal. Intente de nuevo.',
+    network: 'No se pudo conectar con el servidor. Revise la conexión e inténtelo de nuevo.',
   },
 };

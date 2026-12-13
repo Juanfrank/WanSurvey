@@ -145,7 +145,7 @@ export function CleaningEditor({
                   })
                 }
               />
-              {f}
+              {f === 'phone' || f === 'email' ? t(`cases.import.targets.${f}`) : f}
             </label>
           ))}
         </div>
