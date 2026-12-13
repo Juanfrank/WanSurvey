@@ -5,6 +5,7 @@ import { Children, Fragment, isValidElement, useEffect, useState, type ReactNode
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import type { Project } from '../types/project.js';
+import { projectModes } from '../modes.js';
 import { controlCls } from '../ui/fields.js';
 import { useNote } from '../i18n-messages.js';
 import { Button } from '../routes/ui.js';
@@ -35,6 +36,14 @@ import { ReviewSettings } from './settings/ReviewSettings.js';
 import { RevealSetting } from './settings/RevealSetting.js';
 import { ShortcutSettings } from './settings/ShortcutSettings.js';
 import { useJump, useSaveTogether, useUnsaved } from '../wizard/unsaved.js';
+
+/** The settings topic of each mode, in the order the modes group lists them. */
+const MODE_TOPICS = [
+  ['CATI', 'phone'],
+  ['CAPI', 'field'],
+  ['CAWI', 'web'],
+  ['PAPI', 'paper'],
+] as const;
 
 /** Per-project switches: automatic personal data for interviewers, and the assignment mode. */
 export function SettingsTab({
@@ -83,17 +92,23 @@ export function SettingsTab({
       ),
     discard: () => setForm(project.settings),
   });
-  const canWeb =
-    useCan('cawi.waves', project.id) &&
-    (!project.modesEnabled.length || project.modesEnabled.includes('CAWI'));
+  const modes = projectModes(project.modesEnabled);
+  const canWeb = useCan('cawi.waves', project.id);
   // Supervisors who set goals but do not configure the project see only the goals.
   const canUpdate = useCan('projects.update', project.id);
+  // The topic of each mode, for the modes the project runs (the web one for those who send its
+  // invitations); the others are named in a note, so a face-to-face project is not asked about
+  // calling hours.
+  const modeTopics = MODE_TOPICS.filter(
+    ([m, sub]) => modes.includes(m) && (sub !== 'web' || canWeb),
+  );
+  const unusedModes = canUpdate && !only ? MODE_TOPICS.filter(([m]) => !modes.includes(m)) : [];
   // Topics in groups, listed down the side: the operation, the modes, the brand and privacy.
   const groups: { id: string; subs: string[] }[] = (
     canUpdate
       ? [
           { id: 'operation', subs: ['assignment', 'review', 'cleaning', 'fieldwork', 'status'] },
-          { id: 'modes', subs: ['phone', 'field', ...(canWeb ? ['web'] : []), 'paper'] },
+          { id: 'modes', subs: modeTopics.map(([, sub]) => sub) },
           { id: 'brand', subs: ['look', 'privacy', 'shortcuts'] },
         ]
       : [{ id: 'operation', subs: ['fieldwork'] }]
@@ -153,6 +168,17 @@ export function SettingsTab({
     );
   };
 
+  // The modes the project does not run, named once so their missing topics are not a puzzle.
+  // On a phone under the topic selector, on wider screens under the topics' list.
+  const unusedNote = (cls: string, testId?: string) =>
+    unusedModes.length ? (
+      <p className={`text-xs text-slate-600 ${cls}`} data-testid={testId}>
+        {t('cases.settings.unusedModes', {
+          modes: unusedModes.map(([, sub]) => t(`cases.settings.tabs.${sub}`)).join(', '),
+        })}
+      </p>
+    ) : null;
+
   return (
     <div className="flex flex-col gap-4 text-sm">
       {/* The tab already says where we are; the heading stays for screen readers. */}
@@ -192,6 +218,7 @@ export function SettingsTab({
             </select>
           </label>
         ) : null}
+        {subs.length > 1 ? unusedNote('max-w-prose lg:hidden') : null}
         {subs.length > 1 ? (
           <div
             role="group"
@@ -215,6 +242,7 @@ export function SettingsTab({
                 </Tabs.List>
               </div>
             ))}
+            {unusedNote('px-3', 'settings-unused-modes')}
           </div>
         ) : null}
         <div className="min-w-0">
@@ -236,6 +264,7 @@ export function SettingsTab({
               <>
                 <CatiSettings form={form} setForm={setForm} />
                 <ExitReasonsEditor
+                  languages={project.languages}
                   value={form.earlyExit}
                   onChange={(earlyExit) => setForm({ ...form, earlyExit })}
                 />
@@ -302,11 +331,7 @@ export function SettingsTab({
           <Tabs.Content value="privacy">
             {section(
               <>
-                <BasisSettings
-                  form={form}
-                  setForm={setForm}
-                  web={!project.modesEnabled.length || project.modesEnabled.includes('CAWI')}
-                />
+                <BasisSettings form={form} setForm={setForm} modes={modes} />
                 <RetentionSettings form={form} setForm={setForm} projectId={project.id} />
                 <NoticeSettings form={form} setForm={setForm} />
               </>,

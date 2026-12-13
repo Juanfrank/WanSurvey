@@ -19,6 +19,7 @@ import { Button, Card, DataTable, Drawer, ErrorText, type DataColumn } from '../
 import { STATUSES, useAssignees, useSampleFields, type Assignee } from './hooks.js';
 import { dateTime } from '../format.js';
 import { useProject, useSaveMutation } from '../queries.js';
+import { usesMode } from '../modes.js';
 import { useConfirm } from '../ui/confirm.js';
 
 interface Rule {
@@ -203,13 +204,20 @@ export function AssignmentsTab({ projectId }: { projectId: string }) {
       ),
       title: (p) => String(p.overdue ?? '—'),
     },
-    {
-      id: 'callbacks',
-      header: <span title={t('cases.rules.callbacksHint')}>{t('cases.rules.callbacks')}</span>,
-      align: 'end',
-      priority: 2,
-      cell: (p) => p.callbacks ?? 0,
-    },
+    // Callbacks only where the project calls: elsewhere the column is always zero.
+    ...(usesMode(project.data?.modesEnabled, 'CATI')
+      ? [
+          {
+            id: 'callbacks',
+            header: (
+              <span title={t('cases.rules.callbacksHint')}>{t('cases.rules.callbacks')}</span>
+            ),
+            align: 'end',
+            priority: 2,
+            cell: (p) => p.callbacks ?? 0,
+          } satisfies DataColumn<Assignee>,
+        ]
+      : []),
     {
       id: 'completes-today',
       header: t('cases.rules.completesToday'),

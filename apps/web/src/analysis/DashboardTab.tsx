@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { usesMode } from '../modes.js';
 import { useCan } from '../ui/useCan.js';
 import { DevicesCard } from '../device/DevicesCard.js';
 import { Card } from '../routes/ui.js';
@@ -18,7 +20,7 @@ import {
   type QuotaState,
 } from './pace.js';
 import { dayMonth, locale } from '../format.js';
-import { useGoals } from '../queries.js';
+import { useGoals, useProject } from '../queries.js';
 
 export interface LiveSnapshot {
   at: string;
@@ -162,6 +164,12 @@ export function DashboardTab({
   // Goals and risks name interviewers: for those who follow the team, not for clients.
   const canTeam = useCan('metrics.team', projectId);
   const canReview = useCan('interviews.review', projectId);
+  const canConfigure = useCan('projects.update', projectId);
+  // Figures of a mode the project does not run (callbacks, devices) are left out: always zero,
+  // they read as something to look after. The project page's own query: the same cache entry.
+  const modes = useProject(projectId).data?.modesEnabled;
+  const calls = usesMode(modes, 'CATI');
+  const visits = usesMode(modes, 'CAPI');
   const goals = useGoals(projectId, { enabled: canTeam });
   // Re-read at most once a minute, following the snapshots.
   const risks = useQuery({
@@ -403,8 +411,20 @@ export function DashboardTab({
                   </div>
                 </dl>
               </div>
-            ) : snap.target ? (
-              <p className="text-slate-600">{t('analysis.live.noPlan')}</p>
+            ) : snap.target && canConfigure ? (
+              // Only for who can set the dates: a client cannot act on it.
+              <p className="text-slate-600" data-testid="no-plan">
+                {t('analysis.live.noPlanLead')}{' '}
+                <Link
+                  to="/projects/$projectId"
+                  params={{ projectId }}
+                  search={{ tab: 'settings', topic: 'fieldwork' }}
+                  className="touch-link font-medium text-indigo-ink-700 hover:underline"
+                >
+                  {t('analysis.live.noPlanLink')}
+                </Link>
+                .
+              </p>
             ) : null}
             <BarTable
               caption={t('analysis.live.byMode')}
@@ -562,10 +582,12 @@ export function DashboardTab({
                 display: String(snap.field.byStatus[s] ?? 0),
               }))}
             />
-            <p>
-              {t('analysis.live.callbacksDue')}:{' '}
-              <strong className="tabular-nums">{snap.field.callbacksDue}</strong>
-            </p>
+            {calls ? (
+              <p data-testid="callbacks-due">
+                {t('analysis.live.callbacksDue')}:{' '}
+                <strong className="tabular-nums">{snap.field.callbacksDue}</strong>
+              </p>
+            ) : null}
             {Object.keys(snap.field.byDisposition).length ? (
               <BarTable
                 caption={t('analysis.live.dispositions')}
@@ -621,7 +643,7 @@ export function DashboardTab({
             </Card>
           ) : null}
           {/* Who holds cases on a device and when it last synchronised (169). */}
-          {canTeam ? <DevicesCard projectId={projectId} at={snap.at} /> : null}
+          {canTeam && visits ? <DevicesCard projectId={projectId} at={snap.at} /> : null}
         </div>
       )}
     </div>

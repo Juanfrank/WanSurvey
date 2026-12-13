@@ -72,9 +72,11 @@ export const casesEs: typeof casesEn = {
       'Aún no hay casos terminados de más de {{count}} día: esta noche no se eliminaría nada.',
     retentionPreviewNone_other:
       'Aún no hay casos terminados de más de {{count}} días: esta noche no se eliminaría nada.',
-    basisTitle: 'Base legal para llamar y visitar',
+    basisTitle: 'Base legal para contactar a las personas',
     basisHelp:
-      'No se llama ni se descarga nada a un dispositivo hasta declarar la base de ese canal (la de correo y SMS también está en los ajustes web). Elíjala con su área jurídica; queda en la auditoría.',
+      'Por un canal no se llama, no se descarga nada a un dispositivo ni se envían invitaciones hasta declarar su base (la de correo y SMS también está en los ajustes web). Solo aparecen los canales de los modos del proyecto. Elíjala con su área jurídica; queda en la auditoría.',
+    basisNotNeeded:
+      'Este proyecto solo usa formularios en papel: el sistema no llama, no descarga casos a dispositivos ni envía invitaciones, así que no hay una base de contacto que declarar aquí.',
     basisPhone: 'Llamadas telefónicas',
     basisVisit: 'Visitas presenciales',
     basisWeb: 'Invitaciones web (correo y SMS)',
@@ -83,6 +85,8 @@ export const casesEs: typeof casesEn = {
     basisNoneVisit: 'Sin declarar (no se puede descargar)',
     basisMissing:
       'No hay base declarada para este canal: los entrevistadores no pueden empezar. Elija una arriba.',
+    basisMissingWeb:
+      'No hay base declarada para este canal: no se pueden enviar invitaciones por correo ni SMS. Elija una arriba.',
     retentionNoneShort: 'Sin plazo: los datos se guardan sin límite.',
     retentionNone:
       'Los datos personales se conservan hasta que alguien los borre. La mayoría de las leyes de protección de datos piden un plazo ligado a la finalidad de la encuesta.',
@@ -693,12 +697,15 @@ export const casesEs: typeof casesEn = {
     help: 'Por qué se puede cerrar una entrevista telefónica antes de terminar. La misma lista se ofrece en cada llamada del proyecto.',
     required: 'Pedir un motivo para cerrar una llamada interrumpida',
     label: 'Motivo {{n}} ({{lang}})',
+    newReason: 'Nuevo motivo',
     add: 'Agregar un motivo',
   },
   settings: {
     title: 'Ajustes del proyecto',
     sections: 'Temas de los ajustes',
     section: 'Sección:',
+    unusedModes:
+      'Modos que este proyecto no usa: {{modes}}. Sus ajustes no se muestran; los modos se eligen al configurar el proyecto, mientras está en borrador.',
     groups: {
       modes: 'Modos',
       operation: 'Operación',

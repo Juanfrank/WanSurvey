@@ -9,7 +9,8 @@ import { useProject } from '../queries.js';
 /**
  * How long the project keeps personal data, on its overview: the period and what happens when it
  * ends, or a warning when there is none. Who configures the project also sees how many cases
- * reach the period tonight, and a link to change it.
+ * reach the period tonight, and a link to change it; the others (a client) cannot set a period,
+ * so for them no period is a fact, not a warning asking them to fix it.
  */
 export function RetentionNotice({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
@@ -41,13 +42,17 @@ export function RetentionNotice({ projectId }: { projectId: string }) {
       <h2 id="retention-title" className="sr-only">
         {t('analysis.retention.title')}
       </h2>
-      <Notice tone={days === null ? 'warning' : 'info'}>
+      <Notice tone={days === null && canConfigure ? 'warning' : 'info'}>
         <p>
           <strong>{t('analysis.retention.title')}: </strong>
           {days === null ? (
-            <>
-              {t('analysis.retention.none')} {t('analysis.retention.noneHelp')}
-            </>
+            canConfigure ? (
+              <>
+                {t('analysis.retention.none')} {t('analysis.retention.noneHelp')}
+              </>
+            ) : (
+              t('analysis.retention.none')
+            )
           ) : (
             <>
               {t('analysis.retention.days', { count: days })} {t('analysis.retention.then')}

@@ -3,18 +3,23 @@ import { useTranslation } from 'react-i18next';
 import { controlCls, FoldedHelp, smallBtn } from '../ui/fields.js';
 
 /**
- * The reasons an interview can be closed early with (telephone calls interrupted), in Spanish and
- * English, and whether one is required. The codes stay when the wording changes.
+ * The reasons an interview can be closed early with (telephone calls interrupted), in each of the
+ * project's languages, and whether one is required. The codes stay when the wording changes; a
+ * wording in a language the project does not use is kept, not shown.
  */
 export function ExitReasonsEditor({
+  languages,
   value,
   onChange,
 }: {
+  /** The project's languages: a project only in Spanish is not asked for English wordings. */
+  languages: readonly string[];
   value: EarlyExitSettings;
   onChange(v: EarlyExitSettings): void;
 }) {
-  const { t } = useTranslation();
-  const set = (i: number, lang: 'es' | 'en', text: string) =>
+  const { t, i18n } = useTranslation();
+  const langs = languages.length ? languages : ['es'];
+  const set = (i: number, lang: string, text: string) =>
     onChange({
       ...value,
       reasons: value.reasons.map((r, j) =>
@@ -37,7 +42,7 @@ export function ExitReasonsEditor({
       <ul className="flex flex-col gap-2">
         {value.reasons.map((r, i) => (
           <li key={r.code} className="flex flex-wrap items-end gap-2">
-            {(['es', 'en'] as const).map((lang) => (
+            {langs.map((lang) => (
               <label key={lang} className="flex flex-col gap-1">
                 <span className="text-xs text-slate-600">{lang.toUpperCase()}</span>
                 <input
@@ -72,7 +77,10 @@ export function ExitReasonsEditor({
               ...value.reasons,
               {
                 code: `r_${Date.now().toString(36)}`,
-                label: { es: 'Nuevo motivo', en: 'New reason' },
+                // In each language's own words where the app has them.
+                label: Object.fromEntries(
+                  langs.map((l) => [l, i18n.getFixedT(l)('cases.exitReasons.newReason')]),
+                ),
               },
             ],
           })

@@ -19,6 +19,7 @@ import { Card, QueryState, PageHeader } from './ui.js';
 import { DataTable, type DataColumn } from './DataTable.js';
 import { useMedia } from './SideDrawer.js';
 import { goalsQuery } from '../queries.js';
+import { assignsCases, usesMode } from '../modes.js';
 import { type Goal } from '../types/goal.js';
 
 interface ProjectRow {
@@ -187,9 +188,7 @@ export function HomePage() {
           goal={myGoal}
           canCall={(id) => {
             const modes = rows.find((p) => p.id === id)?.modesEnabled ?? [];
-            return (
-              canIn(me.data, 'interviews.conduct', id) && (!modes.length || modes.includes('CATI'))
-            );
+            return canIn(me.data, 'interviews.conduct', id) && usesMode(modes, 'CATI');
           }}
         />
       ) : null}
@@ -318,6 +317,8 @@ function MyDay({
     projects.reduce((a, p) => a + (mine(p.id)?.[k] ?? 0), 0);
   const names = new Map(projects.map((p) => [p.id, p.name]));
   const due = summary.dueCallbacks.filter((c) => names.has(c.projectId));
+  // Callbacks are counted only for the projects that call; none of them calls, no figure.
+  const calls = (p: ProjectRow) => usesMode(p.modesEnabled, 'CATI');
   return (
     <Card>
       <section aria-labelledby="home-day">
@@ -328,7 +329,9 @@ function MyDay({
           </h2>
           <div className="flex flex-wrap gap-2">
             <Tile label={t('home.day.returned')} value={total('returned')} />
-            <Tile label={t('home.day.callbacksDue')} value={total('callbacksDue')} />
+            {projects.some(calls) ? (
+              <Tile label={t('home.day.callbacksDue')} value={total('callbacksDue')} />
+            ) : null}
             <Tile label={t('home.day.open')} value={total('open')} />
           </div>
         </div>
@@ -372,8 +375,9 @@ function MyDay({
                 <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span className="font-medium">{p.name}</span>
                   <span className="text-sm text-slate-600">
-                    {t('home.day.returned')}: {m.returned} · {t('home.day.callbacksDue')}:{' '}
-                    {m.callbacksDue} · {t('home.day.open')}: {m.open}
+                    {t('home.day.returned')}: {m.returned} ·{' '}
+                    {calls(p) ? `${t('home.day.callbacksDue')}: ${m.callbacksDue} · ` : null}
+                    {t('home.day.open')}: {m.open}
                   </span>
                   {m.nextCallbackAt ? (
                     <span className="text-sm text-slate-600">
@@ -546,7 +550,8 @@ function Portfolio({
       className: 'tabular-nums',
       cell: (p) => {
         const f = field(p);
-        if (!f) return '—';
+        // Web and paper cases are never assigned: nothing to count there.
+        if (!f || !assignsCases(p.modesEnabled)) return '—';
         return seesCases(p.id) ? tab(p, 'cases', f.unassigned) : number(f.unassigned);
       },
     },
@@ -558,7 +563,7 @@ function Portfolio({
       priority: 3,
       cell: (p) => {
         const f = field(p);
-        return f ? tab(p, 'dashboard', f.callbacksDue) : '—';
+        return f && usesMode(p.modesEnabled, 'CATI') ? tab(p, 'dashboard', f.callbacksDue) : '—';
       },
     },
     {

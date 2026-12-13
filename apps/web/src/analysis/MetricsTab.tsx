@@ -13,6 +13,7 @@ import { GoalsSection } from './GoalsSection.js';
 import { OutcomeRatesSection } from './OutcomeRatesSection.js';
 import { calendarDay } from '../format.js';
 import { must } from '@wansurvey/schema';
+import { useModeChoices } from '../modes.js';
 
 const KEYS = [
   'completes',
@@ -98,6 +99,7 @@ export function MetricsTab({ projectId }: { projectId: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [mode, setMode] = useState('');
+  const modeChoices = useModeChoices(projectId, mode);
   // The team chosen, with its name: kept in the list even when nobody of it worked in the period.
   const [team, setTeam] = useState<{ id: string; name: string } | null>(null);
   const teamId = team?.id ?? '';
@@ -309,7 +311,7 @@ export function MetricsTab({ projectId }: { projectId: string }) {
             <span className="font-medium">{t('analysis.metrics.mode')}</span>
             <select className={controlCls} value={mode} onChange={(e) => setMode(e.target.value)}>
               <option value="">{t('analysis.metrics.anyMode')}</option>
-              {(['CATI', 'CAPI', 'CAWI', 'PAPI'] as const).map((m) => (
+              {modeChoices.map((m) => (
                 <option key={m} value={m}>
                   {t(`analysis.modes.${m}`)}
                 </option>
