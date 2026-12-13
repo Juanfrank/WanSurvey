@@ -276,6 +276,7 @@ export interface MssqlSchema {
     checked_out_device: string | null;
     checked_out_by: string | null;
     checked_out_at: InstantOrNull;
+    device_version_id: string | null;
     frame_unit_id: string | null;
     selection_role: string | null;
     substitute_for: string | null;

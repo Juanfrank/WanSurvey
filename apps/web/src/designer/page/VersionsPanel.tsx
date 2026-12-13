@@ -63,6 +63,35 @@ export function VersionsPanel({
       ? t('designer.versions.olderOpen', { count: open })
       : t('designer.versions.olderDone');
   };
+  // What retiring changes: which version new interviews get after it, the interviews that still
+  // end on it, and the cases waiting on devices with it (they move on their next sync).
+  const retireMessage = (v: VersionSummary) => {
+    const published = (versions.data ?? []).filter((x) => x.status === 'published');
+    const next =
+      v.version === current
+        ? published
+            .filter((x) => x.version !== v.version)
+            .reduce<number | null>((a, x) => (a === null || x.version > a ? x.version : a), null)
+        : current;
+    const open = v.openInterviews ?? 0;
+    const onDevices = v.onDevices ?? 0;
+    return [
+      t('designer.versions.confirmRetire', { version: v.version }),
+      next === null
+        ? t('designer.versions.retireNoneLeft')
+        : v.version === current
+          ? t('designer.versions.retireFallsBack', { version: next })
+          : t('designer.versions.retireNewOnCurrent', { version: next }),
+      ...(open ? [t('designer.versions.retireOpen', { count: open })] : []),
+      ...(onDevices
+        ? [
+            next === null
+              ? t('designer.versions.retireDevicesStay', { count: onDevices })
+              : t('designer.versions.retireDevicesMove', { count: onDevices, version: next }),
+          ]
+        : []),
+    ].join('\n\n');
+  };
   const [note, setNote] = useNote();
   const definitionOf = (version: number) =>
     api<{ definition: unknown }>(
@@ -235,7 +264,7 @@ export function VersionsPanel({
                   onSelect: async () => {
                     if (
                       await confirm({
-                        message: t('designer.versions.confirmRetire', { version: v.version }),
+                        message: retireMessage(v),
                         danger: true,
                       })
                     )

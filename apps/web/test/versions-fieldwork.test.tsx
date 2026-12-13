@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { household } from '@wansurvey/fixtures';
 import { Questionnaire } from '@wansurvey/schema';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PublishDialog } from '../src/designer/PublishDialog.js';
 import { VersionsPanel } from '../src/designer/page/VersionsPanel.js';
+import { ConfirmHost } from '../src/ui/confirm.js';
 
-const version = (n: number, status: string, openInterviews: number) => ({
+const version = (n: number, status: string, openInterviews: number, onDevices = 0) => ({
   version: n,
   status,
   hash: `h${n}`,
@@ -16,6 +18,7 @@ const version = (n: number, status: string, openInterviews: number) => ({
   publishedBy: null,
   retiredAt: status === 'retired' ? '2026-12-02T10:00:00Z' : null,
   openInterviews,
+  onDevices,
 });
 
 /** The API as these screens read it: the project, its questionnaires and their versions. */
@@ -149,6 +152,65 @@ describe('published versions in the field', () => {
     );
     expect((await screen.findByTestId('publish-effect')).textContent).toBe(
       'The project is still a draft: version 4 reaches nobody until fieldwork opens.',
+    );
+  });
+
+  /** What the retire confirmation says for version `n`, then it is cancelled. */
+  async function retireText(n: number) {
+    const user = userEvent.setup();
+    wrap(
+      <>
+        <VersionsPanel
+          projectId="p"
+          qid="q"
+          name="Household"
+          canPublish
+          canEdit={false}
+          draft={draft}
+          onRestore={() => {}}
+        />
+        <ConfirmHost />
+      </>,
+    );
+    await screen.findByTestId('versions');
+    await user.click(screen.getAllByRole('button', { name: `Actions for version ${n}` })[0]!);
+    await user.click(await screen.findByRole('menuitem', { name: 'Retire' }));
+    const dialog = await screen.findByRole('dialog');
+    const text = dialog.querySelector('p')!.textContent;
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    return text;
+  }
+
+  it('retiring the current version says new interviews go back to the one before', async () => {
+    mockApi('active', 'active', [version(3, 'published', 2, 4), version(2, 'published', 0)]);
+    expect(await retireText(3)).toBe(
+      [
+        'Retire version 3? New interviews will no longer use it; those made on it are kept.',
+        'It is the current version: once it is retired, new interviews go back to version 2.',
+        '2 interviews started on this version are still open: they are finished and sent on it.',
+        '4 cases downloaded to tablets have this version and have not been started: they move to version 2 when each tablet syncs. Those started before, offline, are still received on this version.',
+      ].join('\n\n'),
+    );
+  });
+
+  it('retiring an older version keeps new interviews on the current one', async () => {
+    mockApi('active', 'active', [version(3, 'published', 0), version(2, 'published', 0, 1)]);
+    expect(await retireText(2)).toBe(
+      [
+        'Retire version 2? New interviews will no longer use it; those made on it are kept.',
+        'New interviews keep using version 3.',
+        '1 case downloaded to a tablet has this version and has not been started: it moves to version 3 when the tablet syncs. If it is started before, offline, the interview is still received on this version.',
+      ].join('\n\n'),
+    );
+  });
+
+  it('retiring the only published version says nobody can start the questionnaire', async () => {
+    mockApi('active', 'active', [version(1, 'published', 0)]);
+    expect(await retireText(1)).toBe(
+      [
+        'Retire version 1? New interviews will no longer use it; those made on it are kept.',
+        'It is the only published version: once it is retired nobody can start this questionnaire until you publish another.',
+      ].join('\n\n'),
     );
   });
 });

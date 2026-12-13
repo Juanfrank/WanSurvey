@@ -126,6 +126,12 @@ export const deviceEn = {
   },
   start: 'Start interview',
   caseActions: 'More actions for case {{id}}',
+  casesUpdated_one:
+    '{{count}} case not started moved to version {{version}} of the questionnaire: new interviews use that version.',
+  casesUpdated_other:
+    '{{count}} cases not started moved to version {{version}} of the questionnaire: new interviews use that version.',
+  casesUpdatedAny_one: '{{count}} case not started moved to the questionnaire version in use.',
+  casesUpdatedAny_other: '{{count}} cases not started moved to the questionnaire version in use.',
   visitsSent_one: '{{count}} visit without an interview sent.',
   visitsSent_other: '{{count}} visits without an interview sent.',
   visitsWaiting_one: '{{count}} visit to send',

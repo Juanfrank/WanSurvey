@@ -27,6 +27,18 @@ describe('what a sync did, said as it happened', () => {
     expect(say(0, 0)).toBe('Sincronizado: no quedaba nada por enviar.');
   });
 
+  it('says which cases moved to the version in use of the questionnaire', async () => {
+    const moved = (updated: number) =>
+      noteText(i18next.t, syncNote({ submitted: 0, checkedIn: 0, updated, updatedTo: 3 }));
+    expect(moved(2)).toBe(
+      'Synced: nothing was waiting to be sent. 2 cases not started moved to version 3 of the questionnaire: new interviews use that version.',
+    );
+    await i18next.changeLanguage('es');
+    expect(moved(1)).toBe(
+      'Sincronizado: no quedaba nada por enviar. 1 caso sin empezar pasó a la versión 3 del cuestionario: las entrevistas nuevas usan esa versión.',
+    );
+  });
+
   it('a withdrawal of one case is not "1 cases"', async () => {
     expect(i18next.t('cases.withdraw.title', { count: 1 })).toBe('Withdraw 1 case');
     await i18next.changeLanguage('es');

@@ -137,7 +137,8 @@ export function toReach(c: Pick<DeviceCase, 'context'>, t: TFunction) {
  * then leaves the device; "0 interviews sent, 1 cases returned" read like a failure.
  */
 export function syncNote(
-  r: Pick<SyncReport, 'submitted' | 'checkedIn'> & { visits?: number },
+  r: Pick<SyncReport, 'submitted' | 'checkedIn'> &
+    Partial<Pick<SyncReport, 'visits' | 'updated' | 'updatedTo'>>,
 ): Note {
   return {
     parts: [
@@ -149,6 +150,13 @@ export function syncNote(
           : [{ key: 'device.syncedNothing' }]),
       ...(r.visits ? [{ key: 'device.visitsSent', vars: { count: r.visits } }] : []),
       ...(r.checkedIn ? [{ key: 'device.syncedCleared', vars: { count: r.checkedIn } }] : []),
+      ...(r.updated
+        ? [
+            r.updatedTo
+              ? { key: 'device.casesUpdated', vars: { count: r.updated, version: r.updatedTo } }
+              : { key: 'device.casesUpdatedAny', vars: { count: r.updated } },
+          ]
+        : []),
     ],
   };
 }
@@ -217,7 +225,7 @@ export function DevicePage() {
       setBusy(true);
       try {
         const r = await syncDevice(projectId);
-        if (manual || r.submitted || r.checkedIn || r.visits) setMessage(syncNote(r));
+        if (manual || r.submitted || r.checkedIn || r.visits || r.updated) setMessage(syncNote(r));
         await mine.refetch();
       } catch (e) {
         if (manual) setMessage(isOffline(e) ? { key: 'device.syncFailed' } : { error: e });

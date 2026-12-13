@@ -129,6 +129,13 @@ export const deviceEs: typeof deviceEn = {
   },
   start: 'Iniciar entrevista',
   caseActions: 'Más acciones del caso {{id}}',
+  casesUpdated_one:
+    '{{count}} caso sin empezar pasó a la versión {{version}} del cuestionario: las entrevistas nuevas usan esa versión.',
+  casesUpdated_other:
+    '{{count}} casos sin empezar pasaron a la versión {{version}} del cuestionario: las entrevistas nuevas usan esa versión.',
+  casesUpdatedAny_one: '{{count}} caso sin empezar pasó a la versión vigente del cuestionario.',
+  casesUpdatedAny_other:
+    '{{count}} casos sin empezar pasaron a la versión vigente del cuestionario.',
   visitsSent_one: '{{count}} visita sin entrevista enviada.',
   visitsSent_other: '{{count}} visitas sin entrevista enviadas.',
   visitsWaiting_one: '{{count}} visita por enviar',

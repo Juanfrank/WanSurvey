@@ -98,6 +98,8 @@ export interface InterviewsTx extends CasesTx {
   setCaseInProgress(id: string): Promise<void>;
   finaliseCase(id: string, disposition: string): Promise<void>;
   setCheckout(id: string, v: { device: string; by: string; at: Date } | null): Promise<void>;
+  /** The questionnaire version the case has on the device that holds it. */
+  setDeviceVersion(id: string, versionId: string): Promise<void>;
   checkIn(projectId: string, ids: string[], deviceId: string, userId: string): Promise<string[]>;
   /** Notes that a person's device has just synchronised with a project (169). */
   noteDeviceSync(projectId: string, userId: string, deviceId: string): Promise<void>;
@@ -222,10 +224,14 @@ export interface InterviewsTx extends CasesTx {
   compiledRaw(versionId: string): Promise<CompiledQuestionnaire | null>;
   versionBrief(versionId: string): Promise<{ version: number; questionnaireId: string } | null>;
   versionRow(versionId: string): Promise<{ id: string; version: number; compiled: unknown } | null>;
-  /** A published version of a questionnaire of the project, with the questionnaire's state. */
+  /**
+   * A published version of a questionnaire of the project, with the questionnaire's state; with
+   * `retiredAfter`, also one retired after that moment (what a device started before the retire).
+   */
   publishedVersion(
     projectId: string,
     versionId: string,
+    opts?: { retiredAfter?: Date },
   ): Promise<{
     id: string;
     version: number;
@@ -382,6 +388,14 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     await this.tx
       .updateTable('cases')
       .set({ status: 'finalised', disposition, updated_at: ksql<Date>`SYSDATETIMEOFFSET()` })
+      .where('id', '=', id)
+      .execute();
+  }
+
+  async setDeviceVersion(id: string, versionId: string) {
+    await this.tx
+      .updateTable('cases')
+      .set({ device_version_id: versionId })
       .where('id', '=', id)
       .execute();
   }
@@ -771,14 +785,22 @@ export class MssqlInterviewsTx extends MssqlCasesTx implements InterviewsTx {
     return r ? { id: low(r.id), version: r.version, compiled: readJson(r.compiled) } : null;
   }
 
-  async publishedVersion(projectId: string, versionId: string) {
+  async publishedVersion(projectId: string, versionId: string, opts: { retiredAfter?: Date } = {}) {
+    const after = opts.retiredAfter;
     const r = await this.tx
       .selectFrom('questionnaire_versions as v')
       .innerJoin('questionnaires as q', 'q.id', 'v.questionnaire_id')
       .select(['v.id', 'v.version', 'v.compiled', 'q.id as qid', 'q.state'])
       .where('v.id', '=', versionId)
       .where('q.project_id', '=', projectId)
-      .where('v.status', '=', 'published')
+      .where((eb) =>
+        after
+          ? eb.or([
+              eb('v.status', '=', 'published'),
+              eb.and([eb('v.status', '=', 'retired'), eb('v.retired_at', '>', instant(after))]),
+            ])
+          : eb('v.status', '=', 'published'),
+      )
       .executeTakeFirst();
     return r
       ? {

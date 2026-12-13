@@ -38,6 +38,8 @@ export interface VersionSummary {
   retiredAt: string | null;
   /** Interviews started on it and not sent yet (in progress or returned): they end on it. */
   openInterviews?: number;
+  /** Cases waiting on devices with it, not started there: they move on the device's next sync. */
+  onDevices?: number;
 }
 
 const base = (projectId: string, qid: string) => `/projects/${projectId}/questionnaires/${qid}`;

@@ -42,6 +42,13 @@ export const CheckoutBody = z.strictObject({
 });
 export type CheckoutBody = z.infer<typeof CheckoutBody>;
 
+/** The cases a device holds and has not started, with the version each has there. */
+export const RefreshBody = z.strictObject({
+  deviceId: DeviceId,
+  cases: z.array(z.strictObject({ caseId: z.uuid(), versionId: z.uuid() })).max(1000),
+});
+export type RefreshBody = z.infer<typeof RefreshBody>;
+
 export const DeviceBody = z.strictObject({ deviceId: DeviceId });
 
 /** How far back a device's last synchronisation lets it be marked lost from a project. */
@@ -213,6 +220,7 @@ export class CapiService implements OnModuleInit {
       const versionId =
         interview?.questionnaireVersionId ??
         must(latest, "the questionnaire's published version").id;
+      await t.setDeviceVersion(c.id, versionId);
       const context = await this.runtime.caseContext(t, ctx, projectId, c, settings, {
         versionId,
         compiled: versions.get(versionId)?.compiled ?? latest?.compiled,
@@ -262,6 +270,63 @@ export class CapiService implements OnModuleInit {
       cases: out,
       refused,
       serverTime: now.toISOString(),
+    };
+  }
+
+  /**
+   * Moves the cases a device holds and has not started to the version in use of their
+   * questionnaire, when it is not the one the device has (a version published or retired since
+   * they were downloaded): answers the new versions (each once) and, per case moved, its version
+   * and its case data minimised for that version. Cases not this device's, closed, with an
+   * interview, or whose questionnaire takes no new fills face to face are left as they are.
+   */
+  async refresh(t: InterviewsTx, ctx: AuthContext, projectId: string, body: RefreshBody) {
+    await refuseRevokedDevice(t, body.deviceId);
+    const settings = await this.cases.settings(t, projectId);
+    const rows = body.cases.length
+      ? await t.lockCases(
+          projectId,
+          body.cases.map((c) => c.caseId),
+        )
+      : [];
+    type Latest = Awaited<ReturnType<InterviewsService['latestVersion']>>;
+    const latestOf = new Map<string, Latest | null>();
+    const latestFor = async (qid: string) => {
+      if (!latestOf.has(qid))
+        latestOf.set(
+          qid,
+          // Disabled, completed, not fielded face to face: the case keeps what it has.
+          await this.runtime.latestVersion(t, projectId, qid, 'CAPI').catch(() => null),
+        );
+      return latestOf.get(qid) ?? null;
+    };
+    const versions = new Map<string, Latest>();
+    const cases: { caseId: string; questionnaireVersionId: string; context: unknown }[] = [];
+    for (const want of body.cases) {
+      const c = rows.find((r) => r.id === want.caseId.toLowerCase());
+      if (!c || c.checkedOutDevice !== body.deviceId || c.assignedTo !== ctx.userId) continue;
+      if (c.status === 'finalised' || c.status === 'withdrawn') continue;
+      if (await t.openInterview(c.id)) continue;
+      const qid = c.questionnaireId ?? (await t.versionBrief(want.versionId))?.questionnaireId;
+      if (!qid) continue;
+      const latest = await latestFor(qid);
+      if (!latest || latest.id === want.versionId.toLowerCase()) continue;
+      versions.set(latest.id, latest);
+      await t.setDeviceVersion(c.id, latest.id);
+      const context = await this.runtime.caseContext(t, ctx, projectId, c, settings, {
+        versionId: latest.id,
+        compiled: latest.compiled,
+        mode: 'CAPI',
+      });
+      cases.push({ caseId: c.id, questionnaireVersionId: latest.id, context });
+    }
+    return {
+      versions: [...versions.values()].map((v) => ({
+        id: v.id,
+        version: v.version,
+        compiled: v.compiled,
+      })),
+      cases,
     };
   }
 
@@ -561,7 +626,19 @@ export class CapiService implements OnModuleInit {
     if (isDraft(ctx, c.projectId)) return 'PROJECT_NOT_OPEN';
     if (c.status === 'finalised' || c.status === 'withdrawn') return 'CASE_CLOSED';
     if (await t.openInterview(c.id)) return 'CASE_IN_PROGRESS';
-    const v = await t.publishedVersion(c.projectId, start.questionnaireVersionId);
+    // A retired version is still taken while the case has it on this device: the device cannot
+    // know of the retire until it syncs, and fieldwork already done is not lost. On that sync,
+    // after its starts are sent, the case moves to the version in use (`refresh`), and nothing
+    // new starts on the old one. A case downloaded before the device's version was recorded
+    // (0055): if started before the retire.
+    const held = c.deviceVersionId;
+    const v = await t.publishedVersion(c.projectId, start.questionnaireVersionId, {
+      retiredAfter: !held
+        ? witnessed
+        : held === start.questionnaireVersionId.toLowerCase()
+          ? new Date(0)
+          : undefined,
+    });
     if (!v) return 'NO_PUBLISHED_VERSION';
     // As when starting online: the case's own questionnaire, and one that takes new fills.
     if (c.questionnaireId && c.questionnaireId !== v.questionnaireId) return 'OTHER_QUESTIONNAIRE';

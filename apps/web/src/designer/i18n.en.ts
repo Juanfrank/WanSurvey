@@ -1149,7 +1149,24 @@ export const designerEn = {
     retired: 'Retired',
     retire: 'Retire',
     confirmRetire:
-      'Retire version {{version}}? New interviews will not use it; existing ones are kept.',
+      'Retire version {{version}}? New interviews will no longer use it; those made on it are kept.',
+    retireFallsBack:
+      'It is the current version: once it is retired, new interviews go back to version {{version}}.',
+    retireNewOnCurrent: 'New interviews keep using version {{version}}.',
+    retireNoneLeft:
+      'It is the only published version: once it is retired nobody can start this questionnaire until you publish another.',
+    retireOpen_one:
+      '{{count}} interview started on this version is still open: it is finished and sent on it.',
+    retireOpen_other:
+      '{{count}} interviews started on this version are still open: they are finished and sent on it.',
+    retireDevicesMove_one:
+      '{{count}} case downloaded to a tablet has this version and has not been started: it moves to version {{version}} when the tablet syncs. If it is started before, offline, the interview is still received on this version.',
+    retireDevicesMove_other:
+      '{{count}} cases downloaded to tablets have this version and have not been started: they move to version {{version}} when each tablet syncs. Those started before, offline, are still received on this version.',
+    retireDevicesStay_one:
+      '{{count}} case downloaded to a tablet has this version and has not been started: it keeps it, and what is started on it is still received. To stop that, release the case (in Cases) or publish another version (it moves to it on sync).',
+    retireDevicesStay_other:
+      '{{count}} cases downloaded to tablets have this version and have not been started: they keep it, and what is started on them is still received. To stop that, release those cases (in Cases) or publish another version (they move to it on sync).',
     download: 'Download JSON',
     duplicate: 'Duplicate as a new questionnaire…',
     duplicateName: '{{name}} (copy of v{{version}})',

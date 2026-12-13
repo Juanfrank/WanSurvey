@@ -1160,7 +1160,24 @@ export const designerEs: typeof designerEn = {
     retired: 'Retirada',
     retire: 'Retirar',
     confirmRetire:
-      '¿Retirar la versión {{version}}? Las entrevistas nuevas no la usarán; las existentes se conservan.',
+      '¿Retirar la versión {{version}}? Las entrevistas nuevas ya no la usarán; las hechas en ella se conservan.',
+    retireFallsBack:
+      'Es la versión actual: al retirarla, las entrevistas nuevas vuelven a usar la versión {{version}}.',
+    retireNewOnCurrent: 'Las entrevistas nuevas siguen usando la versión {{version}}.',
+    retireNoneLeft:
+      'Es la única versión publicada: después de retirarla nadie podrá empezar este cuestionario hasta que publique otra.',
+    retireOpen_one:
+      '{{count}} entrevista empezada en esta versión sigue abierta: se termina y se envía en ella.',
+    retireOpen_other:
+      '{{count}} entrevistas empezadas en esta versión siguen abiertas: se terminan y se envían en ella.',
+    retireDevicesMove_one:
+      '{{count}} caso descargado en una tableta tiene esta versión y no se ha empezado: pasará a la versión {{version}} cuando la tableta sincronice. Si se empieza antes, sin conexión, la entrevista se recibe igual en esta versión.',
+    retireDevicesMove_other:
+      '{{count}} casos descargados en tabletas tienen esta versión y no se han empezado: pasarán a la versión {{version}} cuando cada tableta sincronice. Los que se empiecen antes, sin conexión, se reciben igual en esta versión.',
+    retireDevicesStay_one:
+      '{{count}} caso descargado en una tableta tiene esta versión y no se ha empezado: se queda con ella, y lo que se empiece en él se recibe igual. Para que no se haga, libere el caso (en Casos) o publique otra versión (pasará a ella al sincronizar).',
+    retireDevicesStay_other:
+      '{{count}} casos descargados en tabletas tienen esta versión y no se han empezado: se quedan con ella, y lo que se empiece en ellos se recibe igual. Para que no se hagan, libere esos casos (en Casos) o publique otra versión (pasarán a ella al sincronizar).',
     download: 'Descargar JSON',
     duplicate: 'Duplicar como cuestionario nuevo…',
     duplicateName: '{{name}} (copia de v{{version}})',

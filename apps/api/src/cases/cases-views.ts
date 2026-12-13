@@ -126,6 +126,8 @@ export interface CaseFull {
   callLockUserId: string | null;
   callLockUntil: Date | null;
   checkedOutDevice: string | null;
+  /** The questionnaire version the case has on that device (unknown before 0055). */
+  deviceVersionId: string | null;
   checkedOutBy: string | null;
   checkedOutAt: Date | null;
   frameUnitId: string | null;
@@ -157,6 +159,7 @@ export function toCase(r: Selectable<MssqlSchema['cases']>): CaseFull {
     callLockUserId: lowOrNull(r.call_lock_user_id),
     callLockUntil: r.call_lock_until,
     checkedOutDevice: r.checked_out_device,
+    deviceVersionId: lowOrNull(r.device_version_id),
     checkedOutBy: lowOrNull(r.checked_out_by),
     frameUnitId: lowOrNull(r.frame_unit_id),
     createdAt: r.created_at,

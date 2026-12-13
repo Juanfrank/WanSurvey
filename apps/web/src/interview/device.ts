@@ -52,6 +52,12 @@ interface CheckoutResponse {
   serverTime: string;
 }
 
+/** The cases moved to the version in use, with the versions they need (each once). */
+interface RefreshResponse {
+  versions: { id: string; version: number; compiled: unknown }[];
+  cases: { caseId: string; questionnaireVersionId: string; context: Record<string, unknown> }[];
+}
+
 /** A connection problem rather than an answer from the server. */
 export const isOffline = (e: unknown) =>
   !(e instanceof ApiError) || (typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -180,6 +186,10 @@ export interface SyncReport {
   /** Visits without an interview the server took. */
   visits: number;
   checkedIn: number;
+  /** Cases not started here that moved to the version in use of their questionnaire. */
+  updated: number;
+  /** The newest version they moved to. */
+  updatedTo: number | null;
   problems: Record<string, string>;
   at: string;
   /** Projects found closed on this sync, with what became of what the device kept of them. */
@@ -256,6 +266,8 @@ export function syncDevice(projectId: string): Promise<SyncReport> {
       submitted: 0,
       visits: 0,
       checkedIn: 0,
+      updated: 0,
+      updatedTo: null,
       problems: {},
       at: new Date().toISOString(),
       closed: [],
@@ -300,6 +312,40 @@ export function syncDevice(projectId: string): Promise<SyncReport> {
       });
       for (const c of done) await store.removeCase(c.caseId);
       report.checkedIn = done.length;
+    }
+    // Cases not started here move to the version in use of their questionnaire (one published,
+    // or retired, since they came): after the starts above were sent, so an interview begun
+    // offline on the older version is still taken. Without an answer they keep what they have.
+    const waiting = (await store.cases(projectId)).filter(
+      (c) => !c.interviewId && c.status === 'ready',
+    );
+    if (waiting.length) {
+      const moved = await api<RefreshResponse>(`/projects/${projectId}/capi/refresh`, {
+        method: 'POST',
+        body: {
+          deviceId,
+          cases: waiting.map((c) => ({ caseId: c.caseId, versionId: c.questionnaireVersionId })),
+        },
+      }).catch((e: unknown) => {
+        noteIfRevoked(e);
+        return null;
+      });
+      if (moved) {
+        for (const v of moved.versions) await store.putVersion(v);
+        for (const m of moved.cases) {
+          const now = await store.getCase(m.caseId);
+          // Started meanwhile: the interview keeps the version it began with.
+          if (!now || now.interviewId) continue;
+          await store.patchCase(m.caseId, {
+            questionnaireVersionId: m.questionnaireVersionId,
+            context: m.context,
+          });
+          report.updated++;
+          const n = moved.versions.find((v) => v.id === m.questionnaireVersionId)?.version ?? null;
+          if (n !== null && (report.updatedTo === null || n > report.updatedTo))
+            report.updatedTo = n;
+        }
+      }
     }
     for (const [id, code] of Object.entries(report.problems)) {
       const c = cases.find((x) => x.interviewId === id);

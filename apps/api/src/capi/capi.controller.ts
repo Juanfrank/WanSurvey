@@ -20,7 +20,14 @@ import {
 } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { INTERVIEWS_REPO, type InterviewsRepo } from '../interviews/interviews-repo.js';
-import { CapiService, CheckinBody, CheckoutBody, DeviceBody, VisitsBody } from './capi.service.js';
+import {
+  CapiService,
+  CheckinBody,
+  CheckoutBody,
+  DeviceBody,
+  RefreshBody,
+  VisitsBody,
+} from './capi.service.js';
 
 /** Devices for face-to-face interviewing: download cases, give them back. */
 @ApiTags('capi')
@@ -43,6 +50,23 @@ export class CapiController {
     @Body(new ZodPipe(CheckoutBody)) body: CheckoutBody,
   ) {
     return this.repo.inTenant(ctx.tenantId, (t) => this.capi.checkout(t, ctx, projectId, body));
+  }
+
+  /**
+   * Moves the cases this device holds and has not started to the version in use of their
+   * questionnaire (asked on each sync), so new interviews there use it.
+   */
+  @Post('projects/:projectId/capi/refresh')
+  @FieldWork()
+  @HttpCode(200)
+  @RequirePermission('interviews.conduct', PERM)
+  @ApiBody({ schema: z.toJSONSchema(RefreshBody) as object })
+  refresh(
+    @Auth() ctx: AuthContext,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body(new ZodPipe(RefreshBody)) body: RefreshBody,
+  ) {
+    return this.repo.inTenant(ctx.tenantId, (t) => this.capi.refresh(t, ctx, projectId, body));
   }
 
   /** Gives cases back from this device. */

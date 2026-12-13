@@ -107,6 +107,8 @@ export interface QuestionnairesTx {
       retiredAt: Date | null;
       /** Interviews started on it and not submitted yet (in progress or returned): they end on it. */
       openInterviews: number;
+      /** Cases on devices with this version, not started there. */
+      onDevices: number;
     }[]
   >;
   version(id: string, version: number): Promise<VersionView | null>;
@@ -439,6 +441,15 @@ export class MssqlQuestionnairesTx extends MssqlTxBase implements Questionnaires
           WHERE i.questionnaire_version_id = v.id AND i.status IN ('in_progress', 'returned'))`.as(
           'open_interviews',
         ),
+        // Cases waiting on a device with this version and not started there: they move to the
+        // version in use when the device next syncs.
+        ksql<number>`(SELECT COUNT(*) FROM cases c
+          WHERE c.device_version_id = v.id AND c.checked_out_device IS NOT NULL
+            AND c.status NOT IN ('finalised', 'withdrawn')
+            AND NOT EXISTS (SELECT 1 FROM interviews i
+              WHERE i.case_id = c.id AND i.status IN ('in_progress', 'returned')))`.as(
+          'on_devices',
+        ),
       ])
       .where('v.questionnaire_id', '=', id)
       .orderBy('v.version', 'desc')
@@ -452,6 +463,7 @@ export class MssqlQuestionnairesTx extends MssqlTxBase implements Questionnaires
       publishedBy: r.published_by,
       retiredAt: r.retired_at,
       openInterviews: Number(r.open_interviews),
+      onDevices: Number(r.on_devices),
     }));
   }
 
