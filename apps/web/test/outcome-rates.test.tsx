@@ -54,7 +54,14 @@ describe('the outcome rates', () => {
     );
     const rr1 = await screen.findByTestId('outcome-rr1');
     expect(seen[0]).toContain('/projects/p1/metrics/outcomes');
-    expect(within(rr1).getByRole('rowheader').textContent).toBe('RR1');
+    // Each rate says what it is, not only its acronym.
+    expect(within(rr1).getByRole('rowheader').textContent).toBe(
+      'RR1Response: completes ÷ (eligible + unknown eligibility)',
+    );
+    expect(screen.getByTestId('outcomes').textContent).toContain(
+      '10 cases, 2 still open (counted provisionally).',
+    );
+    expect(screen.getByTestId('outcomes').textContent).toContain('open link have no case');
     const cells = within(rr1).getAllByRole('cell');
     expect(cells).toHaveLength(2);
     expect(cells[0]!.textContent).toMatch(/50/);
@@ -64,5 +71,23 @@ describe('the outcome rates', () => {
     expect(screen.getByTestId('outcomes').textContent).toMatch(/0[.,]875/);
     const link = screen.getByRole('link', { name: /CSV/ });
     expect(link.getAttribute('href')).toBe('/api/v1/projects/p1/metrics/dispositions.csv');
+  });
+});
+
+describe('the outcome rates in Spanish', () => {
+  it('agree "aún abierto" with the open cases, not with all of them', async () => {
+    const { default: i18next } = await import('i18next');
+    await i18next.changeLanguage('es');
+    try {
+      const t = (open: number) =>
+        i18next.t('analysis.outcomes.cases', {
+          count: 5,
+          open: i18next.t('analysis.outcomes.open', { count: open }),
+        });
+      expect(t(1)).toBe('5 casos, 1 aún abierto (contado de forma provisional).');
+      expect(t(3)).toBe('5 casos, 3 aún abiertos (contados de forma provisional).');
+    } finally {
+      await i18next.changeLanguage('en');
+    }
   });
 });
