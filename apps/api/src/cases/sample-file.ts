@@ -10,7 +10,65 @@ export interface ParsedFile {
   delimiter?: string;
 }
 
-export class SampleFileError extends Error {}
+/**
+ * Why a file cannot be read, said to the person who uploaded it: the cause (`reason`), and for a
+ * CSV the line where it goes wrong and the delimiter and encoding it was read with, so a quote
+ * left open or a file saved with another separator can be found and fixed. "The file could not be
+ * read" alone left them guessing at a file that is a .csv.
+ */
+export type UnreadableReason =
+  | 'quote_not_closed'
+  | 'bad_quote'
+  | 'line_too_long'
+  | 'unreadable_csv'
+  | 'unreadable_xlsx'
+  | 'no_sheet'
+  | 'too_large'
+  | 'too_wide'
+  | 'too_long'
+  | 'empty'
+  | 'not_a_table';
+
+export class SampleFileError extends Error {
+  constructor(
+    message: string,
+    readonly reason: UnreadableReason = 'unreadable_csv',
+    readonly details: { line?: number; delimiter?: string; encoding?: string } = {},
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * The line where a quote was opened and never closed: csv-parse names the line it stopped at,
+ * the end of the file. A quote opens a field only at its start, and `""` inside is a quote.
+ */
+export function unclosedQuoteLine(text: string, delimiter: string): number | null {
+  let line = 1;
+  let open: number | null = null;
+  let fieldStart = true;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (open !== null) {
+      if (c === '"') {
+        if (text[i + 1] === '"') i++;
+        else {
+          open = null;
+          fieldStart = false;
+        }
+      } else if (c === '\n') line++;
+      continue;
+    }
+    if (c === '"' && fieldStart) open = line;
+    else if (c === '\n') {
+      line++;
+      fieldStart = true;
+      continue;
+    }
+    fieldStart = c === delimiter || (c === '\r' && fieldStart);
+  }
+  return open;
+}
 
 const DELIMITERS = [',', ';', '\t', '|'];
 
@@ -66,11 +124,15 @@ export const MAX_CSV_RECORD_SIZE = 64 * 1024;
 const tooLarge = () =>
   new SampleFileError(
     `The file is too large to read (at most ${MAX_COLUMNS} columns and ${MAX_CELLS.toLocaleString('en')} cells)`,
+    'too_large',
   );
 const tooWide = (width: number | string) =>
-  new SampleFileError(`The file has ${width} columns; the limit is ${MAX_COLUMNS}`);
+  new SampleFileError(`The file has ${width} columns; the limit is ${MAX_COLUMNS}`, 'too_wide');
 const tooLong = (maxRows: number) =>
-  new SampleFileError(`The file has more than ${maxRows} rows; the limit is ${maxRows}`);
+  new SampleFileError(
+    `The file has more than ${maxRows} rows; the limit is ${maxRows}`,
+    'too_long',
+  );
 
 /**
  * Reads a delimited file with the same bounds as a workbook: `maxRows` rows plus the rows
@@ -111,11 +173,33 @@ function parseDelimited(text: string, delimiter: string, maxRows: number): strin
     });
   } catch (e) {
     if (e instanceof SampleFileError) throw e;
-    if ((e as { code?: string }).code === 'CSV_MAX_RECORD_SIZE')
+    const { code, lines } = e as { code?: string; lines?: number };
+    const at = (line: number | null | undefined) => (line ? { line } : {});
+    if (code === 'CSV_MAX_RECORD_SIZE')
       throw new SampleFileError(
         `A line of the file is longer than ${MAX_CSV_RECORD_SIZE / 1024} KB`,
+        'line_too_long',
+        at(lines),
       );
-    throw new SampleFileError(`The CSV could not be read: ${(e as Error).message}`);
+    if (code === 'CSV_QUOTE_NOT_CLOSED') {
+      const line = unclosedQuoteLine(text, delimiter) ?? lines;
+      throw new SampleFileError(
+        `A quote opened on line ${line} is never closed`,
+        'quote_not_closed',
+        at(line),
+      );
+    }
+    if (code === 'CSV_INVALID_CLOSING_QUOTE' || code === 'INVALID_OPENING_QUOTE')
+      throw new SampleFileError(
+        `Line ${lines}: a quote in the middle of a value`,
+        'bad_quote',
+        at(lines),
+      );
+    throw new SampleFileError(
+      `The CSV could not be read: ${(e as Error).message}`,
+      'unreadable_csv',
+      at(lines),
+    );
   }
 }
 
@@ -151,10 +235,10 @@ export async function parseSampleFile(
     } catch (e) {
       const msg = e instanceof Error ? e.message : '';
       if (/cells|decompress|bounding|too large|exceed/i.test(msg)) throw tooLarge();
-      throw new SampleFileError('This is not a readable .xlsx file');
+      throw new SampleFileError('This is not a readable .xlsx file', 'unreadable_xlsx');
     }
     const ws = wb.sheets[0];
-    if (!ws) throw new SampleFileError(`No worksheet ${opts.sheet ?? ''}`.trim());
+    if (!ws) throw new SampleFileError(`No worksheet ${opts.sheet ?? ''}`.trim(), 'no_sheet');
     const width = ws.rows.reduce((m, r) => Math.max(m, r.length), 0);
     if (width > MAX_COLUMNS) throw tooWide(width);
     // Formula results and rich text arrive as their text; a cell holding an error stays empty.
@@ -165,20 +249,31 @@ export async function parseSampleFile(
   } else if (lower.endsWith('.csv') || lower.endsWith('.txt') || lower.endsWith('.tsv')) {
     const { text, encoding } = decode(buf);
     const delimiter = lower.endsWith('.tsv') ? '\t' : sniffDelimiter(text);
-    table = parseDelimited(text, delimiter, opts.maxRows);
+    try {
+      table = parseDelimited(text, delimiter, opts.maxRows);
+    } catch (e) {
+      // How the file was read goes with the problem: a file saved with ";" read as ",", or in
+      // another encoding, shows there.
+      if (e instanceof SampleFileError)
+        throw new SampleFileError(e.message, e.reason, { ...e.details, delimiter, encoding });
+      throw e;
+    }
     extra = { encoding, delimiter };
   } else {
-    throw new SampleFileError('Upload a .csv or .xlsx file');
+    throw new SampleFileError('Upload a .csv or .xlsx file', 'not_a_table');
   }
   const rows = table.map(trimRow);
   for (let last = rows.at(-1); last && isBlank(last); last = rows.at(-1)) rows.pop();
   const headerIndex = rows.findIndex((r) => !isBlank(r));
   const headerRow = rows[headerIndex];
-  if (!headerRow) throw new SampleFileError('The file is empty');
+  if (!headerRow) throw new SampleFileError('The file is empty', 'empty');
   const headers = headerRow.map((h, i) => h || `Column ${i + 1}`);
   const body = rows.slice(headerIndex + 1);
   if (body.length > opts.maxRows) {
-    throw new SampleFileError(`The file has ${body.length} rows; the limit is ${opts.maxRows}`);
+    throw new SampleFileError(
+      `The file has ${body.length} rows; the limit is ${opts.maxRows}`,
+      'too_long',
+    );
   }
   return { headers, rows: body.map((r) => headers.map((_, i) => r[i] ?? '')), ...extra };
 }

@@ -162,8 +162,10 @@ export class CasesService {
         name: r.name,
         email: r.email,
         roles: [],
+        interviews: false,
       };
       a.roles.push(role);
+      if (roleHasPermission(role, 'interviews.conduct', matrix)) a.interviews = true;
       byUser.set(r.userId, a);
     }
     return [...byUser.values()];
@@ -751,8 +753,30 @@ export class CasesService {
             ? 'assigned'
             : 'fresh'
           : body.status;
-      const sealed = body.sample
-        ? this.pii.seal({ ...before.sample, ...body.sample }, await this.piiFields(t, projectId))
+      const piiFields = body.sample ? await this.piiFields(t, projectId) : new Set<string>();
+      // Only the fields that change; the history keeps what a field that is not personal said
+      // before, so a correction can be seen and undone. A personal one is only named there.
+      const sampleEdits = Object.entries(body.sample ?? {}).filter(
+        ([k, v]) => before.sample[k] !== v,
+      );
+      const personal = sampleEdits.filter(([k]) => piiFields.has(k)).map(([k]) => k);
+      // Personal data is corrected under the same rule as it is seen: with `pii.view` (a person
+      // who sees "•••" would write over what they cannot read), and never on a case whose
+      // personal data was erased (a privacy request, or the retention period).
+      if (personal.length && !this.canSeePii(ctx, projectId))
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'You may not change personal data you cannot see',
+          fields: personal,
+        });
+      if (personal.length && before.anonymisedAt)
+        throw new ConflictException({
+          code: 'CASE_ERASED',
+          message: "This case's personal data was erased: it cannot be written again",
+          fields: personal,
+        });
+      const sealed = sampleEdits.length
+        ? this.pii.seal({ ...before.sample, ...Object.fromEntries(sampleEdits) }, piiFields)
         : null;
       const row = await t.updateCase(caseId, {
         priority: body.priority,
@@ -775,6 +799,18 @@ export class CasesService {
             ...(moved ? { from: before.status, to: status } : {}),
             // The reason goes with the change of status it explains, as a bulk withdrawal's.
             ...(moved && reason ? { reason } : {}),
+            ...(sampleEdits.length
+              ? {
+                  sample: Object.fromEntries(
+                    sampleEdits.map(([k, v]) => [
+                      k,
+                      piiFields.has(k)
+                        ? { personal: true }
+                        : { from: before.sample[k] ?? null, to: v },
+                    ]),
+                  ),
+                }
+              : {}),
           },
         },
       ]);
@@ -786,7 +822,7 @@ export class CasesService {
         details: {
           projectId,
           fields: changed,
-          ...(body.sample ? { sampleFields: Object.keys(body.sample) } : {}),
+          ...(body.sample ? { sampleFields: sampleEdits.map(([k]) => k) } : {}),
         },
       });
       return row;

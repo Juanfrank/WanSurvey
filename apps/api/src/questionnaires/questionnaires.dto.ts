@@ -21,6 +21,8 @@ export const CreateBody = z.object({
         questionnaireId: z.uuid(),
         version: z.number().int().positive(),
       }),
+      // A copy of another questionnaire's draft, as it stands (Duplicate).
+      z.object({ kind: z.literal('draft'), questionnaireId: z.uuid() }),
       z.object({ kind: z.literal('json'), definition: Definition }),
     ])
     .default({ kind: 'blank' }),

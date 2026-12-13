@@ -97,10 +97,15 @@ export class QuestionnairesService {
           'Version not found',
         );
         definition = found;
+      } else if (src.kind === 'draft') {
+        // A copy of the draft of a questionnaire in the same project, unpublished edits included.
+        definition = structuredClone(
+          (await this.questionnaire(t, projectId, src.questionnaireId)).draft,
+        );
       } else if (src.kind === 'json') {
         definition = src.definition;
       } else {
-        definition = blankQuestionnaire(body.name);
+        definition = blankQuestionnaire(body.name, project.languages);
       }
       // The chosen modes replace those of a sample, a copied version or a file.
       definition = { ...definition, modes: body.modes };
@@ -693,16 +698,37 @@ export function questionnaireIdFrom(name: string): string {
   return /^[A-Z]/.test(id) ? id : id ? `Q_${id}`.slice(0, 32) : 'QUESTIONNAIRE';
 }
 
+/** "Section A" in the languages the designer knows the word in; others are left to translate. */
+const SECTION_A: Record<string, string> = {
+  es: 'Sección A',
+  en: 'Section A',
+  pt: 'Seção A',
+  fr: 'Section A',
+};
+
 /**
- * A new questionnaire: one empty section, in Spanish. Interviews are conducted in Spanish;
- * other languages are added to the questionnaire when needed (L43).
+ * A new questionnaire: one empty section, in the project's languages, the project's main one
+ * first (Spanish when the project has none). It used to start in Spanish only, so a project in
+ * Spanish and English had to add English again in each questionnaire. The title is the name in
+ * the main language; the other languages are left for the translation, which the checks ask for.
  */
-export function blankQuestionnaire(name: string): Record<string, unknown> {
+export function blankQuestionnaire(
+  name: string,
+  languages: string[] = [],
+): Record<string, unknown> {
+  const langs = languages.length ? [...new Set(languages)] : ['es'];
+  const main = langs[0] ?? 'es';
+  const sectionTitle = Object.fromEntries(
+    langs.flatMap((l) => {
+      const word = SECTION_A[l] ?? SECTION_A[l.split('-')[0] ?? ''];
+      return word ? [[l, word]] : [];
+    }),
+  );
   return {
     id: questionnaireIdFrom(name),
-    title: { es: name },
-    defaultLanguage: 'es',
-    languages: ['es'],
-    sections: [{ id: 'SEC_A', title: { es: 'Sección A' }, items: [] }],
+    title: { [main]: name },
+    defaultLanguage: main,
+    languages: langs,
+    sections: [{ id: 'SEC_A', title: { [main]: 'A', ...sectionTitle }, items: [] }],
   };
 }

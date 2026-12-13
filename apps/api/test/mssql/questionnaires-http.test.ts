@@ -121,13 +121,24 @@ describe.skipIf(!configured)('SQL Server: questionnaires over HTTP', () => {
     const blank = await post(pm, base, { modes: ALL_MODES, name: 'Blank one' });
     expect(blank.status).toBe(201);
     expect(blank.body.draft.sections).toHaveLength(1);
-    // New questionnaires are in Spanish; other languages are added later.
+    // A new questionnaire is in the project's languages (Spanish alone here).
     expect(blank.body.draft).toMatchObject({
       title: { es: 'Blank one' },
       defaultLanguage: 'es',
       languages: ['es'],
     });
     expect(blank.body.draftRevision).toBe(1);
+    // In a project in English and Spanish, it is in both, the project's main one first; the
+    // title waits for its translation.
+    await sql`UPDATE projects SET languages = '["en","es"]' WHERE id = ${project}`.execute(t.owner);
+    const both = await post(pm, base, { modes: ALL_MODES, name: 'Both' });
+    await sql`UPDATE projects SET languages = '["es"]' WHERE id = ${project}`.execute(t.owner);
+    expect(both.body.draft).toMatchObject({
+      title: { en: 'Both' },
+      defaultLanguage: 'en',
+      languages: ['en', 'es'],
+      sections: [{ title: { en: 'Section A', es: 'Sección A' } }],
+    });
 
     const sample = await post(pm, base, {
       modes: ALL_MODES,
@@ -691,6 +702,38 @@ describe.skipIf(!configured)('SQL Server: questionnaires over HTTP', () => {
     });
     expect(copy.status).toBe(201);
     expect(copy.body.draft.id).toBe(household.id);
+  });
+
+  it("duplicates a questionnaire's draft as it stands, in its project only", async () => {
+    const qid = (await post(pm, base, { modes: ALL_MODES, name: 'To copy' })).body.id;
+    const got = (await pm.agent.get(`${base}/${qid}`)).body;
+    const edited = { ...got.draft, title: { es: 'Editado sin publicar' } };
+    const saved = await pm.agent
+      .put(`${base}/${qid}/draft`)
+      .set('x-csrf-token', pm.csrf)
+      .send({ definition: edited, baseRevision: got.draftRevision });
+    expect(saved.status).toBe(200);
+    const copy = await post(pm, base, {
+      modes: ['CAWI'],
+      name: 'To copy (copia)',
+      source: { kind: 'draft', questionnaireId: qid },
+    });
+    expect(copy.status).toBe(201);
+    expect(copy.body.id).not.toBe(qid);
+    expect(copy.body.draft).toMatchObject({
+      title: { es: 'Editado sin publicar' },
+      modes: ['CAWI'],
+    });
+    const elsewhere = await createProject(t.owner, tenant.id);
+    expect(
+      (
+        await post(pm, `/api/v1/projects/${elsewhere}/questionnaires`, {
+          modes: ['CAWI'],
+          name: 'x',
+          source: { kind: 'draft', questionnaireId: qid },
+        })
+      ).status,
+    ).toBe(404);
   });
 
   it('keeps questionnaires inside their project and tenant', async () => {

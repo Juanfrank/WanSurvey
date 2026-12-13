@@ -69,6 +69,8 @@ interface Fake {
   setup: SetupStatus;
   after?: SetupStatus;
   closeout?: Record<string, unknown>;
+  questionnaires?: unknown[];
+  assignees?: unknown[];
 }
 
 function mockFetch(f: Fake) {
@@ -92,6 +94,8 @@ function mockFetch(f: Fake) {
       else if (path === '/projects/p/setup') body = f.setup;
       else if (path.startsWith('/projects/p/setup/')) body = f.after ?? f.setup;
       else if (path.startsWith('/projects/p/closeout')) body = f.closeout ?? {};
+      else if (path === '/projects/p/questionnaires') body = f.questionnaires ?? [];
+      else if (path === '/projects/p/assignees') body = f.assignees ?? [];
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );
@@ -202,13 +206,47 @@ describe('project setup wizard', () => {
     });
     renderAt('/projects/p/setup');
     await screen.findByRole('heading', { level: 2, name: 'Calling rules' });
-    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    // Beside it, a Continue that says it leaves the step unconfirmed.
+    expect(screen.getByRole('button', { name: /Continue without confirming/ })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Confirm and continue' }));
     const heading = await screen.findByRole('heading', { level: 2, name: 'Assignment' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/setup/calling/confirm'))).toBe(
       true,
     );
     expect(screen.getByText('“Calling rules” is confirmed.')).toBeTruthy();
+  });
+
+  it('shares the free cases out from the assignment step', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch({
+      project: project(['CAPI']),
+      setup: statusAt(['CAPI'], 'assignment'),
+      questionnaires: [{ id: 'q1', name: 'Hogar', createdAt: '2026-01-01T00:00:00Z' }],
+      assignees: [
+        { userId: 'i1', name: 'Ines', email: 'i@x', roles: ['interviewer'], workload: {} },
+        {
+          userId: 'k1',
+          name: 'Kati',
+          email: 'k@x',
+          roles: ['interviewer'],
+          interviews: false,
+          workload: {},
+        },
+      ],
+    });
+    renderAt('/projects/p/setup?step=assignment');
+    await screen.findByRole('heading', { level: 2, name: 'Assignment' });
+    await user.click(await screen.findByRole('button', { name: 'Share out the free cases…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Share out at random' });
+    expect(
+      (within(dialog).getByRole('checkbox', { name: 'Ines (Interviewer)' }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    await waitFor(() => {
+      const last = calls.filter((c) => c.url.endsWith('/cases/distribute/preview')).at(-1);
+      expect(last?.body).toMatchObject({ userIds: ['i1'], questionnaireId: 'q1' });
+    });
   });
 
   it('skips an optional step and undoes a confirmation', async () => {

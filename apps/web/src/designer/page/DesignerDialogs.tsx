@@ -25,6 +25,7 @@ export function DesignerDialogs({
   setMessage,
   setNotice,
   setTab,
+  onGoSettings,
 }: {
   projectId: string;
   qid: string;
@@ -41,6 +42,8 @@ export function DesignerDialogs({
   setMessage: (note: Note) => void;
   setNotice: (note: Note) => void;
   setTab: (sub: string) => void;
+  /** Opens the questionnaire's own settings (its title, languages). */
+  onGoSettings: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -56,6 +59,14 @@ export function DesignerDialogs({
             setPublishing(false);
             setMessage({ key: 'designer.publish.done', vars: { version: v } });
             setTab('versions');
+          }}
+          onGoTo={(id) => {
+            setPublishing(false);
+            if (id === null) onGoSettings();
+            else {
+              setSelected(id);
+              setTab('design');
+            }
           }}
         />
       ) : null}

@@ -42,6 +42,15 @@ export const ADMIN_SECTIONS: readonly {
     permission: ['registry.read'],
     menu: ['registry.manage', 'users.manage', 'tenant.manage'],
   },
+  // A data subject's request across the organisation. Open to whoever sees personal data; the
+  // page says what else it needs. Listed for those who run the organisation.
+  {
+    to: '/admin/privacy',
+    key: 'privacy',
+    group: 'organisation',
+    permission: ['pii.view'],
+    menu: ['tenant.manage'],
+  },
   { to: '/admin/audit', key: 'audit', group: 'security', permission: ['audit.read'] },
   // Who reads the activity log also sees the keys and the webhooks, read only.
   {

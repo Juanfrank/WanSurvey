@@ -78,7 +78,17 @@ describe('published versions in the field', () => {
       version(2, 'published', 2),
       version(1, 'retired', 1),
     ]);
-    wrap(<VersionsPanel projectId="p" qid="q" canPublish={false} draft={draft} />);
+    wrap(
+      <VersionsPanel
+        projectId="p"
+        qid="q"
+        name="Household"
+        canPublish={false}
+        canEdit={false}
+        draft={draft}
+        onRestore={() => {}}
+      />,
+    );
     await screen.findByTestId('versions');
     expect(statusOf(3)).toBe('Current version: new interviews get it');
     expect(statusOf(2)).toBe('Earlier: 2 interviews in progress still on it');
@@ -87,7 +97,17 @@ describe('published versions in the field', () => {
 
   it('a closed questionnaire has no version that new interviews get', async () => {
     mockApi('active', 'completed', [version(2, 'published', 0), version(1, 'published', 0)]);
-    wrap(<VersionsPanel projectId="p" qid="q" canPublish={false} draft={draft} />);
+    wrap(
+      <VersionsPanel
+        projectId="p"
+        qid="q"
+        name="Household"
+        canPublish={false}
+        canEdit={false}
+        draft={draft}
+        onRestore={() => {}}
+      />,
+    );
     await screen.findByTestId('versions');
     await waitFor(() =>
       expect(statusOf(2)).toBe('Latest version published (takes no new interviews)'),

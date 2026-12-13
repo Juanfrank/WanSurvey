@@ -5,7 +5,7 @@ import { checkExpressions } from './analyzer/expressions.js';
 import { checkLinkParams, checkSkips } from './analyzer/routing.js';
 import { checkQuestion } from './analyzer/questions.js';
 import { checkMethod, checkRoster, checkVariants } from './analyzer/method.js';
-import { checkScripts, checkTexts } from './analyzer/texts.js';
+import { checkScripts, checkTexts, checkTranslations } from './analyzer/texts.js';
 import { checkItemOrders } from './analyzer/order.js';
 import { checkComputedCycles, checkUnreachable } from './analyzer/reachability.js';
 import { checkQuotas } from './analyzer/quotas.js';
@@ -47,6 +47,7 @@ export function analyze(questionnaire: Questionnaire): AnalysisResult {
   checkComputedCycles(model, add);
   checkQuotas(model, specialCodes, add);
   checkScripts(model, specialCodes, add);
+  checkTranslations(questionnaire, add);
   checkItemOrders(model, add);
   checkPersonalBeforeNotice(model, add);
 

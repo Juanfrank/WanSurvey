@@ -282,7 +282,12 @@ export class RegistryController {
       };
     } catch (e) {
       if (e instanceof SampleFileError)
-        throw new UnprocessableEntityException({ code: 'UNREADABLE_FILE', message: e.message });
+        throw new UnprocessableEntityException({
+          code: 'UNREADABLE_FILE',
+          message: e.message,
+          reason: e.reason,
+          ...e.details,
+        });
       throw e;
     }
   }

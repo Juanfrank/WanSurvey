@@ -61,3 +61,32 @@ describe('suggested mapping: personal columns', () => {
     });
   });
 });
+
+describe('suggested mapping: the case id', () => {
+  const idOf = (headers: string[], sample: string[][] = []) =>
+    headers[suggestMapping(headers, sample).columns.findIndex((c) => c.kind === 'externalId')];
+
+  it('knows ids named after the household or the dwelling', () => {
+    expect(idOf(['id_hogar', 'jefe', 'ciudad'])).toBe('id_hogar');
+    expect(idOf(['ciudad', 'hogar_id'])).toBe('hogar_id');
+    expect(idOf(['N° vivienda', 'ciudad'])).toBe('N° vivienda');
+    expect(idOf(['Folio', 'ciudad'])).toBe('Folio');
+    // A person's own number is personal data, not the case's id.
+    expect(idOf(['national_id', 'ciudad'])).toBeUndefined();
+  });
+
+  it('proposes the first column of distinct values when none is named as an id', () => {
+    const sample = [
+      ['Lima', 'H-1', 'x'],
+      ['Lima', 'H-2', 'x'],
+      ['Cusco', 'H-3', 'y'],
+    ];
+    expect(idOf(['ciudad', 'vivienda', 'tipo'], sample)).toBe('vivienda');
+    // Not with a value missing, nor with one repeated.
+    const gaps = [
+      ['Lima', 'H-1'],
+      ['Lima', ''],
+    ];
+    expect(idOf(['ciudad', 'vivienda'], gaps)).toBeUndefined();
+  });
+});

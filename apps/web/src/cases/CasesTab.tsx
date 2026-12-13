@@ -47,7 +47,16 @@ export { StatusBadge } from './list/cells.js';
  * The project's cases: filters, a selectable table, bulk assignment and the case drawer.
  * Interviewers and clerks get the same view limited (by the API) to their own cases.
  */
-export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: boolean }) {
+export function CasesTab({
+  projectId,
+  scoped,
+  onImport,
+}: {
+  projectId: string;
+  scoped?: boolean;
+  /** Opens where a sample is loaded (the sampling selector), for who may load one. */
+  onImport?(): void;
+}) {
   const { t } = useTranslation();
   const canAssign = useCan('cases.assign', projectId);
   const canReadAll = useCan('cases.read_all', projectId);
@@ -418,11 +427,31 @@ export function CasesTab({ projectId, scoped }: { projectId: string; scoped?: bo
         }
         empty={
           data ? (
-            <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
-              {data.total === 0 && !status && !assignedTo && !team && !quick && !term && !filter
-                ? t('cases.list.none')
-                : t('cases.list.empty')}
-            </p>
+            data.total === 0 &&
+            !status &&
+            !assignedTo &&
+            !team &&
+            !quick &&
+            !term &&
+            !filter &&
+            onImport ? (
+              // Nothing yet: where the sample is loaded, one click away.
+              <div
+                className="flex flex-col items-start gap-2 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600"
+                data-testid="cases-none"
+              >
+                <p>{t('cases.list.noneImport')}</p>
+                <Button type="button" onClick={onImport}>
+                  {t('cases.import.title')}
+                </Button>
+              </div>
+            ) : (
+              <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+                {data.total === 0 && !status && !assignedTo && !team && !quick && !term && !filter
+                  ? t('cases.list.none')
+                  : t('cases.list.empty')}
+              </p>
+            )
           ) : undefined
         }
       />

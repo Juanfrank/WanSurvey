@@ -136,13 +136,23 @@ export function ProjectCases({
               <SamplingTab key={current} projectId={projectId} />
             </Tabs.Content>
             <Tabs.Content value="list">
-              <CasesTab key={current} projectId={projectId} scoped={qs.length > 1} />
+              <CasesTab
+                key={current}
+                projectId={projectId}
+                scoped={qs.length > 1}
+                onImport={canImport ? () => onSub('sampling') : undefined}
+              />
             </Tabs.Content>
           </Tabs.Root>
         ) : active === 'sampling' ? (
           <SamplingTab key={current} projectId={projectId} />
         ) : (
-          <CasesTab key={current} projectId={projectId} scoped={qs.length > 1} />
+          <CasesTab
+            key={current}
+            projectId={projectId}
+            scoped={qs.length > 1}
+            onImport={canImport ? () => onSub('sampling') : undefined}
+          />
         )}
       </div>
     </QuestionnaireScope.Provider>

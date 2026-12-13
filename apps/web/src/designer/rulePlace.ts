@@ -44,3 +44,47 @@ export function ruleTab(field: string): 'basics' | 'logic' {
     ? 'basics'
     : 'logic';
 }
+
+/**
+ * Which text of an item (or of the questionnaire) a problem is about, in words ("option 2", "the
+ * text for Phone"), from the diagnostic's `field`. Null for fields that are not a text. A missing
+ * translation used to say only "Missing translation: en", with no word of where.
+ */
+export function textPlace(
+  t: TFunction,
+  field: string | undefined,
+  /** Whether the problem belongs to an item; without one, `title` is the questionnaire's. */
+  onItem = true,
+): string | null {
+  if (!field) return null;
+  if (field === 'title')
+    return t(onItem ? 'designer.textPlace.title' : 'designer.textPlace.questionnaireTitle');
+  if (field === 'text') return t('designer.textPlace.text');
+  if (field === 'unit') return t('designer.textPlace.unit');
+  if (field === 'scale.minLabel') return t('designer.textPlace.minLabel');
+  if (field === 'scale.maxLabel') return t('designer.textPlace.maxLabel');
+  const listed = /^(options|rows)\[(\d+)\]\.label$/.exec(field);
+  if (listed)
+    return t(listed[1] === 'options' ? 'designer.textPlace.option' : 'designer.textPlace.row', {
+      n: Number(listed[2]) + 1,
+    });
+  const message = /^validations\.([^.]+)\.message$/.exec(field);
+  if (message)
+    return t('designer.textPlace.checkMessage', {
+      check: t('designer.rule.checkId', { id: message[1] }),
+    });
+  const variant = /^variants\.([A-Z]+)\.(text|interviewerInstruction|helpText)$/.exec(field);
+  if (variant) {
+    const key = { text: 'variant', interviewerInstruction: 'instruction', helpText: 'help' }[
+      variant[2] as 'text' | 'interviewerInstruction' | 'helpText'
+    ];
+    return t(`designer.textPlace.${key}`, {
+      mode: t(`designer.modeNames.${variant[1]}`, { defaultValue: variant[1] }),
+    });
+  }
+  const set = /^answerSets\.(.+)\[(\d+)\]\.label$/.exec(field);
+  if (set) return t('designer.textPlace.answerSet', { name: set[1], n: Number(set[2]) + 1 });
+  const script = /^scripts\.(.+)$/.exec(field);
+  if (script) return t('designer.textPlace.script', { id: script[1] });
+  return null;
+}

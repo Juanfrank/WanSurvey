@@ -84,7 +84,20 @@ export function TeamPage() {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [projectFilter, setProjectFilter] = useState('');
-  const [inviting, setInviting] = useState(false);
+  // Opened from a project's people: the invitation starts with a role in that project.
+  const [inviting, setInviting] = useState(!!search.invite);
+  const closeInvite = () => {
+    setInviting(false);
+    if (search.invite)
+      void navigate({
+        to: '/admin/users',
+        search: (prev: { status?: string; twoStep?: string }) => ({
+          status: prev.status || undefined,
+          twoStep: prev.twoStep || undefined,
+        }),
+        replace: true,
+      });
+  };
   const [editing, setEditing] = useState<Member | null>(null);
   const [leaving, setLeaving] = useState<Member | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -226,14 +239,15 @@ export function TeamPage() {
         />
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
-      {inviting ? (
+      {inviting && canManage ? (
         <InviteForm
           passwords={passwords}
           grantable={grantable}
           projects={projects.data ?? []}
-          onCancel={() => setInviting(false)}
+          projectId={search.invite}
+          onCancel={closeInvite}
           onInvited={async (email, link) => {
-            setInviting(false);
+            closeInvite();
             setError(null);
             setNotice({ key: 'team.done.invited', vars: { email }, link });
             await refresh();

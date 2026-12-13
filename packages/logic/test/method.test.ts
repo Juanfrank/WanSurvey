@@ -45,6 +45,7 @@ describe('insertions that can come blank (item 149)', () => {
     } as never);
     const qq2 = Questionnaire.parse({
       ...qq,
+      title: { en: 'Test', es: 'Prueba' },
       sections: [
         {
           id: 'S1',

@@ -69,6 +69,13 @@ export const wizardEn = {
   },
   back: 'Back',
   skip: 'Skip this step',
+  confirmNext: 'Confirm and continue',
+  continueUnconfirmed: 'Continue without confirming',
+  shareOut: {
+    title: 'Share out the cases now',
+    hint: 'Hands the free cases of “{{name}}” out at random among the interviewers you choose (all of them, or a team): you see what each one gets before anything moves. The rules below assign the cases that come later.',
+    open: 'Share out the free cases…',
+  },
   undoConfirm: 'Undo the confirmation',
   undoSkip: 'Undo the skip',
   confirmed: '“{{step}}” is confirmed.',

@@ -225,8 +225,13 @@ export function ImportTab({
   return (
     <div className={`flex flex-col ${inPanel ? 'gap-4' : 'gap-6'}`}>
       <Box className="flex flex-col gap-3">
-        {inPanel ? null : <h2 className="text-lg font-semibold">{t('cases.import.title')}</h2>}
-        <p className="text-sm text-slate-700">{t('cases.import.intro')}</p>
+        <h2 className="text-lg font-semibold">
+          {inPanel ? t('cases.import.stepUpload') : t('cases.import.title')}
+        </h2>
+        {/* What loading does: into the frame, the units are not cases yet. */}
+        <p className="text-sm text-slate-700">
+          {target === 'frame' ? t('cases.import.introFrame') : t('cases.import.intro')}
+        </p>
         {!uploaded ? (
           <form
             id={formId}
@@ -476,7 +481,13 @@ export function ImportTab({
               ] as const
             ).map(([k, n]) => (
               <div key={k} className="rounded-md border border-slate-200 p-2" data-stat={k}>
-                <dt className="text-xs text-slate-600">{t(`cases.import.report.${k}`)}</dt>
+                <dt className="text-xs text-slate-600">
+                  {t(
+                    target === 'frame' && (k === 'create' || k === 'update')
+                      ? `cases.import.report.${k}Frame`
+                      : `cases.import.report.${k}`,
+                  )}
+                </dt>
                 <dd
                   className={`text-xl font-semibold ${k === 'invalid' && n ? 'text-red-ink-800' : ''}`}
                 >
@@ -570,6 +581,11 @@ export function ImportTab({
           {report.invalid && !mapping.skipInvalid ? (
             <p className="text-sm text-slate-700">{t('cases.import.mustFix')}</p>
           ) : null}
+          {target === 'frame' ? (
+            <p className="text-sm text-slate-700" data-testid="load-frame-help">
+              {t('cases.sampling.loadFrameHelp')}
+            </p>
+          ) : null}
           {actions(
             <div>
               <Button
@@ -609,6 +625,12 @@ export function ImportTab({
                   ? ` ${t('cases.import.crossChecked', { count: summary.crossChecked })}`
                   : '')}
           </p>
+          {/* Loaded into the frame only: the step that makes the cases comes next. */}
+          {target === 'frame' && summary.added === undefined ? (
+            <p className="text-sm text-slate-700" data-testid="import-next">
+              {t('cases.sampling.frameNext')}
+            </p>
+          ) : null}
           {actions(
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="secondary" onClick={reset}>

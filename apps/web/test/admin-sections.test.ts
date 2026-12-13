@@ -10,7 +10,7 @@ describe('administration menu', () => {
     expect(adminMenuGroups(ROLE_PERMISSIONS.owner).map((g) => [g.group, keys(g.sections)])).toEqual(
       [
         ['people', ['users', 'teams', 'roles']],
-        ['organisation', ['organisation', 'peopleRegistry']],
+        ['organisation', ['organisation', 'peopleRegistry', 'privacy']],
         ['security', ['audit', 'apiKeys', 'webhooks']],
       ],
     );
@@ -31,6 +31,7 @@ describe('administration menu', () => {
       'users',
       'teams',
       'peopleRegistry',
+      'privacy',
     ]);
   });
 });

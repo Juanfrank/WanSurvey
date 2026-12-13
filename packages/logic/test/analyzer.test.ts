@@ -102,6 +102,45 @@ describe('static analysis', () => {
     expect(codes).toContainEqual({ id: 'missing_translation', params: { langs: 'en' } });
   });
 
+  it('checks every text the same way: the title, options, checks and units too', () => {
+    const both = (s: string) => ({ en: s, es: s });
+    const r = analyze(
+      q(
+        [
+          {
+            ...single('A'),
+            text: both('A?'),
+            options: [
+              { code: 1, label: both('One') },
+              { code: 2, label: { en: 'Two' } },
+            ],
+          } as never,
+          num('B', {
+            text: both('B?'),
+            unit: { en: 'years' },
+            validations: [{ id: 'v1', severity: 'error', when: 'B > 3', message: { es: 'x' } }],
+          }),
+          // An optional text left empty everywhere is no text, not a missing one.
+          num('C', { text: both('C?'), unit: { en: '', es: '' } }),
+        ],
+        { languages: ['en', 'es'], title: { en: 'Test' } },
+      ),
+    );
+    const found = r.diagnostics
+      .filter((d) => d.code === 'missing_translation' || d.code === 'missing_text')
+      .map((d) => [d.code, d.itemId ?? null, d.field]);
+    expect(found).toEqual(
+      expect.arrayContaining([
+        ['missing_translation', null, 'title'],
+        ['missing_translation', 'A', 'options[1].label'],
+        ['missing_translation', 'B', 'unit'],
+        ['missing_text', 'B', 'validations.v1.message'],
+      ]),
+    );
+    expect(found.filter((f) => f[1] === 'C')).toEqual([]);
+    expect(r.canPublish).toBe(false);
+  });
+
   it('gives every diagnostic a message id', () => {
     const r = analyze(
       q([single('A', { showIf: 'NOPE == 1', skips: [{ when: 'A == 1', to: 'X' }] }), num('B')]),

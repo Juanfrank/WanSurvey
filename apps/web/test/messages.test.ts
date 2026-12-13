@@ -71,6 +71,33 @@ describe('message catalogues', () => {
       await i18next.changeLanguage('en');
     }
   });
+
+  it('says why a sample file cannot be read, where, and how it was read', async () => {
+    const t = i18next.t.bind(i18next);
+    const quote = new ApiError(422, {
+      code: 'UNREADABLE_FILE',
+      message: 'A quote opened on line 5 is never closed',
+      reason: 'quote_not_closed',
+      line: 5,
+      delimiter: ';',
+      encoding: 'windows-1252',
+    });
+    expect(localiseError(t, quote)).toBe(
+      'The file could not be read: a quote opened on line 5 is never closed. Check that line: a " may be missing at the end of a value. It was read with the semicolon (;) as the separator and the Windows-1252 encoding.',
+    );
+    await i18next.changeLanguage('es');
+    try {
+      expect(localiseError(t, quote)).toMatch(
+        /^No se pudo leer el archivo: unas comillas que se abren en la línea 5 no se cierran\..* Se leyó con el punto y coma \(;\) como separador y la codificación Windows-1252\.$/,
+      );
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+    // Without a reason (an older server), the general message.
+    expect(localiseError(t, new ApiError(422, { code: 'UNREADABLE_FILE', message: 'x' }))).toBe(
+      'The file could not be read. Upload a .csv or .xlsx file.',
+    );
+  });
 });
 
 describe('analyzer messages in Spanish', () => {

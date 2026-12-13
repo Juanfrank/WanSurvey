@@ -71,7 +71,9 @@ export function localiseError(t: TFunction, e: unknown): string {
           !['code', 'message', 'count'].includes(k) &&
           (typeof v === 'string' || typeof v === 'number'),
       ),
-    );
+    ) as Record<string, string | number>;
+    if (e.code === 'UNREADABLE_FILE' && typeof e.body.reason === 'string')
+      return unreadable(t, e.body, values, t(`apiError.${e.code}`, { defaultValue: fallback }));
     return t(`apiError.${e.code}`, { ...values, defaultValue: fallback });
   }
   const code = (e as { code?: unknown } | null)?.code;
@@ -81,6 +83,29 @@ export function localiseError(t: TFunction, e: unknown): string {
   if (e instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(e.message))
     return t('apiError.network');
   return e instanceof Error ? e.message : t('apiError.generic');
+}
+
+/**
+ * Why a sample or list file cannot be read: the cause, the line, and how a CSV was read (its
+ * separator and encoding), so a quote left open or a file saved with another separator is found.
+ */
+function unreadable(
+  t: TFunction,
+  body: Record<string, unknown>,
+  values: Record<string, string | number>,
+  generic: string,
+): string {
+  const reason = String(body.reason);
+  if (reason === 'unreadable_csv' && typeof body.line !== 'number') return generic;
+  const cause = t(`apiError.unreadable.${reason}`, { ...values, defaultValue: generic });
+  if (typeof body.delimiter !== 'string' || typeof body.encoding !== 'string') return cause;
+  const how = t('apiError.unreadable.readAs', {
+    delimiter: t(`apiError.unreadable.delimiters.${body.delimiter}`, {
+      defaultValue: `«${body.delimiter}»`,
+    }),
+    encoding: body.encoding === 'utf-8' ? 'UTF-8' : 'Windows-1252',
+  });
+  return `${cause} ${how}`;
 }
 
 /** A case or interview disposition (COMPLETE, REFUSAL…) in the interface language. */

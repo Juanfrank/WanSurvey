@@ -82,6 +82,11 @@ export const cawiEn = {
     makeShort: 'Make the links',
     made_one: '{{count}} personal link made.',
     made_other: '{{count}} personal links made.',
+    sentBy: {
+      email:
+        'These are the links sent by e-mail. A revoked one no longer opens the survey nor gets reminders (nor goes out, if not sent yet); a later expiry gives that person more time.',
+      sms: 'These are the links sent by SMS. A revoked one no longer opens the survey nor gets reminders (nor goes out, if not sent yet); a later expiry gives that person more time.',
+    },
     show: 'Links',
     help: 'Each link opens the survey for its case only. Parameters added here go on every link.',
     params: 'Other parameters for every link (advanced, optional)',

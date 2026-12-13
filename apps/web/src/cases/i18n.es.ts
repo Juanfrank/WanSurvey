@@ -135,6 +135,8 @@ export const casesEs: typeof casesEn = {
     shown_other: '{{shown}} de {{count}} casos',
     empty: 'Ningún caso cumple.',
     none: 'Aún no hay casos. Importe un archivo de muestra para crearlos.',
+    noneImport:
+      'Aún no hay casos. Los casos salen de la muestra: cargue el archivo en el Selector muestral (paso 1, Fuente de las unidades) y luego seleccione la muestra.',
     open: 'Abrir el caso {{id}}',
     piiNote:
       'Los datos personales se ocultan en las listas. Abra un caso para mostrarlos; cada consulta queda registrada.',
@@ -317,7 +319,8 @@ export const casesEs: typeof casesEn = {
     others_one: 'Otros roles ({{count}} persona)',
     others_other: 'Otros roles ({{count}} personas)',
     othersHint:
-      'Pueden tener casos pero no suelen salir a campo, por eso quedan fuera salvo que los marque.',
+      'Pueden tener casos pero no salen a campo (propietarios, administradores o un rol que solo digita formularios en papel), por eso quedan fuera salvo que los marque.',
+    keysOnly: 'solo digita formularios en papel',
     team: 'Equipo',
     anyTeam: 'Todos los entrevistadores, de cualquier equipo',
     teamHint: 'Elige solo a las personas de ese equipo.',
@@ -336,6 +339,21 @@ export const casesEs: typeof casesEn = {
     withdrawn: 'Retirado',
   },
   detail: {
+    edit: {
+      open: 'Corregir…',
+      help: 'Corrija los datos de la muestra de este caso. Cada cambio queda en el historial, con el valor anterior; de un dato personal solo se anota qué campo cambió.',
+      revealToEdit: 'Para corregir un dato personal, primero muéstrelo (queda en la auditoría).',
+      showFirst: 'Dato personal oculto: muéstrelo para corregirlo.',
+      notYours: 'Dato personal: su rol no lo ve, así que tampoco puede corregirlo.',
+      erased: 'Los datos personales de este caso se borraron y no se vuelven a escribir.',
+      notNumber: 'Escriba un número.',
+      contacts:
+        'Los teléfonos, correos y direcciones de contacto no se corrigen aquí: vuelva a importar el archivo en Selector muestral con «Actualizar sus datos de muestra y contactos».',
+      save: 'Guardar las correcciones',
+      saved: 'Se guardaron las correcciones.',
+      changed: '{{field}}: {{from}} → {{to}}',
+      personalChanged: '{{field}} (dato personal)',
+    },
     manage: 'Gestionar el caso',
     onDevice: 'Descargado al dispositivo de un entrevistador desde {{time}}.',
     forceRelease: 'Liberar del dispositivo',
@@ -447,11 +465,14 @@ export const casesEs: typeof casesEn = {
     title: 'Importar muestra',
     intro:
       'Suba un archivo CSV o Excel (.xlsx) con una fila por caso. Primero asignará sus columnas y revisará un informe de validación; solo entonces se crean los casos.',
+    introFrame:
+      'Suba un archivo CSV o Excel (.xlsx) con una fila por unidad (hogar, persona, empresa…). Asignará sus columnas y revisará un informe de validación; luego las filas se cargan al marco muestral. Cargarlas no crea casos: los casos salen de la muestra que se seleccione después.',
     file: 'Archivo de muestra (.csv o .xlsx)',
     upload: 'Subir y leer',
     reading: 'Leyendo el archivo…',
     duplicate:
       'Este mismo archivo ya se importó. Volver a importarlo no creará casos nuevos salvo que haya ids nuevos.',
+    stepUpload: '1. Subir el archivo',
     stepMap: '2. Asignar las columnas',
     stepDone: '4. Listo',
     column: 'Columna',
@@ -482,11 +503,13 @@ export const casesEs: typeof casesEn = {
     rowsRead_one: 'Se leyó {{count}} fila de {{file}}.',
     rowsRead_other: 'Se leyeron {{count}} filas de {{file}}.',
     report: {
-      title: 'Informe de validación',
+      title: '3. Informe de validación',
       valid: 'Filas válidas',
       invalid: 'Filas con problemas',
       create: 'Casos nuevos',
       update: 'Casos a actualizar',
+      createFrame: 'Unidades nuevas en el marco',
+      updateFrame: 'Unidades del marco a actualizar',
       existing: 'Ids que ya existen',
       empty: 'Filas vacías (ignoradas)',
       issue: 'Problema',

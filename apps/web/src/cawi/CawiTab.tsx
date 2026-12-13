@@ -608,7 +608,9 @@ function WavesSection({
                       ? t('cawi.links.makeShort')
                       : t('cawi.waves.sendConfirm')}
                   </Button>
-                ) : w.channel === 'links' ? (
+                ) : (
+                  // Every wave sent has its personal links, e-mailed and texted ones too: one
+                  // forwarded, or a person who asks for more time, is handled here.
                   <button
                     type="button"
                     className="ml-auto rounded-md border border-slate-300 bg-white px-3 py-1 text-sm hover:bg-slate-50"
@@ -617,7 +619,7 @@ function WavesSection({
                   >
                     {t('cawi.links.show')}
                   </button>
-                ) : null}
+                )}
                 {w.channel === 'links' ? (
                   <span className="rounded bg-indigo-50 px-2 py-0.5 text-xs text-indigo-ink-800">
                     {t('cawi.links.chip')}
@@ -796,7 +798,8 @@ function linksPage(
 }
 
 /**
- * The personal links of a "links only" wave: one per case, to hand out by any channel. Link
+ * The personal links of a wave: one per case, to hand out by any channel ("links only"), or those
+ * an e-mail or SMS wave sent, to see, revoke or give more time. Link
  * parameters can be added to all of them (e.g. ?sede=2 for a branch), behind "Link parameters".
  * Each link opens a person's survey, so they are handled like passwords: cut short on screen,
  * shown or copied one by one, and every listing and download is logged. The list shows 20 at a
@@ -1000,6 +1003,11 @@ function WaveLinks({ projectId, wave }: { projectId: string; wave: Wave }) {
   ];
   return (
     <div className="mb-3 flex flex-col gap-2 rounded-md bg-slate-50 p-3" data-testid="wave-links">
+      {wave.channel === 'links' ? null : (
+        <p className="text-sm text-slate-700" data-testid="links-sent">
+          {t(`cawi.links.sentBy.${wave.channel}`)}
+        </p>
+      )}
       <p className="flex items-center text-sm font-medium text-amber-ink-900" role="note">
         {t('cawi.links.secretShort')}
         <InfoTip

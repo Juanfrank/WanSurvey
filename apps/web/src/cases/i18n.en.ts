@@ -133,6 +133,8 @@ export const casesEn = {
     shown_other: '{{shown}} of {{count}} cases',
     empty: 'No cases match.',
     none: 'No cases yet. Import a sample file to create them.',
+    noneImport:
+      'No cases yet. Cases come from the sample: load the file in the Sampling selector (step 1, Source of the units) and then select the sample.',
     open: 'Open case {{id}}',
     piiNote:
       'Personal fields are hidden in lists. Open a case to reveal them; each reveal is recorded.',
@@ -312,7 +314,8 @@ export const casesEn = {
     others_one: 'Other roles ({{count}} person)',
     others_other: 'Other roles ({{count}} people)',
     othersHint:
-      'They may hold cases but do not usually go to the field, so they are left out unless ticked.',
+      'They may hold cases but do not go to the field (owners, administrators, or a role that only keys paper forms), so they are left out unless ticked.',
+    keysOnly: 'keys paper forms only',
     team: 'Team',
     anyTeam: 'All interviewers, any team',
     teamHint: 'Chooses only the people of that team.',
@@ -330,6 +333,21 @@ export const casesEn = {
     withdrawn: 'Withdrawn',
   },
   detail: {
+    edit: {
+      open: 'Correct…',
+      help: "Correct this case's sample data. Each change is kept in the history with the value before; for personal data only the field that changed is noted.",
+      revealToEdit: 'To correct personal data, show it first (it is logged).',
+      showFirst: 'Personal data hidden: show it to correct it.',
+      notYours: 'Personal data: your role does not see it, so it cannot correct it either.',
+      erased: "This case's personal data was erased and is not written again.",
+      notNumber: 'Type a number.',
+      contacts:
+        'Contact phones, e-mails and addresses are not corrected here: import the file again in the Sampling selector with “Update their sample data and contacts”.',
+      save: 'Save the corrections',
+      saved: 'The corrections were saved.',
+      changed: '{{field}}: {{from}} → {{to}}',
+      personalChanged: '{{field}} (personal data)',
+    },
     manage: 'Manage the case',
     onDevice: 'Downloaded to an interviewer’s device since {{time}}.',
     forceRelease: 'Free from the device',
@@ -441,11 +459,14 @@ export const casesEn = {
     title: 'Import sample',
     intro:
       'Upload a CSV or Excel (.xlsx) file with one row per case. You will map its columns, check a validation report, and only then create the cases.',
+    introFrame:
+      'Upload a CSV or Excel (.xlsx) file with one row per unit (household, person, business…). You will map its columns and check a validation report; then the rows are loaded into the sampling frame. Loading them creates no cases: cases come from the sample you select afterwards.',
     file: 'Sample file (.csv or .xlsx)',
     upload: 'Upload and read',
     reading: 'Reading the file…',
     duplicate:
       'This exact file was already imported. Importing it again will create no new cases unless ids are new.',
+    stepUpload: '1. Upload the file',
     stepMap: '2. Map the columns',
     stepDone: '4. Done',
     column: 'Column',
@@ -476,11 +497,13 @@ export const casesEn = {
     rowsRead_one: '{{count}} row read from {{file}}.',
     rowsRead_other: '{{count}} rows read from {{file}}.',
     report: {
-      title: 'Validation report',
+      title: '3. Validation report',
       valid: 'Valid rows',
       invalid: 'Rows with problems',
       create: 'New cases',
       update: 'Cases to update',
+      createFrame: 'New units in the frame',
+      updateFrame: 'Frame units to update',
       existing: 'Ids that already exist',
       empty: 'Empty rows (ignored)',
       issue: 'Problem',

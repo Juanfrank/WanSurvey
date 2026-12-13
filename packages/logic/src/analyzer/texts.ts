@@ -1,4 +1,10 @@
-import { type LocalizedText, type Question, type Script, must } from '@wansurvey/schema';
+import {
+  type LocalizedText,
+  type Question,
+  type Questionnaire,
+  type Script,
+  must,
+} from '@wansurvey/schema';
 import type { Node } from '../ast.js';
 import { collectIdentifiers } from '../astWalk.js';
 import type { CompiledNode, Model } from '../model.js';
@@ -14,6 +20,7 @@ import { typecheck } from '../typecheck.js';
 import { own } from '../values.js';
 import type { Diagnostic } from './types.js';
 import { checkForwardRefs } from './expressions.js';
+import { extractTexts } from '../translations.js';
 
 // --- texts and pipes ---------------------------------------------------------
 
@@ -155,38 +162,48 @@ export function checkTexts(
   specialCodes: (string | number)[],
   add: (d: Diagnostic) => void,
 ) {
-  const languages = model.questionnaire.languages;
   for (const { field, text, allowSelf } of nodeTexts(model, node)) {
     const chain =
       node.kind === 'roster'
         ? [...node.rosterChain, must(node.name, 'the name of a roster node')]
         : node.rosterChain;
     checkTemplate(model, node, field, text, allowSelf, chain, specialCodes, add);
-    if (field === 'text' || field === 'title') {
-      const main = languages[0];
-      // The main language empty is the text itself missing, not a translation.
-      if (main !== undefined && !text[main]) {
-        add({
-          severity: 'error',
-          code: 'missing_text',
-          message: `Missing text (${main})`,
-          msg: { id: 'missing_text', params: { lang: main } },
-          itemId: node.id,
-          field,
-        });
-      }
-      const missing = languages.slice(1).filter((l) => !text[l]);
-      if (missing.length) {
-        add({
-          severity: 'error',
-          code: 'missing_translation',
-          message: `Missing ${missing.join(', ')} translation`,
-          msg: { id: 'missing_translation', params: { langs: missing.join(', ') } },
-          itemId: node.id,
-          field,
-        });
-      }
-    }
+  }
+}
+
+/**
+ * Every text the questionnaire shows, by the same rule: empty in the main language is the text
+ * missing, empty in another one a translation missing. It used to look only at the wording and
+ * titles of items, so an option, a check's message or the questionnaire's title left
+ * untranslated published as "no errors", and a respondent saw it in another language. A text the
+ * questionnaire may leave out (a unit, a mode's own wording) is only checked once it has one.
+ * Special codes' labels fall back to the interface's own words, so they are never missing.
+ */
+export function checkTranslations(questionnaire: Questionnaire, add: (d: Diagnostic) => void) {
+  const [main, ...others] = questionnaire.languages;
+  if (main === undefined) return;
+  for (const e of extractTexts(questionnaire)) {
+    if (e.key.startsWith('special.')) continue;
+    const has = (l: string) => !!e.texts[l]?.trim();
+    if (e.optional && !questionnaire.languages.some(has)) continue;
+    const where = { ...(e.itemId === undefined ? {} : { itemId: e.itemId }), field: e.field };
+    if (!has(main))
+      add({
+        severity: 'error',
+        code: 'missing_text',
+        message: `Missing text (${main})`,
+        msg: { id: 'missing_text', params: { lang: main } },
+        ...where,
+      });
+    const missing = others.filter((l) => !has(l));
+    if (missing.length)
+      add({
+        severity: 'error',
+        code: 'missing_translation',
+        message: `Missing ${missing.join(', ')} translation`,
+        msg: { id: 'missing_translation', params: { langs: missing.join(', ') } },
+        ...where,
+      });
   }
 }
 

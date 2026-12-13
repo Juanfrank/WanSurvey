@@ -366,6 +366,25 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
     expect(i2.workload.assigned).toBeGreaterThan(4);
   });
 
+  it('says which assignees interview and which only key paper forms', async () => {
+    const of = async () =>
+      (await pm.agent.get(`${base}/assignees`).expect(200)).body.find(
+        (p: { userId: string }) => p.userId === interviewer2.id,
+      );
+    expect(await of()).toMatchObject({ roles: ['interviewer'], interviews: true });
+    // A data-entry clerk: the role keys forms but does not interview.
+    await sql`UPDATE tenants SET role_permissions = ${JSON.stringify({
+      interviewer: ROLE_PERMISSIONS.interviewer.filter((p) => p !== 'interviews.conduct'),
+    })} WHERE id = ${tenant.id}`.execute(t.owner);
+    try {
+      expect(await of()).toMatchObject({ roles: ['interviewer'], interviews: false });
+    } finally {
+      await sql`UPDATE tenants SET role_permissions = '{}' WHERE id = ${tenant.id}`.execute(
+        t.owner,
+      );
+    }
+  });
+
   it('edits cases with history; case history cannot be changed', async () => {
     const c = { id: await caseId('HH0010') };
     // Two edits of different sample fields at once both stay (the case is locked first).
@@ -407,6 +426,45 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
     await expect(
       sql`UPDATE case_events SET type = 'x' WHERE case_id = ${c.id}`.execute(t.owner),
     ).rejects.toThrow(/append-only/);
+  });
+
+  it('corrects sample fields, keeping the old value of those that are not personal', async () => {
+    const id = await caseId('HH0011');
+    const patch = (s: Session, sample: object) =>
+      s.agent.patch(`${base}/cases/${id}`).set('x-csrf-token', s.csrf).send({ sample });
+    const r = await patch(pm, { city: 'Villa Nueva', first_name: 'Rosa María' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const shown = await pm.agent.get(`${base}/cases/${id}`).query({ reveal: 'pii' });
+    expect(shown.body.sample).toMatchObject({ city: 'Villa Nueva', first_name: 'Rosa María' });
+    // The history has what the city said before; a personal field is only named.
+    const events = await rows(
+      sql`SELECT details FROM case_events WHERE case_id = ${id} AND type = 'edited' ORDER BY at`,
+    );
+    const details = JSON.parse(events.at(-1)!.details as string);
+    expect(details.sample.city).toEqual({ from: expect.any(String), to: 'Villa Nueva' });
+    expect(details.sample.first_name).toEqual({ personal: true });
+    expect(JSON.stringify(details)).not.toContain('Rosa');
+    // Without `pii.view` a personal field cannot be written over; the others can.
+    await sql`UPDATE tenants SET role_permissions = ${JSON.stringify({
+      project_manager: ROLE_PERMISSIONS.project_manager.filter((p) => p !== 'pii.view'),
+    })} WHERE id = ${tenant.id}`.execute(t.owner);
+    try {
+      const refused = await patch(pm, { first_name: 'Otra' });
+      expect(refused.status).toBe(403);
+      expect(refused.body).toMatchObject({ code: 'FORBIDDEN', fields: ['first_name'] });
+      expect((await patch(pm, { city: 'Cusco' })).status).toBe(200);
+    } finally {
+      await sql`UPDATE tenants SET role_permissions = '{}' WHERE id = ${tenant.id}`.execute(
+        t.owner,
+      );
+    }
+    // Nor on a case whose personal data was erased.
+    await sql`UPDATE cases SET anonymised_at = SYSDATETIMEOFFSET() WHERE id = ${id}`.execute(
+      t.owner,
+    );
+    const erased = await patch(pm, { first_name: 'Otra' });
+    expect(erased.status).toBe(409);
+    expect(erased.body.code).toBe('CASE_ERASED');
   });
 
   const patchProject = (s: Session, settings: object) =>

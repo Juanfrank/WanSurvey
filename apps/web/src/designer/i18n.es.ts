@@ -104,6 +104,22 @@ export const designerEs: typeof designerEn = {
     minDate: 'la fecha más temprana',
     maxDate: 'la fecha más tardía',
   },
+  textPlace: {
+    title: 'el título',
+    text: 'el texto',
+    option: 'la opción {{n}}',
+    row: 'la fila {{n}}',
+    unit: 'la unidad',
+    minLabel: 'la etiqueta del valor más bajo',
+    maxLabel: 'la etiqueta del valor más alto',
+    checkMessage: 'el mensaje de {{check}}',
+    variant: 'el texto para {{mode}}',
+    instruction: 'la instrucción para {{mode}}',
+    help: 'la ayuda para {{mode}}',
+    answerSet: 'la opción {{n}} de la lista «{{name}}»',
+    script: 'el guion «{{id}}»',
+    questionnaireTitle: 'el título del cuestionario',
+  },
   optRemove: {
     title: '¿Quitar la respuesta {{code}} de {{name}}?',
     published_one:
@@ -206,6 +222,12 @@ export const designerEs: typeof designerEn = {
     editFeedbackFor: 'Editar las preguntas de {{name}}',
     rename: 'Renombrar…',
     renamePrompt: 'Nuevo nombre para «{{name}}»',
+    duplicate: 'Duplicar…',
+    duplicateName: '{{name}} (copia)',
+    duplicateTitle: '¿Duplicar «{{name}}»?',
+    confirmDuplicate:
+      'Se crea «{{copy}}», un cuestionario nuevo en borrador con el contenido actual de «{{name}}», incluidos los cambios aún sin publicar. Sus versiones, entrevistas y casos no se copian. Puede cambiarle el nombre después.',
+    duplicateConfirm: 'Duplicar',
     web: 'Encuesta web',
     paper: 'Formularios en papel',
     delete: 'Eliminar…',
@@ -1054,6 +1076,7 @@ export const designerEs: typeof designerEn = {
     saveFirst: 'No se pudo guardar el borrador; resuelva eso primero.',
     checks: 'Verificaciones para publicar',
     noErrors: 'Sin errores',
+    goToSettings: 'Ir a los ajustes del cuestionario',
     errors_one: 'Hay {{count}} error por corregir',
     errors_other: 'Hay {{count}} errores por corregir',
     noScenarios:
@@ -1132,6 +1155,18 @@ export const designerEs: typeof designerEn = {
     confirmRetire:
       '¿Retirar la versión {{version}}? Las entrevistas nuevas no la usarán; las existentes se conservan.',
     download: 'Descargar JSON',
+    duplicate: 'Duplicar como cuestionario nuevo…',
+    duplicateName: '{{name}} (copia de v{{version}})',
+    duplicateTitle: '¿Duplicar la versión {{version}}?',
+    confirmDuplicate:
+      'Se crea «{{copy}}», un cuestionario nuevo en borrador con el contenido de la versión {{version}}. Este cuestionario no cambia.',
+    restore: 'Restaurar el borrador desde esta versión…',
+    restoreTitle: '¿Restaurar el borrador desde la versión {{version}}?',
+    confirmRestore:
+      'El borrador pasa a ser igual a la versión {{version}}: los cambios aún sin publicar se reemplazan. Puede volver atrás con Deshacer mientras no recargue la página; las versiones publicadas no cambian.',
+    restoreConfirm: 'Restaurar el borrador',
+    restored:
+      'El borrador es ahora igual a la versión {{version}}. Use Deshacer para volver atrás.',
     actions: 'Acciones de la versión {{version}}',
   },
 };

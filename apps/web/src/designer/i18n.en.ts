@@ -107,6 +107,22 @@ export const designerEn = {
     minDate: 'the earliest date',
     maxDate: 'the latest date',
   },
+  textPlace: {
+    title: 'the title',
+    text: 'the text',
+    option: 'option {{n}}',
+    row: 'row {{n}}',
+    unit: 'the unit',
+    minLabel: 'the label of the lowest value',
+    maxLabel: 'the label of the highest value',
+    checkMessage: 'the message of {{check}}',
+    variant: 'the text for {{mode}}',
+    instruction: 'the instruction for {{mode}}',
+    help: 'the help for {{mode}}',
+    answerSet: 'option {{n}} of the list “{{name}}”',
+    script: 'the script “{{id}}”',
+    questionnaireTitle: 'the questionnaire’s title',
+  },
   optRemove: {
     title: 'Remove answer {{code}} of {{name}}?',
     published_one:
@@ -207,6 +223,12 @@ export const designerEn = {
     editFeedbackFor: 'Edit the questions of {{name}}',
     rename: 'Rename…',
     renamePrompt: 'New name for “{{name}}”',
+    duplicate: 'Duplicate…',
+    duplicateName: '{{name}} (copy)',
+    duplicateTitle: 'Duplicate “{{name}}”?',
+    confirmDuplicate:
+      'This creates “{{copy}}”, a new draft questionnaire with what “{{name}}” holds now, edits not yet published included. Its versions, interviews and cases are not copied. You can rename it afterwards.',
+    duplicateConfirm: 'Duplicate',
     web: 'Web survey',
     paper: 'Paper forms',
     delete: 'Delete…',
@@ -1047,6 +1069,7 @@ export const designerEn = {
     saveFirst: 'The draft could not be saved; resolve that first.',
     checks: 'Publish checks',
     noErrors: 'No errors',
+    goToSettings: 'Go to the questionnaire settings',
     errors_one: '{{count}} error must be fixed',
     errors_other: '{{count}} errors must be fixed',
     noScenarios: 'No saved scenarios (save some from the preview to protect the logic)',
@@ -1121,6 +1144,17 @@ export const designerEn = {
     confirmRetire:
       'Retire version {{version}}? New interviews will not use it; existing ones are kept.',
     download: 'Download JSON',
+    duplicate: 'Duplicate as a new questionnaire…',
+    duplicateName: '{{name}} (copy of v{{version}})',
+    duplicateTitle: 'Duplicate version {{version}}?',
+    confirmDuplicate:
+      'This creates “{{copy}}”, a new draft questionnaire with what version {{version}} holds. This questionnaire does not change.',
+    restore: 'Restore the draft from this version…',
+    restoreTitle: 'Restore the draft from version {{version}}?',
+    confirmRestore:
+      'The draft becomes the same as version {{version}}: edits not yet published are replaced. Undo takes it back until the page is reloaded; published versions do not change.',
+    restoreConfirm: 'Restore the draft',
+    restored: 'The draft is now the same as version {{version}}. Undo takes it back.',
     actions: 'Actions for version {{version}}',
   },
 };

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api.js';
 import { useNote } from '../../i18n-messages.js';
@@ -19,6 +20,7 @@ import { useConfirm } from '../../ui/confirm.js';
 import { assignedAge } from './helpers.js';
 import { CallState, FieldName, SampleValue, StatusBadge } from './cells.js';
 import { MoveCallback } from './MoveCallback.js';
+import { SampleEdit } from './SampleEdit.js';
 import { SamplingFacts } from './SamplingFacts.js';
 import type { CaseDetail } from './types.js';
 import { useSaveMutation } from '../../queries.js';
@@ -41,6 +43,7 @@ export function CaseDrawer({
   const canConduct = useCan('interviews.conduct', projectId);
   const me = useMe();
   const [reveal, setReveal] = useState(false);
+  const [editing, setEditing] = useState(false);
   const detail = useQuery({
     queryKey: ['case', caseId, reveal],
     queryFn: () =>
@@ -294,24 +297,57 @@ export function CaseDrawer({
           data-testid="case-detail"
         >
           <section aria-labelledby="cd-sample">
-            <h3 id="cd-sample" className="mb-1 font-semibold">
-              {t('cases.detail.sample')}
-            </h3>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-              {Object.entries(c.sample).map(([k, v]) => {
-                const f = fields.find((x) => x.name === k);
-                return (
-                  <div key={k} className="contents">
-                    <dt className="text-slate-600">
-                      <FieldName field={f ?? { name: k, label: null, type: 'text', pii: false }} />
-                    </dt>
-                    <dd>
-                      <SampleValue value={v} />
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <h3 id="cd-sample" className="font-semibold">
+                {t('cases.detail.sample')}
+              </h3>
+              {canEdit && !editing && Object.keys(c.sample).length ? (
+                <button
+                  type="button"
+                  className={`${smallBtn} ml-auto`}
+                  onClick={() => setEditing(true)}
+                >
+                  {t('cases.detail.edit.open')}
+                </button>
+              ) : null}
+            </div>
+            {editing ? (
+              <SampleEdit
+                // Started again once personal data shows: a hidden value ("•••") must never
+                // become what is typed over and saved.
+                key={reveal ? 'shown' : 'hidden'}
+                projectId={projectId}
+                caseId={caseId}
+                sample={c.sample}
+                fields={fields}
+                canSeePersonal={reveal || c.pii.auto || c.pii.canReveal || !c.pii.masked}
+                erased={!!c.anonymisedAt}
+                onReveal={reveal || c.pii.auto ? undefined : () => setReveal(true)}
+                onDone={() => {
+                  setEditing(false);
+                  setNote({ key: 'cases.detail.edit.saved' });
+                }}
+                onCancel={() => setEditing(false)}
+              />
+            ) : (
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                {Object.entries(c.sample).map(([k, v]) => {
+                  const f = fields.find((x) => x.name === k);
+                  return (
+                    <div key={k} className="contents">
+                      <dt className="text-slate-600">
+                        <FieldName
+                          field={f ?? { name: k, label: null, type: 'text', pii: false }}
+                        />
+                      </dt>
+                      <dd>
+                        <SampleValue value={v} />
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            )}
           </section>
           {c.selectionRole ? (
             <SamplingFacts projectId={projectId} caseId={caseId} c={c} onDone={refresh} />
@@ -456,6 +492,11 @@ export function CaseDrawer({
                   {h.actor ? ` · ${h.actor}` : ''}
                   {/* Why it was withdrawn (or its status changed), when someone said so. */}
                   {typeof h.details.reason === 'string' ? ` · «${h.details.reason}»` : ''}
+                  {/* A correction of the sample: what each field said before, a personal one
+                      only named. */}
+                  {h.details.sample && typeof h.details.sample === 'object'
+                    ? ` · ${sampleChanges(t, h.details.sample as Record<string, SampleChange>, fields)}`
+                    : ''}
                 </li>
               ))}
             </ol>
@@ -464,4 +505,24 @@ export function CaseDrawer({
       )}
     </Dialog>
   );
+}
+
+type SampleChange = { from?: unknown; to?: unknown; personal?: boolean };
+
+/** "city: «Lima» → «Cusco»; first name (personal data)", for a correction in the history. */
+function sampleChanges(
+  t: TFunction,
+  changes: Record<string, SampleChange>,
+  fields: SampleField[],
+): string {
+  const shown = (v: unknown) =>
+    v === null || v === undefined || v === '' ? '—' : `«${String(v)}»`;
+  return Object.entries(changes)
+    .map(([k, c]) => {
+      const name = fields.find((f) => f.name === k)?.label || k;
+      return c.personal
+        ? t('cases.detail.edit.personalChanged', { field: name })
+        : t('cases.detail.edit.changed', { field: name, from: shown(c.from), to: shown(c.to) });
+    })
+    .join('; ');
 }

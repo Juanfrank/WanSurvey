@@ -203,6 +203,8 @@ export interface Assignee {
   name: string;
   email: string;
   roles: string[];
+  /** A role of theirs conducts interviews (not only keys paper forms). */
+  interviews: boolean;
 }
 
 export interface ContactView {

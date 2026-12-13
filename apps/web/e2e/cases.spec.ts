@@ -281,7 +281,8 @@ test('bulk-assign cases; the clerk sees only theirs, with the personal data of t
   const share = page.getByRole('dialog', { name: 'Share out at random' });
   // Interviewers are chosen to begin with; owners and administrators sit apart, not chosen.
   await expect(share.getByRole('checkbox', { name: 'All interviewers' })).toBeChecked();
-  await expect(share.getByRole('checkbox', { name: 'Demo clerk' })).toBeChecked();
+  // Each person shows their roles.
+  await expect(share.getByRole('checkbox', { name: 'Demo clerk (Interviewer)' })).toBeChecked();
   await share.getByText(/Other roles \(\d+ people\)/).click();
   await expect(share.getByRole('checkbox', { name: /Demo owner/ })).not.toBeChecked();
   await expect(share.getByRole('checkbox', { name: /Demo admin/ })).not.toBeChecked();

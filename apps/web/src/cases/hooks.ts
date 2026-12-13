@@ -68,6 +68,8 @@ export interface Assignee {
   name: string;
   email: string;
   roles: string[];
+  /** A role of theirs conducts interviews; false: they only key paper forms. */
+  interviews?: boolean;
   /** The organisation's teams the person is in. */
   teams?: { id: string; name: string }[];
   workload: Partial<Record<CaseStatus, number>>;
@@ -86,8 +88,9 @@ export interface Assignee {
  * anyone who has one besides owner or administrator (whose roles carry every permission) works
  * cases by design; owners and administrators alone are offered apart and not chosen by default.
  */
-export const isFieldWorker = (p: Pick<Assignee, 'roles'>) =>
-  p.roles.some((r) => r !== 'owner' && r !== 'admin');
+/** Goes to the field: a role other than owner or administrator, that interviews. */
+export const isFieldWorker = (p: Pick<Assignee, 'roles' | 'interviews'>) =>
+  p.interviews !== false && p.roles.some((r) => r !== 'owner' && r !== 'admin');
 
 export function useAssignees(projectId: string, enabled: boolean) {
   return useQuery({
