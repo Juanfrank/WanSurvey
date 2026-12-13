@@ -500,8 +500,10 @@ export const casesEn = {
     cleaning: {
       title: 'Cleaning of the project',
       rule: '{{name}}: {{count}} left out',
-      duplicates_warn: '{{count}} repeated rows (loaded; the project only reports them)',
-      duplicates_exclude: '{{count}} repeated rows left out',
+      duplicates_warn_one: '{{count}} repeated row (loaded; the project only reports it)',
+      duplicates_warn_other: '{{count}} repeated rows (loaded; the project only reports them)',
+      duplicates_exclude_one: '{{count}} repeated row left out',
+      duplicates_exclude_other: '{{count}} repeated rows left out',
     },
     elsewhere:
       'Some people may already be in other projects: {{list}}. These rows are imported; check with the other project before contacting them twice.',
@@ -638,7 +640,8 @@ export const casesEn = {
   },
   withdraw: {
     open: 'Withdraw selected',
-    title: 'Withdraw {{count}} cases',
+    title_one: 'Withdraw {{count}} case',
+    title_other: 'Withdraw {{count}} cases',
     help: 'They leave the work lists and are not assigned again; one reason for all goes in the history of each. Cases someone is working on, or that are finished, are skipped.',
     reason: 'Reason',
     confirm: 'Withdraw',

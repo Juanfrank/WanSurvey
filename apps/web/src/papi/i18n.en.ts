@@ -5,6 +5,7 @@ export const papiEn = {
     caseId: 'Case id on the form (type it or scan the QR code)',
     start: 'Key form',
     done: 'Form keyed. Scan or type the next one.',
+    noCase: 'There is no case with the id {{id}} in this project. Check the id on the form.',
   },
   print: {
     title: 'Print forms',

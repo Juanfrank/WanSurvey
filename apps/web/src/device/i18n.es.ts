@@ -30,7 +30,13 @@ export const deviceEs: typeof deviceEn = {
   never: 'Aún sin sincronizar',
   syncNow: 'Sincronizar ahora',
   syncing: 'Sincronizando…',
-  synced: 'Sincronizado: {{submitted}} entrevistas enviadas, {{checkedIn}} casos devueltos.',
+  syncedNothing: 'Sincronizado: no quedaba nada por enviar.',
+  syncedSent_one: 'Sincronizado: se envió {{count}} entrevista.',
+  syncedSent_other: 'Sincronizado: se enviaron {{count}} entrevistas.',
+  syncedCleared_one:
+    '{{count}} caso terminado se quitó de este dispositivo: ya está guardado en el servidor y no necesita nada más aquí.',
+  syncedCleared_other:
+    '{{count}} casos terminados se quitaron de este dispositivo: ya están guardados en el servidor y no necesitan nada más aquí.',
   syncFailed: 'No se pudo sincronizar ahora; todo queda en este dispositivo.',
   toSend_one: '{{count}} por enviar',
   toSend_other: '{{count}} por enviar',

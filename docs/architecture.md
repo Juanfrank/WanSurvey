@@ -211,6 +211,7 @@ submit (pass 2) ─▶ compare with pass 1 ─▶ entry_mismatches ─▶ superv
 
 - `interviews.entry_pass` tells the first and second entries apart; the start endpoint picks the pass (`PapiService.nextPass`) and refuses a second entry by the same clerk.
 - The comparison runs in a submit hook; until every difference is resolved the case stays _in progress_.
+- The lookup tells a clerk why a form cannot be keyed without giving the case away: `NOT_FOUND` (404) only for an id that is not in the project, `CASE_NOT_YOURS` (403) for a case someone else holds or is keying, and `CASE_WITHDRAWN` (409) for a withdrawn one (it used to be `CASE_CLOSED`, and 404 to anyone but its holder). None of them sends the case's internal id or its holder; the client says who can assign or reinstate it (a supervisor or the project manager).
 
 ## Answer review (slice 11)
 

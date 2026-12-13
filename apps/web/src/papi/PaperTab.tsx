@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { controlCls, FoldedHelp, smallBtn } from '../ui/fields.js';
 import { useCan } from '../ui/useCan.js';
 import { number } from '../format.js';
@@ -134,7 +134,12 @@ function KeyForm({
         params: { projectId, interviewId },
       });
     } catch (e) {
-      setMessage({ error: e });
+      // An id that is not in the project: said with the id typed, so a misread digit shows.
+      setMessage(
+        e instanceof ApiError && e.code === 'NOT_FOUND'
+          ? { key: 'papi.key.noCase', vars: { id: id.trim() } }
+          : { error: e },
+      );
       setBusy(false);
       input.current?.select();
     }

@@ -178,6 +178,10 @@ export const messagesEn = {
     LIBRARY_ORG_WIDE:
       'Only editors of the whole organisation change library entries that others added.',
     CASE_CLOSED: 'This case is finished or withdrawn.',
+    CASE_NOT_YOURS:
+      'This case is assigned to someone else, so you cannot key it. Ask your supervisor or the project manager to assign it to you.',
+    CASE_WITHDRAWN:
+      'This case was withdrawn from the sample and takes no more forms. If it should not have been, ask your supervisor or the project manager to reinstate it.',
     PROJECT_CLOSED:
       'This project is closed: fieldwork is over. Whoever runs the project can reopen it.',
     PROJECT_NOT_OPEN:

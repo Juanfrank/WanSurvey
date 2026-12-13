@@ -506,8 +506,10 @@ export const casesEs: typeof casesEn = {
     cleaning: {
       title: 'Depuración del proyecto',
       rule: '{{name}}: {{count}} dejadas fuera',
-      duplicates_warn: '{{count}} filas repetidas (se cargan; el proyecto solo las avisa)',
-      duplicates_exclude: '{{count}} filas repetidas dejadas fuera',
+      duplicates_warn_one: '{{count}} fila repetida (se carga; el proyecto solo la avisa)',
+      duplicates_warn_other: '{{count}} filas repetidas (se cargan; el proyecto solo las avisa)',
+      duplicates_exclude_one: '{{count}} fila repetida dejada fuera',
+      duplicates_exclude_other: '{{count}} filas repetidas dejadas fuera',
     },
     elsewhere:
       'Algunas personas podrían estar ya en otros proyectos: {{list}}. Estas filas se importan; consulte con el otro proyecto antes de contactarlas dos veces.',
@@ -646,7 +648,8 @@ export const casesEs: typeof casesEn = {
   },
   withdraw: {
     open: 'Retirar seleccionados',
-    title: 'Retirar {{count}} casos',
+    title_one: 'Retirar {{count}} caso',
+    title_other: 'Retirar {{count}} casos',
     help: 'Salen de las listas de trabajo y no se vuelven a asignar; un mismo motivo para todos queda en el historial de cada uno. Los casos que alguien está trabajando, o que ya terminaron, se omiten.',
     reason: 'Motivo',
     confirm: 'Retirar',
