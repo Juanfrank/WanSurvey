@@ -1,13 +1,23 @@
 import { useTranslation } from 'react-i18next';
 import { type DraftApi } from '../useDraft.js';
 import { localiseDiagnostic } from '../../i18n-messages.js';
+import { rulePlace } from '../rulePlace.js';
 
 /**
  * The checks' errors and warnings for the selected item, above its fields, so a warning such as a
  * text variable that may come blank is seen where it is fixed. Not a live region: it changes as
- * one types.
+ * one types. A problem in a rule says which rule, with a button that opens it.
  */
-export function ItemProblems({ diagnostics }: { diagnostics: DraftApi['diagnostics'] }) {
+export function ItemProblems({
+  diagnostics,
+  node,
+  onGoToRule,
+}: {
+  diagnostics: DraftApi['diagnostics'];
+  /** The item, to number its rules as its editor does. */
+  node?: object | null;
+  onGoToRule?(field: string): void;
+}) {
   const { t } = useTranslation();
   if (!diagnostics.length) return null;
   const errors = diagnostics.some((x) => x.severity === 'error');
@@ -21,18 +31,40 @@ export function ItemProblems({ diagnostics }: { diagnostics: DraftApi['diagnosti
     >
       <h3 className="mb-1 font-semibold text-slate-800">{t('designer.itemProblems')}</h3>
       <ul className="flex flex-col gap-0.5">
-        {diagnostics.map((x, i) => (
-          <li
-            key={i}
-            className={x.severity === 'error' ? 'text-red-ink-800' : 'text-amber-ink-900'}
-          >
-            <span aria-hidden>{x.severity === 'error' ? '✕ ' : '! '}</span>
-            <span className="sr-only">
-              {t(x.severity === 'error' ? 'designer.problemError' : 'designer.problemWarning')}
-            </span>
-            {localiseDiagnostic(t, x)}
-          </li>
-        ))}
+        {diagnostics.map((x, i) => {
+          const place = rulePlace(t, x.field, node);
+          return (
+            <li
+              key={i}
+              className={x.severity === 'error' ? 'text-red-ink-800' : 'text-amber-ink-900'}
+            >
+              <span aria-hidden>{x.severity === 'error' ? '✕ ' : '! '}</span>
+              <span className="sr-only">
+                {t(x.severity === 'error' ? 'designer.problemError' : 'designer.problemWarning')}
+              </span>
+              {localiseDiagnostic(t, x)}
+              {place ? (
+                <>
+                  {' '}
+                  {t('designer.rule.in', { place })}
+                  {onGoToRule && x.field ? (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        className="touch-link font-medium text-indigo-ink-700 underline"
+                        onClick={() => onGoToRule(x.field ?? '')}
+                        data-testid="go-to-rule"
+                      >
+                        {t('designer.rule.goTo', { place })}
+                      </button>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

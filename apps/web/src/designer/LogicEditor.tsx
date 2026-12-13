@@ -110,6 +110,10 @@ export function skipTargets(draft: Draft, fromId: string, lang: string) {
   };
 }
 
+/** A rule's box when "Go to the rule" focuses it: a ring, and room above when scrolled to. */
+export const ruleFocusCls =
+  'scroll-mt-4 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-ink-700 focus:ring-2 focus:ring-indigo-ink-700';
+
 const DISPOSITION_KEYS = Object.keys(DISPOSITIONS) as Disposition[];
 
 const EXTRAS = ['filter', 'data', 'url'] as const;
@@ -156,13 +160,15 @@ export function LogicEditor({
 
   return (
     <div className="flex flex-col gap-6">
-      <ConditionBuilder
-        label={t('designer.logic.showIf')}
-        hint={t('designer.logic.showIfHelp')}
-        value={node.showIf}
-        variables={variables}
-        onChange={(showIf) => onPatch({ showIf })}
-      />
+      <div data-rule="showIf" tabIndex={-1} className={ruleFocusCls}>
+        <ConditionBuilder
+          label={t('designer.logic.showIf')}
+          hint={t('designer.logic.showIfHelp')}
+          value={node.showIf}
+          variables={variables}
+          onChange={(showIf) => onPatch({ showIf })}
+        />
+      </div>
 
       <Group
         title={t('designer.logic.skips')}
@@ -180,8 +186,10 @@ export function LogicEditor({
         {skips.map((s, i) => (
           <div
             key={i}
-            className="flex flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2"
+            className={`flex flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2 ${ruleFocusCls}`}
             data-testid="skip-rule"
+            data-rule={`skips[${i}]`}
+            tabIndex={-1}
           >
             <ConditionBuilder
               label={t('designer.logic.skipWhen', { n: i + 1 })}
@@ -235,8 +243,10 @@ export function LogicEditor({
         {checks.map((c, i) => (
           <div
             key={i}
-            className="flex flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2"
+            className={`flex flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2 ${ruleFocusCls}`}
             data-testid="check-rule"
+            data-rule={`validations.${c.id}`}
+            tabIndex={-1}
           >
             <SelectField
               label={t('designer.logic.severity', { n: i + 1 })}
@@ -302,7 +312,9 @@ export function LogicEditor({
         {ends.map((e, i) => (
           <div
             key={i}
-            className="flex flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2"
+            className={`flex flex-col gap-2 rounded-md border border-slate-200 p-3 max-sm:p-2 ${ruleFocusCls}`}
+            data-rule={`endIf[${i}]`}
+            tabIndex={-1}
           >
             <ConditionBuilder
               label={t('designer.logic.endWhen', { n: i + 1 })}
@@ -348,14 +360,16 @@ export function LogicEditor({
       </Group>
 
       {shown.filter ? (
-        <ExpressionField
-          label={t('designer.logic.optionFilter')}
-          hint={t('designer.logic.optionFilterHelp')}
-          value={node.optionFilter}
-          variables={variables}
-          extraNames={['code']}
-          onChange={(optionFilter) => onPatch({ optionFilter })}
-        />
+        <div data-rule="optionFilter" tabIndex={-1} className={ruleFocusCls}>
+          <ExpressionField
+            label={t('designer.logic.optionFilter')}
+            hint={t('designer.logic.optionFilterHelp')}
+            value={node.optionFilter}
+            variables={variables}
+            extraNames={['code']}
+            onChange={(optionFilter) => onPatch({ optionFilter })}
+          />
+        </div>
       ) : null}
       {shown.data ? (
         <Group title={t('designer.logic.fromData')}>
@@ -383,13 +397,15 @@ export function LogicEditor({
               </select>
             </label>
           ) : null}
-          <ExpressionField
-            label={t('designer.logic.prefill')}
-            hint={t('designer.logic.prefillHelp')}
-            value={node.prefill}
-            variables={variables}
-            onChange={(prefill) => onPatch({ prefill })}
-          />
+          <div data-rule="prefill" tabIndex={-1} className={ruleFocusCls}>
+            <ExpressionField
+              label={t('designer.logic.prefill')}
+              hint={t('designer.logic.prefillHelp')}
+              value={node.prefill}
+              variables={variables}
+              onChange={(prefill) => onPatch({ prefill })}
+            />
+          </div>
           {node.prefill ? (
             <fieldset className="flex flex-col gap-1.5 text-sm">
               <legend className="mb-1 font-medium">{t('designer.logic.prefillMode')}</legend>

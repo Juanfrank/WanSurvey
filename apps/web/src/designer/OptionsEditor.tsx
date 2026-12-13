@@ -35,6 +35,7 @@ export function OptionsEditor({
   onChange,
   flags = true,
   addLabel,
+  onRemove,
 }: {
   label: string;
   rows: Row[];
@@ -44,6 +45,8 @@ export function OptionsEditor({
   flags?: boolean;
   /** Text of the add button (default "Add option"). */
   addLabel?: string;
+  /** Asked before a row is removed: false keeps it (the person said no). */
+  onRemove?(row: Row): Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const table = useRef<HTMLTableElement>(null);
@@ -253,7 +256,12 @@ export function OptionsEditor({
                     type="button"
                     className={`${smallBtn} pointer-coarse:min-w-11`}
                     aria-label={t('designer.opt.remove', { n: i + 1 })}
-                    onClick={() => onChange(rows.filter((_, j) => j !== i))}
+                    onClick={() => {
+                      void (async () => {
+                        if (onRemove && !(await onRemove(r))) return;
+                        onChange(rows.filter((_, j) => j !== i));
+                      })();
+                    }}
                   >
                     ✕
                   </button>
