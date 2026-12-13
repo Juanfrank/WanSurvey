@@ -319,6 +319,7 @@ export const messagesEn = {
     SNAPSHOT_FAILED: 'The live figures could not be updated; they will be tried again shortly.',
     CONFIRM_REQUIRED: 'Confirm to send this outreach.',
     NOT_SMS: 'This outreach is not sent by SMS.',
+    NOT_SENT: 'A links-only outreach sends nothing: there is nothing to preview.',
     SMS_NOT_CONFIGURED:
       'No SMS provider is set up on this server, so nothing would be sent. Ask the administrator to set SMS_PROVIDER.',
     SURVEY_NOT_STARTED: 'The survey has not started yet.',
