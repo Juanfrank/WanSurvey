@@ -11,9 +11,7 @@ const say = (submitted: number, checkedIn: number) =>
 describe('what a sync did, said as it happened', () => {
   it('after an interview sent online: nothing to send, and its case left the device', () => {
     // It used to read "0 interviews sent, 1 cases returned".
-    expect(say(0, 1)).toBe(
-      'Synced. 1 finished case left this device.',
-    );
+    expect(say(0, 1)).toBe('Synced. 1 finished case left this device.');
   });
 
   it('counts interviews and cases in the singular and the plural, in Spanish too', async () => {
@@ -30,13 +28,9 @@ describe('what a sync did, said as it happened', () => {
   it('says which cases moved to the version in use of the questionnaire', async () => {
     const moved = (updated: number) =>
       noteText(i18next.t, syncNote({ submitted: 0, checkedIn: 0, updated, updatedTo: 3 }));
-    expect(moved(2)).toBe(
-      'Synced. 2 cases moved to version 3.',
-    );
+    expect(moved(2)).toBe('Synced. 2 cases moved to version 3.');
     await i18next.changeLanguage('es');
-    expect(moved(1)).toBe(
-      'Sincronizado. 1 caso pasó a la versión 3.',
-    );
+    expect(moved(1)).toBe('Sincronizado. 1 caso pasó a la versión 3.');
   });
 
   it('a withdrawal of one case is not "1 cases"', async () => {

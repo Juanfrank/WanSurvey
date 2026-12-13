@@ -82,7 +82,8 @@ export const deviceEs: typeof deviceEn = {
     recordings: 'Hay grabaciones sin subir: se suben al abrir la entrevista con conexión.',
     cases_one: 'Este dispositivo guarda {{count}} caso descargado, con datos personales.',
     cases_other: 'Este dispositivo guarda {{count}} casos descargados, con datos personales.',
-    clearHelp: 'Si no seguirá trabajando aquí, quítelos: vuelven a estar disponibles para el proyecto.',
+    clearHelp:
+      'Si no seguirá trabajando aquí, quítelos: vuelven a estar disponibles para el proyecto.',
     offlineHelp: 'Para quitarlos de este dispositivo hace falta conexión.',
     clear: 'Quitarlos del dispositivo y cerrar sesión',
     keep: 'Conservarlos y cerrar sesión',
@@ -91,7 +92,8 @@ export const deviceEs: typeof deviceEn = {
   },
   guide: {
     title: 'Cómo instalar y cuidar WanSurvey en la tableta',
-    intro: 'Para tabletas Android con Chrome. Instalada, funciona sin conexión y conserva el trabajo hasta enviarlo.',
+    intro:
+      'Para tabletas Android con Chrome. Instalada, funciona sin conexión y conserva el trabajo hasta enviarlo.',
     install: {
       title: 'Instalar (una vez por tableta)',
       1: 'En Chrome, abra la dirección de WanSurvey de su organización e inicie sesión.',
@@ -118,7 +120,8 @@ export const deviceEs: typeof deviceEn = {
       1: 'Cuando aparezca «Hay una versión nueva de WanSurvey lista», pulse «Actualizar ahora» (no hace falta reinstalar).',
       2: 'Después de actualizar, pulse «Sincronizar ahora».',
     },
-    other: 'En iPad o iPhone: Safari › Compartir › «Añadir a la pantalla de inicio», antes de descargar casos.',
+    other:
+      'En iPad o iPhone: Safari › Compartir › «Añadir a la pantalla de inicio», antes de descargar casos.',
   },
   install: 'Instalar la aplicación',
   storage: {
@@ -216,14 +219,18 @@ export const deviceEs: typeof deviceEn = {
     STALE_STATE:
       'Esta entrevista se cambió en otro lugar; ábrala de nuevo para ver la última versión.',
     PROJECT_CLOSED: 'El proyecto se cerró: la entrevista queda aquí hasta que se reabra.',
-    PROJECT_NOT_OPEN: 'El proyecto aún no está abierto: la entrevista queda aquí hasta que se abra.',
+    PROJECT_NOT_OPEN:
+      'El proyecto aún no está abierto: la entrevista queda aquí hasta que se abra.',
     NOT_FOUND: 'El servidor ya no tiene este caso o esta entrevista; consulte a su supervisor.',
   },
   closed: {
     title: 'Proyecto cerrado',
-    removed_one: '{{name}} se cerró. Su {{count}} caso, ya enviado, se borró de este dispositivo el {{date}}.',
-    removed_other: '{{name}} se cerró. Sus {{count}} casos, ya enviados, se borraron de este dispositivo el {{date}}.',
-    removedNone: '{{name}} se cerró. Todo estaba enviado y se borró de este dispositivo el {{date}}.',
+    removed_one:
+      '{{name}} se cerró. Su {{count}} caso, ya enviado, se borró de este dispositivo el {{date}}.',
+    removed_other:
+      '{{name}} se cerró. Sus {{count}} casos, ya enviados, se borraron de este dispositivo el {{date}}.',
+    removedNone:
+      '{{name}} se cerró. Todo estaba enviado y se borró de este dispositivo el {{date}}.',
     kept_one:
       '{{name}} se cerró con {{count}} entrevista sin enviar, que queda aquí. No borre los datos del navegador y avise a quien administra el proyecto: se enviará si lo reabre.',
     kept_other:

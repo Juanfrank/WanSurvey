@@ -257,9 +257,7 @@ test('a device marked lost deletes its offline data and signs out (M10)', async 
     await expect(ask).toContainText('Interviews it has not sent are lost.');
     await shot(sup, 'device-mark-lost');
     await ask.getByRole('button', { name: 'Mark as lost' }).click();
-    await expect(sup.getByTestId('person-devices')).toContainText(
-      'Marked lost; 1 case freed.',
-    );
+    await expect(sup.getByTestId('person-devices')).toContainText('Marked lost; 1 case freed.');
     await expect(sup.locator(`[data-device="${deviceId}"]`)).toContainText('Marked lost');
     await sup.close();
     const [freed] = await db.all(`select checked_out_device from cases where external_id = ?`, [

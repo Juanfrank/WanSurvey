@@ -78,10 +78,12 @@ export const deviceEn = {
       '{{count}} interview not yet sent stays here until you open WanSurvey with a connection. Do not clear the browser data.',
     unsent_other:
       '{{count}} interviews not yet sent stay here until you open WanSurvey with a connection. Do not clear the browser data.',
-    recordings: 'Some recordings are not uploaded yet: they upload when the interview is opened online.',
+    recordings:
+      'Some recordings are not uploaded yet: they upload when the interview is opened online.',
     cases_one: 'This device keeps {{count}} downloaded case, with personal data.',
     cases_other: 'This device keeps {{count}} downloaded cases, with personal data.',
-    clearHelp: 'If you will not keep working here, remove them: they become available to the project again.',
+    clearHelp:
+      'If you will not keep working here, remove them: they become available to the project again.',
     offlineHelp: 'Removing them from this device needs a connection.',
     clear: 'Remove them from the device and sign out',
     keep: 'Keep them and sign out',
@@ -90,7 +92,8 @@ export const deviceEn = {
   },
   guide: {
     title: 'How to install and look after WanSurvey on the tablet',
-    intro: 'For Android tablets with Chrome. Installed, it works offline and keeps your work until it is sent.',
+    intro:
+      'For Android tablets with Chrome. Installed, it works offline and keeps your work until it is sent.',
     install: {
       title: 'Install (once per tablet)',
       1: "In Chrome, open your organisation's WanSurvey address and sign in.",
@@ -219,9 +222,12 @@ export const deviceEn = {
   },
   closed: {
     title: 'Project closed',
-    removed_one: '{{name}} was closed. Its {{count}} case, already sent, was removed from this device on {{date}}.',
-    removed_other: '{{name}} was closed. Its {{count}} cases, already sent, were removed from this device on {{date}}.',
-    removedNone: '{{name}} was closed. Everything was sent and removed from this device on {{date}}.',
+    removed_one:
+      '{{name}} was closed. Its {{count}} case, already sent, was removed from this device on {{date}}.',
+    removed_other:
+      '{{name}} was closed. Its {{count}} cases, already sent, were removed from this device on {{date}}.',
+    removedNone:
+      '{{name}} was closed. Everything was sent and removed from this device on {{date}}.',
     kept_one:
       '{{name}} was closed with {{count}} interview not sent, kept here. Do not clear the browser’s data and tell whoever runs the project: it is sent if they reopen it.',
     kept_other:

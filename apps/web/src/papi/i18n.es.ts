@@ -74,7 +74,8 @@ export const papiEs: typeof papiEn = {
   },
   scans: {
     download: 'Descargar para lectura automática (PDF)',
-    downloadHelp: 'Para leer sus escaneos automáticamente. Imprímalos en A4, sin ajustar el tamaño.',
+    downloadHelp:
+      'Para leer sus escaneos automáticamente. Imprímalos en A4, sin ajustar el tamaño.',
     title: 'Leer formularios escaneados',
     open: 'Cargar escaneos',
     helpShort: 'Cargue uno o más PDF escaneados.',

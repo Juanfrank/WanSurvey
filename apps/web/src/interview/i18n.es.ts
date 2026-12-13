@@ -28,7 +28,8 @@ export const interviewEs: typeof interviewEn = {
     SUBMITTED: 'Esta entrevista ya fue enviada.',
     STALE_STATE:
       'Se cambió en otro lugar; lo respondido aquí no se guardó. Ábrala de nuevo para ver la última versión.',
-    PROJECT_NOT_OPEN: 'El proyecto aún no está abierto: los cambios no se envían hasta que se abra.',
+    PROJECT_NOT_OPEN:
+      'El proyecto aún no está abierto: los cambios no se envían hasta que se abra.',
     PAPER_META_INVALID:
       'No se guardó la fecha o la duración: la fecha no puede ser posterior a hoy y la duración va de 1 a 600 minutos.',
   },

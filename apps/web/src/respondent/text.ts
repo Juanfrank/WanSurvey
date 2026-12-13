@@ -12,7 +12,8 @@ export const TEXT = {
     failed: 'No se pudo abrir la encuesta. Inténtelo de nuevo en unos minutos.',
     otherTab: 'Esta encuesta está abierta en otra pestaña. Ciérrela allí y continuará aquí.',
     linkExpired: 'Este enlace venció. Si aún desea responder, pida uno nuevo a quien se lo envió.',
-    linkRevoked: 'Este enlace fue anulado. Si aún desea responder, pida uno nuevo a quien se lo envió.',
+    linkRevoked:
+      'Este enlace fue anulado. Si aún desea responder, pida uno nuevo a quien se lo envió.',
     projectClosed: 'Esta encuesta ya cerró. ¡Gracias por su interés en participar!',
     projectNotOpen:
       'Esta encuesta todavía no está abierta. Vuelva a intentarlo más adelante. ¡Gracias por su interés!',
@@ -45,8 +46,10 @@ export const TEXT = {
     ended: 'This survey has ended. Thank you for your interest!',
     failed: 'The survey could not be opened. Please try again in a few minutes.',
     otherTab: 'This survey is open in another tab. Close it there and it continues here.',
-    linkExpired: 'This link has expired. If you still want to answer, ask whoever sent it for a new one.',
-    linkRevoked: 'This link was withdrawn. If you still want to answer, ask whoever sent it for a new one.',
+    linkExpired:
+      'This link has expired. If you still want to answer, ask whoever sent it for a new one.',
+    linkRevoked:
+      'This link was withdrawn. If you still want to answer, ask whoever sent it for a new one.',
     projectClosed: 'This survey has closed. Thank you for your interest in taking part!',
     projectNotOpen:
       'This survey is not open yet. Please try again later. Thank you for your interest!',
