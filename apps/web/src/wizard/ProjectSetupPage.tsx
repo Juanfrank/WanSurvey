@@ -47,8 +47,10 @@ import { queryKeys, useProject, useSaveMutation } from '../queries.js';
 import type { Project } from '../types/project.js';
 import { Dialog } from '../ui/Dialog.js';
 import {
+  JumpContext,
   SaveTogether,
   UnsavedContext,
+  type Jump,
   useSaveTogether,
   useUnsaved,
   type PendingForm,
@@ -156,6 +158,27 @@ export function ProjectSetupPage() {
     [],
   );
   const dirty = Object.keys(pending).length > 0;
+  // "Still missing" leads to the place that fixes each item.
+  const [jump, setJump] = useState<Jump | null>(null);
+  const jumpTo = (key: string) => {
+    const place = JUMPS[key];
+    if (place) setJump({ ...place, tick: (jump?.tick ?? 0) + 1 });
+  };
+  useEffect(() => {
+    if (!jump) return;
+    // The topic may have to open first: a few frames to find the field.
+    let frames = 0;
+    let id = 0;
+    const find = () => {
+      const el = document.querySelector<HTMLElement>(`[data-jump="${jump.target}"]`);
+      if (el) {
+        el.scrollIntoView({ block: 'center' });
+        el.focus();
+      } else if (frames++ < 30) id = requestAnimationFrame(find);
+    };
+    id = requestAnimationFrame(find);
+    return () => cancelAnimationFrame(id);
+  }, [jump]);
   const [leaving, setLeaving] = useState<SetupStep | null>(null);
   const [savingAll, setSavingAll] = useState(false);
   /** Saves every form of the step with changes, one after the other; false if one failed. */
@@ -348,23 +371,30 @@ export function ProjectSetupPage() {
               <p className="max-w-prose text-sm text-slate-700">{t(`wizard.help.${current}`)}</p>
               {setup.isError ? <ErrorText>{t('wizard.statusFailed')}</ErrorText> : null}
               {status?.state === 'todo' && status.missing?.length && current !== 'open' ? (
-                <MissingList items={status.missing} />
+                <MissingList items={status.missing} onJump={jumpTo} />
+              ) : null}
+              {status?.state === 'done' && status.info?.includes('org_wide') ? (
+                <p className="max-w-prose text-sm text-slate-700" data-testid="setup-info">
+                  {t('wizard.info.org_wide')}
+                </p>
               ) : null}
             </Card>
             {can[current] ? (
               <UnsavedContext.Provider value={unsaved}>
-                <StepBody
-                  // Each step starts from its own state; leaving one with changes asks first.
-                  key={current}
-                  step={current}
-                  project={p}
-                  setup={setup.data}
-                  onGo={go}
-                  statusOf={statusOf}
-                  dirty={dirty}
-                  saveAll={saveAll}
-                  savingAll={savingAll}
-                />
+                <JumpContext.Provider value={jump}>
+                  <StepBody
+                    // Each step starts from its own state; leaving one with changes asks first.
+                    key={current}
+                    step={current}
+                    project={p}
+                    setup={setup.data}
+                    onGo={go}
+                    statusOf={statusOf}
+                    dirty={dirty}
+                    saveAll={saveAll}
+                    savingAll={savingAll}
+                  />
+                </JumpContext.Provider>
               </UnsavedContext.Provider>
             ) : (
               <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
@@ -497,14 +527,42 @@ function useStepCans(projectId: string): Record<SetupStep, boolean> {
   };
 }
 
-function MissingList({ items }: { items: string[] }) {
+/** Where each item of "Still missing" is fixed: a settings topic and the field, or a button. */
+const JUMPS: Partial<Record<string, Omit<Jump, 'tick'>>> = {
+  dates: { topic: 'fieldwork', target: 'dates' },
+  basis_phone: { topic: 'privacy', target: 'basis-phone' },
+  basis_visit: { topic: 'privacy', target: 'basis-visit' },
+  basis_web: { topic: 'privacy', target: 'basis-web' },
+  interviewer: { target: 'add-member' },
+  clerk: { target: 'add-member' },
+};
+
+function MissingList({ items, onJump }: { items: string[]; onJump(key: string): void }) {
   const { t, i18n } = useTranslation();
+  // One line per text (several keys may say the same), with the first key that leads somewhere.
+  const lines = new Map<string, string>();
+  for (const k of items) {
+    const text = missingText(t, (x) => i18n.exists(x), k);
+    if (!lines.has(text) || (!JUMPS[lines.get(text) ?? ''] && JUMPS[k])) lines.set(text, k);
+  }
   return (
     <div className="flex flex-col gap-1 text-sm" data-testid="setup-missing">
       <p className="font-medium">{t('wizard.missingTitle')}</p>
       <ul className="list-disc pl-5">
-        {[...new Set(items.map((k) => missingText(t, (x) => i18n.exists(x), k)))].map((text) => (
-          <li key={text}>{text}</li>
+        {[...lines].map(([text, key]) => (
+          <li key={text}>
+            {JUMPS[key] ? (
+              <button
+                type="button"
+                className="touch-link text-left text-indigo-ink-700 underline hover:no-underline"
+                onClick={() => onJump(key)}
+              >
+                {text}
+              </button>
+            ) : (
+              text
+            )}
+          </li>
         ))}
       </ul>
     </div>

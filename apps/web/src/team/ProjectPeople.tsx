@@ -147,7 +147,12 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
           </Link>
         ) : null}
         {data?.canManage ? (
-          <Button className="ml-auto" aria-haspopup="dialog" onClick={() => setEditing({})}>
+          <Button
+            className="ml-auto"
+            aria-haspopup="dialog"
+            data-jump="add-member"
+            onClick={() => setEditing({})}
+          >
             + {t('team.projectPeople.add')}
           </Button>
         ) : null}

@@ -56,6 +56,8 @@ export interface Closeout {
 export interface SetupFacts {
   /** The roles that reach the project (its own and the organisation-wide ones) of active people. */
   roles: string[];
+  /** Of those, the ones given in the project itself (not organisation-wide). */
+  projectRoles: string[];
   /**
    * The latest published version of each active questionnaire: the modes it is fielded in
    * (null: written before modes were chosen, every mode).
@@ -252,8 +254,11 @@ export class ProjectsStore {
         (SELECT COUNT(*) FROM waves WHERE project_id = ${projectId}) AS waves,
         (SELECT COUNT(*) FROM open_links WHERE project_id = ${projectId}
           AND active = 1) AS activeOpenLinks`.execute(tx);
-    const roles = await sql<Pick<Selectable<MssqlSchema['memberships']>, 'role'>>`
-      SELECT DISTINCT g.role FROM memberships g
+    const roles = await sql<
+      Pick<Selectable<MssqlSchema['memberships']>, 'role'> & { inProject: number }
+    >`
+      SELECT DISTINCT g.role, CASE WHEN g.project_id IS NULL THEN 0 ELSE 1 END AS inProject
+      FROM memberships g
       JOIN tenant_members m ON m.user_id = g.user_id AND m.tenant_id = g.tenant_id
       WHERE (g.project_id = ${projectId} OR g.project_id IS NULL) AND m.status = 'active'`.execute(
       tx,
@@ -269,7 +274,8 @@ export class ProjectsStore {
       WHERE q.project_id = ${projectId} AND q.state = 'active'`.execute(tx);
     const c = must(counts.rows[0], 'the row of the setup counts');
     return {
-      roles: roles.rows.map((r) => r.role),
+      roles: [...new Set(roles.rows.map((r) => r.role))],
+      projectRoles: [...new Set(roles.rows.filter((r) => Number(r.inProject)).map((r) => r.role))],
       published: published.rows.map((r) => ({
         modes: readJson<string[]>(r.modes),
       })),

@@ -95,6 +95,10 @@ export const wizardEs: typeof wizardEn = {
   testIn: 'Probar en {{mode}}',
   testHint:
     'Cada enlace abre la vista previa del cuestionario en ese modo. Recorra la entrevista como lo haría un encuestado, luego vuelva y confirme.',
+  info: {
+    org_wide:
+      'Listo porque hay personas con ese rol en toda la organización: llegan a este proyecto sin agregarlas aquí. Agregue a alguien solo si debe trabajar únicamente en este proyecto.',
+  },
   unsaved: {
     title: 'Cambios sin guardar',
     text: 'Este paso tiene cambios que aún no se guardaron. ¿Qué hacemos con ellos?',

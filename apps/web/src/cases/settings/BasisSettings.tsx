@@ -4,7 +4,14 @@ import { BasisGuide, BasisMeaning } from '../../cawi/LawfulBasis.js';
 import { controlCls, FoldedHelp } from '../../ui/fields.js';
 import { type SettingsBlockProps } from './types.js';
 
-export function BasisSettings({ form, setForm }: SettingsBlockProps) {
+export function BasisSettings({
+  form,
+  setForm,
+  web = false,
+}: SettingsBlockProps & {
+  /** The project sends web invitations: their basis is chosen here too. */
+  web?: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <fieldset className="flex min-w-0 flex-col gap-2" data-testid="basis-settings">
@@ -20,6 +27,7 @@ export function BasisSettings({ form, setForm }: SettingsBlockProps) {
             <select
               className={`${controlCls} w-auto max-w-full`}
               aria-describedby={`basis-meaning-${ch}`}
+              data-jump={`basis-${ch}`}
               value={form.contactBasis[ch] ?? ''}
               onChange={(e) =>
                 setForm({
@@ -49,6 +57,37 @@ export function BasisSettings({ form, setForm }: SettingsBlockProps) {
           <BasisMeaning basis={form.contactBasis[ch]} id={`basis-meaning-${ch}`} />
         </div>
       ))}
+      {web ? (
+        // The same value as the web settings' (settings.cawi.lawfulBasis): e-mail and SMS.
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-wrap items-center gap-2">
+            <span className="w-48">{t('cases.privacy.basisWeb')}</span>
+            <select
+              className={`${controlCls} w-auto max-w-full`}
+              aria-describedby="basis-meaning-web"
+              data-jump="basis-web"
+              value={form.cawi.lawfulBasis ?? ''}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  cawi: {
+                    ...form.cawi,
+                    lawfulBasis: (e.target.value || null) as LawfulBasis | null,
+                  },
+                })
+              }
+            >
+              <option value="">{t('cases.privacy.basisNoneWeb')}</option>
+              {LAWFUL_BASES.map((b) => (
+                <option key={b} value={b}>
+                  {t(`cawi.settings.bases.${b}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <BasisMeaning basis={form.cawi.lawfulBasis} id="basis-meaning-web" />
+        </div>
+      ) : null}
     </fieldset>
   );
 }

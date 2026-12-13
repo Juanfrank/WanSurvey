@@ -72,9 +72,11 @@ export const casesEn = {
       'No finished case is older than {{count}} days yet: nothing would be removed tonight.',
     basisTitle: 'Lawful basis for calling and visiting',
     basisHelp:
-      'Nothing is called or downloaded to a device until the basis for that channel is declared (e-mail and SMS have theirs in the web settings). Choose with your legal area; it is recorded in the audit log.',
+      'Nothing is called or downloaded to a device until the basis for that channel is declared (that of e-mail and SMS is also in the web settings). Choose with your legal area; it is recorded in the audit log.',
     basisPhone: 'Telephone calls',
     basisVisit: 'Face-to-face visits',
+    basisWeb: 'Web invitations (e-mail and SMS)',
+    basisNoneWeb: 'Not declared (no invitations are sent)',
     basisNone: 'Not declared (nothing can be called)',
     basisNoneVisit: 'Not declared (nothing can be downloaded)',
     basisMissing:

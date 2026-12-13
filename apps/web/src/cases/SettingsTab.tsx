@@ -34,7 +34,7 @@ import { RetentionSettings } from './settings/RetentionSettings.js';
 import { ReviewSettings } from './settings/ReviewSettings.js';
 import { RevealSetting } from './settings/RevealSetting.js';
 import { ShortcutSettings } from './settings/ShortcutSettings.js';
-import { useSaveTogether, useUnsaved } from '../wizard/unsaved.js';
+import { useJump, useSaveTogether, useUnsaved } from '../wizard/unsaved.js';
 
 /** Per-project switches: automatic personal data for interviewers, and the assignment mode. */
 export function SettingsTab({
@@ -104,6 +104,12 @@ export function SettingsTab({
   // No choice yet: the first topic (permissions may still be loading).
   const [sub, setSub] = useState<string | null>(topic ?? null);
   const current = sub && subs.includes(sub) ? sub : (subs[0] ?? '');
+  // Asked from the setup's "Still missing": the topic that holds the field.
+  const jump = useJump();
+  useEffect(() => {
+    if (jump?.topic && subs.includes(jump.topic)) setSub(jump.topic);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each request once
+  }, [jump?.tick]);
   // Each topic saves the whole settings with the same request.
   const section = (children: ReactNode) => {
     // Two independent columns on wide screens, the first half of the blocks on the left: each
@@ -296,7 +302,11 @@ export function SettingsTab({
           <Tabs.Content value="privacy">
             {section(
               <>
-                <BasisSettings form={form} setForm={setForm} />
+                <BasisSettings
+                  form={form}
+                  setForm={setForm}
+                  web={!project.modesEnabled.length || project.modesEnabled.includes('CAWI')}
+                />
                 <RetentionSettings form={form} setForm={setForm} projectId={project.id} />
                 <NoticeSettings form={form} setForm={setForm} />
               </>,

@@ -75,6 +75,11 @@ export interface SetupStepStatus {
   required: boolean;
   /** For `todo`: a short machine key for what is missing (shown through the web's i18n). */
   missing?: string[];
+  /**
+   * For `done`, how it was met when the page alone would not tell: `org_wide` (members: only
+   * people with a role in the whole organisation do the fieldwork, none added to the project).
+   */
+  info?: string[];
 }
 
 /** `GET /projects/:id/setup`. */

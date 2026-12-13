@@ -83,11 +83,24 @@ export function computeSetup(
   lacks.settings = settings;
 
   const byRole = matrix as Record<string, readonly Permission[] | undefined>;
-  const holders = (p: Permission) => facts.roles.some((r) => fieldRoleWith(byRole[r] ?? [], p));
+  const holders = (p: Permission, roles = facts.roles) =>
+    roles.some((r) => fieldRoleWith(byRole[r] ?? [], p));
+  const fieldPerms: Permission[] = [
+    ...(uses('CATI') || uses('CAPI') ? (['interviews.conduct'] as const) : []),
+    ...(uses('PAPI') ? (['dataentry.key'] as const) : []),
+  ];
   const members: string[] = [];
   if ((uses('CATI') || uses('CAPI')) && !holders('interviews.conduct')) members.push('interviewer');
   if (uses('PAPI') && !holders('dataentry.key')) members.push('clerk');
   lacks.members = members;
+  // Met only by people with a role in the whole organisation: the step says so, as the
+  // project's own list of people is empty of them.
+  const membersInfo =
+    !members.length &&
+    fieldPerms.length > 0 &&
+    fieldPerms.some((p) => !holders(p, facts.projectRoles))
+      ? ['org_wide']
+      : undefined;
 
   const covered = (m: Mode) => facts.published.some((v) => !v.modes?.length || v.modes.includes(m));
   lacks.questionnaire = !facts.published.length
@@ -116,7 +129,9 @@ export function computeSetup(
         : { step, state: 'todo', required, missing: ['confirm'] };
     const missing = lacks[step] ?? [];
     if (!missing.length || (step === 'assignment' && confirmed(step)))
-      return { step, state: 'done', required };
+      return step === 'members' && membersInfo
+        ? { step, state: 'done', required, info: membersInfo }
+        : { step, state: 'done', required };
     // A sample skipped while the project was web only counts no more once it calls or visits.
     if (skipped(step) && !(step === 'sample' && required))
       return { step, state: 'skipped', required };

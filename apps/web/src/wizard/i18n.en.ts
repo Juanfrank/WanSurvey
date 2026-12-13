@@ -95,6 +95,10 @@ export const wizardEn = {
   testIn: 'Test in {{mode}}',
   testHint:
     'Each link opens the questionnaire’s preview in that mode. Go through the interview as a respondent would, then come back and confirm.',
+  info: {
+    org_wide:
+      'Done because people have that role in the whole organisation: they reach this project without being added here. Add someone only if they should work in this project alone.',
+  },
   unsaved: {
     title: 'Changes not saved',
     text: 'This step has changes that are not saved yet. What should happen to them?',

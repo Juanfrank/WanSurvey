@@ -74,9 +74,11 @@ export const casesEs: typeof casesEn = {
       'Aún no hay casos terminados de más de {{count}} días: esta noche no se eliminaría nada.',
     basisTitle: 'Base legal para llamar y visitar',
     basisHelp:
-      'No se llama ni se descarga nada a un dispositivo hasta declarar la base de ese canal (correo y SMS tienen la suya en los ajustes web). Elíjala con su área jurídica; queda en la auditoría.',
+      'No se llama ni se descarga nada a un dispositivo hasta declarar la base de ese canal (la de correo y SMS también está en los ajustes web). Elíjala con su área jurídica; queda en la auditoría.',
     basisPhone: 'Llamadas telefónicas',
     basisVisit: 'Visitas presenciales',
+    basisWeb: 'Invitaciones web (correo y SMS)',
+    basisNoneWeb: 'Sin declarar (no se envían invitaciones)',
     basisNone: 'Sin declarar (no se puede llamar)',
     basisNoneVisit: 'Sin declarar (no se puede descargar)',
     basisMissing:

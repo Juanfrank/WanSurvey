@@ -92,7 +92,12 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await page.getByLabel('Fieldwork ends').fill('2027-02-26');
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Settings saved.')).toBeVisible();
-  await page.getByRole('tab', { name: 'Privacy', exact: true }).click();
+  // "Still missing" leads to the field that fixes each item, opening its topic.
+  await page
+    .getByTestId('setup-missing')
+    .getByRole('button', { name: 'The legal basis for telephone calls' })
+    .click();
+  await expect(page.getByLabel('Telephone calls')).toBeFocused();
   await page.getByLabel('Telephone calls').selectOption({ label: 'Public task' });
   // The chosen basis says what it means; the folded guide explains all four.
   await expect(page.getByTestId('basis-meaning')).toContainText('official statistics');
@@ -112,6 +117,9 @@ test('a phone project from creation to open fieldwork, through its setup', async
   // 2. Members: an interviewer for the calls.
   await expect(heading(page, 'Members')).toBeFocused();
   await expect(step(page, 'Settings')).toHaveAttribute('data-state', 'done');
+  // Done already: the organisation has interviewers of all its projects, and the step says so.
+  await expect(step(page, 'Members')).toHaveAttribute('data-state', 'done');
+  await expect(page.getByTestId('setup-info')).toContainText('in the whole organisation');
   await page.getByRole('button', { name: '+ Add a user' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a user' });
   await dialog
@@ -123,6 +131,8 @@ test('a phone project from creation to open fieldwork, through its setup', async
     page.getByText('Demo interviewer is now Interviewer in this project.'),
   ).toBeVisible();
   await expect(step(page, 'Members')).toHaveAttribute('data-state', 'done');
+  // Someone in the project itself: nothing left to explain.
+  await expect(page.getByTestId('setup-info')).toHaveCount(0);
 
   // 3. The questionnaire: created here, published in the designer.
   await actions(page).getByRole('button', { name: 'Continue' }).click();

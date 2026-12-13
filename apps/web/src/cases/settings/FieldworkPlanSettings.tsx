@@ -35,6 +35,7 @@ export function FieldworkPlanSettings({ form, setForm }: SettingsBlockProps) {
               type="date"
               className={`${controlCls} w-auto max-w-full`}
               value={form.fieldwork[k] ?? ''}
+              data-jump={k === 'startsOn' ? 'dates' : undefined}
               {...(k === 'endsOn' && form.fieldwork.startsOn
                 ? { min: form.fieldwork.startsOn }
                 : {})}

@@ -41,6 +41,23 @@ export function useUnsaved(key: string, dirty: boolean, form: PendingForm) {
   useEffect(() => () => ctx?.set(key, null), [ctx, key]);
 }
 
+/**
+ * A place in the step the person asked to go to from "Still missing" (a field of the settings, the
+ * button that adds a person): the settings switch to its topic, and the page moves the focus.
+ */
+export interface Jump {
+  /** The settings topic that holds it, if any. */
+  topic?: string;
+  /** `data-jump` of the element to focus. */
+  target: string;
+  /** Changes on every request, so asking twice for the same place works. */
+  tick: number;
+}
+
+export const JumpContext = createContext<Jump | null>(null);
+
+export const useJump = () => useContext(JumpContext);
+
 export function SaveTogether({ children }: { children: ReactNode }) {
   return <SaveTogetherContext.Provider value>{children}</SaveTogetherContext.Provider>;
 }

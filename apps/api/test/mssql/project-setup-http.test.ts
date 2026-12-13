@@ -421,6 +421,35 @@ describe.skipIf(!configured)('SQL Server: project setup wizard', () => {
     expect(statusOf(untouched!)).toBe('draft');
     expect(statusOf(onlyCases!)).toBe('draft');
   });
+
+  it('says when the members step is met by people of the whole organisation only', async () => {
+    // An organisation of its own: its interviewer reaches every project of it.
+    const org = await createTenant(t.owner);
+    const manager = await login(
+      t,
+      await createUser(t.owner, org.id, [{ role: 'project_manager' }]),
+      org.slug,
+    );
+    const created = await post(manager, '/projects', {
+      name: 'Org-wide',
+      code: unique('W'),
+      modesEnabled: ['CATI'],
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const id = created.body.id as string;
+    const membersOf = async () => {
+      const res = await get(manager, `/projects/${id}/setup`);
+      return (res.body as SetupStatus).steps.find((x) => x.step === 'members');
+    };
+    expect(await membersOf()).toMatchObject({ state: 'todo', missing: ['interviewer'] });
+    await createUser(t.owner, org.id, [{ role: 'interviewer' }]);
+    expect(await membersOf()).toMatchObject({ state: 'done', info: ['org_wide'] });
+    // Someone given the role in the project itself: nothing to explain.
+    await createUser(t.owner, org.id, [{ role: 'interviewer', projectId: id }]);
+    const step = await membersOf();
+    expect(step?.state).toBe('done');
+    expect(step?.info).toBeUndefined();
+  });
 });
 
 /** A request without a session (the respondent's side). */
