@@ -28,6 +28,7 @@ import { dateTime, dateTimePlain } from '../format.js';
 import { must } from '@wansurvey/schema';
 import { useProject, useSaveMutation } from '../queries.js';
 import { useConfirm } from '../ui/confirm.js';
+import { answerText } from '../answerText.js';
 
 type To = 'in_review' | 'approved' | 'returned' | 'rejected';
 
@@ -85,19 +86,8 @@ interface Detail {
   canComment: boolean;
 }
 
-export function shownValue(v: unknown, session: InterviewSession, key: string): string {
-  if (v === null || v === undefined || v === '') return '—';
-  const name = key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
-  if (typeof v === 'object' && '$special' in v)
-    return session.specialLabel((v as { $special: 'DK' }).$special);
-  if (typeof v === 'number' || typeof v === 'string') {
-    const label = session.labelOf(name, v);
-    return label ? `${v} · ${label}` : String(v);
-  }
-  if (Array.isArray(v) && v.every((x) => typeof x !== 'object'))
-    return v.map((x) => session.labelOf(name, x as string) ?? String(x)).join(', ');
-  return JSON.stringify(v);
-}
+/** An answer as the reviewer reads it (see `answerText`). */
+export const shownValue = answerText;
 
 /**
  * The review screen (R4): the interview read-only along the path it took, with time per
@@ -423,7 +413,8 @@ export function ReviewPage() {
                       <ul>
                         {changes.map((h, i) => (
                           <li key={i}>
-                            {JSON.stringify(h.oldValue)} → {JSON.stringify(h.newValue)} ·{' '}
+                            {shownValue(h.oldValue, session, h.variable)} →{' '}
+                            {shownValue(h.newValue, session, h.variable)} ·{' '}
                             {h.by ?? t(`interview.source.${h.source}`, { defaultValue: h.source })}
                             {h.reason
                               ? ` (${t(`interview.reason.${h.reason}`, { defaultValue: h.reason })})`
