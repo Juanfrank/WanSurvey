@@ -88,6 +88,7 @@ export const reviewEs: typeof reviewEn = {
       'Las dos digitaciones del formulario en papel difieren en {{count}} respuestas. Resuélvalas en “Diferencias de doble digitación” (formularios en papel) antes de aprobar.',
     changes_one: '{{count}} cambio',
     changes_other: '{{count}} cambios',
+    correction: 'Respuesta corregida: antes {{from}}, ahora {{to}} · {{by}}, {{date}}',
     comment: 'Comentar',
     correct: 'Corregir',
     comments: 'Comentarios sobre toda la entrevista',

@@ -87,6 +87,7 @@ export const reviewEn = {
       'The two paper entries differ in {{count}} answers. Resolve them under “Double-entry differences” (paper forms) before approving.',
     changes_one: '{{count}} change',
     changes_other: '{{count}} changes',
+    correction: 'Answer corrected: was {{from}}, now {{to}} · {{by}}, {{date}}',
     comment: 'Comment',
     correct: 'Correct',
     comments: 'Comments on the whole interview',

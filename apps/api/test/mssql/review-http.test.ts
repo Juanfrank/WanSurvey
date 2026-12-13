@@ -136,13 +136,17 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
     }));
   }
   /** Interviews a case to the end and submits it. */
-  async function interview(answers: [string, unknown][], device = 'device-review-01') {
+  async function interview(
+    answers: [string, unknown][],
+    device = 'device-review-01',
+    questionnaireId = qid,
+  ) {
     const caseId = await newCase();
     const p = (
       await post(me, `/projects/${project}/interviews`, {
         id: randomUUID(),
         caseId,
-        questionnaireId: qid,
+        questionnaireId,
         mode: 'CAPI',
         deviceId: device,
       })
@@ -356,6 +360,15 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
       WHERE interview_id = ${id} AND device_id = 'review' ORDER BY seq`);
     expect(ev[0]).toMatchObject({ variable: 'WORK', source: 'reviewer', reason: 'correction' });
     expect(ev.some((e) => e.variable === 'HOURS' && e.reason === 'path_change')).toBe(true);
+    // The audit keeps the value before and after, not only the question.
+    const [audit] = await rows(sql`SELECT details FROM audit_log
+      WHERE target_id = ${id} AND action = 'interview.corrected'`);
+    expect(j(audit!.details)).toMatchObject({
+      variable: 'WORK',
+      before: 1,
+      after: 2,
+      reason: 'El respondente no trabaja',
+    });
     // Back to "works": the answers that fell off come back.
     const back = await post(sup, `/review/interviews/${id}/correct`, {
       variable: 'WORK',
@@ -404,6 +417,40 @@ describe.skipIf(!configured)('SQL Server: answer review over HTTP', () => {
       reason: 'Tarde',
     });
     expect(late.body.code).toBe('NOT_IN_REVIEW');
+  });
+
+  it('the audit of a correction to a personal question keeps no value', async () => {
+    const personal = {
+      ...definition,
+      id: 'REVIEW_PERSONAL',
+      sections: definition.sections.map((sec) => ({
+        ...sec,
+        items: sec.items.map((it) => (it.id === 'AGE' ? { ...it, personal: true } : it)),
+      })),
+    };
+    const pq = await createQuestionnaire(t.owner, tenant.id, project, {
+      definition: personal,
+      publish: true,
+    });
+    const { id } = await interview(
+      [
+        ['AGE', 30],
+        ['WORK', 2],
+      ],
+      'device-review-01',
+      pq,
+    );
+    await post(sup, `/review/interviews/${id}/correct`, {
+      variable: 'AGE',
+      value: 31,
+      reason: 'Según el documento',
+    }).expect(200);
+    const [audit] = await rows(sql`SELECT details FROM audit_log
+      WHERE target_id = ${id} AND action = 'interview.corrected'`);
+    const details = j(audit!.details);
+    expect(details).toMatchObject({ variable: 'AGE', valuesWithheld: 'personal' });
+    expect(details.before).toBeUndefined();
+    expect(details.after).toBeUndefined();
   });
 
   it('rejecting sends the case back; flags and the queue filters work', async () => {

@@ -112,6 +112,29 @@ describe('audit log in words', () => {
       { label: 'Proyecto', value: 'Hogares 2026' },
       { label: 'Código del caso', value: 'HH0004' },
     ]);
+    // The value before and after, under its question; none for a personal question.
+    expect(
+      describeDetails(
+        'interview.corrected',
+        { variable: 'A2_AGE', before: 77, after: 67, reason: 'Typo' },
+        c,
+      ),
+    ).toEqual([
+      { label: 'Pregunta', value: 'A2_AGE' },
+      { label: 'Respuesta', value: '77 → 67' },
+      { label: 'Motivo', value: 'Typo' },
+    ]);
+    expect(
+      describeDetails(
+        'interview.corrected',
+        { variable: 'NAME', valuesWithheld: 'personal', reason: 'Typo' },
+        c,
+      ),
+    ).toEqual([
+      { label: 'Pregunta', value: 'NAME' },
+      { label: 'Valores', value: 'no se copian: la pregunta tiene datos personales' },
+      { label: 'Motivo', value: 'Typo' },
+    ]);
     expect(describeDetails('interview.approved', { from: 'submitted', to: 'approved' }, c)).toEqual(
       [{ label: 'Estado', value: 'enviada → aprobada' }],
     );
