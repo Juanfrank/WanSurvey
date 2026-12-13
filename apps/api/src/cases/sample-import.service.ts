@@ -108,7 +108,12 @@ export class SampleImportService {
       });
     } catch (e) {
       if (e instanceof SampleFileError)
-        throw new UnprocessableEntityException({ code: 'UNREADABLE_FILE', message: e.message });
+        throw new UnprocessableEntityException({
+          code: 'UNREADABLE_FILE',
+          message: e.message,
+          reason: e.reason,
+          ...e.details,
+        });
       throw e;
     }
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');

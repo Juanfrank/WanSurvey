@@ -122,6 +122,30 @@ export const messagesEs: typeof messagesEn = {
     not_a_code: '{{to}} no es un código de esta pregunta',
   },
   apiError: {
+    unreadable: {
+      quote_not_closed:
+        'No se pudo leer el archivo: unas comillas que se abren en la línea {{line}} no se cierran. Revise esa línea: quizá falta una " al final de un valor.',
+      bad_quote:
+        'No se pudo leer el archivo: en la línea {{line}} hay comillas en medio de un valor. Quítelas, o ponga el valor entero entre comillas y doble las de adentro ("").',
+      line_too_long: 'No se pudo leer el archivo: la línea {{line}} pasa de 64 KB.',
+      unreadable_csv: 'No se pudo leer el archivo CSV (línea {{line}}).',
+      unreadable_xlsx:
+        'No se pudo leer el archivo: no es un .xlsx válido. Ábralo en Excel y guárdelo de nuevo como .xlsx o .csv.',
+      no_sheet: 'El archivo no tiene esa hoja.',
+      too_large:
+        'El archivo es demasiado grande para leerlo (como máximo 500 columnas y 2 millones de celdas).',
+      too_wide: 'El archivo tiene más de 500 columnas.',
+      too_long: 'El archivo tiene más filas de las que se pueden importar de una vez.',
+      empty: 'El archivo está vacío.',
+      not_a_table: 'Suba un archivo .csv o .xlsx.',
+      readAs: 'Se leyó con {{delimiter}} como separador y la codificación {{encoding}}.',
+      delimiters: {
+        ',': 'la coma (,)',
+        ';': 'el punto y coma (;)',
+        '\t': 'el tabulador',
+        '|': 'la barra vertical (|)',
+      },
+    },
     BUSY: 'El servidor está ocupado en este momento. Inténtelo de nuevo en unos segundos.',
     IDEMPOTENCY_KEY_IN_FLIGHT:
       'Su solicitud anterior aún se está procesando. Espere un momento y actualice la página antes de repetirla.',
@@ -211,6 +235,7 @@ export const messagesEs: typeof messagesEn = {
     NOTICE_REQUIRED:
       'Este proyecto exige el aviso informativo al inicio del cuestionario (un texto de consentimiento y la pregunta que acepta o rechaza).',
     PUBLISH_BLOCKED: 'El cuestionario aún no se puede publicar.',
+    CASE_ERASED: 'Los datos personales de este caso se borraron y no se vuelven a escribir.',
     UNREADABLE_FILE: 'No se pudo leer el archivo. Suba un archivo .csv o .xlsx.',
     INVALID_ROWS: 'Algunas filas tienen problemas; corrija el archivo o elija omitirlas.',
     NOT_VALIDATED: 'Primero asigne las columnas y revise el archivo.',

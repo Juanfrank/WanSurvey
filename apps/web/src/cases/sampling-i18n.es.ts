@@ -59,6 +59,9 @@ export const samplingEs: typeof samplingEn = {
   loadFrame_other: 'Cargar {{count}} unidades al marco',
   frameLoaded:
     'Marco: {{created}} unidades agregadas, {{updated}} actualizadas, {{skipped}} omitidas.',
+  loadFrameHelp: 'Este botón carga las unidades al marco muestral; todavía no crea casos.',
+  frameNext:
+    'Siguiente paso: elija el diseño de selección y seleccione la muestra. Los casos se crean con las unidades seleccionadas.',
   toDesign: 'Seguir con el diseño',
   addedCases_one: 'La muestra ya está seleccionada: {{count}} unidad elegible pasó a ser caso.',
   addedCases_other:

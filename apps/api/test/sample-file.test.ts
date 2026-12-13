@@ -183,3 +183,30 @@ describe('sample files in CSV', () => {
     expect(file.rows).toEqual(body);
   });
 });
+
+describe('a CSV that cannot be read says why and where', () => {
+  const fail = async (text: string, name = 'm.csv') => {
+    try {
+      await parseSampleFile(Buffer.from(text, 'utf8'), name, { maxRows: 100 });
+    } catch (e) {
+      return e as SampleFileError;
+    }
+    throw new Error('expected the file to be refused');
+  };
+
+  it('names the line where a quote is left open, with the delimiter and encoding read', async () => {
+    const e = await fail('id;nombre\n1;Ana\n2;"Luis\n3;Rosa\n4;Juan\n');
+    expect(e.reason).toBe('quote_not_closed');
+    expect(e.details).toEqual({ line: 3, delimiter: ';', encoding: 'utf-8' });
+  });
+
+  it('names a quote in the middle of a value', async () => {
+    const e = await fail('id,nombre\n1,"Ana"x\n');
+    expect(e.reason).toBe('bad_quote');
+    expect(e.details.line).toBe(2);
+  });
+
+  it('says when the file is not a table at all', async () => {
+    expect((await fail('x', 'm.pdf')).reason).toBe('not_a_table');
+  });
+});

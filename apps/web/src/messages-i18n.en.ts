@@ -124,6 +124,29 @@ export const messagesEn = {
     not_a_code: '{{to}} is not a code of this question',
   },
   apiError: {
+    unreadable: {
+      quote_not_closed:
+        'The file could not be read: a quote opened on line {{line}} is never closed. Check that line: a " may be missing at the end of a value.',
+      bad_quote:
+        'The file could not be read: line {{line}} has a quote in the middle of a value. Remove it, or quote the whole value and double the quotes inside ("").',
+      line_too_long: 'The file could not be read: line {{line}} is longer than 64 KB.',
+      unreadable_csv: 'The CSV file could not be read (line {{line}}).',
+      unreadable_xlsx:
+        'The file could not be read: it is not a valid .xlsx. Open it in Excel and save it again as .xlsx or .csv.',
+      no_sheet: 'The file has no such sheet.',
+      too_large: 'The file is too large to read (at most 500 columns and 2 million cells).',
+      too_wide: 'The file has more than 500 columns.',
+      too_long: 'The file has more rows than can be imported at once.',
+      empty: 'The file is empty.',
+      not_a_table: 'Upload a .csv or .xlsx file.',
+      readAs: 'It was read with {{delimiter}} as the separator and the {{encoding}} encoding.',
+      delimiters: {
+        ',': 'the comma (,)',
+        ';': 'the semicolon (;)',
+        '\t': 'the tab',
+        '|': 'the vertical bar (|)',
+      },
+    },
     BUSY: 'The server is busy right now. Please try again in a moment.',
     IDEMPOTENCY_KEY_IN_FLIGHT:
       'Your previous request is still being processed. Wait a moment and refresh the page before trying again.',
@@ -208,6 +231,7 @@ export const messagesEn = {
     NOTICE_REQUIRED:
       'This project needs the information notice at the start of the questionnaire (a consent text and the question that accepts or refuses).',
     PUBLISH_BLOCKED: 'The questionnaire cannot be published yet.',
+    CASE_ERASED: "This case's personal data was erased and is not written again.",
     UNREADABLE_FILE: 'The file could not be read. Upload a .csv or .xlsx file.',
     INVALID_ROWS: 'Some rows have problems; fix the file or choose to leave them out.',
     NOT_VALIDATED: 'Map and check the file first.',

@@ -65,7 +65,8 @@ export function suggestMapping(headers: string[], sample: string[][] = []): Impo
   const used = new Set<string>();
   const columns = headers.map((h, i): ColumnTarget => {
     const n = norm(h);
-    if (!idTaken && /^(id|case_?id|external_?id|respondent_?id|sample_?id|codigo|code)$/.test(n)) {
+    // A person's own number (`national_id`, a document) is personal data, never the case's id.
+    if (!idTaken && looksLikeId(n) && !headerLooksPersonal(h)) {
       idTaken = true;
       return { kind: 'externalId' };
     }
@@ -90,7 +91,31 @@ export function suggestMapping(headers: string[], sample: string[][] = []): Impo
     // reviewing the mapping can untick it. Leaving it to be ticked meant it was often not.
     return { kind: 'sample', field, type, pii: headerLooksPersonal(h) };
   });
+  // No column is named like an id: the first one whose values are all there and all different
+  // (a household number, a folio) is proposed, rather than none.
+  if (!columns.some((c) => c.kind === 'externalId') && sample.length > 1) {
+    const unique = columns.findIndex((c, i) => {
+      if (c.kind !== 'sample' || c.pii) return false;
+      const values = sample.map((r) => (r[i] ?? '').trim());
+      return values.every(Boolean) && new Set(values).size === values.length;
+    });
+    if (unique >= 0) columns[unique] = { kind: 'externalId' };
+  }
   return { columns, existing: 'skip', skipInvalid: false };
+}
+
+/**
+ * A header that names the case's id: `id`, `codigo`, `folio`, and the household's or the
+ * dwelling's own (`id_hogar`, `hogar_id`, `n_vivienda`). Only `id`, `case_id`, `codigo` and a few
+ * more were known, so `id_hogar` was taken for an ordinary field.
+ */
+function looksLikeId(n: string): boolean {
+  return (
+    /^(id|case_?id|external_?id|respondent_?id|sample_?id|codigo|code|folio|clave)$/.test(n) ||
+    /^id_[a-z0-9_]+$/.test(n) ||
+    /^[a-z0-9_]+_id$/.test(n) ||
+    /^(n|no|nro|num|numero)_(hogar|vivienda|caso|encuesta|cuestionario|boleta|formulario)$/.test(n)
+  );
 }
 
 // ---------------------------------------------------------------------------

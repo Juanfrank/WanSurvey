@@ -60,6 +60,10 @@ export const samplingEn = {
   loadFrame_one: 'Load {{count}} unit into the frame',
   loadFrame_other: 'Load {{count}} units into the frame',
   frameLoaded: 'Frame: {{created}} units added, {{updated}} updated, {{skipped}} skipped.',
+  loadFrameHelp:
+    'This button loads the units into the sampling frame; it does not create cases yet.',
+  frameNext:
+    'Next step: choose the selection design and select the sample. Cases are created from the selected units.',
   toDesign: 'Continue with the design',
   addedCases_one: 'The sample is already selected: {{count}} eligible unit became a case.',
   addedCases_other: 'The sample is already selected: {{count}} eligible units became cases.',
