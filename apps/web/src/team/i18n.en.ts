@@ -163,6 +163,14 @@ export const teamEn = {
     addMany: 'Add {{count}}',
     savedMany: '{{count}} users are now {{role}} in this project.',
     notListed: 'Not in the list? Invite someone new in Users',
+    askInvite:
+      'Not in the list? Only an administrator of the organisation can invite someone new. Ask:',
+    askNobody:
+      'Not in the list? Only an administrator of the organisation can invite someone new: ask one.',
+    askWrite: 'Write to {{name}}',
+    askSubject: 'Invite a person to the organisation',
+    askBody:
+      'Hello: I need you to invite a new person to the organisation so I can give them a role in my project. Their name and e-mail are: ',
     invite: 'Invite a new user',
     saved: '{{name}} is now {{role}} in this project.',
     removed: '{{name}} left the project.',

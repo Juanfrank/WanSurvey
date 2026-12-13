@@ -19,11 +19,19 @@ test('the project manager gives someone a role in the project, from the project'
   // A manager gives roles from supervisor down.
   await expect(dialog.getByRole('radio', { name: /^Project manager/ })).toHaveCount(0);
   // One search box over a list to tick; nobody found says so. A manager does not invite
-  // people to the organisation, so there is no link to Users here.
+  // people to the organisation, so there is no link to Users here: the administrators who
+  // can are named, with a link to write to them.
   const search = dialog.getByRole('searchbox', { name: 'User' });
   await search.fill('nobody-by-this-name');
   await expect(dialog.getByText('Nobody matches the search.')).toBeVisible();
   await expect(dialog.getByRole('link', { name: /Invite someone new/ })).toHaveCount(0);
+  await expect(dialog.getByTestId('ask-to-invite')).toContainText(
+    'Only an administrator of the organisation can invite someone new',
+  );
+  await expect(dialog.getByRole('link', { name: /^Write to / }).first()).toHaveAttribute(
+    'href',
+    /^mailto:/,
+  );
   await search.fill('client.viewer');
   await dialog.getByRole('checkbox', { name: /client\.viewer@demo\.wansurvey\.test/ }).check();
   await expect(dialog.getByText('1 chosen')).toBeVisible();

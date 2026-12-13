@@ -43,6 +43,9 @@ const PeopleBody = z.object({
   reason: z.string().trim().min(3).max(500).optional(),
 });
 
+/** How many administrators are named to who cannot invite. */
+const MAX_INVITERS = 5;
+
 /** The sensitive permissions a role holds in this organisation's matrix. */
 export function sensitiveOf(role: Role, overrides?: unknown): Permission[] {
   const held = roleMatrix(overrides)[role];
@@ -95,6 +98,7 @@ export class ProjectPeopleController {
         })
         .filter((m) => m.role);
       const grantable = this.grantable(ctx, projectId);
+      const matrix = roleMatrix(overrides);
       return {
         members,
         candidates: people.map(({ id, name, email }) => ({
@@ -107,6 +111,22 @@ export class ProjectPeopleController {
         // What each role opens: the page warns before giving it to an external client.
         sensitive: Object.fromEntries(grantable.map((r) => [r, sensitiveOf(r, overrides)])),
         canManage: grantable.length > 0,
+        // Who cannot invite is told whom to ask: the organisation's active administrators.
+        inviters: can(ctx.memberships, 'users.manage')
+          ? []
+          : people
+              .filter(
+                (p) =>
+                  p.status === 'active' &&
+                  grants.some(
+                    (g) =>
+                      g.userId === p.id &&
+                      g.projectId === null &&
+                      matrix[g.role as Role].includes('users.manage'),
+                  ),
+              )
+              .slice(0, MAX_INVITERS)
+              .map(({ name, email }) => ({ name, email })),
       };
     });
   }

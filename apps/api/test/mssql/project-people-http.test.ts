@@ -19,6 +19,7 @@ describe.skipIf(!configured)('SQL Server: project people', () => {
   let a: string;
   let b: string;
   let admin: Session;
+  let adminUser: TestUser;
   let manager: Session;
   let managerUser: TestUser;
   let interviewer: Session;
@@ -30,7 +31,8 @@ describe.skipIf(!configured)('SQL Server: project people', () => {
     tenant = await createTenant(t.owner);
     a = await createProject(t.owner, tenant.id);
     b = await createProject(t.owner, tenant.id);
-    admin = await login(t, await createUser(t.owner, tenant.id, [{ role: 'admin' }]), tenant.slug);
+    adminUser = await createUser(t.owner, tenant.id, [{ role: 'admin' }]);
+    admin = await login(t, adminUser, tenant.slug);
     managerUser = await createUser(t.owner, tenant.id, [{ role: 'project_manager', projectId: a }]);
     manager = await login(t, managerUser, tenant.slug);
     interviewer = await login(
@@ -105,6 +107,19 @@ describe.skipIf(!configured)('SQL Server: project people', () => {
       ['client_viewer', null],
       ['interviewer', b],
     ]);
+  });
+
+  it('who cannot invite is told which administrators can', async () => {
+    const asManager = await manager.agent.get(`/api/v1/projects/${a}/people`).expect(200);
+    const emails = asManager.body.inviters.map((p: { email: string }) => p.email);
+    // The administrator, not the organisation's project manager nor the client viewer.
+    expect(emails).toContain(adminUser.email);
+    expect(emails).not.toContain(boss.email);
+    expect(emails).not.toContain(ana.email);
+    expect(Object.keys(asManager.body.inviters[0]).sort()).toEqual(['email', 'name']);
+    // Who can invite needs no one.
+    const asAdmin = await admin.agent.get(`/api/v1/projects/${a}/people`).expect(200);
+    expect(asAdmin.body.inviters).toEqual([]);
   });
 
   it('others neither see nor change the people of a project', async () => {

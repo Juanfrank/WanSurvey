@@ -34,6 +34,8 @@ interface People {
   /** For each role that can be given, what it opens to interviews, recordings or personal data. */
   sensitive?: Partial<Record<Role, string[]>>;
   canManage: boolean;
+  /** Who can invite someone new, named to who cannot (empty for who can). */
+  inviters?: { name: string; email: string }[];
 }
 
 /**
@@ -160,6 +162,7 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
         {canInvite ? (
           <Link
             to="/admin/users"
+            search={{ invite: projectId }}
             className="text-sm font-medium text-indigo-ink-700 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
           >
             {t('team.projectPeople.invite')}
@@ -273,6 +276,7 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
           initial={editing}
           pending={save.isPending || adding}
           canInvite={canInvite}
+          projectId={projectId}
           error={save.isError ? errorText(save.error) : null}
           onClose={() => {
             save.reset();
@@ -292,6 +296,7 @@ function PersonDialog({
   pending,
   error,
   canInvite,
+  projectId,
   onClose,
   onSave,
 }: {
@@ -302,6 +307,8 @@ function PersonDialog({
   error: string | null;
   /** May invite someone not in the organisation yet (a link to Users). */
   canInvite: boolean;
+  /** The project the invitation starts in. */
+  projectId: string;
   onClose(): void;
   onSave(userIds: string[], role: Role, reason?: string): void;
 }) {
@@ -420,11 +427,14 @@ function PersonDialog({
             {canInvite ? (
               <Link
                 to="/admin/users"
+                search={{ invite: projectId }}
                 className="text-sm font-medium text-indigo-ink-700 underline hover:no-underline"
               >
                 {t('team.projectPeople.notListed')}
               </Link>
-            ) : null}
+            ) : (
+              <AskToInvite inviters={people.inviters ?? []} />
+            )}
           </div>
         )}
         <fieldset className="flex flex-col gap-2">
@@ -455,5 +465,35 @@ function PersonDialog({
         {error ? <ErrorText>{error}</ErrorText> : null}
       </form>
     </Drawer>
+  );
+}
+
+/**
+ * Who cannot invite is told who can (the organisation's administrators) and can write to them
+ * from here, rather than ending the search at "nobody matches".
+ */
+function AskToInvite({ inviters }: { inviters: { name: string; email: string }[] }) {
+  const { t } = useTranslation();
+  const mailto = (email: string) =>
+    `mailto:${email}?subject=${encodeURIComponent(t('team.projectPeople.askSubject'))}&body=${encodeURIComponent(t('team.projectPeople.askBody'))}`;
+  return (
+    <div className="text-sm text-slate-700" data-testid="ask-to-invite">
+      <p>{t(inviters.length ? 'team.projectPeople.askInvite' : 'team.projectPeople.askNobody')}</p>
+      {inviters.length ? (
+        <ul className="mt-1 flex flex-col gap-1">
+          {inviters.map((p) => (
+            <li key={p.email}>
+              <a
+                className="touch-link font-medium text-indigo-ink-700 underline hover:no-underline"
+                href={mailto(p.email)}
+              >
+                {t('team.projectPeople.askWrite', { name: p.name || p.email })}
+              </a>{' '}
+              <span className="break-all text-slate-600">{p.email}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

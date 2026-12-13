@@ -12,6 +12,7 @@ export function InviteForm({
   passwords,
   grantable,
   projects,
+  projectId,
   onCancel,
   onInvited,
   errorText,
@@ -23,6 +24,11 @@ export function InviteForm({
   passwords: boolean;
   grantable: readonly Role[];
   projects: ProjectRow[];
+  /**
+   * The project it was opened from: the first role is in it, not the whole organisation (the
+   * least access; widened on purpose when needed).
+   */
+  projectId?: string;
   onCancel(): void;
   onInvited(email: string, link?: string): Promise<void>;
   errorText(e: unknown): string;
@@ -32,7 +38,9 @@ export function InviteForm({
   const [name, setName] = useState('');
   const [firstName, setFirstName] = useState('');
   const [idCode, setIdCode] = useState('');
-  const [grants, setGrants] = useState<Grant[]>([{ role: 'interviewer', projectId: null }]);
+  const [grants, setGrants] = useState<Grant[]>([
+    { role: 'interviewer', projectId: projectId ?? null },
+  ]);
   const [reason, setReason] = useState('');
   const opens = useExternalOpens([], grants);
   const reasonOk = !opens.length || reason.trim().length >= 3;

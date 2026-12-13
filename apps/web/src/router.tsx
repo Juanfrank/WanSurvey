@@ -167,9 +167,12 @@ const adminUsersRoute = createRoute({
   path: 'users',
   component: lazyRouteComponent(() => import('./team/TeamPage.js'), 'TeamPage'),
   // The list's filters given in the address (the links of the administration overview).
-  validateSearch: (s: Record<string, unknown>): { status?: string; twoStep?: string } =>
+  // `invite`: a project's id, to open the invitation with a role in that project.
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { status?: string; twoStep?: string; invite?: string } =>
     Object.fromEntries(
-      ['status', 'twoStep'].flatMap((k) => (typeof s[k] === 'string' ? [[k, s[k]]] : [])),
+      ['status', 'twoStep', 'invite'].flatMap((k) => (typeof s[k] === 'string' ? [[k, s[k]]] : [])),
     ),
 });
 const adminTeamsRoute = createRoute({

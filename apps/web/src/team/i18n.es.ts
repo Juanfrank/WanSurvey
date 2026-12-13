@@ -166,6 +166,14 @@ export const teamEs: typeof teamEn = {
     addMany: 'Agregar a {{count}}',
     savedMany: '{{count}} usuarios ahora son {{role}} en este proyecto.',
     notListed: '¿No está en la lista? Invite a alguien nuevo en Usuarios',
+    askInvite:
+      '¿No está en la lista? Solo un administrador de la organización puede invitar a alguien nuevo. Pídaselo a:',
+    askNobody:
+      '¿No está en la lista? Solo un administrador de la organización puede invitar a alguien nuevo: pídaselo.',
+    askWrite: 'Escribir a {{name}}',
+    askSubject: 'Invitar a una persona a la organización',
+    askBody:
+      'Hola: necesito que invite a una persona nueva a la organización para darle un rol en mi proyecto. Su nombre y correo son: ',
     invite: 'Invitar a un usuario nuevo',
     saved: '{{name}} ahora es {{role}} en este proyecto.',
     removed: '{{name}} salió del proyecto.',
