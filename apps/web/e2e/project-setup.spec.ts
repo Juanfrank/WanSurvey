@@ -225,18 +225,18 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await expect(page.getByTestId('setup-confirm-summary')).toContainText(
     'Confirming keeps: calls from 09:00 to 21:00',
   );
-  await actions(page).getByRole('button', { name: 'Confirm', exact: true }).click();
+  await actions(page).getByRole('button', { name: 'Confirm and continue' }).click();
   await expect(page.getByText('“Calling rules” is confirmed.')).toBeVisible();
   await expect(step(page, 'Calling rules')).toHaveAttribute('data-state', 'done');
   await expect(heading(page, 'Assignment')).toBeFocused();
-  await actions(page).getByRole('button', { name: 'Confirm', exact: true }).click();
+  await actions(page).getByRole('button', { name: 'Confirm and continue' }).click();
   await expect(step(page, 'Assignment')).toHaveAttribute('data-state', 'done');
   await expect(heading(page, 'Test')).toBeFocused();
   // The preview, in the questionnaire's mode.
   await expect(
     page.getByTestId('setup-test-links').getByRole('link', { name: 'Test in Phone' }),
   ).toHaveAttribute('href', /sub=preview.*mode=CATI|mode=CATI.*sub=preview/);
-  await actions(page).getByRole('button', { name: 'Confirm', exact: true }).click();
+  await actions(page).getByRole('button', { name: 'Confirm and continue' }).click();
   await expect(step(page, 'Test')).toHaveAttribute('data-state', 'done');
 
   // 8. Every required step is done: fieldwork opens.

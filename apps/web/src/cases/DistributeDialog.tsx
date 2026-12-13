@@ -134,11 +134,11 @@ export function DistributeDialog({
       />
       <span>
         {p.name}
-        {isFieldWorker(p) ? null : (
-          <span className="ml-1 text-xs text-slate-600">
-            ({p.roles.map((r) => t(`team.roleNames.${r}`, { defaultValue: r })).join(', ')})
-          </span>
-        )}
+        {/* Each one's roles, so who is in the list and why is plain. */}{' '}
+        <span className="text-xs text-slate-600">
+          ({p.roles.map((r) => t(`team.roleNames.${r}`, { defaultValue: r })).join(', ')}
+          {p.interviews === false ? `; ${t('cases.distribute.keysOnly')}` : ''})
+        </span>
       </span>
     </label>
   );
@@ -194,9 +194,10 @@ export function DistributeDialog({
               setTeam(id);
               choose(
                 new Set(
-                  (id ? people.filter((p) => p.teams?.some((tm) => tm.id === id)) : field).map(
-                    (p) => p.userId,
-                  ),
+                  // The team's members who go to the field.
+                  field
+                    .filter((p) => !id || p.teams?.some((tm) => tm.id === id))
+                    .map((p) => p.userId),
                 ),
               );
             }}

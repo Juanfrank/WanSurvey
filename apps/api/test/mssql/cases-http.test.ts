@@ -366,6 +366,25 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
     expect(i2.workload.assigned).toBeGreaterThan(4);
   });
 
+  it('says which assignees interview and which only key paper forms', async () => {
+    const of = async () =>
+      (await pm.agent.get(`${base}/assignees`).expect(200)).body.find(
+        (p: { userId: string }) => p.userId === interviewer2.id,
+      );
+    expect(await of()).toMatchObject({ roles: ['interviewer'], interviews: true });
+    // A data-entry clerk: the role keys forms but does not interview.
+    await sql`UPDATE tenants SET role_permissions = ${JSON.stringify({
+      interviewer: ROLE_PERMISSIONS.interviewer.filter((p) => p !== 'interviews.conduct'),
+    })} WHERE id = ${tenant.id}`.execute(t.owner);
+    try {
+      expect(await of()).toMatchObject({ roles: ['interviewer'], interviews: false });
+    } finally {
+      await sql`UPDATE tenants SET role_permissions = '{}' WHERE id = ${tenant.id}`.execute(
+        t.owner,
+      );
+    }
+  });
+
   it('edits cases with history; case history cannot be changed', async () => {
     const c = { id: await caseId('HH0010') };
     // Two edits of different sample fields at once both stay (the case is locked first).

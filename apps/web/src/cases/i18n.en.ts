@@ -291,7 +291,8 @@ export const casesEn = {
     others_one: 'Other roles ({{count}} person)',
     others_other: 'Other roles ({{count}} people)',
     othersHint:
-      'They may hold cases but do not usually go to the field, so they are left out unless ticked.',
+      'They may hold cases but do not go to the field (owners, administrators, or a role that only keys paper forms), so they are left out unless ticked.',
+    keysOnly: 'keys paper forms only',
     team: 'Team',
     anyTeam: 'All interviewers, any team',
     teamHint: 'Chooses only the people of that team.',

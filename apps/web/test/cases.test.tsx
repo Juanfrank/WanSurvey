@@ -234,7 +234,7 @@ describe('quick filters and goals', () => {
 });
 
 describe('share out at random', () => {
-  it('chooses the interviewers by default, leaves other roles apart and picks a team', async () => {
+  it('chooses the interviewers by default, leaves other roles and clerks apart and picks a team', async () => {
     const calls = mockFetch();
     const user = userEvent.setup();
     const team = { id: 'tn', name: 'Cuadrilla Norte' };
@@ -257,6 +257,16 @@ describe('share out at random', () => {
             },
             { userId: 'i2', name: 'Juan', email: 'j@x', roles: ['interviewer'], workload: {} },
             { userId: 'o1', name: 'Olga', email: 'o@x', roles: ['owner'], workload: {} },
+            // A role that only keys paper forms (the organisation's matrix): not to the field.
+            {
+              userId: 'k1',
+              name: 'Kati',
+              email: 'k@x',
+              roles: ['interviewer'],
+              interviews: false,
+              teams: [team],
+              workload: {},
+            },
           ]}
           onClose={() => {}}
           onDone={() => {}}
@@ -265,16 +275,25 @@ describe('share out at random', () => {
     );
     const everyone = screen.getByRole('checkbox', { name: 'All interviewers' });
     expect((everyone as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole('checkbox', { name: 'Juan' }) as HTMLInputElement).checked).toBe(true);
+    // Everyone's roles are shown.
+    expect(
+      (screen.getByRole('checkbox', { name: 'Juan (Interviewer)' }) as HTMLInputElement).checked,
+    ).toBe(true);
+    const clerk = screen.getByRole('checkbox', {
+      name: 'Kati (Interviewer; keys paper forms only)',
+    }) as HTMLInputElement;
+    expect(clerk.checked).toBe(false);
     const owner = screen.getByRole('checkbox', { name: /Olga/ }) as HTMLInputElement;
     expect(owner.checked).toBe(false);
-    expect(screen.getByText('Other roles (1 person)')).toBeTruthy();
+    expect(screen.getByText('Other roles (2 people)')).toBeTruthy();
     expect(screen.getByText(/\(Owner\)/)).toBeTruthy();
 
     await user.selectOptions(screen.getByLabelText('Team'), 'tn');
-    expect((screen.getByRole('checkbox', { name: 'Juan' }) as HTMLInputElement).checked).toBe(
-      false,
-    );
+    expect(
+      (screen.getByRole('checkbox', { name: 'Juan (Interviewer)' }) as HTMLInputElement).checked,
+    ).toBe(false);
+    // The team's members who interview: not its clerk.
+    expect(clerk.checked).toBe(false);
     await waitFor(() => {
       const last = calls.filter((c) => c.url.endsWith('/cases/distribute/preview')).at(-1);
       expect(JSON.parse(String(last?.init?.body)).userIds).toEqual(['i1']);

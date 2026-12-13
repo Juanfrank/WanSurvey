@@ -18,6 +18,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { AssignmentsTab } from '../cases/AssignmentsTab.js';
+import { DistributeDialog } from '../cases/DistributeDialog.js';
+import { useAssignees } from '../cases/hooks.js';
 import { SamplingTab } from '../cases/SamplingTab.js';
 import { QuestionnaireScope } from '../cases/scope.js';
 import { SettingsTab } from '../cases/SettingsTab.js';
@@ -430,6 +432,7 @@ export function ProjectSetupPage() {
                     step={current}
                     status={status}
                     confirmed={!!p.settings.setup.confirmed[current]}
+                    last={!nextStep}
                     busy={act.isPending}
                     onAct={(what, undo) => {
                       setNote(null);
@@ -443,16 +446,22 @@ export function ProjectSetupPage() {
                   />
                 ) : null}
                 {nextStep ? (
+                  // Beside "Confirm and continue", this one says it leaves the step unconfirmed.
                   <Button
                     type="button"
                     variant={
-                      status && has(CONFIRMED_STEPS, current) && status.state === 'todo'
+                      status &&
+                      status.state === 'todo' &&
+                      (has(CONFIRMED_STEPS, current) ||
+                        (can[current] && has(CONFIRMABLE_STEPS, current)))
                         ? 'secondary'
                         : 'primary'
                     }
                     onClick={() => go(nextStep)}
                   >
-                    {t('common.continue')}
+                    {status?.state === 'todo' && can[current] && has(CONFIRMABLE_STEPS, current)
+                      ? t('wizard.continueUnconfirmed')
+                      : t('common.continue')}
                     <span aria-hidden="true"> →</span>
                   </Button>
                 ) : (
@@ -625,6 +634,7 @@ function StepActions({
   step,
   status,
   confirmed,
+  last,
   busy,
   onAct,
 }: {
@@ -632,6 +642,8 @@ function StepActions({
   status: SetupStepStatus;
   /** Someone confirmed the step (kept in the project's settings). */
   confirmed: boolean;
+  /** No step follows: confirming does not move on. */
+  last: boolean;
   busy: boolean;
   onAct(what: 'confirm' | 'skip', undo?: boolean): void;
 }) {
@@ -678,10 +690,56 @@ function StepActions({
   if (status.state === 'todo' && confirmable)
     buttons.push(
       <Button key="confirm" type="button" busy={busy} onClick={() => onAct('confirm')}>
-        {t('common.confirm')}
+        {last ? t('common.confirm') : t('wizard.confirmNext')}
       </Button>,
     );
   return <>{buttons}</>;
+}
+
+/**
+ * Hands the questionnaire's free cases out now, from the step itself: the same share-out as
+ * the case list (field workers chosen, roles shown, a team's members at once).
+ */
+function ShareOut({
+  projectId,
+  questionnaire,
+}: {
+  projectId: string;
+  questionnaire: { id: string; name: string };
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useNote();
+  const people = useAssignees(projectId, true);
+  return (
+    <Card>
+      <div className="flex flex-col items-start gap-2" data-testid="setup-share-out">
+        <h3 className="font-semibold">{t('wizard.shareOut.title')}</h3>
+        <p className="max-w-prose text-sm text-slate-700">
+          {t('wizard.shareOut.hint', { name: questionnaire.name })}
+        </p>
+        <Button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          {t('wizard.shareOut.open')}
+        </Button>
+        <p role="status" className="text-sm empty:hidden">
+          {note}
+        </p>
+      </div>
+      {open ? (
+        <DistributeDialog
+          projectId={projectId}
+          questionnaireId={questionnaire.id}
+          caseIds={[]}
+          people={people.data ?? []}
+          onClose={() => setOpen(false)}
+          onDone={(m) => {
+            setOpen(false);
+            setNote(m);
+          }}
+        />
+      ) : null}
+    </Card>
+  );
 }
 
 /** The project's first questionnaire, which the wizard sets up (the oldest, as the API). */
@@ -813,6 +871,7 @@ function StepBody({
           </Card>
           {canAssign && first ? (
             <QuestionnaireScope.Provider value={first.id}>
+              <ShareOut projectId={projectId} questionnaire={first} />
               <Card className="flex flex-col gap-3">
                 {firstName}
                 <AssignmentsTab projectId={projectId} />

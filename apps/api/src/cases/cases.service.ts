@@ -160,8 +160,10 @@ export class CasesService {
         name: r.name,
         email: r.email,
         roles: [],
+        interviews: false,
       };
       a.roles.push(role);
+      if (roleHasPermission(role, 'interviews.conduct', matrix)) a.interviews = true;
       byUser.set(r.userId, a);
     }
     return [...byUser.values()];

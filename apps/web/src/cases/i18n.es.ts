@@ -296,7 +296,8 @@ export const casesEs: typeof casesEn = {
     others_one: 'Otros roles ({{count}} persona)',
     others_other: 'Otros roles ({{count}} personas)',
     othersHint:
-      'Pueden tener casos pero no suelen salir a campo, por eso quedan fuera salvo que los marque.',
+      'Pueden tener casos pero no salen a campo (propietarios, administradores o un rol que solo digita formularios en papel), por eso quedan fuera salvo que los marque.',
+    keysOnly: 'solo digita formularios en papel',
     team: 'Equipo',
     anyTeam: 'Todos los entrevistadores, de cualquier equipo',
     teamHint: 'Elige solo a las personas de ese equipo.',

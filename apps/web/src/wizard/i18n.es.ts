@@ -69,6 +69,13 @@ export const wizardEs: typeof wizardEn = {
   },
   back: 'Atrás',
   skip: 'Omitir este paso',
+  confirmNext: 'Confirmar y seguir',
+  continueUnconfirmed: 'Seguir sin confirmar',
+  shareOut: {
+    title: 'Repartir los casos ahora',
+    hint: 'Reparte al azar los casos libres de «{{name}}» entre los entrevistadores que elija (todos o un equipo): verá cuántos recibe cada uno antes de que se mueva nada. Las reglas de abajo asignan los casos que lleguen después.',
+    open: 'Repartir los casos libres…',
+  },
   undoConfirm: 'Deshacer la confirmación',
   undoSkip: 'Deshacer la omisión',
   confirmed: '«{{step}}» está confirmado.',
