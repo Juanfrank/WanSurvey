@@ -77,6 +77,9 @@ export const catiEs: typeof catiEn = {
   note: 'Nota (opcional)',
   save: 'Guardar resultado',
   saveKey: 'Ctrl+Enter',
+  closesCase:
+    '«{{outcome}}» cierra el caso: no se vuelve a llamar y no se puede deshacer. Pulse otra vez para confirmar, o elija otro resultado.',
+  confirmClose: 'Confirmar: cierra el caso',
   start: 'Iniciar entrevista',
   why: {
     outcome: 'Elija qué pasó.',

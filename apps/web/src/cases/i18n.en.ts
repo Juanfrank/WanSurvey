@@ -613,7 +613,15 @@ export const casesEn = {
   },
   withdraw: {
     open: 'Withdraw selected',
-    title: 'Withdraw {{count}} cases',
+    title_one: 'Withdraw {{count}} case',
+    title_other: 'Withdraw {{count}} cases',
+    oneTitle: 'Withdraw case {{id}}',
+    oneHelp:
+      'It leaves the work lists and is not assigned again. It can be reinstated later from this panel.',
+    onDevice:
+      'This case is on an interviewer’s device since {{time}}: once withdrawn, what is done on it there is no longer taken.',
+    reasonOptional: 'Reason (optional, kept in the history)',
+    doneOne: 'Case withdrawn.',
     help: 'They leave the work lists and are not assigned again; one reason for all goes in the history of each. Cases someone is working on, or that are finished, are skipped.',
     reason: 'Reason',
     confirm: 'Withdraw',
@@ -624,6 +632,8 @@ export const casesEn = {
     open: 'Wrong person',
     explain:
       'The person reached is not the one of the record. The case is closed as not eligible and the interviews made with that person are rejected, so no report counts them. This stays in the case history.',
+    final:
+      'This cannot be undone: the case stays closed and the rejected interviews do not come back to the data.',
     note: 'What happened',
     confirm: 'Mark as wrong person',
   },

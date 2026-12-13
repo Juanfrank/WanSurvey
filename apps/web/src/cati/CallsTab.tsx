@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { ScriptBox } from '@wansurvey/renderer';
 import {
   CALL_OUTCOMES,
+  isFinalOutcome,
   needsCallbackTime,
   zonedToUtc,
   withinHours,
@@ -135,8 +136,15 @@ export function CallsTab({
     }
   }, [callbacks.data, now, t]);
 
+  /**
+   * An outcome that closes the case (wrong number, out of service, refusal, do not contact) has
+   * no undo: the first save only arms it, saying so, and a second one (the button or Ctrl+Enter
+   * again) saves. Choosing another outcome disarms it. Two key presses keep the console quick.
+   */
+  const [armed, setArmed] = useState(false);
   const reset = () => {
     setPhone(0);
+    setArmed(false);
     setOutcome(null);
     setCallback('');
     setCallbackFor('me');
@@ -281,6 +289,7 @@ export function CallsTab({
     (outcome !== 'answered' || !!qid || !!served.questionnaireId);
 
   const choose = (o: CallOutcome) => {
+    if (o !== outcome) setArmed(false);
     setOutcome(o);
     setOutcomeAt((at) => at || Date.now());
     if (needsCallbackTime(o) && !callback) setCallback(localAt(tz, { minutes: 60 }));
@@ -288,6 +297,10 @@ export function CallsTab({
 
   const save = useCallback(async () => {
     if (!served || !outcome || !canSave) return;
+    if (isFinalOutcome(outcome) && !armed) {
+      setArmed(true);
+      return;
+    }
     setBusy(true);
     setMessage(null);
     const stop = outcomeAt || Date.now();
@@ -350,6 +363,7 @@ export function CallsTab({
   }, [
     served,
     outcome,
+    armed,
     canSave,
     outcomeAt,
     note,
@@ -612,6 +626,7 @@ export function CallsTab({
 
             <SaveRow
               outcome={outcome}
+              armed={armed}
               canSave={canSave}
               interrupted={interrupted}
               skip={skip}

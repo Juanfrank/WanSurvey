@@ -150,6 +150,7 @@ POST /cati/attempts/:id/outcome ─┬─ answered ─▶ start CATI interview �
 ```
 
 - The shared interview runtime moved into `InterviewsService` (`apps/api/src/interviews/interviews.service.ts`): start, numbered sync, submit and case finalisation. Modes build on it; `onSubmitted` hooks let CATI close the call (and, later, CAWI mark the invitation and PAPI compare entries).
+- An outcome that closes the case (wrong number, not in service, refused, do not contact) has no undo, so the console saves it on a second press: the first press (the button or Ctrl+Enter) says that it closes the case and turns the button into "Confirm: close the case"; choosing another outcome takes that back. Two presses chosen over an undo, which would have to reopen a finished case and its disposition.
 - Calls are stored in `call_attempts`; cases carry `attempts`, `last_attempt_at`, `next_contact_at`, `callback_user_id` and the call lock. Settings (`projects.settings.cati`): calling hours, attempts per case and retry delays, edited in the Settings tab.
 - Scripts: `session.scriptsFor(anchor)` returns the questionnaire's scripts for the mode at an anchor (start, end, section, item, call outcome), piped with the case, respondent and interviewer. The calls tab shows the introduction and outcome scripts; the runner shows start, section and item scripts above the question in interviewer modes; the closing script appears before submitting.
 

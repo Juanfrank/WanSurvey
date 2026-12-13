@@ -7,7 +7,8 @@ import { Dialog } from '../../ui/Dialog.js';
 import { controlCls, smallBtn } from '../../ui/fields.js';
 import { useCan } from '../../ui/useCan.js';
 import { Button } from '../../routes/ui.js';
-import { dangerBtn, Misidentified } from '../Misidentified.js';
+import { Misidentified } from '../Misidentified.js';
+import { WithdrawCase } from '../BulkWithdraw.js';
 import { PersonalData } from '../PersonalData.js';
 import { CallHistory, InterviewHistory, StartInterview } from '../CaseInterviews.js';
 import { useMe } from '../../routes/AppLayout.js';
@@ -397,13 +398,13 @@ export function CaseDrawer({
                   {t('cases.detail.reinstate')}
                 </button>
               ) : c.status === 'fresh' || c.status === 'assigned' ? (
-                <button
-                  type="button"
-                  className={dangerBtn}
-                  onClick={() => patch.mutate({ status: 'withdrawn' })}
-                >
-                  {t('cases.detail.withdraw')}
-                </button>
+                <WithdrawCase
+                  projectId={projectId}
+                  caseId={caseId}
+                  externalId={c.externalId}
+                  onDevice={c.checkedOutAt ?? null}
+                  onDone={() => setNote({ key: 'cases.withdraw.doneOne' })}
+                />
               ) : null}
               {c.status !== 'withdrawn' && c.disposition !== 'MISIDENTIFIED' ? (
                 <Misidentified projectId={projectId} caseId={caseId} />
@@ -428,6 +429,8 @@ export function CaseDrawer({
                   <time className="text-slate-600">{dateTime(h.at)}</time> ·{' '}
                   {t(`cases.detail.event.${h.type}`, { defaultValue: h.type })}
                   {h.actor ? ` · ${h.actor}` : ''}
+                  {/* Why it was withdrawn (or its status changed), when someone said so. */}
+                  {typeof h.details.reason === 'string' ? ` · «${h.details.reason}»` : ''}
                 </li>
               ))}
             </ol>

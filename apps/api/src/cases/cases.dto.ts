@@ -38,6 +38,8 @@ export const CasePatch = z.object({
   priority: z.number().int().min(-1000).max(1000).optional(),
   modePreference: z.enum(MODES).nullable().optional(),
   status: z.enum(['fresh', 'withdrawn']).optional(),
+  /** Why the status changes (a withdrawal, say): kept in the case's history. */
+  reason: z.string().trim().max(500).optional(),
   sample: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
 });
 

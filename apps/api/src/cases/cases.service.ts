@@ -731,14 +731,18 @@ export class CasesService {
           ? { sample: sealed.sample, samplePii: sealed.samplePii, index: sealed.samplePiiIndex }
           : undefined,
       });
-      const changed = Object.keys(body);
+      const { reason, ...edits } = body;
+      const changed = Object.keys(edits);
+      const moved = !!status && status !== before.status;
       await this.events(t, ctx.userId, [
         {
           caseId,
-          type: status && status !== before.status ? 'status_changed' : 'edited',
+          type: moved ? 'status_changed' : 'edited',
           details: {
             fields: changed,
-            ...(status && status !== before.status ? { from: before.status, to: status } : {}),
+            ...(moved ? { from: before.status, to: status } : {}),
+            // The reason goes with the change of status it explains, as a bulk withdrawal's.
+            ...(moved && reason ? { reason } : {}),
           },
         },
       ]);

@@ -388,8 +388,17 @@ describe.skipIf(!configured)('SQL Server: cases over HTTP', () => {
     const r = await pm.agent
       .patch(`${base}/cases/${c.id}`)
       .set('x-csrf-token', pm.csrf)
-      .send({ priority: 9, status: 'withdrawn' });
+      .send({ priority: 9, status: 'withdrawn', reason: '  Vivienda desocupada ' });
     expect(r.body).toMatchObject({ priority: 9, status: 'withdrawn' });
+    // The reason given goes with the change of status in the case's history.
+    const [moved] = await rows(
+      sql`SELECT details FROM case_events WHERE case_id = ${c.id} AND type = 'status_changed'`,
+    );
+    expect(JSON.parse(moved!.details as string)).toMatchObject({
+      to: 'withdrawn',
+      reason: 'Vivienda desocupada',
+      fields: ['priority', 'status'],
+    });
     const assign = await post(supervisor, `${base}/cases/assign`, {
       caseIds: [c!.id],
       userId: interviewer.id,
