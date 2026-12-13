@@ -50,7 +50,13 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
   const [editing, setEditing] = useState<{ userId?: string; role?: Role } | null>(null);
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null);
   // Kept as keys, so the message follows a change of language.
-  const [notice, setNotice] = useState<{ key: string; name: string; role?: Role } | null>(null);
+  const [notice, setNotice] = useState<{
+    key: string;
+    name: string;
+    role?: Role;
+    count?: number;
+  } | null>(null);
+  const [adding, setAdding] = useState(false);
   const save = useSaveMutation({
     mutationFn: (v: { userId: string; role: Role | null; reason?: string }) =>
       api(`/projects/${projectId}/people/${v.userId}`, {
@@ -74,6 +80,19 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
     // A refused removal is shown on the page, under the closed dialog.
     onError: () => setRemoving(null),
   });
+  /** Several people at once, with one role: one request each, in turn; stops at a refusal. */
+  const addMany = async (userIds: string[], role: Role, reason?: string) => {
+    if (userIds.length === 1) return save.mutate({ userId: userIds[0] ?? '', role, reason });
+    setAdding(true);
+    try {
+      for (const userId of userIds) await save.mutateAsync({ userId, role, reason });
+      setNotice({ key: 'team.projectPeople.savedMany', name: '', role, count: userIds.length });
+    } catch {
+      // The error is shown in the dialog, which stays open.
+    } finally {
+      setAdding(false);
+    }
+  };
   const data = people.data;
   const canInvite = !!me.data?.permissions.includes('users.manage');
   const roleName = (r: Role) => t(`team.roleNames.${r}`);
@@ -167,7 +186,11 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
           role="status"
           className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-ink-800"
         >
-          {t(notice.key, { name: notice.name, role: notice.role ? roleName(notice.role) : '' })}
+          {t(notice.key, {
+            name: notice.name,
+            role: notice.role ? roleName(notice.role) : '',
+            count: notice.count,
+          })}
         </p>
       ) : null}
       {save.isError && !editing ? <ErrorText>{errorText(save.error)}</ErrorText> : null}
@@ -248,13 +271,14 @@ export function ProjectPeople({ projectId }: { projectId: string }) {
           people={data}
           meId={me.data?.user.id}
           initial={editing}
-          pending={save.isPending}
+          pending={save.isPending || adding}
+          canInvite={canInvite}
           error={save.isError ? errorText(save.error) : null}
           onClose={() => {
             save.reset();
             setEditing(null);
           }}
-          onSave={(userId, role, reason) => save.mutate({ userId, role, reason })}
+          onSave={(userIds, role, reason) => void addMany(userIds, role, reason)}
         />
       ) : null}
     </div>
@@ -267,6 +291,7 @@ function PersonDialog({
   initial,
   pending,
   error,
+  canInvite,
   onClose,
   onSave,
 }: {
@@ -275,12 +300,16 @@ function PersonDialog({
   initial: { userId?: string; role?: Role };
   pending: boolean;
   error: string | null;
+  /** May invite someone not in the organisation yet (a link to Users). */
+  canInvite: boolean;
   onClose(): void;
-  onSave(userId: string, role: Role, reason?: string): void;
+  onSave(userIds: string[], role: Role, reason?: string): void;
 }) {
   const { t } = useTranslation();
   const formId = useId();
-  const [userId, setUserId] = useState(initial.userId ?? '');
+  // Adding: everyone ticked gets the role. Changing: the one person.
+  const [ticked, setTicked] = useState<string[]>(initial.userId ? [initial.userId] : []);
+  const userId = ticked[0] ?? '';
   // None when this person may grant no role here: then nothing can be saved.
   const [role, setRole] = useState<Role | undefined>(
     initial.role ??
@@ -292,7 +321,7 @@ function PersonDialog({
   const person = people.members.find((m) => m.userId === userId);
   // Someone of the client organisation given access to interviews, recordings or personal
   // data: the dialog says what they will see and asks why (kept in the activity log).
-  const external = !!people.candidates.find((c) => c.id === userId)?.external;
+  const external = ticked.some((id) => people.candidates.find((c) => c.id === id)?.external);
   const opens = external && role ? (people.sensitive?.[role] ?? []) : [];
   const needsReason = opens.length > 0;
   const choices = useMemo(() => {
@@ -321,9 +350,11 @@ function PersonDialog({
           <Button
             type="submit"
             form={formId}
-            disabled={!userId || pending || (needsReason && reason.trim().length < 3)}
+            disabled={!ticked.length || pending || (needsReason && reason.trim().length < 3)}
           >
-            {t('common.save')}
+            {ticked.length > 1
+              ? t('team.projectPeople.addMany', { count: ticked.length })
+              : t('common.save')}
           </Button>
         </>
       }
@@ -333,37 +364,67 @@ function PersonDialog({
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (userId && role && (!needsReason || reason.trim().length >= 3))
-            onSave(userId, role, needsReason ? reason.trim() : undefined);
+          if (ticked.length && role && (!needsReason || reason.trim().length >= 3))
+            onSave(ticked, role, needsReason ? reason.trim() : undefined);
         }}
       >
         {editing ? null : (
+          // One search box over the list, and as many people as needed ticked in it.
           <div className="flex flex-col gap-1">
             <label htmlFor="pp-person" className="text-sm font-medium text-slate-700">
               {t('team.projectPeople.choose')}
             </label>
             <input
+              id="pp-person"
               type="search"
-              aria-label={t('team.projectPeople.search')}
               placeholder={t('team.projectPeople.search')}
+              aria-describedby="pp-person-count"
               className={inputCls}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <select
-              id="pp-person"
-              className={`${inputCls} py-2`}
-              value={userId}
-              required
-              onChange={(e) => setUserId(e.target.value)}
+            <fieldset
+              className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border border-slate-200 p-1"
+              aria-label={t('team.projectPeople.choices')}
+              data-testid="pp-choices"
             >
-              <option value="">{t('team.projectPeople.choosePlaceholder')}</option>
               {choices.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} · {c.email}
-                </option>
+                <label
+                  key={c.id}
+                  className="flex min-h-11 items-center gap-2 rounded px-2 py-1 text-sm has-[:checked]:bg-indigo-50"
+                >
+                  <input
+                    type="checkbox"
+                    checked={ticked.includes(c.id)}
+                    onChange={(e) =>
+                      setTicked((cur) =>
+                        e.target.checked ? [...cur, c.id] : cur.filter((x) => x !== c.id),
+                      )
+                    }
+                  />
+                  <span className="min-w-0">
+                    <span className="font-medium">{c.name}</span>{' '}
+                    <span className="break-all text-slate-600">{c.email}</span>
+                  </span>
+                </label>
               ))}
-            </select>
+              {choices.length ? null : (
+                <p className="px-2 py-1 text-sm text-slate-600">
+                  {t('team.projectPeople.noMatch')}
+                </p>
+              )}
+            </fieldset>
+            <p id="pp-person-count" className="text-xs text-slate-600" aria-live="polite">
+              {t('team.projectPeople.ticked', { count: ticked.length })}
+            </p>
+            {canInvite ? (
+              <Link
+                to="/admin/users"
+                className="text-sm font-medium text-indigo-ink-700 underline hover:no-underline"
+              >
+                {t('team.projectPeople.notListed')}
+              </Link>
+            ) : null}
           </div>
         )}
         <fieldset className="flex flex-col gap-2">

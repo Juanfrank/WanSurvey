@@ -7,7 +7,7 @@ import { smallBtn } from '../../ui/fields.js';
 import { ItemEditor } from '../ItemEditor.js';
 import { SETTINGS_ID } from '../Outline.js';
 import { CommentsPanel } from '../CommentsPanel.js';
-import { type Draft } from '../tree.js';
+import { type Draft, flatten, insert, isSection, locate } from '../tree.js';
 import { type DraftApi } from '../useDraft.js';
 import { QuietItemContext } from '../context.js';
 
@@ -58,6 +58,25 @@ export function EditorColumn({
   onGoSettings: () => void;
 }) {
   const { t } = useTranslation();
+  // Nothing but sections (or nothing at all): offer the first question, inside the section
+  // in view, or a first section made for it.
+  const empty = flatten(draft).every((r) => isSection(r.node));
+  const selectedNode = selected === SETTINGS_ID ? null : (locate(draft, selected)?.node ?? null);
+  const firstQuestion =
+    canEdit && empty && (!selectedNode || isSection(selectedNode))
+      ? () => {
+          let next = draft;
+          let host = selectedNode?.id ?? draft.sections.at(-1)?.id ?? null;
+          if (!host) {
+            const s = insert(next, null, { kind: 'section' });
+            next = s.draft;
+            host = s.newId;
+          }
+          const q = insert(next, host, { kind: 'question', type: 'single' });
+          d.change(q.draft);
+          setSelected(q.newId);
+        }
+      : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <section
@@ -100,14 +119,30 @@ export function EditorColumn({
               : undefined
           }
         />
+        {firstQuestion ? (
+          // A questionnaire without a question yet: the next step, said and one click away.
+          <div
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3"
+            data-testid="designer-start"
+          >
+            <p className="text-sm text-indigo-ink-950">{t('designer.start.text')}</p>
+            <button
+              type="button"
+              className="min-h-11 rounded-md bg-indigo-ink-700 px-3 text-sm font-medium text-white hover:bg-indigo-ink-800"
+              onClick={firstQuestion}
+            >
+              {t('designer.start.button')}
+            </button>
+          </div>
+        ) : null}
         <ItemProblems
           diagnostics={quiet ? [] : d.diagnostics.filter((x) => x.itemId === selected)}
         />
         <fieldset disabled={!canEdit} className="min-w-0">
           {selected === SETTINGS_ID ? (
             <p className="text-sm text-slate-600">
-              {/* "Add a section" only while there is nothing to pick. */}
-              {draft.sections.length === 0 ? t('designer.emptyEditor') : t('designer.pickItem')}
+              {/* With nothing to pick, the call above says what to do. */}
+              {draft.sections.length === 0 ? null : t('designer.pickItem')}
             </p>
           ) : (
             <QuietItemContext.Provider value={quiet}>

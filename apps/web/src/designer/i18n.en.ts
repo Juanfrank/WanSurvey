@@ -66,7 +66,11 @@ export const designerEn = {
   untitled: 'Untitled questionnaire',
   designSections: 'Design sections',
   settingsSections: 'Settings topics',
-  emptyEditor: 'Add a section to start.',
+  noItem: 'No item chosen',
+  start: {
+    text: 'The questionnaire has no questions yet. Start with the first one; you can change its type afterwards.',
+    button: '+ Add the first question',
+  },
   pickItem: 'Choose an item in the outline to edit it.',
   tab: {
     form: 'Form',

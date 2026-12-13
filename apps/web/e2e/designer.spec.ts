@@ -316,6 +316,16 @@ test('a questionnaire takes its modes at creation (Q1)', async ({ page }) => {
   await expect(page.getByRole('row').filter({ hasText: 'Phone and web' })).toHaveCount(0);
 });
 
+test('an empty questionnaire offers its first question', async ({ page }) => {
+  await newQuestionnaire(page, 'First question');
+  const start = page.getByTestId('designer-start');
+  await expect(start).toContainText('no questions yet');
+  await start.getByRole('button', { name: '+ Add the first question' }).click();
+  await expect(outlineItem(page, 'A1')).toBeVisible();
+  await expect(page.getByLabel('Question wording (es)')).toBeVisible();
+  await expect(start).toHaveCount(0);
+});
+
 test('the outline collapses to a rail whose pane opens over the editor, and pins back', async ({
   page,
 }) => {

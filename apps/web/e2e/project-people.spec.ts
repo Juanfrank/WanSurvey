@@ -18,9 +18,15 @@ test('the project manager gives someone a role in the project, from the project'
   const dialog = page.getByRole('dialog', { name: 'Add a user' });
   // A manager gives roles from supervisor down.
   await expect(dialog.getByRole('radio', { name: /^Project manager/ })).toHaveCount(0);
-  await dialog
-    .getByRole('combobox', { name: 'User' })
-    .selectOption({ label: 'Demo client_viewer · client.viewer@demo.wansurvey.test' });
+  // One search box over a list to tick; nobody found says so. A manager does not invite
+  // people to the organisation, so there is no link to Users here.
+  const search = dialog.getByRole('searchbox', { name: 'User' });
+  await search.fill('nobody-by-this-name');
+  await expect(dialog.getByText('Nobody matches the search.')).toBeVisible();
+  await expect(dialog.getByRole('link', { name: /Invite someone new/ })).toHaveCount(0);
+  await search.fill('client.viewer');
+  await dialog.getByRole('checkbox', { name: /client\.viewer@demo\.wansurvey\.test/ }).check();
+  await expect(dialog.getByText('1 chosen')).toBeVisible();
   await dialog.getByRole('radio', { name: /^Reviewer/ }).check();
   // A client given access to interviews and recordings: the dialog says so and asks why.
   const warning = dialog.getByTestId('external-warning');
@@ -57,4 +63,24 @@ test('the project manager gives someone a role in the project, from the project'
   await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByText('Demo client_viewer left the project.')).toBeVisible();
   await expect(row).toHaveCount(0);
+});
+
+test('several people are chosen at once, with one role', async ({ page }) => {
+  await login(page);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Projects', exact: true })
+    .click();
+  await page.getByRole('main').getByRole('link', { name: 'Household Survey 2026' }).click();
+  await gotoTab(page, 'People');
+  await page.getByRole('button', { name: '+ Add a user' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a user' });
+  const boxes = dialog.getByTestId('pp-choices').getByRole('checkbox');
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await expect(dialog.getByText('2 chosen')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Add 2' })).toBeVisible();
+  // Not saved: other specs count this project's people.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
 });

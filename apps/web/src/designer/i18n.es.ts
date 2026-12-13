@@ -63,7 +63,11 @@ export const designerEs: typeof designerEn = {
   untitled: 'Cuestionario sin nombre',
   designSections: 'Secciones del diseño',
   settingsSections: 'Temas de los ajustes',
-  emptyEditor: 'Agregue una sección para empezar.',
+  noItem: 'Ningún ítem elegido',
+  start: {
+    text: 'El cuestionario aún no tiene preguntas. Empiece por la primera; luego puede cambiar su tipo.',
+    button: '+ Agregar la primera pregunta',
+  },
   pickItem: 'Elija un ítem del esquema para editarlo.',
   tab: {
     form: 'Formulario',

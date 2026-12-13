@@ -122,9 +122,8 @@ test('a phone project from creation to open fieldwork, through its setup', async
   await expect(page.getByTestId('setup-info')).toContainText('in the whole organisation');
   await page.getByRole('button', { name: '+ Add a user' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a user' });
-  await dialog
-    .getByRole('combobox', { name: 'User' })
-    .selectOption({ label: 'Demo interviewer · interviewer@demo.wansurvey.test' });
+  await dialog.getByRole('searchbox', { name: 'User' }).fill('interviewer@');
+  await dialog.getByRole('checkbox', { name: /interviewer@demo\.wansurvey\.test/ }).check();
   await dialog.getByRole('radio', { name: /^Interviewer/ }).check();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(

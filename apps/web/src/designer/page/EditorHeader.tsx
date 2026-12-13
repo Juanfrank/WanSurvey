@@ -30,8 +30,9 @@ export function EditorHeader({
   const prev = i > 0 ? order[i - 1] : undefined;
   const next = i >= 0 && i < order.length - 1 ? order[i + 1] : undefined;
   const node = selected === SETTINGS_ID ? null : (locate(draft, selected)?.node ?? null);
+  // No item chosen (not the questionnaire's settings, which have their own tab).
   const kind = !node
-    ? t('designer.settings.title')
+    ? t('designer.noItem')
     : isSection(node)
       ? t('designer.kind.section')
       : node.kind === 'question'
