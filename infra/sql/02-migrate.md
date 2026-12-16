@@ -222,6 +222,34 @@ fills). The application, when it runs the migrations itself (`DATABASE_ADMIN_URL
 baseline on a new database. Do not mix files and the application's migration on one database unless
 you know which migrations each applied (both use `__migrations`).
 
+### A clean slate (`--reset`)
+
+When a database is in a state the migrations cannot fix (a migration left half way, objects changed
+by hand, an old installation with the `bi` and `rls` schemas) and its data can go, make it again from
+nothing with one file:
+
+```
+pnpm --filter @wansurvey/api db:script --schema survey --app-user survey_rw --readonly-user survey_ro \
+    --reset --out reset.sql            # --part all (default) or --part tables
+```
+
+In one transaction it **drops every table, view, procedure, function and security policy that
+WanSurvey makes** in the schema (the names come from the migrations and the baseline, those of
+objects that later migrations dropped or renamed included), **with all their data**, and the record of
+migrations; the objects of the old `bi` and `rls` schemas of an older installation too, and those two
+schemas if they are left empty. Then it makes the structure, the users and the permissions as the
+file without `--reset` does. Nothing else in the database is touched: tables of another application
+in the same schema stay, and the users and logins are kept (their passwords are set again from the
+`DECLARE` lines).
+
+- Write the name of the database in the `DECLARE @ConfirmDatabase` line at the top: the file refuses to
+  run in any other database.
+- It refuses a schema with no `__migrations` table that has tables of the same names: they may be
+  another application's.
+- If anything fails, nothing is dropped. It can be run again: each run starts from empty.
+- Make a backup first. Then sign in again: the organisations, people and the first administrator are
+  gone too (`INITIAL_ADMIN_USER`, or `06-initial-admin.sql`).
+
 ## Scripts to make and check the users by hand
 
 Optional, for a DBA who wants to make the users and verify them (run them as the owner, in the

@@ -38,6 +38,114 @@ export interface ScriptOptions {
   part?: 'all' | 'tables' | 'users' | 'migrations';
   /** A baseline file other than the repository's (tests). */
   baselineFile?: string;
+  /**
+   * A clean slate (`all` and `tables` only): before making the structure, drop every table, view,
+   * procedure, function and security policy that the migrations make in the schema (and the
+   * record of migrations), in the same transaction. ALL THEIR DATA IS LOST. The users and logins
+   * are kept. The file asks for the name of the database in a `DECLARE` line at its top.
+   */
+  reset?: boolean;
+}
+
+/**
+ * What the migrations make, as [schema, name]: every table, view, procedure, function, trigger and
+ * security policy any migration or the baseline creates, in the schema chosen; and, for an older
+ * installation that had them, the objects of the old `bi` and `rls` schemas. An object a later
+ * migration dropped or renamed is in it too, so a database left half way is emptied as well.
+ */
+export function resetTargets(schema: string, baselineFile?: string): [string, string][] {
+  const out = new Map<string, [string, string]>();
+  const add = (s: string, n: string) => out.set(`${s}.${n}`.toLowerCase(), [s, n]);
+  const create = new RegExp(
+    `CREATE\\s+(?:OR\\s+ALTER\\s+)?(?:TABLE|VIEW|FUNCTION|PROC(?:EDURE)?|TRIGGER|SECURITY\\s+POLICY)\\s+(?:\\[?([A-Za-z_][A-Za-z0-9_]*)\\]?\\.)?\\[?([A-Za-z_][A-Za-z0-9_]*)\\]?`,
+    'gi',
+  );
+  const batches = [
+    ...migrationFiles().flatMap((f) => f.batches),
+    ...(loadBaseline(baselineFile)?.batches ?? []),
+  ];
+  for (const raw of batches) {
+    const code = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--.*$/gm, '');
+    for (const [, s, n] of code.matchAll(create)) {
+      const name = must(n, 'an object name');
+      const owner = s?.toLowerCase();
+      if (owner === 'bi' || owner === 'rls') {
+        add(owner, name); // the old schema of an older installation
+        add(schema, `${owner}_${name}`);
+      } else add(schema, name);
+    }
+  }
+  add(schema, '__migrations');
+  return [...out.values()].sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]));
+}
+
+/**
+ * The T-SQL that empties the schema of what the migrations make, inside the file's transaction:
+ * the security policies, the foreign keys of those tables, then the procedures, views, functions
+ * and tables, each once nothing left still depends on it. The old `bi` and `rls` schemas go if
+ * they end up empty.
+ */
+function resetStatements(schema: string, baselineFile?: string): string {
+  const rows = resetTargets(schema, baselineFile).map(([s, n]) => `(N'${s}', N'${n}')`);
+  const values: string[] = [];
+  for (let i = 0; i < rows.length; i += 500) values.push(rows.slice(i, i + 500).join(',\n  '));
+  return `-- ─── Clean slate: drop what the migrations make in ${schema} (the data goes with it) ───
+IF @ConfirmDatabase <> DB_NAME()
+  THROW 50001, 'Write the name of this database in the DECLARE @ConfirmDatabase line at the top: everything WanSurvey made in it is dropped.', 1;
+DECLARE @wanted TABLE (s sysname NOT NULL, n sysname NOT NULL, PRIMARY KEY (s, n));
+${values.map((v) => `INSERT INTO @wanted (s, n) VALUES\n  ${v};`).join('\n')}
+-- Only a schema WanSurvey made (it has its record of migrations): the same names in a schema of
+-- another application are never dropped.
+IF OBJECT_ID(N'${schema}.__migrations', N'U') IS NULL AND EXISTS (
+  SELECT 1 FROM sys.objects o JOIN @wanted w ON w.s = SCHEMA_NAME(o.schema_id) AND w.n = o.name
+  WHERE w.s = N'${schema}')
+  THROW 50001, 'The schema ${schema} has no record of WanSurvey migrations (${schema}.__migrations): its tables may belong to another application. Nothing was dropped.', 1;
+DECLARE @drop nvarchar(max) = N'';
+SELECT @drop += N'DROP SECURITY POLICY ' + QUOTENAME(SCHEMA_NAME(p.schema_id)) + N'.' + QUOTENAME(p.name) + N';'
+FROM sys.security_policies p JOIN @wanted w ON w.s = SCHEMA_NAME(p.schema_id) AND w.n = p.name;
+EXEC (@drop);
+SET @drop = N'';
+SELECT @drop += N'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(f.parent_object_id)) + N'.'
+  + QUOTENAME(OBJECT_NAME(f.parent_object_id)) + N' DROP CONSTRAINT ' + QUOTENAME(f.name) + N';'
+FROM sys.foreign_keys f
+JOIN @wanted w ON w.s = OBJECT_SCHEMA_NAME(f.parent_object_id) AND w.n = OBJECT_NAME(f.parent_object_id);
+EXEC (@drop);
+-- Each round drops what nothing left still uses (a view before its table, a function after the
+-- views and constraints that call it); triggers and indexes go with their tables.
+DECLARE @left TABLE (id int PRIMARY KEY, stmt nvarchar(600) NOT NULL);
+WHILE 1 = 1
+BEGIN
+  DELETE FROM @left;
+  INSERT INTO @left (id, stmt)
+  SELECT o.object_id,
+    CASE o.type WHEN 'U' THEN N'DROP TABLE ' WHEN 'V' THEN N'DROP VIEW ' WHEN 'P' THEN N'DROP PROCEDURE '
+      ELSE N'DROP FUNCTION ' END + QUOTENAME(SCHEMA_NAME(o.schema_id)) + N'.' + QUOTENAME(o.name) + N';'
+  FROM sys.objects o JOIN @wanted w ON w.s = SCHEMA_NAME(o.schema_id) AND w.n = o.name
+  WHERE o.type IN ('U', 'V', 'P', 'FN', 'IF', 'TF');
+  IF NOT EXISTS (SELECT 1 FROM @left) BREAK;
+  SET @drop = N'';
+  SELECT @drop += l.stmt FROM @left l
+  WHERE NOT EXISTS (
+    SELECT 1 FROM sys.sql_expression_dependencies d
+    JOIN sys.objects r ON r.object_id = d.referencing_id
+    JOIN @left u ON u.id = CASE WHEN r.parent_object_id <> 0 THEN r.parent_object_id ELSE r.object_id END
+    WHERE d.referenced_id = l.id AND u.id <> l.id
+      AND (d.is_schema_bound_reference = 1 OR r.type NOT IN ('P', 'V', 'FN', 'IF', 'TF')));
+  IF @drop = N''
+    THROW 50003, 'The clean slate cannot go on: some objects of WanSurvey depend on each other or on objects of another application. Nothing was changed.', 1;
+  EXEC (@drop);
+END;
+${['bi', 'rls']
+  .filter((x) => x !== schema.toLowerCase())
+  .map(
+    (
+      x,
+    ) => `IF SCHEMA_ID(N'${x}') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.objects WHERE schema_id = SCHEMA_ID(N'${x}'))
+  AND NOT EXISTS (SELECT 1 FROM sys.types WHERE schema_id = SCHEMA_ID(N'${x}'))
+  EXEC (N'DROP SCHEMA [${x}]');`,
+  )
+  .join('\n')}
+PRINT N'Clean slate: what WanSurvey had made in ${schema} is dropped.';`;
 }
 
 /** A batch made only of GRANT, DENY and REVOKE: the permissions, which need the users. */
@@ -116,6 +224,11 @@ export function buildScript(options: ScriptOptions = {}): string {
     throw new Error('The read-only user must not be the application user');
   const byDba = !!options.usersByDba;
   const part = options.part ?? 'all';
+  const reset = !!options.reset;
+  if (reset && (part === 'users' || part === 'migrations'))
+    throw new Error('--reset goes with the structure: --part all or --part tables');
+  if (reset && options.from)
+    throw new Error('--reset makes everything again: it does not go with --from');
   const all = migrationFiles();
   const base = options.from ? null : loadBaseline(options.baselineFile);
   let files = all;
@@ -163,6 +276,15 @@ export function buildScript(options: ScriptOptions = {}): string {
     migrations:
       '(3) the migrations newer than the structure of (1): only if there are any, after (2)',
   }[part];
+  const resetNote = reset
+    ? `
+
+  CLEAN SLATE: before making the structure it DROPS every table, view, procedure, function and
+  security policy that WanSurvey makes in the schema ${schema}, WITH ALL THEIR DATA (the people,
+  the cases, the interviews, the audit log). Nothing else in the database is touched, nor the users
+  and logins. Make a backup first. Write the name of the database in the DECLARE @ConfirmDatabase
+  line at the top: the file refuses to run in any other database.`
+    : '';
   const run = `Connect to the database as its owner with any T-SQL client (SSMS, Azure Data Studio,
   the query editor of the Azure portal) and run the whole file${
     passwords
@@ -180,6 +302,10 @@ export function buildScript(options: ScriptOptions = {}): string {
     migrations: `One transaction, with its own permissions. It needs (1) and (2) done and refuses to run twice.
   Only needed when the migrations of this repository are newer than the structure of (1).`,
   }[part];
+  const resetRule = reset
+    ? `
+  With the clean slate it can be run again: each run drops what the last one made.`
+    : '';
 
   out.push(
     `/*
@@ -195,7 +321,7 @@ export function buildScript(options: ScriptOptions = {}): string {
       : ` from ${files.length} migrations
   (${firstFile.name} to ${lastFile.name})`
   }.
-  Do not edit it: generate it again.
+  Do not edit it: generate it again.${resetNote}
 
   Schema ............ ${schema}
   Read/write user ... ${appUser}${reader ? `\n  Read-only user .... ${reader}` : ''}
@@ -212,11 +338,11 @@ export function buildScript(options: ScriptOptions = {}): string {
       : ''
   }
 
-  Run it ONCE as the OWNER of the database (it is \`dbo\` in it), in the database:
+  Run it ${reset ? '' : 'ONCE '}as the OWNER of the database (it is \`dbo\` in it), in the database:
 
   ${run}
 
-  ${rule}
+  ${rule}${resetRule}
 */
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -229,6 +355,13 @@ SET ARITHABORT ON;
 SET CONCAT_NULL_YIELDS_NULL ON;
 SET NUMERIC_ROUNDABORT OFF;
 SET QUOTED_IDENTIFIER ON;${
+      reset
+        ? `
+
+-- Clean slate: the name of the database to empty, written by hand, as a check.
+DECLARE @ConfirmDatabase sysname = N'<<name of the database to empty>>';`
+        : ''
+    }${
       passwords
         ? `
 
@@ -250,6 +383,7 @@ BEGIN TRY`,
     );
   }
   raw('BEGIN TRANSACTION;');
+  if (reset) raw(resetStatements(schema, options.baselineFile));
   if (withStructure && schema !== DEFAULT_SCHEMA)
     batch(`IF SCHEMA_ID('${schema}') IS NULL EXEC('CREATE SCHEMA [${schema}] AUTHORIZATION dbo');`);
   // What must be there before this file, and what must not be.
@@ -412,7 +546,9 @@ function arg(name: string): string | undefined {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.includes('--help')) {
     console.log(`Usage: db:script [--schema survey] [--app-user survey_rw] [--readonly-user survey_ro]
-                 [--users-by-dba] [--from 0012] [--part tables|users|migrations] [--out wansurvey.sql]
+                 [--users-by-dba] [--from 0012] [--part tables|users|migrations] [--reset] [--out wansurvey.sql]
+--reset: a clean slate, with --part all or tables: drops what WanSurvey made in the schema, with
+         all its data, then makes it again (one transaction).
 Names default to DATABASE_SCHEMA, the user of DATABASE_URL and of DATABASE_READONLY_URL.`);
     process.exit(0);
   }
@@ -426,6 +562,7 @@ Names default to DATABASE_SCHEMA, the user of DATABASE_URL and of DATABASE_READO
       usersByDba:
         process.argv.includes('--users-by-dba') || process.env.DATABASE_MANAGE_USERS === 'false',
       from: arg('from'),
+      reset: process.argv.includes('--reset'),
       ...(arg('part') ? { part: arg('part') as 'all' | 'tables' | 'users' | 'migrations' } : {}),
     });
     const out = arg('out');

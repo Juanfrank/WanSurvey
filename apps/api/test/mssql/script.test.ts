@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Connection, Request } from 'tedious';
 import { createMssqlDb, parseMssqlUrl } from '../../src/db/mssql/connection.js';
 import { loadBaseline, migrationFiles } from '../../src/db/mssql/migrate.js';
-import { buildScript, pendingMigrations } from '../../src/db/mssql/script.js';
+import { buildScript, pendingMigrations, resetTargets } from '../../src/db/mssql/script.js';
 import { ADMIN_URL, configured } from './harness.js';
 
 describe('the one-file SQL script', () => {
@@ -140,6 +140,33 @@ describe('the one-file SQL script', () => {
     }
   });
 
+  it('a clean slate drops only what the migrations make, after a check of the database name', () => {
+    const text = buildScript({ schema: 'survey', appUser: 'survey_rw', reset: true });
+    expect(text).toContain(
+      "DECLARE @ConfirmDatabase sysname = N'<<name of the database to empty>>'",
+    );
+    expect(text).toContain('IF @ConfirmDatabase <> DB_NAME()');
+    expect(text).toContain("IF OBJECT_ID(N'survey.__migrations', N'U') IS NULL");
+    // Dropped inside the transaction, before the structure is made again.
+    const begin = text.indexOf('BEGIN TRANSACTION');
+    const drop = text.indexOf('Clean slate: drop');
+    expect(begin).toBeLessThan(drop);
+    expect(drop).toBeLessThan(text.indexOf('CREATE TABLE survey.tenants'));
+    const targets = resetTargets('survey').map(([s, n]) => `${s}.${n}`);
+    expect(targets).toEqual(
+      expect.arrayContaining([
+        'survey.tenants',
+        'survey.__migrations',
+        'survey.bi_dim_caso',
+        'rls.tenant_predicate',
+      ]),
+    );
+    expect(targets.every((t) => /^(survey|bi|rls)\.\w+$/.test(t))).toBe(true);
+    expect(buildScript({ schema: 'survey' })).not.toContain('@ConfirmDatabase');
+    expect(() => buildScript({ reset: true, part: 'users' })).toThrow(/--reset/);
+    expect(() => buildScript({ reset: true, from: '0001' })).toThrow(/--from/);
+  });
+
   it('refuses unsafe names and a reader that is the application user', () => {
     expect(() => buildScript({ schema: 'a]; DROP' })).toThrow();
     expect(() => buildScript({ appUser: 'x', readonlyUser: 'X' })).toThrow();
@@ -268,4 +295,62 @@ describe.skipIf(!configured)('SQL Server: running the generated file', () => {
       await sql.raw(`DROP DATABASE [${two}]`).execute(master);
     }
   }, 240_000);
+
+  it('a clean slate empties a half-made schema and makes it again, keeping what is not WanSurvey', async () => {
+    const three = `${name}_c`;
+    await sql.raw(`CREATE DATABASE [${three}]`).execute(master);
+    const opts = { schema: 'survey', appUser: RW, readonlyUser: RO } as const;
+    const put = async (text: string) => {
+      const conn = new Connection(parseMssqlUrl(at(three)));
+      await new Promise<void>((ok, fail) => conn.connect((e) => (e ? fail(e) : ok())));
+      try {
+        await new Promise<void>((ok, fail) =>
+          conn.execSqlBatch(new Request(withPasswords(text), (e) => (e ? fail(e) : ok()))),
+        );
+      } finally {
+        conn.close();
+      }
+    };
+    const fresh = buildScript({ ...opts, reset: true });
+    const confirmed = fresh.replace("N'<<name of the database to empty>>'", `N'${three}'`);
+    const other = createMssqlDb<Record<string, never>>(at(three), { max: 1 });
+    const count = async (q: string) =>
+      Number((await sql.raw<{ n: number }>(q).execute(other)).rows[0]!.n);
+    try {
+      // A table of the same name in a schema WanSurvey did not make is never dropped.
+      await put('CREATE SCHEMA survey; ');
+      await put('CREATE TABLE survey.tenants (id int); CREATE TABLE survey.keep_me (id int);');
+      await expect(put(confirmed)).rejects.toThrow(/no record of WanSurvey migrations/);
+      expect(await count(`SELECT COUNT(*) AS n FROM sys.tables WHERE name = 'tenants'`)).toBe(1);
+      await put('DROP TABLE survey.tenants;');
+      // Made, then left half way: a table gone, a row of data, a leftover of an old schema.
+      await put(confirmed);
+      const tables = `SELECT COUNT(*) AS n FROM sys.tables WHERE SCHEMA_NAME(schema_id) = 'survey'`;
+      const full = await count(tables);
+      await put(`INSERT INTO survey.app_settings ([key], value) VALUES (N'k', N'v');
+        DROP SECURITY POLICY survey.rls_analysis_inputs_isolation;
+        DROP TABLE survey.analysis_inputs;`);
+      await put('CREATE SCHEMA rls;');
+      await put('CREATE FUNCTION rls.tenant_predicate() RETURNS int AS BEGIN RETURN 1 END;');
+      // The name of the database is asked for.
+      await expect(put(fresh)).rejects.toThrow(/name of this database/);
+      await put(confirmed);
+      expect(await count(tables)).toBe(full);
+      expect(await count('SELECT COUNT(*) AS n FROM survey.app_settings')).toBe(0);
+      expect(await count(`SELECT COUNT(*) AS n FROM sys.tables WHERE name = 'keep_me'`)).toBe(1);
+      expect(await count(`SELECT COUNT(*) AS n FROM sys.schemas WHERE name = 'rls'`)).toBe(0);
+      expect(await count('SELECT COUNT(*) AS n FROM survey.__migrations')).toBe(
+        migrationFiles().length,
+      );
+      const grants = `SELECT COUNT(*) AS n FROM sys.database_permissions
+        WHERE USER_NAME(grantee_principal_id) = '${RW}' AND class = 1`;
+      expect(await count(grants)).toBeGreaterThan(100);
+    } finally {
+      await other.destroy();
+      await sql
+        .raw(`ALTER DATABASE [${three}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE`)
+        .execute(master);
+      await sql.raw(`DROP DATABASE [${three}]`).execute(master);
+    }
+  }, 300_000);
 });
