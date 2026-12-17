@@ -327,14 +327,15 @@ function renderExpr(
   opts: RenderOptions,
 ): string | null {
   let value: Value = evaluate(seg.expr, scope);
-  // `| default:"su ciudad"` stands in for a value that is missing.
+  // `| default:"su ciudad"` stands in for a value that is missing. A special answer (Don't know,
+  // Refused, Not applicable) is no text to show: "¿Qué edad tiene No sabe?" would read as a name.
   const fallback = seg.filters.find((f) => f.name === 'default')?.arg;
-  if (!isAnswered(value)) return fallback ?? null;
+  if (!isAnswered(value) || isSpecial(value)) return fallback ?? null;
   let text: string | null = null;
   for (const f of seg.filters) {
     if (f.name === 'label') {
       const name = referencedVariable(seg.expr);
-      if (!name || isSpecial(value)) continue;
+      if (!name) continue;
       const codes = Array.isArray(value) ? value : [value];
       text = codes.map((c) => scope.label(name, c) ?? String(c)).join(', ');
     } else if (f.name === 'date') {

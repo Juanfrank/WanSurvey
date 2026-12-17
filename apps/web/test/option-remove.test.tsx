@@ -148,7 +148,11 @@ describe('removing an answer option', () => {
 
     const problems = screen.getByTestId('item-problems');
     expect(problems.textContent).toContain('Code 2 is not an answer of A (in skip 1)');
-    await user.click(within(problems).getByRole('button', { name: 'Go to skip 1' }));
+    // The skip also has the warning that it lets "Don't know" through: the button of this problem.
+    const go = within(problems)
+      .getAllByRole('button', { name: 'Go to skip 1' })
+      .find((b) => b.parentElement?.textContent?.includes('Code 2 is not an answer'));
+    await user.click(go!);
     expect(screen.getByRole('tab', { name: 'Logic' }).getAttribute('aria-selected')).toBe('true');
     await waitFor(() => expect(document.activeElement?.getAttribute('data-rule')).toBe('skips[0]'));
   });

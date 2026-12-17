@@ -110,6 +110,23 @@ export class CawiWaves {
     });
   }
 
+  /**
+   * A wave that would reach nobody is refused and stays a draft: marked sent, it would read as
+   * done while no one got anything. `skipped` says why the cases its rule matched were left out.
+   */
+  private noRecipients(kind: 'email' | 'sms' | 'links', skipped: Record<string, number>) {
+    const matched = Object.values(skipped).reduce((a, b) => a + b, 0);
+    return new BadRequestException({
+      code: 'NO_RECIPIENTS',
+      message:
+        matched === 0
+          ? "No case matches this wave's rule: nothing was sent and the wave is still a draft"
+          : `None of the ${matched} cases matching this wave's rule can be reached by ${kind}: nothing was sent and the wave is still a draft`,
+      matched,
+      skipped,
+    });
+  }
+
   /** The cases of a wave that its rule lets through, with their samples opened. */
   private async candidatesOf(
     t: CawiTx,
@@ -178,6 +195,7 @@ export class CawiWaves {
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
     const compiled = v.compiled;
     const plan = await this.emailPlan(t, projectId, w);
+    if (!plan.rows.length) throw this.noRecipients('email', plan.skipped);
     const rows: NewInvitationRow[] = plan.rows.map(({ c, email: e }) => {
       const { tokenHash, tokenEnc } = this.links.newToken(t);
       return {
@@ -342,6 +360,7 @@ export class CawiWaves {
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
     const compiled = v.compiled;
     const plan = await this.smsPlan(t, projectId, w, compiled);
+    if (!plan.rows.length) throw this.noRecipients('sms', plan.skipped);
     // A large wave costs real money: it is sent only on a second, explicit confirmation.
     if (plan.rows.length > this.config.SMS_CONFIRM_ABOVE && !confirm)
       throw new ConflictException({
@@ -390,6 +409,7 @@ export class CawiWaves {
     const v = await this.runtime.latestVersion(t, projectId, w.questionnaireId, 'CAWI');
     const compiled = v.compiled;
     const candidates = await this.candidatesOf(t, projectId, w);
+    if (!candidates.length) throw this.noRecipients('links', {});
     const rows: NewInvitationRow[] = candidates.map((c) => {
       const token = this.links.newToken(t);
       return {

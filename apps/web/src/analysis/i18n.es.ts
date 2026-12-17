@@ -402,6 +402,7 @@ export const analysisEs: typeof analysisEn = {
     whereAny: 'Todos',
     n_one: '{{count}} entrevista completa',
     n_other: '{{count}} entrevistas completas',
+    ofQuestionnaire: 'de «{{name}}» (v{{version}})',
     onlyApproved: 'solo aprobadas',
     unreviewed_one: '{{count}} entrevista sin aprobar ({{pct}}).',
     unreviewed_other: '{{count}} entrevistas sin aprobar ({{pct}}).',

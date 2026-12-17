@@ -71,7 +71,7 @@ export function simulateInterview(
       case 'time':
         return `${String(int(8, 20)).padStart(2, '0')}:${pick(['00', '15', '30', '45'])}`;
       default:
-        if ((q as { pattern?: string }).pattern?.includes('0-9'))
+        if (q.format === 'phone' || (q as { pattern?: string }).pattern?.includes('0-9'))
           return String(int(900_000_000, 999_999_999));
         return /NAME|NOMBRE/.test(name)
           ? pick(FIRST_NAMES)

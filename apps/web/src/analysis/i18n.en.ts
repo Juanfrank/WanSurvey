@@ -398,6 +398,7 @@ export const analysisEn = {
     whereAny: 'Everyone',
     n_one: '{{count}} complete interview',
     n_other: '{{count}} complete interviews',
+    ofQuestionnaire: 'of “{{name}}” (v{{version}})',
     onlyApproved: 'approved only',
     unreviewed_one: '{{count}} interview not approved yet ({{pct}}).',
     unreviewed_other: '{{count}} interviews not approved yet ({{pct}}).',

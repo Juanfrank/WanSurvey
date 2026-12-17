@@ -15,6 +15,8 @@ describe('static analysis', () => {
     const { diagnostics, canPublish } = analyze(Questionnaire.parse(household));
     expect(diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
     expect(canPublish).toBe(true);
+    // Its skips also skip on "Don't know" and "Refused".
+    expect(diagnostics.filter((d) => d.code === 'skip_ignores_special')).toEqual([]);
     const compiled = compile(household);
     expect(compiled.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(compile(household).hash).toBe(compiled.hash);

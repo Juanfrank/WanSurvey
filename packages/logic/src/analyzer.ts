@@ -10,6 +10,7 @@ import { checkItemOrders } from './analyzer/order.js';
 import { checkComputedCycles, checkUnreachable } from './analyzer/reachability.js';
 import { checkQuotas } from './analyzer/quotas.js';
 import { checkPersonalBeforeNotice } from './analyzer/notice.js';
+import { checkSkipSpecials } from './analyzer/specials.js';
 
 export type { Diagnostic, AnalysisResult } from './analyzer/types.js';
 export { MAX_GRID_ROWS, MAX_SCALE_POINTS } from './analyzer/method.js';
@@ -34,6 +35,7 @@ export function analyze(questionnaire: Questionnaire): AnalysisResult {
   for (const node of model.nodes) {
     checkExpressions(model, node, specialCodes, add);
     checkSkips(model, node, add);
+    checkSkipSpecials(model, node, add);
     if (node.kind === 'question') {
       checkQuestion(model, node, specialCodes, add);
       checkMethod(model, node, add);

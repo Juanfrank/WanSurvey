@@ -52,7 +52,9 @@ export const homeEs: typeof homeEn = {
     fieldwork: 'Trabajo de campo',
     dates: '{{from}} – {{to}}',
     noDates: 'Sin fechas',
-    lastActivity: 'Última actividad',
-    never: 'Ninguna aún',
+    lastInterview: 'Última entrevista',
+    lastInterviewTip:
+      'La última vez que cambió una entrevista real; la vista previa del cuestionario no cuenta.',
+    never: 'Ninguna todavía',
   },
 };

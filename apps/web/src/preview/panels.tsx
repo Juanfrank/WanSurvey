@@ -240,18 +240,126 @@ export function ComparePanel({
   );
 }
 
-export function AnswersPanel({ session }: { session: InterviewSession }) {
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const isEmptyAnswer = (v: unknown) =>
+  v === null ||
+  v === undefined ||
+  v === '' ||
+  (Array.isArray(v) && v.length === 0) ||
+  (isRecord(v) && Object.keys(v).length === 0);
+
+/**
+ * One answer as the answers table shows it: what it means (the option's label, Don't know…)
+ * and the code that is stored (special answers by their numeric code). A value with no label
+ * (a number, a text) is its own answer and has no code.
+ */
+export function answerParts(
+  v: unknown,
+  session: InterviewSession,
+  key: string,
+  compiled: CompiledQuestionnaire,
+): { label: string; code: string } {
+  const name = key.replace(/\[\d+\]/g, '').replace(/^.*\./s, '');
+  const codeOf = (x: unknown): string => {
+    if (isRecord(x) && typeof x.$special === 'string') {
+      const cfg = own(compiled.questionnaire.settings.specialCodes, x.$special);
+      return cfg ? String(cfg.code) : x.$special;
+    }
+    return typeof x === 'object' ? JSON.stringify(x) : String(x);
+  };
+  if (isRecord(v) && '$special' in v)
+    return { label: answerText(v, session, key), code: codeOf(v) };
+  if (typeof v === 'number' || typeof v === 'string') {
+    const label = session.labelOf(name, v);
+    return label ? { label, code: String(v) } : { label: answerText(v, session, key), code: '' };
+  }
+  if (Array.isArray(v) && v.every((x) => typeof x !== 'object' || isRecord(x))) {
+    const coded = v.some((x) => session.labelOf(name, x as string) !== null);
+    return {
+      label: answerText(v, session, key),
+      code: coded ? v.map(codeOf).join(', ') : '',
+    };
+  }
+  if (isRecord(v))
+    return {
+      label: answerText(v, session, key),
+      code: Object.entries(v)
+        .map(([row, col]) => `${row}: ${isEmptyAnswer(col) ? '—' : codeOf(col)}`)
+        .join(' · '),
+    };
+  return { label: answerText(v, session, key), code: '' };
+}
+
+/** The answers so far as a table (question, answer, code), and as JSON on request. */
+export function AnswersPanel({
+  session,
+  compiled,
+}: {
+  session: InterviewSession;
+  compiled: CompiledQuestionnaire;
+}) {
   const { t } = useTranslation();
   const answers = session.getAnswers();
   if (Object.keys(answers).length === 0)
     return <p className="text-slate-600">{t('preview.noAnswers')}</p>;
+  const seen = new Set<string>();
+  const rows = session.trace().flatMap((e) => {
+    if ((e.kind !== 'question' && e.kind !== 'computed') || seen.has(e.key)) return [];
+    seen.add(e.key);
+    const v = session.getAnswer(e.key);
+    if (isEmptyAnswer(v)) return [];
+    const text = e.kind === 'question' ? (session.text(e.key) ?? '') : '';
+    return [{ key: e.key, text, ...answerParts(v, session, e.key, compiled) }];
+  });
   return (
-    <pre
-      className="max-h-[32rem] overflow-auto rounded-md border border-slate-200 bg-white p-3 text-sm"
-      data-testid="answers-json"
-    >
-      {JSON.stringify(answers, null, 2)}
-    </pre>
+    <div className="flex flex-col gap-3">
+      <div className="max-h-[32rem] overflow-auto rounded-md border border-slate-200 bg-white">
+        <table className="w-full text-left text-sm" data-testid="answers-table">
+          <thead className="sticky top-0 bg-slate-50 text-xs text-slate-600">
+            <tr>
+              <th scope="col" className="px-3 py-2 font-medium">
+                {t('preview.answersTable.question')}
+              </th>
+              <th scope="col" className="px-3 py-2 font-medium">
+                {t('preview.answersTable.answer')}
+              </th>
+              <th scope="col" className="px-3 py-2 font-medium">
+                {t('preview.answersTable.code')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} data-key={r.key} className="border-t border-slate-100 align-top">
+                <th scope="row" className="px-3 py-2 font-normal">
+                  <span className="block font-mono text-xs text-slate-600">{r.key}</span>
+                  {r.text ? (
+                    <span className="block" title={r.text.length > 120 ? r.text : undefined}>
+                      {r.text.length > 120 ? `${r.text.slice(0, 119)}…` : r.text}
+                    </span>
+                  ) : null}
+                </th>
+                <td className="px-3 py-2">{r.label}</td>
+                <td className="px-3 py-2 font-mono text-xs text-slate-600">{r.code || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <details>
+        <summary className="cursor-pointer text-sm font-medium">
+          {t('preview.answersTable.json')}
+        </summary>
+        <pre
+          className="mt-2 max-h-[32rem] overflow-auto rounded-md border border-slate-200 bg-white p-3 text-sm"
+          data-testid="answers-json"
+        >
+          {JSON.stringify(answers, null, 2)}
+        </pre>
+      </details>
+    </div>
   );
 }
 

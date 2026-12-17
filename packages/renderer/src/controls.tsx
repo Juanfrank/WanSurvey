@@ -465,8 +465,12 @@ export function DateTimeInput(p: ControlProps) {
   const id = useId();
   if (p.question.type === 'date' && p.question.approximateDate) return <ApproximateDate {...p} />;
   const type = p.question.type === 'datetime' ? 'datetime-local' : p.question.type;
+  // A time is hours and minutes (HH:MM): no seconds field, and its arrows move by one minute.
+  const isTime = type === 'time';
   const value =
-    typeof p.value === 'string' ? p.value.slice(0, type === 'datetime-local' ? 16 : undefined) : '';
+    typeof p.value === 'string'
+      ? p.value.slice(0, type === 'datetime-local' ? 16 : isTime ? 5 : undefined)
+      : '';
   return (
     <div>
       <label htmlFor={id} className="mb-3 block">
@@ -475,6 +479,7 @@ export function DateTimeInput(p: ControlProps) {
       <input
         id={id}
         type={type}
+        {...(isTime ? { step: 60 } : {})}
         className={`${inputCls} max-w-xs`}
         aria-describedby={p.describedBy}
         aria-invalid={p.invalid || undefined}

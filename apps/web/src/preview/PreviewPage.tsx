@@ -456,7 +456,7 @@ export function PreviewWorkbench({
             <ComparePanel session={p.session} compiled={p.loaded.compiled} options={p.options} />
           </Tabs.Content>
           <Tabs.Content value="answers">
-            <AnswersPanel session={p.session} />
+            <AnswersPanel session={p.session} compiled={p.loaded.compiled} />
           </Tabs.Content>
         </Tabs.Root>
         <aside className="no-print flex flex-col gap-6" aria-label={t('preview.tracer')}>

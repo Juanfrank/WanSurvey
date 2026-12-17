@@ -274,4 +274,18 @@ describe.skipIf(!configured)('SQL Server: analysis memory and limits', () => {
     expect(notFound).toBeLessThanOrEqual(49);
     expect(notFound).toBeGreaterThan(30);
   });
+
+  it('shows by default the questionnaire with the latest interview, not the newest published', async () => {
+    // A second questionnaire, published after the first and with no interview yet.
+    const empty = await createQuestionnaire(t.owner, tenant.id, project, {
+      definition,
+      publish: true,
+    });
+    await touch();
+    const list = await get(pm, `/projects/${project}/data/questionnaires`);
+    expect(list.status).toBe(200);
+    expect((list.body as { id: string }[]).map((q) => q.id)).toEqual([qid, empty]);
+    const top = await get(pm, `/projects/${project}/topline`);
+    expect(top.body.n).toBe(23);
+  });
 });

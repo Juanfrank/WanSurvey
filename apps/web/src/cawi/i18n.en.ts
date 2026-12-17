@@ -149,6 +149,11 @@ export const cawiEn = {
     confirmEmptyField_other:
       '{{count}} cases have no “{{field}}”: their e-mails will have a gap (replacement in Project settings → Web).',
     confirmFinal: 'Sending cannot be undone.',
+    noRecipients: "No case matches this outreach's rule, so it stays a draft.",
+    noRecipientsReached_one:
+      'The case matching the rule has no contact this outreach can use, so it stays a draft.',
+    noRecipientsReached_other:
+      'None of the {{count}} cases matching the rule has a contact this outreach can use, so it stays a draft.',
     queued_one: '{{count}} invitation queued.',
     queued_other: '{{count}} invitations queued.',
     skipped:
@@ -157,6 +162,7 @@ export const cawiEn = {
     none: 'No outreach yet.',
     funnel: 'Funnel of {{name}}',
     steps: {
+      made: 'Links made',
       sent: 'Sent',
       delivered: 'Delivered',
       opened: 'Opened (approximate)',

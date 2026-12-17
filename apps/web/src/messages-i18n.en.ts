@@ -86,6 +86,8 @@ export const messagesEn = {
     reserved_name: '{{name}} is a reserved word',
     duplicate_variable: 'Variable {{name}} is defined twice',
     duplicate_id: 'Id {{name}} is used twice',
+    skip_ignores_special:
+      '"Don\'t know" or "Refused" in {{name}} does not meet this skip: add isDK({{name}}) or isRefused({{name}}) if they should skip too',
     pipe_may_be_empty: '{{pipe}} may be blank: add | default:"…"',
     random_ordinal: '{{name}} shuffles the points of an ordered scale',
     dk_on_consent: '{{name}} offers "Don\'t know", which is not a meaningful answer to a consent',
@@ -247,6 +249,7 @@ export const messagesEn = {
     TEMPLATE_INVALID:
       'The wording uses unknown placeholders, or lacks the survey link or the unsubscribe link.',
     WAVE_SENT: 'This outreach has already been sent.',
+    NO_RECIPIENTS: "No case matching this outreach's rule can be reached, so it stays a draft.",
     OUTSIDE_CALLING_HOURS: 'That time is outside calling hours in the respondent’s time zone.',
     CALLBACK_PAST: 'That time has already passed.',
     NO_CALLBACK:

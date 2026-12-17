@@ -3,12 +3,12 @@ import { BasisGuide, BasisMeaning } from './LawfulBasis.js';
 import { LAWFUL_BASES, type CawiSettings, type LawfulBasis } from '@wansurvey/schema';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { clipboard } from '../browser.js';
 import type { Project } from '../types/project.js';
 import { Dialog } from '../ui/Dialog.js';
 import { controlCls, FoldedHelp, inputCls, smallBtn } from '../ui/fields.js';
-import { localiseError, useNote } from '../i18n-messages.js';
+import { localiseError, useNote, type Note } from '../i18n-messages.js';
 import { LinkBuilder } from './LinkBuilder.js';
 import { toCsv } from '../csv.js';
 import { InfoTip } from '../cases/samplingControls.js';
@@ -73,6 +73,38 @@ const STEPS = [
   'completed',
   'bounced',
 ] as const;
+
+type Step = (typeof STEPS)[number] | 'made';
+
+/**
+ * The steps of a wave's funnel that its channel can record. A links-only wave sends nothing: its
+ * links are made, then started and completed. An SMS has no delivery report, open pixel nor
+ * bounce: it is sent, its link clicked, the survey started and completed.
+ */
+export function stepsOf(channel: Wave['channel']): readonly Step[] {
+  if (channel === 'links') return ['made', 'started', 'completed'];
+  if (channel === 'sms') return ['sent', 'clicked', 'started', 'completed'];
+  return STEPS;
+}
+
+/**
+ * A wave that would reach nobody is refused and stays a draft: why, in the words of this tab
+ * (no case matches its rule, or none of those it matches can be reached).
+ */
+export function sendErrorNote(error: unknown): Note {
+  if (!(error instanceof ApiError) || error.code !== 'NO_RECIPIENTS') return { error };
+  return noRecipientsNote(Number(error.body.matched ?? 0));
+}
+
+/** Why a wave reaches nobody, from how many cases its rule matches (all left out). */
+const noRecipientsNote = (matched: number): Note =>
+  matched > 0
+    ? { key: 'cawi.waves.noRecipientsReached', vars: { count: matched } }
+    : { key: 'cawi.waves.noRecipients' };
+
+/** How many cases a preview left out, whatever the channel's reasons. */
+const leftOut = (skipped: Record<string, number>) =>
+  Object.values(skipped).reduce((a, b) => a + b, 0);
 
 /** Placeholders shown literally in help text (not filled by the interface's translations). */
 const LITERAL = {
@@ -493,7 +525,7 @@ function WavesSection({
         });
     },
     invalidate: [['waves', projectId]],
-    setNote: setMessage,
+    setNote: ({ error }) => setMessage(sendErrorNote(error)),
   });
 
   /** An SMS wave costs money: what it would do and cost is shown first, and a large one asks twice. */
@@ -501,16 +533,19 @@ function WavesSection({
     try {
       const p = await api<{
         recipients: number;
+        skipped: Record<string, number>;
         estimatedSegments: number;
         estimatedCost: number;
         needsConfirmation: boolean;
         confirmAbove: number;
       }>(`/projects/${projectId}/waves/${w.id}/preview`);
+      // Nobody to write to: nothing to confirm, the wave stays a draft.
+      if (!p.recipients) return setMessage(noRecipientsNote(leftOut(p.skipped)));
       if (!(await confirm({ message: t('cawi.sms.confirm', { name: w.name, ...p }) }))) return;
       if (p.needsConfirmation && !(await confirm({ message: t('cawi.sms.confirmBig', p) }))) return;
       send.mutate({ id: w.id, confirm: p.needsConfirmation });
     } catch (e) {
-      setMessage({ error: e });
+      setMessage(sendErrorNote(e));
     }
   };
 
@@ -527,6 +562,8 @@ function WavesSection({
         emptyFields?: { field: string; cases: number }[];
       }>(`/projects/${projectId}/waves/${w.id}/preview`);
       const left = p.skipped.noEmail + p.skipped.optedOut + p.skipped.suppressed;
+      // Nobody to write to: nothing to confirm, the wave stays a draft.
+      if (!p.recipients) return setMessage(noRecipientsNote(left));
       const message = [
         t('cawi.waves.confirm', { name: w.name, count: p.recipients }),
         left ? t('cawi.waves.confirmSkipped', { count: left, ...p.skipped }) : '',
@@ -632,7 +669,7 @@ function WavesSection({
                 ) : null}
               </div>
               {linksOf === w.id ? <WaveLinks projectId={projectId} wave={w} /> : null}
-              <FunnelChart name={w.name} funnel={w.funnel} />
+              <FunnelChart name={w.name} funnel={w.funnel} channel={w.channel} />
             </li>
           ))}
         </ul>
@@ -1176,14 +1213,22 @@ function ExpiryDialog({
 }
 
 /** Horizontal bars, each step as a share of the invitations, with the numbers as text. */
-function FunnelChart({ name, funnel }: { name: string; funnel: Funnel }) {
+function FunnelChart({
+  name,
+  funnel,
+  channel,
+}: {
+  name: string;
+  funnel: Funnel;
+  channel: Wave['channel'];
+}) {
   const { t } = useTranslation();
   const total = Math.max(1, funnel.total);
   return (
     <figure aria-label={t('cawi.waves.funnel', { name })} data-testid="funnel">
       <dl className="grid grid-cols-[minmax(0,11rem)_minmax(3rem,1fr)_6rem] items-center gap-x-3 gap-y-1">
-        {STEPS.map((s) => {
-          const n = funnel[s];
+        {stepsOf(channel).map((s) => {
+          const n = s === 'made' ? funnel.total : funnel[s];
           return (
             <div key={s} className="contents" data-step={s} data-count={n}>
               <dt>{t(`cawi.waves.steps.${s}`)}</dt>
@@ -1200,9 +1245,12 @@ function FunnelChart({ name, funnel }: { name: string; funnel: Funnel }) {
           );
         })}
       </dl>
-      <figcaption className="mt-2 text-xs text-slate-600">
-        {t('cawi.waves.reminderCount', { count: funnel.reminders })}
-      </figcaption>
+      {/* A links-only wave sends no reminders. */}
+      {channel === 'links' ? null : (
+        <figcaption className="mt-2 text-xs text-slate-600">
+          {t('cawi.waves.reminderCount', { count: funnel.reminders })}
+        </figcaption>
+      )}
     </figure>
   );
 }

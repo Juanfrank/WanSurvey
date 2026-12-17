@@ -152,6 +152,11 @@ export const cawiEs: typeof cawiEn = {
     confirmEmptyField_other:
       '{{count}} casos no tienen «{{field}}»: sus correos tendrán un hueco (reemplazo en Ajustes del proyecto → Web).',
     confirmFinal: 'El envío no se puede deshacer.',
+    noRecipients: 'Ningún caso cumple la regla de esta difusión, así que sigue como borrador.',
+    noRecipientsReached_one:
+      'El caso que cumple la regla no tiene un contacto que esta difusión pueda usar, así que sigue como borrador.',
+    noRecipientsReached_other:
+      'Ninguno de los {{count}} casos que cumplen la regla tiene un contacto que esta difusión pueda usar, así que sigue como borrador.',
     queued_one: '{{count}} invitación en cola.',
     queued_other: '{{count}} invitaciones en cola.',
     skipped:
@@ -160,6 +165,7 @@ export const cawiEs: typeof cawiEn = {
     none: 'Aún no hay difusiones.',
     funnel: 'Embudo de {{name}}',
     steps: {
+      made: 'Enlaces generados',
       sent: 'Enviados',
       delivered: 'Entregados',
       opened: 'Abiertos (aproximado)',

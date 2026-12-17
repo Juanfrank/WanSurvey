@@ -103,7 +103,7 @@ const en = {
     other_specify: 'Please specify "other"',
     not_number: 'Enter a number',
     email: 'Enter an e-mail address, such as name@example.com',
-    phone: 'Enter a telephone number (digits, spaces, +, - or brackets)',
+    phone: 'Enter a telephone number, such as 8095551234 or +1 809 555 1234',
   },
   paper: {
     formStart: 'START OF FORM',
@@ -259,7 +259,7 @@ const es: Catalogue = {
     other_specify: 'Especifique "otro"',
     not_number: 'Ingrese un número',
     email: 'Escriba un correo electrónico, como nombre@ejemplo.com',
-    phone: 'Escriba un número de teléfono (dígitos, espacios, +, - o paréntesis)',
+    phone: 'Escriba un número de teléfono, p. ej. 8095551234 o +1 809 555 1234',
   },
   paper: {
     formStart: 'INICIO DEL FORMULARIO',

@@ -51,7 +51,9 @@ export const homeEn = {
     fieldwork: 'Fieldwork',
     dates: '{{from}} – {{to}}',
     noDates: 'No dates set',
-    lastActivity: 'Last activity',
+    lastInterview: 'Last interview',
+    lastInterviewTip:
+      'The last change to a real interview; the questionnaire preview does not count.',
     never: 'None yet',
   },
 };

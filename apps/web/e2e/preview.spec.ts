@@ -88,6 +88,8 @@ test('a CATI interviewer completes the household survey with the keyboard only',
   );
   await expect(tracer.locator('[data-key="C5_DIST"]')).toHaveAttribute('data-status', 'skipped');
   await page.getByRole('tab', { name: 'Answers' }).click();
+  await expect(page.getByTestId('answers-table')).toContainText('TOTAL_INCOME');
+  await page.getByText('View as JSON').click();
   await expect(page.getByTestId('answers-json')).toContainText('"TOTAL_INCOME": 1000');
 });
 

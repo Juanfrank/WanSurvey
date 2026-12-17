@@ -157,6 +157,44 @@ describe('interview engine — full path', () => {
     expect(s.trace().find((e) => e.key === 'E2_PHONE')?.status).toBe('skipped');
   });
 
+  it('"Don\'t know" and "Refused" also skip the follow-up questions of the sample', () => {
+    const DK = { $special: 'DK' } as AnswerValue;
+    const RF = { $special: 'RF' } as AnswerValue;
+    const skippedAfter = (answers: Record<string, AnswerValue>, key: string) => {
+      const s = start();
+      drive(s, { ...base, ...answers });
+      return s.trace().find((e) => e.key === key)?.status;
+    };
+    expect(skippedAfter({ A4_MARITAL: DK }, 'A4_SPOUSE')).toBe('skipped');
+    expect(skippedAfter({ D1_INSURED: RF }, 'D2_INSURER')).toBe('skipped');
+    expect(skippedAfter({ D3_VISITS: DK }, 'D4_LASTVISIT')).toBe('skipped');
+    expect(skippedAfter({ E1_RECONTACT: RF }, 'E2_PHONE')).toBe('skipped');
+    expect(skippedAfter({ D1_INSURED: 1 }, 'D2_INSURER')).not.toBe('skipped');
+  });
+
+  it('asks whether a household member works from 15 years only', () => {
+    const s = start();
+    drive(s, {
+      ...base,
+      'HH[3].M_AGE': 14,
+      'HH[3].M_SEX': 1,
+      'HH[3].M_SCHOOL': 1,
+    });
+    expect(s.pathKeys()).toContain('HH[3].M_SCHOOL');
+    expect(s.pathKeys()).not.toContain('HH[3].M_WORK');
+    s.setAnswer('HH[3].M_AGE', 15);
+    expect(s.pathKeys()).toContain('HH[3].M_WORK');
+    s.setAnswer('HH[3].M_AGE', { $special: 'DK' });
+    expect(s.pathKeys()).not.toContain('HH[3].M_WORK');
+  });
+
+  it('a name answered "Don\'t know" pipes as its fallback text, never as «No sabe»', () => {
+    const s = start();
+    drive(s, { ...base, A5_NAME: { $special: 'DK' }, 'HH[2].M_NAME': { $special: 'RF' } });
+    expect(s.text('B1_HHSIZE')).toBe('Ahora, ¿cuántas personas viven en este hogar, incluyéndole?');
+    expect(s.text('HH[2].M_AGE')).toBe('¿Qué edad tiene esta persona?');
+  });
+
   it('end-as rules terminate with a disposition', () => {
     const s = start();
     drive(s, { A1_CONSENT: 1, A2_AGE: 16 });
@@ -299,8 +337,9 @@ describe('validation', () => {
     expect(errs('C5_DIST', 1)).toEqual([]); // not on path → nothing to validate
     expect(errs('A3_SEX', 9)).toContain('invalid_code');
     expect(errs('C7_APPL', [1, 99])).toContain('exclusive');
-    expect(errs('E2_PHONE', '12ab')).toContain('pattern');
+    expect(errs('E2_PHONE', '12ab')).toContain('phone');
     expect(errs('E2_PHONE', '5551234')).toEqual([]);
+    expect(errs('E2_PHONE', '+1 (809) 555-1234')).toEqual([]);
     expect(errs('D4_LASTVISIT', '2027-01-01')).toContain('max_date');
     expect(errs('D4_LASTVISIT', '2026-13-01')).toContain('date');
     expect(errs('D6_GRID', { a: 1 })).toContain('grid_rows');

@@ -254,7 +254,10 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
     const blocked = await post(pm, `/projects/${project}/waves/${wave.body.id}/send`);
     expect(blocked.body.code).toBe('NO_LAWFUL_BASIS');
     const settings = await patch(pm, `/projects/${project}`, {
-      settings: { cawi: { lawfulBasis: 'consent', senderName: 'Encuesta de hogares' } },
+      // Opens are measured only when asked (off by default): this project asks.
+      settings: {
+        cawi: { lawfulBasis: 'consent', senderName: 'Encuesta de hogares', trackOpens: true },
+      },
     });
     expect(settings.status, JSON.stringify(settings.body)).toBe(200);
     // Before sending, the preview says whom it reaches and whom it leaves out, the same counts

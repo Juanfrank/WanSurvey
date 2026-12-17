@@ -116,6 +116,60 @@ describe('methodological warnings (item 151)', () => {
     expect(diag(q([phone], { modes: ['CAWI'] }), 'dk_not_meaningful')).toEqual([]);
   });
 
+  it('a skip that a "Don\'t know" or "Refused" does not meet', () => {
+    const skipped = (when: string, extra: Record<string, unknown> = {}) =>
+      q(
+        [
+          yesno('INSURED', { skips: [{ when, to: 'NEXT' }], ...extra }),
+          yesno('WHICH'),
+          yesno('NEXT'),
+        ],
+        {
+          modes: ['CAPI'],
+        },
+      );
+    const found = diag(skipped('INSURED == 2'), 'skip_ignores_special');
+    expect(found).toEqual([
+      expect.objectContaining({
+        severity: 'warning',
+        itemId: 'INSURED',
+        field: 'skips[0]',
+        msg: { id: 'skip_ignores_special', params: { name: 'INSURED' } },
+      }),
+    ]);
+    expect(diag(skipped('INSURED != 1'), 'skip_ignores_special')).toHaveLength(1);
+    expect(diag(skipped('INSURED in (2)'), 'skip_ignores_special')).toHaveLength(1);
+    // The skip handles the special answers itself, or holds for them (under a `not`).
+    for (const when of [
+      'INSURED == 2 or isDK(INSURED) or isRefused(INSURED)',
+      'INSURED == 2 or not answered(INSURED)',
+      'not (INSURED == 1)',
+      'INSURED == null or INSURED == 2',
+    ])
+      expect(diag(skipped(when), 'skip_ignores_special'), when).toEqual([]);
+    // No special code offered: by the question, or in the modes of the questionnaire.
+    expect(
+      diag(
+        skipped('INSURED == 2', { allowDK: false, allowRefused: false }),
+        'skip_ignores_special',
+      ),
+    ).toEqual([]);
+    const web = q(
+      [yesno('INSURED', { skips: [{ when: 'INSURED == 2', to: 'NEXT' }] }), yesno('NEXT')],
+      {
+        modes: ['CAWI'],
+      },
+    );
+    expect(diag(web, 'skip_ignores_special')).toEqual([]);
+    // Only skips: a filter that hides on a special answer is right as it is.
+    expect(
+      diag(
+        q([yesno('INSURED'), yesno('WHICH', { showIf: 'INSURED == 1' })]),
+        'skip_ignores_special',
+      ),
+    ).toEqual([]);
+  });
+
   it('a sensitive, required question with no way out on the web', () => {
     const s = single('HEALTH', { sensitive: 'health' });
     expect(diag(q([s], { modes: ['CAWI'] }), 'forced_response')).toHaveLength(1);

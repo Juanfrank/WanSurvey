@@ -227,6 +227,12 @@ export const catalogueEs: Catalogue = {
     base: 'base',
     hiddenInMode: 'No se muestra en este modo',
     noAnswers: 'Aún no hay respuestas.',
+    answersTable: {
+      question: 'Pregunta',
+      answer: 'Respuesta',
+      code: 'Código',
+      json: 'Ver como JSON',
+    },
     scenarios: 'Escenarios de prueba',
     runDefault: 'Prueba {{n}}',
     scenariosHelp: 'Guarde esta ejecución para repetirla tras los cambios y al publicar.',

@@ -50,7 +50,11 @@ export interface ShareRow {
 }
 
 export interface AnalysisTx extends CasesTx {
-  /** The project's questionnaires that have a published version, newest first. */
+  /**
+   * The project's questionnaires that have a published version: first the one whose last interview
+   * was submitted most recently (the one shown when none is chosen), then those without interviews,
+   * newest published first.
+   */
   questionnairesWithVersions(
     projectId: string,
   ): Promise<{ id: string; name: string; version: number }[]>;
@@ -152,10 +156,17 @@ export class MssqlAnalysisTx extends MssqlCasesTx implements AnalysisTx {
         version: number;
       }
     >`
-      SELECT q.id, q.name, MAX(v.version) AS version
-      FROM questionnaires q JOIN questionnaire_versions v ON v.questionnaire_id = q.id
-      WHERE q.project_id = ${projectId}
-      GROUP BY q.id, q.name ORDER BY MAX(v.published_at) DESC`.execute(this.tx);
+      SELECT x.id, x.name, x.version FROM (
+        SELECT q.id, q.name, MAX(v.version) AS version, MAX(v.published_at) AS published,
+          (SELECT MAX(i.submitted_at) FROM interviews i
+            JOIN questionnaire_versions iv ON iv.id = i.questionnaire_version_id
+            WHERE iv.questionnaire_id = q.id) AS last_submitted
+        FROM questionnaires q JOIN questionnaire_versions v ON v.questionnaire_id = q.id
+        WHERE q.project_id = ${projectId}
+        GROUP BY q.id, q.name
+      ) x
+      ORDER BY CASE WHEN x.last_submitted IS NULL THEN 1 ELSE 0 END, x.last_submitted DESC,
+        x.published DESC`.execute(this.tx);
     return res.rows.map((r) => ({ ...r, id: low(r.id) }));
   }
 

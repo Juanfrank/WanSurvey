@@ -216,6 +216,12 @@ export const catalogueEn = {
     base: 'base',
     hiddenInMode: 'Not shown in this mode',
     noAnswers: 'No answers yet.',
+    answersTable: {
+      question: 'Question',
+      answer: 'Answer',
+      code: 'Code',
+      json: 'View as JSON',
+    },
     scenarios: 'Test scenarios',
     runDefault: 'Run {{n}}',
     scenariosHelp: 'Save this run to re-run it after changes and on every publish.',

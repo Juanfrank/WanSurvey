@@ -27,7 +27,7 @@ export const DEFAULT_MESSAGES = {
   maxLength: (n: number) => `Use at most ${n} characters`,
   pattern: 'The answer does not have the expected format',
   email: 'Enter an e-mail address, such as name@example.com',
-  phone: 'Enter a telephone number (digits, spaces, +, - or brackets)',
+  phone: 'Enter a telephone number, such as 8095551234 or +1 809 555 1234',
   date: 'Enter a valid date',
   special: 'This answer is not available here',
   gridRow: 'Answer every row',

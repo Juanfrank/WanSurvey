@@ -83,5 +83,13 @@ describe('matchesTextFormat', () => {
     expect(matchesTextFormat('phone', '+51 (1) 234-5678')).toBe(true);
     expect(matchesTextFormat('phone', '12345')).toBe(false);
     expect(matchesTextFormat('phone', 'abc123456')).toBe(false);
+    expect(matchesTextFormat('phone', '809-555-1234')).toBe(true);
+    expect(matchesTextFormat('phone', '809.555.1234')).toBe(true);
+    expect(matchesTextFormat('phone', '809/555 1234')).toBe(true);
+    expect(matchesTextFormat('phone', ' 8095551234 ')).toBe(true);
+    // Separators alone, or more digits than any number has, are no phone number.
+    expect(matchesTextFormat('phone', '------')).toBe(false);
+    expect(matchesTextFormat('phone', '(  ) - . ')).toBe(false);
+    expect(matchesTextFormat('phone', '1234567890123456')).toBe(false);
   });
 });

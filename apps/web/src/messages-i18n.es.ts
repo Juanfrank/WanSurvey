@@ -85,6 +85,8 @@ export const messagesEs: typeof messagesEn = {
     reserved_name: '{{name}} es una palabra reservada',
     duplicate_variable: 'La variable {{name}} está definida dos veces',
     duplicate_id: 'El id {{name}} se usa dos veces',
+    skip_ignores_special:
+      '«No sabe» o «No responde» en {{name}} no cumple este salto: añada isDK({{name}}) o isRefused({{name}}) si también deben saltar',
     pipe_may_be_empty: '{{pipe}} puede venir vacío: añada | default:"…"',
     random_ordinal: '{{name}} desordena los puntos de una escala ordenada',
     dk_on_consent: '{{name}} ofrece «No sabe», que no es una respuesta válida a un consentimiento',
@@ -250,6 +252,8 @@ export const messagesEs: typeof messagesEn = {
     TEMPLATE_INVALID:
       'El texto usa marcadores desconocidos, o le falta el enlace a la encuesta o el de baja.',
     WAVE_SENT: 'Esta difusión ya se envió.',
+    NO_RECIPIENTS:
+      'Ningún caso que cumpla la regla de esta difusión puede recibirla, así que sigue como borrador.',
     OUTSIDE_CALLING_HOURS:
       'Esa hora está fuera del horario de llamadas en la zona horaria del entrevistado.',
     CALLBACK_PAST: 'Esa hora ya pasó.',

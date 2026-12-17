@@ -14,6 +14,7 @@ import { ProjectLogo } from './ProjectLogo.js';
 import { api, type Me } from '../api.js';
 import { dateTime, number, wordsLocale } from '../format.js';
 import { useMe } from './AppLayout.js';
+import { InfoTip } from '../cases/samplingControls.js';
 import { usePasswordLogin } from '../auth-methods.js';
 import { Card, QueryState, PageHeader } from './ui.js';
 import { DataTable, type DataColumn } from './DataTable.js';
@@ -651,7 +652,15 @@ function Portfolio({
           </dd>
         </div>
         <div className="contents">
-          <dt className="text-slate-600">{t('home.portfolio.lastActivity')}</dt>
+          {/* The last change of a real interview: the questionnaire's preview does not count. */}
+          <dt className="flex items-center gap-1 text-slate-600">
+            {t('home.portfolio.lastInterview')}
+            <InfoTip
+              id="lastInterview"
+              term={t('home.portfolio.lastInterview')}
+              text={t('home.portfolio.lastInterviewTip')}
+            />
+          </dt>
           <dd data-testid="home-last-activity">
             {f ? (f.lastActivityAt ? dateTime(f.lastActivityAt) : t('home.portfolio.never')) : '—'}
           </dd>

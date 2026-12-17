@@ -105,6 +105,18 @@ describe('answer controls', () => {
     expect(session.getAnswer('Q_DATE')).toBe('1990-05-04');
   });
 
+  it('a time is typed in hours and minutes, with a step of one minute (no seconds)', async () => {
+    const { user, session } = setup('CAPI');
+    const time = document.querySelector('[data-qkey="Q_TIME"] input') as HTMLInputElement;
+    expect(time.type).toBe('time');
+    expect(time.step).toBe('60');
+    await user.type(time, '14:30');
+    expect(session.getAnswer('Q_TIME')).toBe('14:30');
+    // Dates keep their own control, with no step.
+    const date = document.querySelector('[data-qkey="Q_DATE"] input') as HTMLInputElement;
+    expect(date.hasAttribute('step')).toBe(false);
+  });
+
   it('soft checks show a confirmation', async () => {
     const { user, q, session } = setup('CAPI');
     await user.type(q('Q_NUMBER').getByRole('textbox'), '2');
@@ -197,8 +209,14 @@ describe('PaperForm (PAPI)', () => {
     const q = (n: string) =>
       within(container.querySelector(`[data-paper-q="${n}"]`) as HTMLElement);
     expect(q('Q1').getByText('¿Acepta participar?')).toBeTruthy();
-    expect(q('Q1').getByText('If Q1 is “No” (2) → end the interview (refusal)')).toBeTruthy();
-    expect(q('Q4').getByText('If Q4 is not “Casado/a” (1) → go to Q6')).toBeTruthy();
+    expect(
+      q('Q1').getByText('If Q1 is “No” (2) or Q1 is Refused → end the interview (refusal)'),
+    ).toBeTruthy();
+    expect(
+      q('Q4').getByText(
+        "If Q4 is not “Casado/a” (1) or Q4 is Don't know or Q4 is Refused → go to Q6",
+      ),
+    ).toBeTruthy();
     expect(q('Q5').getByText('¿Cómo se llama [su esposa / su esposo]?')).toBeTruthy();
     expect(q('Q2').getByText('-8')).toBeTruthy(); // DK code printed
     expect(screen.getByText('Repeat for each row (up to 10)')).toBeTruthy();

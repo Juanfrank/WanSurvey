@@ -70,6 +70,21 @@ describe('piping', () => {
       'Name: ___',
     );
   });
+  it('a special answer pipes as a missing one: the fallback, else the placeholder', () => {
+    const special = mapScope({ NAME: { $special: 'DK' }, CITY: { $special: 'RF' } });
+    const opts = { lang: 'es', specialLabel: () => 'No sabe' };
+    expect(renderTemplate('¿Qué edad tiene {{NAME}}?', special, opts)).toBe(
+      '¿Qué edad tiene [NAME]?',
+    );
+    expect(
+      renderTemplate('¿Qué edad tiene {{NAME | default:"esta persona"}}?', special, opts),
+    ).toBe('¿Qué edad tiene esta persona?');
+    expect(renderTemplate('{{CITY | label | default:"su ciudad"}}', special, opts)).toBe(
+      'su ciudad',
+    );
+    // Conditions still see the special answer as given.
+    expect(renderTemplate('{{#if isDK(NAME)}}DK{{else}}known{{/if}}', special, opts)).toBe('DK');
+  });
   it('rejects malformed templates', () => {
     expect(() => parseTemplate('{{Q1')).toThrow(TemplateError);
     expect(() => parseTemplate('{{#if Q1}}x')).toThrow(/\/if/);

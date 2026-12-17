@@ -14,6 +14,13 @@ describe('project settings', () => {
     expect(s.retention.anonymiseAfterDays).toBeNull();
   });
 
+  it('measure e-mail opens only when asked, and keep the choice stored', () => {
+    // Privacy by default: the open pixel needs a lawful basis.
+    expect(projectSettings({}).cawi.trackOpens).toBe(false);
+    expect(projectSettings({ cawi: { lawfulBasis: 'consent' } }).cawi.trackOpens).toBe(false);
+    expect(projectSettings({ cawi: { trackOpens: true } }).cawi.trackOpens).toBe(true);
+  });
+
   it('refuse clashing shortcuts', () => {
     expect(ShortcutSettings.safeParse({ dontKnow: 'F2', refused: 'F2' }).success).toBe(false);
     expect(ShortcutSettings.safeParse({ note: 'g' }).success).toBe(false);

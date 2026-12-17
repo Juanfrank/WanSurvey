@@ -64,7 +64,7 @@ export const household: QuestionnaireInput = {
       id: 'CLOSE',
       anchor: { at: 'end' },
       modes: ['CATI', 'CAPI'],
-      body: es('Gracias, {{A5_NAME}}.'),
+      body: es('Gracias{{#if A5_NAME != ""}}, {{A5_NAME}}{{/if}}.'),
     },
   ],
   sections: [
@@ -87,7 +87,7 @@ export const household: QuestionnaireInput = {
           type: 'yesno',
           text: es('¿Acepta participar?'),
           allowDK: false,
-          endIf: [{ when: 'A1_CONSENT == 2', disposition: 'REFUSAL' }],
+          endIf: [{ when: 'A1_CONSENT == 2 or isRefused(A1_CONSENT)', disposition: 'REFUSAL' }],
         },
         {
           kind: 'question',
@@ -137,7 +137,9 @@ export const household: QuestionnaireInput = {
             { code: 3, label: es('Viudo/a') },
           ],
           text: es('¿Cuál es su estado civil?'),
-          skips: [{ when: 'A4_MARITAL != 1', to: 'A5' }],
+          skips: [
+            { when: 'A4_MARITAL != 1 or isDK(A4_MARITAL) or isRefused(A4_MARITAL)', to: 'A5' },
+          ],
         },
         {
           kind: 'question',
@@ -154,7 +156,7 @@ export const household: QuestionnaireInput = {
           type: 'text',
           maxLength: 60,
           personal: true,
-          text: es('¿Y su nombre?'),
+          text: es('¿Cuál es su nombre?'),
         },
       ],
     },
@@ -169,7 +171,9 @@ export const household: QuestionnaireInput = {
           type: 'numeric',
           min: 1,
           max: 30,
-          text: es('{{A5_NAME}}, ¿cuántas personas viven en este hogar, incluyéndole?'),
+          text: es(
+            '{{A5_NAME | default:"Ahora"}}, ¿cuántas personas viven en este hogar, incluyéndole?',
+          ),
           validations: [
             {
               id: 'big',
@@ -194,7 +198,9 @@ export const household: QuestionnaireInput = {
               message: es('Los niños no pueden superar el tamaño del hogar ({{B1_HHSIZE}})'),
             },
           ],
-          skips: [{ when: 'B2_CHILDREN == 0', to: 'HH' }],
+          skips: [
+            { when: 'B2_CHILDREN == 0 or isDK(B2_CHILDREN) or isRefused(B2_CHILDREN)', to: 'HH' },
+          ],
         },
         {
           kind: 'question',
@@ -234,7 +240,7 @@ export const household: QuestionnaireInput = {
               type: 'numeric',
               min: 0,
               max: 120,
-              text: es('¿Qué edad tiene {{M_NAME}}?'),
+              text: es('¿Qué edad tiene {{M_NAME | default:"esta persona"}}?'),
               skips: [{ when: 'M_AGE < 5', to: 'END_ROW' }],
             },
             {
@@ -243,7 +249,7 @@ export const household: QuestionnaireInput = {
               name: 'M_SEX',
               type: 'single',
               answerSetId: 'SEX',
-              text: es('Sexo de {{M_NAME}}'),
+              text: es('Sexo de {{M_NAME | default:"esta persona"}}'),
             },
             {
               kind: 'question',
@@ -251,14 +257,16 @@ export const household: QuestionnaireInput = {
               name: 'M_SCHOOL',
               type: 'yesno',
               showIf: 'M_AGE <= 25',
-              text: es('¿{{M_NAME}} asiste a la escuela?'),
+              text: es('¿{{M_NAME | default:"Esta persona"}} asiste a la escuela?'),
             },
             {
               kind: 'question',
               id: 'M5',
               name: 'M_WORK',
               type: 'yesno',
-              text: es('¿{{M_NAME}} trabaja?'),
+              // From working age; an unknown age (Don't know, Refused) does not ask it either.
+              showIf: 'M_AGE >= 15',
+              text: es('¿{{M_NAME | default:"Esta persona"}} trabaja?'),
             },
             {
               kind: 'question',
@@ -267,7 +275,7 @@ export const household: QuestionnaireInput = {
               type: 'numeric',
               min: 0,
               showIf: 'M_WORK == 1',
-              text: es('Ingreso mensual de {{M_NAME}}'),
+              text: es('Ingreso mensual de {{M_NAME | default:"esta persona"}}'),
             },
           ],
         },
@@ -308,7 +316,7 @@ export const household: QuestionnaireInput = {
             { code: 3, label: es('Otra'), otherSpecify: true },
           ],
           text: es('¿Esta vivienda es…'),
-          skips: [{ when: 'C1_TENURE != 2', to: 'C3' }],
+          skips: [{ when: 'C1_TENURE != 2 or isDK(C1_TENURE) or isRefused(C1_TENURE)', to: 'C3' }],
         },
         {
           kind: 'question',
@@ -321,7 +329,7 @@ export const household: QuestionnaireInput = {
             {
               id: 'rent',
               severity: 'warning',
-              when: 'C2_RENT > 5000',
+              when: 'C2_RENT > 100000',
               message: es('Alquiler alto, confirme'),
             },
           ],
@@ -346,7 +354,7 @@ export const household: QuestionnaireInput = {
             { code: 3, label: es('Río') },
           ],
           text: es('¿Fuente principal de agua?'),
-          skips: [{ when: 'C4_WATER == 1', to: 'C6' }],
+          skips: [{ when: 'C4_WATER == 1 or isDK(C4_WATER) or isRefused(C4_WATER)', to: 'C6' }],
         },
         {
           kind: 'question',
@@ -364,7 +372,7 @@ export const household: QuestionnaireInput = {
           name: 'C6_ELEC',
           type: 'yesno',
           text: es('¿La vivienda tiene electricidad?'),
-          skips: [{ when: 'C6_ELEC == 2', to: 'SEC_D' }],
+          skips: [{ when: 'C6_ELEC == 2 or isDK(C6_ELEC) or isRefused(C6_ELEC)', to: 'SEC_D' }],
         },
         {
           kind: 'question',
@@ -401,7 +409,9 @@ export const household: QuestionnaireInput = {
           name: 'D1_INSURED',
           type: 'yesno',
           text: es('¿Tiene seguro de salud?'),
-          skips: [{ when: 'D1_INSURED == 2', to: 'D3' }],
+          skips: [
+            { when: 'D1_INSURED == 2 or isDK(D1_INSURED) or isRefused(D1_INSURED)', to: 'D3' },
+          ],
         },
         {
           kind: 'question',
@@ -422,7 +432,7 @@ export const household: QuestionnaireInput = {
           min: 0,
           max: 365,
           text: es('¿Visitas al médico el último año?'),
-          skips: [{ when: 'D3_VISITS == 0', to: 'D5' }],
+          skips: [{ when: 'D3_VISITS == 0 or isDK(D3_VISITS) or isRefused(D3_VISITS)', to: 'D5' }],
         },
         {
           kind: 'question',
@@ -444,7 +454,7 @@ export const household: QuestionnaireInput = {
             minLabel: es('Nada probable'),
             maxLabel: es('Muy probable'),
           },
-          text: es('¿Recomendaría su clínica?'),
+          text: es('¿Recomendaría la clínica donde se atendió la última vez?'),
         },
         {
           kind: 'question',
@@ -457,7 +467,7 @@ export const household: QuestionnaireInput = {
             { code: 'b', label: es('Personal') },
             { code: 'c', label: es('Limpieza') },
           ],
-          text: es('Califique su clínica en…'),
+          text: es('Califique la clínica donde se atendió la última vez en…'),
         },
       ],
     },
@@ -471,7 +481,12 @@ export const household: QuestionnaireInput = {
           name: 'E1_RECONTACT',
           type: 'yesno',
           text: es('¿Podemos volver a contactarle?'),
-          skips: [{ when: 'E1_RECONTACT == 2', to: 'END' }],
+          skips: [
+            {
+              when: 'E1_RECONTACT == 2 or isDK(E1_RECONTACT) or isRefused(E1_RECONTACT)',
+              to: 'END',
+            },
+          ],
         },
         {
           kind: 'question',
@@ -479,7 +494,6 @@ export const household: QuestionnaireInput = {
           name: 'E2_PHONE',
           type: 'text',
           format: 'phone',
-          pattern: '[0-9]{7,12}',
           personal: true,
           text: es('¿Número de teléfono?'),
         },
@@ -494,7 +508,7 @@ export const household: QuestionnaireInput = {
             { code: 3, label: es('Cualquier hora') },
           ],
           text: es('¿Mejor hora para llamar?'),
-          skips: [{ when: 'E3_WHEN == 3', to: 'E5' }],
+          skips: [{ when: 'E3_WHEN == 3 or isDK(E3_WHEN) or isRefused(E3_WHEN)', to: 'E5' }],
         },
         {
           kind: 'question',

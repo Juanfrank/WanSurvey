@@ -323,6 +323,13 @@ export function ResultsTab({ projectId }: { projectId: string }) {
   });
   const vars = top.data?.variables ?? [];
   const chips = useDataFilterChips(projectId, filters, (p) => setFilters((f) => ({ ...f, ...p })));
+  // With several questionnaires, the count says whose it is: the one shown when none is chosen
+  // (the one with the latest interview) is not always the one people expect.
+  const questionnaires = useDataQuestionnaires(projectId).data ?? [];
+  const shownQ =
+    questionnaires.length > 1
+      ? (questionnaires.find((q) => q.id === filters.questionnaireId) ?? questionnaires[0])
+      : undefined;
   // The links for clients open in a side panel.
   const [sharing, setSharing] = useState(false);
 
@@ -339,6 +346,15 @@ export function ResultsTab({ projectId }: { projectId: string }) {
             top.data ? (
               <span className="font-medium" data-testid="n">
                 {t('analysis.results.n', { count: top.data.n })}
+                {shownQ ? (
+                  <span data-testid="n-questionnaire">
+                    {' '}
+                    {t('analysis.results.ofQuestionnaire', {
+                      name: shownQ.name,
+                      version: shownQ.version,
+                    })}
+                  </span>
+                ) : null}
                 {filters.approvedOnly ? ` · ${t('analysis.results.onlyApproved')}` : ''}
               </span>
             ) : undefined
