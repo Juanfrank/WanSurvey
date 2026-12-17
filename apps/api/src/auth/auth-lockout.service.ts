@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ThrottlerStorage } from '@nestjs/throttler';
-import { CONFIG, type AppConfig } from '../config.js';
 import { MAILER, type Mailer } from '../mail/mailer.js';
 import { Once } from '../common/throttle.js';
 import { tooManyRequests } from '../common/errors.js';
 import { AUTH_REPO, type AuthRepo } from './auth-repo.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 /**
  * The account is locked after too many failed passwords or codes (from any address). Said only
@@ -28,8 +28,8 @@ export class AuthLockout {
 
   constructor(
     @Inject(AUTH_REPO) private readonly repo: AuthRepo,
-    @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(MAILER) private readonly mailer: Mailer,
+    private readonly installation: InstallationSettings,
     @Inject(ThrottlerStorage) throttle: ThrottlerStorage,
   ) {
     this.notices = new Once(throttle);
@@ -41,12 +41,9 @@ export class AuthLockout {
    * already locked. The count is cleared by `succeeded` when the answer is right.
    */
   async attempt(userId: string): Promise<{ locksAt: Date | null }> {
-    if (!this.config.LOGIN_LOCK_AFTER) return { locksAt: null };
-    const r = await this.repo.attempt(
-      userId,
-      this.config.LOGIN_LOCK_AFTER,
-      this.config.LOGIN_LOCK_MINUTES * 60,
-    );
+    const { loginLockAfter, loginLockMinutes } = this.installation.get();
+    if (!loginLockAfter) return { locksAt: null };
+    const r = await this.repo.attempt(userId, loginLockAfter, loginLockMinutes * 60);
     if (r.lockedUntil) throw accountLocked(r.lockedUntil);
     return { locksAt: r.locksAt };
   }
@@ -64,12 +61,9 @@ export class AuthLockout {
    * owner is told: sign-in then refuses even the right password without saying why.
    */
   async countFailure(userId: string) {
-    if (!this.config.LOGIN_LOCK_AFTER) return;
-    const until = await this.repo.failed(
-      userId,
-      this.config.LOGIN_LOCK_AFTER,
-      this.config.LOGIN_LOCK_MINUTES * 60,
-    );
+    const { loginLockAfter, loginLockMinutes } = this.installation.get();
+    if (!loginLockAfter) return;
+    const until = await this.repo.failed(userId, loginLockAfter, loginLockMinutes * 60);
     if (until)
       await this.notifyLocked(userId, until).catch((e: unknown) =>
         this.logger.error(`Could not send the lock notice of ${userId}: ${String(e)}`),
@@ -88,7 +82,7 @@ export class AuthLockout {
       await this.mailer.send({
         to: row.email,
         subject: 'Your WanSurvey account is locked for a while',
-        text: `Hello ${row.name},\n\nThere were ${this.config.LOGIN_LOCK_AFTER} failed attempts in a row to sign in to your WanSurvey account, so it is locked until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC. Until then even the right password is refused.\n\nIf it was not you, someone may be guessing your password: choose a new one once the lock ends, and tell your administrator.`,
+        text: `Hello ${row.name},\n\nThere were ${this.installation.get().loginLockAfter} failed attempts in a row to sign in to your WanSurvey account, so it is locked until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC. Until then even the right password is refused.\n\nIf it was not you, someone may be guessing your password: choose a new one once the lock ends, and tell your administrator.`,
         idempotencyKey: `locked:${userId}:${until.getTime()}`,
       });
     } catch (e) {

@@ -287,12 +287,17 @@ const Env = z.object({
    * The organisation that runs this installation, for the About and Privacy pages: who answers
    * for the personal data (the controller) and where people write about it. Left out, the pages
    * say the installation's administrator holds them.
+   * Default of a setting editable in the app (Ajustes de la instalación).
    */
   ORG_NAME: z.string().max(200).optional(),
+  /** Default of a setting editable in the app (Ajustes de la instalación). */
   PRIVACY_CONTACT: z.string().max(200).optional(),
   /** The build this installation runs (a commit or pipeline id), shown to signed-in people only. */
   BUILD_ID: z.string().trim().max(100).optional(),
-  /** Who holds the rights over the application (titular), shown on the About page. */
+  /**
+   * Who holds the rights over the application (titular), shown on the About page.
+   * Default of a setting editable in the app (Ajustes de la instalación).
+   */
   APP_HOLDER: z.string().trim().max(200).optional(),
   /** Microsoft identity platform host; overridable for tests or sovereign clouds. */
   ENTRA_AUTHORITY_HOST: z.string().url().default('https://login.microsoftonline.com'),
@@ -403,24 +408,32 @@ const Env = z.object({
     (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
     z.string().trim().toLowerCase().max(450).optional(),
   ),
+  /** Default of a setting editable in the app (Ajustes de la instalación). */
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(60),
+  /** Default of a setting editable in the app (Ajustes de la instalación). */
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().positive().default(12),
   /**
    * How recent, in minutes, the person's last sign-in in the session must be for the sensitive
    * actions (`RequireRecentAuth`: the sign-in settings, API keys, webhooks, roles, exports with
    * personal data); older, the API answers 403 `REAUTH_REQUIRED` and the web app asks them to
    * sign in again.
+   * Default of a setting editable in the app (Ajustes de la instalación).
    */
   REAUTH_MAX_AGE_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
   /**
    * Days the app may open with no connection on a device since its person last signed in
    * there with the server reachable (offline interviewing, security audit M10). After that
    * the device asks for a sign-in again; what it keeps waits, encrypted, until then.
+   * Default of a setting editable in the app (Ajustes de la instalación).
    */
   OFFLINE_SIGNIN_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
-  /** Failed passwords or codes in a row that lock an account, from any address; 0: never. */
+  /**
+   * Failed passwords or codes in a row that lock an account, from any address; 0: never.
+   * Default of a setting editable in the app (Ajustes de la instalación).
+   */
   LOGIN_LOCK_AFTER: z.coerce.number().int().min(0).default(10),
+  /** Default of a setting editable in the app (Ajustes de la instalación). */
   LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
   /**
    * Requests per minute from one IP address (IPv6: its /64) to EACH route, counted per route: a
@@ -445,19 +458,30 @@ const Env = z.object({
   /**
    * New interviews one open link starts per UTC day, whoever asks: each start keeps an
    * invitation, so many addresses together stop there (on top of 20 a minute per address).
+   * Default (and ceiling) of a setting editable in the app (Ajustes de la instalación).
    */
   OPEN_LINK_DAILY_STARTS: z.coerce.number().int().positive().default(5000),
   /** Exports one signed-in session may request per minute (429 beyond it). */
   EXPORT_RATE_LIMIT: z.coerce.number().int().positive().default(5),
-  /** Sample import limits. */
+  /**
+   * Sample import limits.
+   * Default (and ceiling) of a setting editable in the app (Ajustes de la instalación).
+   */
   IMPORT_MAX_MB: z.coerce.number().positive().default(20),
+  /** Default (and ceiling) of a setting editable in the app (Ajustes de la instalación). */
   IMPORT_MAX_ROWS: z.coerce.number().int().positive().default(200_000),
   /** Geocoding of case addresses: off unless set; addresses are sent to the service. */
   GEOCODER: z.enum(['none', 'nominatim']).default('none'),
   GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
-  /** Contact e-mail sent to Nominatim, as its usage policy requires. */
+  /**
+   * Contact e-mail sent to Nominatim, as its usage policy requires.
+   * Default of a setting editable in the app (Ajustes de la instalación).
+   */
   GEOCODER_EMAIL: z.string().email().optional(),
-  /** Addresses geocoded per request at most. */
+  /**
+   * Addresses geocoded per request at most.
+   * Default (and ceiling) of a setting editable in the app (Ajustes de la instalación).
+   */
   GEOCODE_MAX: z.coerce.number().int().positive().default(5000),
   /** How e-mail leaves: logged, written as files (development, tests), or SMTP. */
   MAILER: z.enum(['console', 'file', 'smtp']).default('console'),
@@ -465,6 +489,7 @@ const Env = z.object({
   MAIL_OUTBOX_DIR: z.string().optional(),
   /** SMTP server, e.g. smtps://user:pass@smtp.example.org:465 (MAILER=smtp). */
   SMTP_URL: z.string().optional(),
+  /** Default of a setting editable in the app (Ajustes de la instalación). */
   MAIL_FROM: z.string().default('WanSurvey <encuestas@localhost>'),
   /** Shared secret the mail provider sends in `x-webhook-secret` with delivery events. */
   MAIL_WEBHOOK_SECRET: z.string().min(16).optional(),
@@ -476,7 +501,10 @@ const Env = z.object({
   /** Web notifications (Web Push): the VAPID key pair (`npm run vapid` makes one) and a contact. */
   VAPID_PUBLIC_KEY: z.string().min(80).max(100).optional(),
   VAPID_PRIVATE_KEY: z.string().min(40).max(60).optional(),
-  /** mailto: or https: address of whoever runs the service, shown to the push services. */
+  /**
+   * mailto: or https: address of whoever runs the service, shown to the push services.
+   * Default of a setting editable in the app (Ajustes de la instalación).
+   */
   VAPID_SUBJECT: z.string().max(200).optional(),
   /** How SMS leaves: logged, written as files (development), or Azure Communication Services. */
   SMS_PROVIDER: z.enum(['console', 'file', 'acs']).default('console'),
@@ -484,11 +512,20 @@ const Env = z.object({
   SMS_OUTBOX_DIR: z.string().optional(),
   /** Azure Communication Services: endpoint=https://….communication.azure.com/;accesskey=… */
   SMS_CONNECTION_STRING: z.string().optional(),
-  /** Sender number or short code the provider resource owns (SMS_PROVIDER=acs). */
+  /**
+   * Sender number or short code the provider resource owns (SMS_PROVIDER=acs).
+   * Default of a setting editable in the app (Ajustes de la instalación).
+   */
   SMS_FROM: z.string().optional(),
-  /** Price of one message segment, in the organisation's money, for the cost shown before sending. */
+  /**
+   * Price of one message segment, in the organisation's money, for the cost shown before sending.
+   * Default of a setting editable in the app (Ajustes de la instalación).
+   */
   SMS_PRICE_PER_SEGMENT: z.coerce.number().min(0).default(0),
-  /** A wave to more recipients than this asks for a second confirmation before it is sent. */
+  /**
+   * A wave to more recipients than this asks for a second confirmation before it is sent.
+   * Default of a setting editable in the app (Ajustes de la instalación).
+   */
   SMS_CONFIRM_ABOVE: z.coerce.number().int().min(0).default(500),
   /** Shared secret the SMS provider sends in `x-webhook-secret` with replies (STOP). */
   SMS_WEBHOOK_SECRET: z.string().min(16).optional(),
@@ -546,7 +583,10 @@ const Env = z.object({
         .map((e) => e.trim().toLowerCase())
         .filter(Boolean),
     ),
-  /** Days an export's file is kept before it is deleted (the request stays, as expired); 0 keeps them. */
+  /**
+   * Days an export's file is kept before it is deleted (the request stays, as expired); 0 keeps them.
+   * Default of a setting editable in the app (Ajustes de la instalación).
+   */
   EXPORT_RETENTION_DAYS: z.coerce.number().int().min(0).default(7),
   /**
    * The built web app (apps/web/dist), served by the API itself when set: where nothing else

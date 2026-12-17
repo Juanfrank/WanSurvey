@@ -142,7 +142,8 @@ export function OrganisationPage() {
 
 /**
  * Who answers for the personal data and where it is kept, as the privacy policy says it. Both
- * names come from the installation's settings (ORG_NAME, PRIVACY_CONTACT): read here, not edited.
+ * names are the installation's settings (Ajustes de la instalación, over ORG_NAME and
+ * PRIVACY_CONTACT): read here, changed there.
  */
 function DataProtection() {
   const { t } = useTranslation();
@@ -161,9 +162,15 @@ function DataProtection() {
         <dt className="font-medium text-slate-700">{t('admin.org.dp.contact')}</dt>
         <dd>{f?.privacyContact ?? t('admin.org.dp.notSet')}</dd>
       </dl>
-      <p className="text-sm">
+      <p className="flex flex-wrap gap-x-4 text-sm">
         <Link to="/privacy" className="touch-link font-medium text-indigo-ink-700 hover:underline">
           {t('admin.org.dp.policy')}
+        </Link>
+        <Link
+          to="/admin/installation"
+          className="touch-link font-medium text-indigo-ink-700 hover:underline"
+        >
+          {t('admin.installation')}
         </Link>
       </p>
     </Card>

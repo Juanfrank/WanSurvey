@@ -41,7 +41,8 @@ export class ImportsController {
   @RequirePermission('cases.import', PERM)
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
-    // Multer keeps uploads in memory by default; the file is parsed and staged right away.
+    // Multer keeps uploads in memory by default; the file is parsed and staged right away. The
+    // deployment's IMPORT_MAX_MB bounds the upload; a lower limit set in the app is checked after.
     FileInterceptor('file', {
       limits: uploadLimits(loadConfig().IMPORT_MAX_MB * 1024 * 1024),
     }),

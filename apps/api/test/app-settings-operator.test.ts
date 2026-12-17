@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AuthContext } from '../src/common/auth-context.js';
 import type { AppConfig } from '../src/config.js';
 import { AppSettingsController } from '../src/settings/app-settings.controller.js';
+import { InstallationSettings } from '../src/settings/installation-settings.service.js';
 
 /** Who changes the installation-wide refresh of the analysis model (app_settings). */
 describe('installation settings: who may change them', () => {
@@ -18,6 +19,7 @@ describe('installation settings: who may change them', () => {
       {} as never,
       { refresh: async () => true } as never,
       {} as never,
+      InstallationSettings.of({}),
     );
   const ctx = (email: string, role: 'admin' | 'project_manager' = 'admin') =>
     ({ email, memberships: [{ role, projectId: null }] }) as unknown as AuthContext;

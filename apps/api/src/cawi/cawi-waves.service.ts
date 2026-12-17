@@ -14,6 +14,7 @@ import type { CawiTx, LinkPage, NewInvitationRow } from './cawi-repo.js';
 import { isE164, segments, smsSends, smsText } from '../sms/sms.js';
 import { badFilter, notFound, orNotFound } from '../common/errors.js';
 import { CawiLinks } from './cawi-links.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 import { CawiTemplates } from './cawi-templates.service.js';
 import { emptyFields } from './templates.js';
 
@@ -49,6 +50,7 @@ export class CawiWaves {
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly links: CawiLinks,
     private readonly tpl: CawiTemplates,
+    private readonly installation: InstallationSettings,
   ) {}
 
   async createWave(t: CawiTx, ctx: AuthContext, projectId: string, body: z.infer<typeof WaveBody>) {
@@ -322,15 +324,16 @@ export class CawiWaves {
     const seg = segments(sample).count;
     const reminders = w.reminderDays.length;
     const messages = plan.rows.length * (1 + reminders);
+    const i = this.installation.get();
     return {
       recipients: plan.rows.length,
       skipped: plan.skipped,
       reminders,
       segmentsPerMessage: seg,
       estimatedSegments: messages * seg,
-      estimatedCost: Math.round(messages * seg * this.config.SMS_PRICE_PER_SEGMENT * 100) / 100,
-      confirmAbove: this.config.SMS_CONFIRM_ABOVE,
-      needsConfirmation: plan.rows.length > this.config.SMS_CONFIRM_ABOVE,
+      estimatedCost: Math.round(messages * seg * i.smsPricePerSegment * 100) / 100,
+      confirmAbove: i.smsConfirmAbove,
+      needsConfirmation: plan.rows.length > i.smsConfirmAbove,
     };
   }
 
@@ -362,12 +365,13 @@ export class CawiWaves {
     const plan = await this.smsPlan(t, projectId, w, compiled);
     if (!plan.rows.length) throw this.noRecipients('sms', plan.skipped);
     // A large wave costs real money: it is sent only on a second, explicit confirmation.
-    if (plan.rows.length > this.config.SMS_CONFIRM_ABOVE && !confirm)
+    const confirmAbove = this.installation.get().smsConfirmAbove;
+    if (plan.rows.length > confirmAbove && !confirm)
       throw new ConflictException({
         code: 'CONFIRM_REQUIRED',
         message: `This wave writes to ${plan.rows.length} numbers; confirm to send it`,
         recipients: plan.rows.length,
-        confirmAbove: this.config.SMS_CONFIRM_ABOVE,
+        confirmAbove,
       });
     const rows: NewInvitationRow[] = plan.rows.map(({ c, phone }) => {
       const { tokenHash, tokenEnc } = this.links.newToken(t);

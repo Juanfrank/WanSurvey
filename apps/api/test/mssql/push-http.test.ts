@@ -22,6 +22,7 @@ import {
   type Session,
   type TestUser,
 } from './harness.js';
+import { InstallationSettings } from '../../src/settings/installation-settings.service.js';
 
 interface Hit {
   path: string;
@@ -374,8 +375,18 @@ describe.skipIf(!configured)('SQL Server: web notifications', () => {
     let open!: () => void;
     gate = new Promise<void>((ok) => (open = ok));
     // Two processes: their own services (and `running` guards), one database.
-    const a = new PushService(t.app.get(Engine), t.app.get(JobsService), t.app.get(CONFIG));
-    const b = new PushService(t.app.get(Engine), t.app.get(JobsService), t.app.get(CONFIG));
+    const a = new PushService(
+      t.app.get(Engine),
+      t.app.get(JobsService),
+      t.app.get(CONFIG),
+      t.app.get(InstallationSettings),
+    );
+    const b = new PushService(
+      t.app.get(Engine),
+      t.app.get(JobsService),
+      t.app.get(CONFIG),
+      t.app.get(InstallationSettings),
+    );
     const slow = a.deliverDue();
     await until(() => hitsOf(s.path).length === 1);
     // The same process does not start a second run; another process finds both claimed.

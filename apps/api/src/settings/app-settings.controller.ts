@@ -1,13 +1,35 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  Inject,
+  Post,
+} from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
+import {
+  INSTALLATION_KEYS,
+  INSTALLATION_SETTINGS,
+  InstallationSettingsPatch,
+  type InstallationKey,
+} from '@wansurvey/schema';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
-import { Auth, can, RequirePermission, type AuthContext } from '../common/auth-context.js';
+import {
+  Auth,
+  can,
+  RequirePermission,
+  RequireRecentAuth,
+  type AuthContext,
+} from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
 import { ORG_REPO, type OrgRepo } from '../projects/org-repo.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { BI_MAX_MINUTES, BI_MINUTES_KEY, BI_MIN_MINUTES, BiService } from '../stats/bi.service.js';
 import { AppSettingsService } from './app-settings.service.js';
+import { InstallationSettings } from './installation-settings.service.js';
 
 /** `null`: the deployment's schedule applies again; `0`: never; otherwise minutes between refreshes. */
 const BiBody = z
@@ -37,6 +59,7 @@ export class AppSettingsController {
     private readonly settings: AppSettingsService,
     private readonly bi: BiService,
     private readonly audit: AuditService,
+    private readonly installation: InstallationSettings,
   ) {}
 
   /** Whether this person may change the installation's settings (see the class). */
@@ -102,5 +125,87 @@ export class AppSettingsController {
   async refresh(@Auth() ctx: AuthContext) {
     this.ensureMayChange(ctx);
     return { ran: await this.bi.refresh(false) };
+  }
+
+  /**
+   * The settings of the installation edited in the app over the environment's values
+   * (`InstallationSettings`): for each, the value saved (`null`: none), the environment's
+   * (`default`, and its variable), the one in force, and its bounds (`max` of a limit is the
+   * environment's value).
+   */
+  @Get('installation')
+  @RequirePermission('tenant.read')
+  installationSettings(@Auth() ctx: AuthContext) {
+    const stored = this.installation.stored();
+    const defaults = this.installation.defaults();
+    const effective = this.installation.get();
+    return {
+      canChange: this.mayChange(ctx),
+      settings: Object.fromEntries(
+        INSTALLATION_KEYS.map((k) => [
+          k,
+          {
+            value: stored[k] ?? null,
+            default: defaults[k],
+            effective: effective[k],
+            env: INSTALLATION_SETTINGS[k].env,
+            ...this.installation.bounds(k),
+          },
+        ]),
+      ) as Record<
+        InstallationKey,
+        {
+          value: unknown;
+          default: unknown;
+          effective: unknown;
+          env: string;
+          min: number | null;
+          max: number | null;
+        }
+      >,
+    };
+  }
+
+  /** Changes the keys given; `null` (or empty text) clears one, so the environment's applies. */
+  @Post('installation')
+  @HttpCode(200)
+  @RequirePermission('tenant.manage')
+  @RequireRecentAuth()
+  @ApiBody({
+    schema: z.toJSONSchema(InstallationSettingsPatch, {
+      io: 'input',
+      unrepresentable: 'any',
+    }) as object,
+  })
+  async setInstallation(
+    @Auth() ctx: AuthContext,
+    @Body(new ZodPipe(InstallationSettingsPatch)) body: InstallationSettingsPatch,
+  ) {
+    this.ensureMayChange(ctx);
+    const above = this.installation.aboveCeiling(body);
+    if (above.length)
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Validation failed',
+        issues: above.map((a) => ({
+          path: a.key,
+          message: `At most ${a.max} (${INSTALLATION_SETTINGS[a.key].env} of the deployment)`,
+        })),
+      });
+    const changes = await this.installation.save(body, ctx.userId);
+    const keys = Object.keys(changes);
+    if (keys.length)
+      await this.repo.inTenant(ctx.tenantId, (t) =>
+        this.audit.audited(t, ctx, {
+          action: 'app.installation_settings_changed',
+          targetType: 'app_setting',
+          targetId: 'installation',
+          details: {
+            before: Object.fromEntries(Object.entries(changes).map(([k, c]) => [k, c.from])),
+            after: Object.fromEntries(Object.entries(changes).map(([k, c]) => [k, c.to])),
+          },
+        }),
+      );
+    return this.installationSettings(ctx);
   }
 }

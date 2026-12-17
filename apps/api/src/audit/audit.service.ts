@@ -31,6 +31,7 @@ export type AuditAction =
   | 'user.forced_logout'
   | 'tenant.updated'
   | 'app.bi_frequency_changed'
+  | 'app.installation_settings_changed'
   | 'registry.no_contact_added'
   | 'registry.no_contact_lifted'
   | 'registry.history_loaded'

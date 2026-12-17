@@ -36,6 +36,7 @@ import type { ClientInfo } from './auth.service.js';
 import { SsoConfigs } from './sso-config.js';
 import { safeReturnTo, SsoError, SsoService } from './sso.service.js';
 import { UUID_RE } from '../common/uuid.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 export const SSO_STATE_COOKIE = 'ws_sso';
 // Set by /api/v1/auth/sso/start, read by the callback (/api/auth/entra/callback): their common root.
@@ -95,6 +96,7 @@ abstract class SsoCallbackBase {
   constructor(
     protected readonly sso: SsoService,
     @Inject(CONFIG) protected readonly config: AppConfig,
+    private readonly installation: InstallationSettings,
   ) {}
 
   protected failRedirect(res: Response, code: string) {
@@ -137,7 +139,13 @@ abstract class SsoCallbackBase {
         this.sso.signedInUser(sessionCookie(req, this.config)),
       );
       res.clearCookie(SSO_STATE_COOKIE, { path: SSO_COOKIE_PATH });
-      setSessionCookies(res, this.config, result.cookie, result.csrfToken);
+      setSessionCookies(
+        res,
+        this.config,
+        result.cookie,
+        result.csrfToken,
+        this.installation.get().sessionAbsoluteHours,
+      );
       res.redirect(302, `${this.config.PUBLIC_URL}${result.returnTo}`);
     } catch (e) {
       if (!(e instanceof SsoError)) throw e;

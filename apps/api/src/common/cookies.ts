@@ -31,16 +31,23 @@ export const requestCookie = (req: Request, name: string): unknown =>
   (req.cookies as Record<string, unknown> | undefined)?.[name];
 
 /**
- * Sets the cookies of a new session. The session counts as accepted from now on (its requests
- * count against itself, not its address: `rememberCredential`).
+ * Sets the cookies of a new session, kept by the browser `maxAgeHours` (the session's absolute
+ * lifetime, `sessionAbsoluteHours` of the installation's settings). The session counts as
+ * accepted from now on (its requests count against itself, not its address: `rememberCredential`).
  */
-export function setSessionCookies(res: Response, config: AppConfig, sid: string, csrf: string) {
+export function setSessionCookies(
+  res: Response,
+  config: Pick<AppConfig, 'NODE_ENV'>,
+  sid: string,
+  csrf: string,
+  maxAgeHours: number,
+) {
   rememberCredential(sid);
   const base: CookieOptions = {
     sameSite: 'lax',
     secure: config.NODE_ENV === 'production',
     path: '/',
-    maxAge: config.SESSION_ABSOLUTE_HOURS * 3600_000,
+    maxAge: maxAgeHours * 3600_000,
   };
   res.cookie(cookieName(config, SESSION_COOKIE), sid, { ...base, httpOnly: true });
   // Readable by the web app, which echoes it in the X-CSRF-Token header.

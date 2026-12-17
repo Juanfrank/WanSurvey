@@ -46,6 +46,21 @@ A load balancer of your own in front of nginx or the API: keep its idle timeout 
 
 API and worker read the same environment (validated at start; see `apps/api/.env.example`):
 
+**Settings editable in the app.** Twenty of these variables are only defaults: `ORG_NAME`,
+`PRIVACY_CONTACT`, `APP_HOLDER`, `MAIL_FROM`, `SMS_FROM`, `SMS_PRICE_PER_SEGMENT`, `SMS_CONFIRM_ABOVE`,
+`EXPORT_RETENTION_DAYS`, `SESSION_IDLE_MINUTES`, `SESSION_ABSOLUTE_HOURS`, `REAUTH_MAX_AGE_MINUTES`,
+`LOGIN_LOCK_AFTER`, `LOGIN_LOCK_MINUTES`, `OFFLINE_SIGNIN_DAYS`, `GEOCODER_EMAIL`, `VAPID_SUBJECT`,
+and the limits `OPEN_LINK_DAILY_STARTS`, `IMPORT_MAX_ROWS`, `IMPORT_MAX_MB` and `GEOCODE_MAX`, whose
+variable is also the most the app may set. _Administración › Ajustes de la instalación_ changes them
+(with one organisation its administrators; with several, only `INSTALLATION_OPERATORS`); a saved
+value wins over the variable, reaches the API and the worker within a minute without a restart, and is
+audited (`app.installation_settings_changed`). It is kept in `app_settings` (key `installation`);
+clearing a value there, or deleting that row, brings the variable back. The ranges the app accepts
+are narrower than some variables allow (sessions idle 5–720 minutes, at most 168 hours, recent
+sign-in 1–60 minutes, lock after 3–20 attempts, offline 1–30 days, export files 1–3650 days); the
+variables keep their own ranges (`LOGIN_LOCK_AFTER=0` and `EXPORT_RETENTION_DAYS=0` still mean never).
+Uploads stop at the deployment's `IMPORT_MAX_MB`; a lower value set in the app is checked after.
+
 | Variable                                                                      | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | --------------------------------------------------------------------          | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -159,7 +174,8 @@ row-level security) and the **reader** (only `SELECT` on the `bi_` tables and vi
 `/about` and `/privacy` are public pages (no sign-in), linked from the sign-in page, the account
 menu and the foot of every web survey. They say what the application does with data, and they
 name the organisation that answers for it from two settings: `ORG_NAME` (the controller) and
-`PRIVACY_CONTACT` (an e-mail address or a postal address where people write about their data). The About page also names the
+`PRIVACY_CONTACT` (an e-mail address or a postal address where people write about their data),
+both also editable in _Ajustes de la instalación_. The About page also names the
 author (fixed in the project) and the holder of the rights over the application when `APP_HOLDER` is set (they are not the
 organisation that runs the installation).
 Without them the pages say the organisation that runs the installation answers, and to write to

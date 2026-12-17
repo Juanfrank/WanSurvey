@@ -14,13 +14,12 @@ function recorder() {
   return { res, set, cleared };
 }
 
-const config = (NODE_ENV: AppConfig['NODE_ENV']) =>
-  ({ NODE_ENV, SESSION_ABSOLUTE_HOURS: 12 }) as AppConfig;
+const config = (NODE_ENV: AppConfig['NODE_ENV']) => ({ NODE_ENV }) as AppConfig;
 
 describe('the session cookies', () => {
   it('carry the __Host- prefix in production: Secure, Path=/, no Domain', () => {
     const { res, set } = recorder();
-    setSessionCookies(res, config('production'), 't.sid-a', 'csrf-a');
+    setSessionCookies(res, config('production'), 't.sid-a', 'csrf-a', 12);
     expect(set.map((c) => c.name)).toEqual(['__Host-ws_sid', '__Host-ws_csrf']);
     for (const c of set) {
       expect(c.opts).toMatchObject({ secure: true, path: '/' });
@@ -30,7 +29,7 @@ describe('the session cookies', () => {
 
   it('keep their bare names over plain HTTP (development, tests)', () => {
     const { res, set } = recorder();
-    setSessionCookies(res, config('development'), 't.sid-b', 'csrf-b');
+    setSessionCookies(res, config('development'), 't.sid-b', 'csrf-b', 12);
     expect(set.map((c) => c.name)).toEqual(['ws_sid', 'ws_csrf']);
   });
 

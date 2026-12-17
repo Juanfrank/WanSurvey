@@ -112,7 +112,8 @@ export class AcsSms implements SmsProvider {
   private readonly key: Buffer;
   constructor(
     connectionString: string,
-    private readonly from: string,
+    /** The sender, or how to read it at each message (it may be changed in the app). */
+    private readonly from: string | (() => string),
     private readonly fetcher: Fetch = (url, init) => fetch(url, init),
     private readonly now: () => Date = () => new Date(),
   ) {
@@ -131,7 +132,7 @@ export class AcsSms implements SmsProvider {
   async send(m: SmsMessage): Promise<void> {
     const path = '/sms?api-version=2021-03-07';
     const body = JSON.stringify({
-      from: this.from,
+      from: typeof this.from === 'function' ? this.from() : this.from,
       message: m.text,
       smsRecipients: [{ to: m.to }],
       smsSendOptions: { enableDeliveryReport: false },

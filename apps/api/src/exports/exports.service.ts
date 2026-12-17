@@ -40,6 +40,7 @@ import { sqlExport } from './sql-export.js';
 import { isTransient } from '../db/common.js';
 import { trimUnderscores } from '../common/text.js';
 import { notFound, tooManyRequests } from '../common/errors.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 export const EXPORT_FORMATS = ['csv', 'xlsx', 'sav', 'dta', 'codebook', 'sql'] as const;
 
@@ -233,6 +234,7 @@ export class ExportsService implements OnModuleInit {
     @Inject(BUS) private readonly bus: Bus,
     @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(EXPORT_STORAGE) private readonly storage: ExportStorage,
+    private readonly installation: InstallationSettings,
   ) {}
 
   onModuleInit() {
@@ -240,8 +242,9 @@ export class ExportsService implements OnModuleInit {
       this.build(d.tenantId as string, d.exportId as string),
     );
     this.jobs.register('exports.retention', () => this.expireOld());
-    if (this.config.EXPORT_RETENTION_DAYS)
-      this.jobs.schedule('exports.retention', { cron: '10 3 * * *' });
+    // Always scheduled: the days may be set in the app later (Ajustes de la instalación); with
+    // none (EXPORT_RETENTION_DAYS=0 and nothing set) the run deletes nothing.
+    this.jobs.schedule('exports.retention', { cron: '10 3 * * *' });
   }
 
   /**
@@ -249,7 +252,7 @@ export class ExportsService implements OnModuleInit {
    * expired): they hold personal data and fill the database and its backups. Returns how many.
    */
   async expireOld(now = new Date()): Promise<number> {
-    const days = this.config.EXPORT_RETENTION_DAYS;
+    const days = this.installation.get().exportRetentionDays;
     if (!days) return 0;
     const before = new Date(now.getTime() - days * 86_400_000);
     let n = 0;
@@ -286,7 +289,7 @@ export class ExportsService implements OnModuleInit {
       });
     // A file of personal data leaves the application: the person signed in lately (as for the
     // other sensitive actions, `RequireRecentAuth`).
-    if (personal) requireRecentAuth(ctx, this.config.REAUTH_MAX_AGE_MINUTES);
+    if (personal) requireRecentAuth(ctx, this.installation.get().reauthMaxAgeMinutes);
     const qid = body.questionnaireId ?? (await this.datasets.questionnaires(t, projectId))[0]?.id;
     if (!qid) throw notFound('Nothing published yet', 'NO_DATA');
     const pending = await t.pendingExports(projectId, ctx.userId);
@@ -324,7 +327,7 @@ export class ExportsService implements OnModuleInit {
   async list(t: ExportsTx, projectId: string) {
     const rows = await t.listExports(projectId);
     const downloads = await t.exportDownloads(rows.map((r) => r.id));
-    const days = this.config.EXPORT_RETENTION_DAYS;
+    const days = this.installation.get().exportRetentionDays;
     return rows.map((r) => ({
       ...r,
       personal: isPersonal(r.options),

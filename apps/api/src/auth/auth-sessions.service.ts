@@ -14,6 +14,7 @@ import { CONFIG, type AppConfig } from '../config.js';
 import { AUTH_REPO, type AuthRepo } from './auth-repo.js';
 import { verifyPassword } from './auth-credentials.js';
 import { AuthLockout } from './auth-lockout.service.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 /**
  * The person's own sessions (OWASP ASVS 5.0, 7.5.2): the list of where they are signed in, in the
@@ -28,12 +29,13 @@ export class AuthSessions {
     private readonly audit: AuditService,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly lockout: AuthLockout,
+    private readonly installation: InstallationSettings,
   ) {}
 
   /** The live sessions, newest use first; never the token or its hash. */
   async list(ctx: AuthContext) {
     const rows = await this.repo.inTenant(ctx.tenantId, (t) =>
-      t.ownSessions(ctx.userId, new Date(), this.config.SESSION_IDLE_MINUTES * 60_000),
+      t.ownSessions(ctx.userId, new Date(), this.installation.get().sessionIdleMinutes * 60_000),
     );
     return rows.map((r) => ({
       id: r.id,

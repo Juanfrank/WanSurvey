@@ -14,6 +14,7 @@ import { AuthService, type ClientInfo } from './auth.service.js';
 import { isUniqueViolation, isUuid } from '../db/common.js';
 import { Tenancy } from '../tenants/tenancy.js';
 import { external } from '../common/log.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 const STATE_TTL_MS = 10 * 60_000;
 
@@ -131,6 +132,7 @@ export class SsoService {
     @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(MAILER) private readonly mailer: Mailer,
     private readonly tenancy: Tenancy,
+    private readonly installation: InstallationSettings,
   ) {}
 
   get redirectUri(): string {
@@ -259,7 +261,7 @@ export class SsoService {
       t.passwordSessionUser(
         sha256Hex(parsed.token),
         new Date(),
-        this.config.SESSION_IDLE_MINUTES * 60_000,
+        this.installation.get().sessionIdleMinutes * 60_000,
       ),
     );
   }
@@ -326,7 +328,7 @@ export class SsoService {
       st.tenantId,
       sha256Hex(cookie.token),
       new Date(),
-      this.config.SESSION_IDLE_MINUTES * 60_000,
+      this.installation.get().sessionIdleMinutes * 60_000,
       60_000,
     );
     if (!session || session.id !== reauth.sessionId || session.userId !== reauth.userId)

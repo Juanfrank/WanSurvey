@@ -35,7 +35,10 @@ export const auditLogEs: typeof auditLogEn = {
       updated: 'Cambió la organización',
       roles_updated: 'Cambió los permisos de los roles',
     },
-    app: { bi_frequency_changed: 'Cambió la frecuencia de actualización de BI' },
+    app: {
+      bi_frequency_changed: 'Cambió la frecuencia de actualización de BI',
+      installation_settings_changed: 'Cambió los ajustes de la instalación',
+    },
     registry: {
       no_contact_added: 'Añadió a la lista de no contactar',
       no_contact_lifted: 'Quitó de la lista de no contactar',

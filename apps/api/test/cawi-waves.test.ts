@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../src/common/auth-context.js';
 import type { CawiTx } from '../src/cawi/cawi-repo.js';
 import { CawiWaves } from '../src/cawi/cawi-waves.service.js';
+import { InstallationSettings } from '../src/settings/installation-settings.service.js';
 
 type Channel = 'email' | 'sms' | 'links';
 
@@ -69,6 +70,7 @@ function setup(
     config as never,
     links as never,
     {} as never,
+    InstallationSettings.of(config as never),
   );
   const ctx = { userId: 'u1' } as AuthContext;
   return { svc, t, ctx, status, inserted };

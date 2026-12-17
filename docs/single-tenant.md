@@ -115,7 +115,7 @@ is Main.
 ## What stays
 
 What belongs to **the organisation** stays as it is: its name, logo and theme, default language and
-time zone, data protection (`ORG_NAME`, `PRIVACY_CONTACT`), roles and their permissions, two-step
+time zone, data protection (`ORG_NAME`, `PRIVACY_CONTACT`, changed in _Ajustes de la instalación_), roles and their permissions, two-step
 verification policy, teams, the registry, API keys, webhooks and the activity log.
 
 Also kept, on purpose:

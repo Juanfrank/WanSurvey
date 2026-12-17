@@ -16,6 +16,8 @@ application publishes them with the same structure. The reference specification 
 
 ## Settings (all optional, the same names in every application)
 
+The first three are defaults: _Administración › Ajustes de la instalación_ may replace them without a restart (docs/operations.md, "Settings editable in the app").
+
 The author is not a setting: it is fixed in the project (`AUTHOR` in `apps/api/src/version.ts`: Juan Francisco Medina).
 
 | Variable          | Feeds                                        | If missing                                    |

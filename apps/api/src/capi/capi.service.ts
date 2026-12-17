@@ -24,12 +24,12 @@ import { fieldedIn, InterviewsService } from '../interviews/interviews.service.j
 import { DeviceId, type SyncItem } from '../interviews/schemas.js';
 import { closedCode } from '../questionnaires/state.js';
 import { RegistryService } from '../registry/registry.service.js';
-import { CONFIG, type AppConfig } from '../config.js';
 import { refuseRevokedDevice } from './revoked.js';
 import { notFound, orNotFound } from '../common/errors.js';
 import { CATI_REPO, type CatiRepo, type CatiTx } from '../cati/cati-repo.js';
 import { dispositionHistory } from '../cases/final-disposition.js';
 import { decideVisit } from './visits.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 /** Days a device's last synchronisation keeps its person on the supervisors' list. */
 const DEVICE_SYNC_DAYS = 14;
@@ -99,8 +99,8 @@ export class CapiService implements OnModuleInit {
     private readonly runtime: InterviewsService,
     private readonly audit: AuditService,
     private readonly registry: RegistryService,
-    @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(CATI_REPO) private readonly attempts: CatiRepo,
+    private readonly installation: InstallationSettings,
   ) {}
 
   onModuleInit() {
@@ -575,7 +575,7 @@ export class CapiService implements OnModuleInit {
   async deviceStatus(t: InterviewsTx, deviceId: string) {
     return {
       revoked: !!(await t.deviceRevokedAt(deviceId)),
-      offlineDays: this.config.OFFLINE_SIGNIN_DAYS,
+      offlineDays: this.installation.get().offlineSigninDays,
     };
   }
 

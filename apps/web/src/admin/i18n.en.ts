@@ -14,6 +14,7 @@ export const adminEn = {
   privacy: 'Privacy requests',
   roles: 'Roles and permissions',
   /** The badge of a page that may be seen but not changed; its (i) says who changes it. */
+  installation: 'Installation settings',
   readOnly: 'Read only',
   groups: {
     people: 'People and access',
@@ -351,6 +352,90 @@ export const adminEn = {
       generic: 'The team could not be saved. Try again.',
     },
   },
+  installationPage: {
+    intro:
+      'Values of the whole installation. Each starts as the deployment set it; a value saved here replaces it within a minute.',
+    readOnly: 'Only the people who run the installation change these settings.',
+    defaultIs: 'Default: {{value}} ({{env}})',
+    notSetDefault: 'not set',
+    range: 'From {{min}} to {{max}}.',
+    rangeFrom: '{{min}} or more.',
+    reset: 'Reset',
+    invalidNumber: 'Enter a number from {{min}} to {{max}}.',
+    invalidText: 'Check this value.',
+    unsaved_one: '{{count}} unsaved change',
+    unsaved_other: '{{count}} unsaved changes',
+    saved: 'Settings saved. Other servers apply them within a minute.',
+    groups: {
+      organisation: 'Organisation and privacy',
+      messaging: 'E-mail and SMS',
+      data: 'Data',
+      sessions: 'Sessions and security',
+      limits: 'Limits',
+      contacts: 'Technical contacts',
+    },
+    fields: {
+      orgName: {
+        label: 'Organisation that runs the installation',
+        hint: 'Shown on the About and Privacy pages.',
+      },
+      privacyContact: { label: 'Privacy contact', hint: 'An e-mail or a web address.' },
+      appHolder: { label: 'Holder of the application', hint: 'Shown on the About page.' },
+      mailFrom: {
+        label: 'Sender of e-mails',
+        hint: 'An address the SMTP server accepts as sender, e.g. Surveys <surveys@example.org>.',
+      },
+      smsFrom: { label: 'Sender of SMS', hint: 'A number or short code the SMS provider owns.' },
+      smsPricePerSegment: {
+        label: 'Price of one SMS segment',
+        hint: 'For the cost shown before sending.',
+      },
+      smsConfirmAbove: {
+        label: 'Confirm SMS waves above (recipients)',
+        hint: 'Larger waves ask a second confirmation.',
+      },
+      exportRetentionDays: {
+        label: 'Days an export file is kept',
+        hint: 'Then the file is deleted.',
+      },
+      sessionIdleMinutes: {
+        label: 'Session idle time (minutes)',
+        hint: 'Unused this long, a session ends.',
+      },
+      sessionAbsoluteHours: {
+        label: 'Session length (hours)',
+        hint: 'A session ends after this, in use or not.',
+      },
+      reauthMaxAgeMinutes: {
+        label: 'Recent sign-in for sensitive actions (minutes)',
+        hint: 'Older, the person signs in again.',
+      },
+      loginLockAfter: { label: 'Failed attempts that lock an account', hint: 'Counted in a row.' },
+      loginLockMinutes: {
+        label: 'Lock length (minutes)',
+        hint: 'How long a locked account waits.',
+      },
+      offlineSigninDays: {
+        label: 'Days a device opens offline',
+        hint: 'Then it asks for a sign-in with connection.',
+      },
+      openLinkDailyStarts: {
+        label: 'Interviews an open link starts per day',
+        hint: 'Per link, per UTC day.',
+      },
+      importMaxRows: { label: 'Rows of a sample file', hint: 'At most per import.' },
+      importMaxMb: { label: 'Size of a sample file (MB)', hint: 'At most per import.' },
+      geocodeMax: { label: 'Addresses geocoded per request', hint: 'At most per run.' },
+      geocoderEmail: {
+        label: 'Contact sent to the geocoder',
+        hint: 'Nominatim asks for an e-mail.',
+      },
+      vapidSubject: {
+        label: 'Contact for web notifications',
+        hint: 'mailto: or https: of whoever runs the service.',
+      },
+    },
+  },
   org: {
     intro: 'The name of the organisation, the defaults of new projects and how people sign in.',
     dp: {
@@ -360,7 +445,7 @@ export const adminEn = {
       notSet: 'Not set: the policy says “your organisation’s administrator”',
       where:
         'Data is kept in this installation’s SQL Server database, in the region chosen at install; personal sample data is encrypted.',
-      how: 'Both are set in the deployment (ORG_NAME and PRIVACY_CONTACT) and shown in the',
+      how: 'Both are changed in Installation settings and shown in the',
       policy: 'privacy policy',
     },
     general: 'General',

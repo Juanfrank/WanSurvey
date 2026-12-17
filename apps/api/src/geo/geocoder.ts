@@ -66,7 +66,8 @@ export class NominatimGeocoder implements Geocoder {
 
   constructor(
     private readonly baseUrl: string,
-    private readonly email: string,
+    /** The contact Nominatim asks for, or how to read it at each request (changed in the app). */
+    private readonly contact: string | (() => string),
     private readonly minIntervalMs = 1000,
     private readonly fetchImpl: typeof fetch = fetch,
     private readonly limits: { cacheMax?: number; queueMax?: number; timeoutMs?: number } = {},
@@ -123,10 +124,11 @@ export class NominatimGeocoder implements Geocoder {
       url.searchParams.set('format', 'jsonv2');
       url.searchParams.set('limit', '1');
       url.searchParams.set('addressdetails', '0');
-      url.searchParams.set('email', this.email);
+      const email = typeof this.contact === 'function' ? this.contact() : this.contact;
+      url.searchParams.set('email', email);
       const done = external('geocoder', 'search');
       const res = await this.fetchImpl(url, {
-        headers: { 'User-Agent': `WanSurvey/0.1 (${this.email})`, Accept: 'application/json' },
+        headers: { 'User-Agent': `WanSurvey/0.1 (${email})`, Accept: 'application/json' },
         signal: AbortSignal.timeout(this.limits.timeoutMs ?? GEOCODER_TIMEOUT_MS),
       }).catch((e: unknown) => {
         done('error', e);

@@ -10,13 +10,13 @@ import { ThrottlerStorage } from '@nestjs/throttler';
 import { must } from '@wansurvey/schema';
 import { z } from 'zod';
 import { randomToken } from '../common/crypto.js';
-import { CONFIG, type AppConfig } from '../config.js';
 import { InterviewsService } from '../interviews/interviews.service.js';
 import { CAWI_REPO, type CawiRepo, type CawiTx } from './cawi-repo.js';
 import { limitOrThrow, notFound } from '../common/errors.js';
 import { CawiLinks, surveyNotOpen } from './cawi-links.js';
 import { CawiTargets } from './cawi-targets.service.js';
 import { CawiRespondents } from './cawi-respondents.service.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 export const OpenLinkBody = z.strictObject({
   active: z.boolean(),
@@ -37,12 +37,12 @@ export const PrefilledLinkBody = z.strictObject({
 export class CawiOpenLinks {
   constructor(
     private readonly runtime: InterviewsService,
-    @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(CAWI_REPO) private readonly repo: CawiRepo,
     @Inject(ThrottlerStorage) private readonly throttle: ThrottlerStorage,
     private readonly links: CawiLinks,
     private readonly targets: CawiTargets,
     private readonly respondents: CawiRespondents,
+    private readonly installation: InstallationSettings,
   ) {}
 
   async openLink(t: CawiTx, projectId: string) {
@@ -134,7 +134,7 @@ export class CawiOpenLinks {
    * process's memory, which a restart empties). Beyond it: 429 `OPEN_LINK_LIMIT`.
    */
   private async openLinkToday(linkId: string) {
-    const limit = this.config.OPEN_LINK_DAILY_STARTS;
+    const limit = this.installation.get().openLinkDailyStarts;
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
     const untilMidnight =

@@ -37,6 +37,7 @@ export const AUDIT_ACTIONS = [
   'tenant.updated',
   'tenant.roles_updated',
   'app.bi_frequency_changed',
+  'app.installation_settings_changed',
   'registry.no_contact_added',
   'registry.no_contact_lifted',
   'registry.history_loaded',

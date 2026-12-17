@@ -13,6 +13,7 @@ export const adminEs: typeof adminEn = {
   peopleRegistry: 'Registro de personas',
   privacy: 'Solicitudes de privacidad',
   roles: 'Roles y permisos',
+  installation: 'Ajustes de la instalación',
   readOnly: 'Solo lectura',
   groups: {
     people: 'Personas y acceso',
@@ -353,6 +354,105 @@ export const adminEs: typeof adminEn = {
       generic: 'No se pudo guardar el equipo. Inténtelo de nuevo.',
     },
   },
+  installationPage: {
+    intro:
+      'Valores de toda la instalación. Cada uno parte del que fijó el despliegue; uno guardado aquí lo reemplaza en un minuto.',
+    readOnly: 'Solo quienes administran la instalación cambian estos ajustes.',
+    defaultIs: 'Por defecto: {{value}} ({{env}})',
+    notSetDefault: 'sin definir',
+    range: 'De {{min}} a {{max}}.',
+    rangeFrom: '{{min}} o más.',
+    reset: 'Restablecer',
+    invalidNumber: 'Escriba un número de {{min}} a {{max}}.',
+    invalidText: 'Revise este valor.',
+    unsaved_one: '{{count}} cambio sin guardar',
+    unsaved_other: '{{count}} cambios sin guardar',
+    saved: 'Ajustes guardados. Los demás servidores los aplican en un minuto.',
+    groups: {
+      organisation: 'Organización y privacidad',
+      messaging: 'Correo y SMS',
+      data: 'Datos',
+      sessions: 'Sesiones y seguridad',
+      limits: 'Límites',
+      contacts: 'Contactos técnicos',
+    },
+    fields: {
+      orgName: {
+        label: 'Organización que opera la instalación',
+        hint: 'Se muestra en Acerca de y en Privacidad.',
+      },
+      privacyContact: { label: 'Contacto de privacidad', hint: 'Un correo o una dirección web.' },
+      appHolder: { label: 'Titular de la aplicación', hint: 'Se muestra en Acerca de.' },
+      mailFrom: {
+        label: 'Remitente de los correos',
+        hint: 'Una dirección que el servidor SMTP acepte como remitente, p. ej. Encuestas <encuestas@example.org>.',
+      },
+      smsFrom: {
+        label: 'Remitente de los SMS',
+        hint: 'Un número o código corto del proveedor de SMS.',
+      },
+      smsPricePerSegment: {
+        label: 'Precio de un segmento de SMS',
+        hint: 'Para el costo que se muestra antes de enviar.',
+      },
+      smsConfirmAbove: {
+        label: 'Confirmar olas de SMS de más de (destinatarios)',
+        hint: 'Las olas mayores piden una segunda confirmación.',
+      },
+      exportRetentionDays: {
+        label: 'Días que se guarda un archivo exportado',
+        hint: 'Después se borra el archivo.',
+      },
+      sessionIdleMinutes: {
+        label: 'Inactividad de la sesión (minutos)',
+        hint: 'Sin uso ese tiempo, la sesión termina.',
+      },
+      sessionAbsoluteHours: {
+        label: 'Duración de la sesión (horas)',
+        hint: 'La sesión termina pasado ese tiempo, se use o no.',
+      },
+      reauthMaxAgeMinutes: {
+        label: 'Ingreso reciente para acciones delicadas (minutos)',
+        hint: 'Si es anterior, la persona vuelve a ingresar.',
+      },
+      loginLockAfter: {
+        label: 'Intentos fallidos que bloquean una cuenta',
+        hint: 'Contados seguidos.',
+      },
+      loginLockMinutes: {
+        label: 'Duración del bloqueo (minutos)',
+        hint: 'Lo que espera una cuenta bloqueada.',
+      },
+      offlineSigninDays: {
+        label: 'Días que un dispositivo abre sin conexión',
+        hint: 'Después pide ingresar con conexión.',
+      },
+      openLinkDailyStarts: {
+        label: 'Entrevistas por día de un enlace abierto',
+        hint: 'Por enlace y día UTC.',
+      },
+      importMaxRows: {
+        label: 'Filas de un archivo de muestra',
+        hint: 'Como máximo por importación.',
+      },
+      importMaxMb: {
+        label: 'Tamaño de un archivo de muestra (MB)',
+        hint: 'Como máximo por importación.',
+      },
+      geocodeMax: {
+        label: 'Direcciones geocodificadas por solicitud',
+        hint: 'Como máximo por ejecución.',
+      },
+      geocoderEmail: {
+        label: 'Contacto enviado al geocodificador',
+        hint: 'Nominatim pide un correo.',
+      },
+      vapidSubject: {
+        label: 'Contacto de las notificaciones web',
+        hint: 'mailto: o https: de quien opera el servicio.',
+      },
+    },
+  },
   org: {
     intro:
       'El nombre de la organización, los valores por defecto de los proyectos nuevos y cómo inician sesión las personas.',
@@ -363,7 +463,7 @@ export const adminEs: typeof adminEn = {
       notSet: 'Sin definir: la política remite al «administrador de su organización»',
       where:
         'Los datos se guardan en la base SQL Server de esta instalación, en la región elegida al instalarla; los datos personales de la muestra van cifrados.',
-      how: 'Ambos se fijan en el despliegue (ORG_NAME y PRIVACY_CONTACT) y se muestran en la',
+      how: 'Ambos se cambian en Ajustes de la instalación y se muestran en la',
       policy: 'política de privacidad',
     },
     general: 'General',

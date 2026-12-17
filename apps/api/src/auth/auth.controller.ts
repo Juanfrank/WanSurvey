@@ -26,6 +26,7 @@ import { AuthPasswordReset } from './auth-password-reset.service.js';
 import { AuthSessions } from './auth-sessions.service.js';
 import { AuthTotp } from './auth-totp.service.js';
 import { AuthService, MIN_PASSWORD_LENGTH, type ClientInfo } from './auth.service.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 const LoginBody = z.object({
   email: z.string().email().max(254),
@@ -82,6 +83,7 @@ export class AuthController {
     private readonly sessions: AuthSessions,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly tenancy: Tenancy,
+    private readonly installation: InstallationSettings,
   ) {}
 
   /** With password sign-in off (LOCAL_LOGIN_ENABLED=false), every password route answers this. */
@@ -126,7 +128,13 @@ export class AuthController {
     jsonOnly(req);
     this.passwordsOff();
     const result = await this.auth.login(body, client(req));
-    setSessionCookies(res, this.config, result.cookie, result.csrfToken);
+    setSessionCookies(
+      res,
+      this.config,
+      result.cookie,
+      result.csrfToken,
+      this.installation.get().sessionAbsoluteHours,
+    );
     return {
       mfaState: result.mfaState,
       csrfToken: result.csrfToken,
@@ -153,7 +161,13 @@ export class AuthController {
   ) {
     this.tenancy.refuseIfSingle();
     const result = await this.auth.switchTenant(ctx, body.tenantId, client(req));
-    setSessionCookies(res, this.config, result.cookie, result.csrfToken);
+    setSessionCookies(
+      res,
+      this.config,
+      result.cookie,
+      result.csrfToken,
+      this.installation.get().sessionAbsoluteHours,
+    );
     return { mfaState: result.mfaState, csrfToken: result.csrfToken, tenant: result.tenant };
   }
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AppConfig } from '../src/config.js';
 import { AboutController, SystemController } from '../src/health/about.controller.js';
+import { InstallationSettings } from '../src/settings/installation-settings.service.js';
 
-const about = (c: Partial<AppConfig>) => new AboutController(c as AppConfig).about();
+const about = (c: Partial<AppConfig>) =>
+  new AboutController(c as AppConfig, InstallationSettings.of(c)).about();
 const technical = (c: Partial<AppConfig>) => new SystemController(c as AppConfig).technical();
 
 describe('the public about answer', () => {

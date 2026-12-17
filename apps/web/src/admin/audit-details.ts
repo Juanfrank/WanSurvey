@@ -144,9 +144,14 @@ export function describeDetails(
     if (action === 'tenant.roles_updated' && isObject(before) && isObject(after))
       rows.push(...rolesDiff(before, after, c));
     else if (isObject(before) && isObject(after)) {
+      // A setting of the installation is named as its page names it.
+      const label = (k: string) =>
+        action === 'app.installation_settings_changed'
+          ? c.t(`admin.installationPage.fields.${k}.label`, { defaultValue: k })
+          : fieldLabel(c.t, k);
       for (const k of new Set([...Object.keys(before), ...Object.keys(after)]))
         if (JSON.stringify(before[k]) !== JSON.stringify(after[k]))
-          rows.push({ label: fieldLabel(c.t, k), value: arrow(before[k], after[k], k) });
+          rows.push({ label: label(k), value: arrow(before[k], after[k], k) });
       if (!rows.length)
         rows.push({ label: fieldLabel(c.t, 'change'), value: c.t('admin.log.noChange') });
     } else

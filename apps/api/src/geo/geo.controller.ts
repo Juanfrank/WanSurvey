@@ -17,9 +17,9 @@ import { AuditService } from '../audit/audit.service.js';
 import { CasesService } from '../cases/cases.service.js';
 import { Auth, type AuthContext, PERM, RequirePermission } from '../common/auth-context.js';
 import { ZodPipe } from '../common/zod.js';
-import { CONFIG, type AppConfig } from '../config.js';
 import { CASES_REPO, type CasesRepo } from '../cases/cases-repo.js';
 import { GeoService } from './geo.service.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 const GeocodeBody = z.object({
   /** Also geocode addresses done before (after the addresses were corrected). */
@@ -35,7 +35,7 @@ export class GeoController {
     private readonly audit: AuditService,
     private readonly geo: GeoService,
     private readonly cases: CasesService,
-    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly installation: InstallationSettings,
   ) {}
 
   /** Starts geocoding the project's addresses in the background. */
@@ -58,7 +58,7 @@ export class GeoController {
     const todo = await this.geo.pending(
       ctx.tenantId,
       projectId,
-      this.config.GEOCODE_MAX,
+      this.installation.get().geocodeMax,
       body.again,
     );
     // Taken in the database, so a second start on any process is refused while one goes on;

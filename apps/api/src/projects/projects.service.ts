@@ -20,7 +20,6 @@ import {
 } from '@wansurvey/schema';
 import { themeProblems } from '@wansurvey/schema/cawi-theme';
 import { AuditService } from '../audit/audit.service.js';
-import { CONFIG, type AppConfig } from '../config.js';
 import { can, type AuthContext } from '../common/auth-context.js';
 import { ruleProblem } from '../cases/cleaning.js';
 import { ORG_REPO, type OrgRepo, type OrgTx } from './org-repo.js';
@@ -28,6 +27,7 @@ import type { ProjectBodyInput, ProjectPatchInput } from './projects.dto.js';
 import { ProjectSetupService, missingSteps, webOnly } from './setup.service.js';
 import { imageType } from '../common/image-type.js';
 import { orNotFound } from '../common/errors.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 /** The largest logo accepted, in bytes. */
 export const LOGO_MAX = 512 * 1024;
@@ -48,7 +48,7 @@ export class ProjectsService {
     @Inject(ORG_REPO) private readonly repo: OrgRepo,
     private readonly audit: AuditService,
     private readonly setup: ProjectSetupService,
-    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly installation: InstallationSettings,
   ) {}
 
   list(ctx: AuthContext) {
@@ -252,6 +252,7 @@ export class ProjectsService {
       // What closing does to the open cases (said in the close dialog), and, once closed, how
       // many it closed (reopening gives them back).
       const cases = await t.closing(id);
+      const retention = this.installation.get().exportRetentionDays;
       return {
         status: project.status,
         closedAt: project.closedAt ?? null,
@@ -262,10 +263,10 @@ export class ProjectsService {
         casesClosedByClosing: cases.closedCases,
         // Export files are deleted EXPORT_RETENTION_DAYS after they are built: until when the
         // latest one can still be downloaded (null: kept for good, or no export).
-        exportRetentionDays: this.config.EXPORT_RETENTION_DAYS || null,
+        exportRetentionDays: retention || null,
         lastExportAvailableUntil:
-          open.lastExportAt && this.config.EXPORT_RETENTION_DAYS
-            ? new Date(open.lastExportAt.getTime() + this.config.EXPORT_RETENTION_DAYS * 86_400_000)
+          open.lastExportAt && retention
+            ? new Date(open.lastExportAt.getTime() + retention * 86_400_000)
             : null,
       };
     });

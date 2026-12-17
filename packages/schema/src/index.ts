@@ -22,3 +22,4 @@ export * from './info-pages.js';
 export * from './locale.js';
 export * from './setup.js';
 export * from './must.js';
+export * from './installation-settings.js';

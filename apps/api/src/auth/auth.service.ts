@@ -25,6 +25,7 @@ import { logoUrl } from '../tenants/org-logo.js';
 import type { UserTenant } from '../db/common.js';
 import { byCode } from '../common/sort.js';
 import { Tenancy } from '../tenants/tenancy.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 export const MIN_PASSWORD_LENGTH = 10;
 
@@ -59,6 +60,7 @@ export class AuthService {
     private readonly tenancy: Tenancy,
     private readonly accounts: AuthAccounts,
     private readonly lockout: AuthLockout,
+    private readonly installation: InstallationSettings,
   ) {}
 
   /** The person's organisations that can be opened here: only the one in single-tenant mode. */
@@ -296,7 +298,7 @@ export class AuthService {
         idpTenant: opts.idpTenant ?? null,
         ip: opts.client.ip,
         userAgent: opts.client.userAgent,
-        expiresAt: new Date(Date.now() + this.config.SESSION_ABSOLUTE_HOURS * 3600_000),
+        expiresAt: new Date(Date.now() + this.installation.get().sessionAbsoluteHours * 3600_000),
         authenticatedAt,
       },
       opts.lastTenantId ?? null,

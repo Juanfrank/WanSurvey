@@ -38,7 +38,10 @@ export const auditLogEn = {
       updated: 'Changed the organisation',
       roles_updated: 'Changed role permissions',
     },
-    app: { bi_frequency_changed: 'Changed the BI refresh frequency' },
+    app: {
+      bi_frequency_changed: 'Changed the BI refresh frequency',
+      installation_settings_changed: 'Changed the installation settings',
+    },
     registry: {
       no_contact_added: 'Added to the no-contact list',
       no_contact_lifted: 'Removed from the no-contact list',

@@ -109,7 +109,8 @@ export class SmtpMailer implements Mailer, OnApplicationShutdown {
   private closed = false;
   constructor(
     private readonly url: string,
-    private readonly from: string,
+    /** The sender, or how to read it at each message (it may be changed in the app). */
+    private readonly sender: string | (() => string),
     private readonly create: typeof nodemailer.createTransport = nodemailer.createTransport,
   ) {
     this.transport = create({ url, ...SMTP_OPTIONS });
@@ -122,9 +123,10 @@ export class SmtpMailer implements Mailer, OnApplicationShutdown {
   }
 
   async send(message: MailMessage): Promise<void> {
-    const open = this.from.indexOf('<');
-    const close = open < 0 ? -1 : this.from.indexOf('>', open + 1);
-    const address = close > open + 1 ? this.from.slice(open + 1, close) : this.from;
+    const from = typeof this.sender === 'function' ? this.sender() : this.sender;
+    const open = from.indexOf('<');
+    const close = open < 0 ? -1 : from.indexOf('>', open + 1);
+    const address = close > open + 1 ? from.slice(open + 1, close).trim() : from;
     const done = external('smtp', 'send');
     // A request still running while the server shuts down sends through a transport of its own.
     const transport = this.closed
@@ -132,7 +134,7 @@ export class SmtpMailer implements Mailer, OnApplicationShutdown {
       : this.transport;
     await transport
       .sendMail({
-        from: message.fromName ? { name: message.fromName, address } : this.from,
+        from: message.fromName ? { name: message.fromName, address } : from,
         to: message.to,
         subject: message.subject,
         text: message.text,

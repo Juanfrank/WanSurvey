@@ -12,7 +12,6 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../common/auth-context.js';
 import { compareIds } from '../db/mssql/order.js';
-import { CONFIG, type AppConfig } from '../config.js';
 import {
   IMPORT_STAGING_HOURS,
   SAMPLE_REPO,
@@ -38,6 +37,7 @@ import {
   type PreparedRow,
 } from './sample-mapping.js';
 import { orNotFound } from '../common/errors.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 const CrossCheckList = z.array(CrossCheck);
 
@@ -83,7 +83,7 @@ export class SampleImportService {
     private readonly casesService: CasesService,
     private readonly sampling: SamplingService,
     private readonly registry: RegistryService,
-    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly installation: InstallationSettings,
   ) {}
 
   /** Parses and stages an uploaded file. */
@@ -98,13 +98,20 @@ export class SampleImportService {
         code: 'NO_FILE',
         message: 'Attach the sample file as "file"',
       });
-    if (file.size > this.config.IMPORT_MAX_MB * 1024 * 1024)
-      throw new PayloadTooLargeException({ code: 'TOO_LARGE', message: 'Too large' });
+    // The limits set in the app (Ajustes de la instalación), at most the deployment's: the upload
+    // itself stops at IMPORT_MAX_MB (imports.controller.ts), a lower setting is checked here.
+    const { importMaxMb, importMaxRows } = this.installation.get();
+    if (file.size > importMaxMb * 1024 * 1024)
+      throw new PayloadTooLargeException({
+        code: 'TOO_LARGE',
+        message: 'Too large',
+        maxMb: importMaxMb,
+      });
     let parsed;
     try {
       parsed = await parseSampleFile(file.buffer, file.originalname, {
         sheet: typeof body?.sheet === 'string' && body.sheet ? body.sheet : undefined,
-        maxRows: this.config.IMPORT_MAX_ROWS,
+        maxRows: importMaxRows,
       });
     } catch (e) {
       if (e instanceof SampleFileError)

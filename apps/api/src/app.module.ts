@@ -101,6 +101,7 @@ import { RegistryController } from './registry/registry.controller.js';
 import { RegistryService } from './registry/registry.service.js';
 import { AppSettingsController } from './settings/app-settings.controller.js';
 import { AppSettingsService } from './settings/app-settings.service.js';
+import { InstallationSettings } from './settings/installation-settings.service.js';
 import { SweeperService } from './jobs/sweeper.service.js';
 import { IdempotencyInterceptor, IdempotencyStore } from './common/idempotency.js';
 import { StatsService } from './stats/stats.service.js';
@@ -291,9 +292,12 @@ export class AppModule {
       ],
       providers: [
         { provide: CONFIG, useValue: config },
+        // The sender (MAIL_FROM, SMS_FROM) and Nominatim's contact (GEOCODER_EMAIL) may be changed in
+        // the app: read at each message or request.
         {
           provide: MAILER,
-          useValue:
+          inject: [InstallationSettings],
+          useFactory: (installation: InstallationSettings) =>
             opts.mailer ??
             (config.NODE_ENV === 'test'
               ? new MemoryMailer()
@@ -304,13 +308,14 @@ export class AppModule {
                 : config.MAILER === 'smtp'
                   ? new SmtpMailer(
                       must(config.SMTP_URL, 'SMTP_URL (checked when MAILER=smtp)'),
-                      config.MAIL_FROM,
+                      () => installation.get().mailFrom,
                     )
                   : new ConsoleMailer(config.NODE_ENV !== 'production')),
         },
         {
           provide: SMS_PROVIDER,
-          useValue:
+          inject: [InstallationSettings],
+          useFactory: (installation: InstallationSettings) =>
             opts.sms ??
             (config.NODE_ENV === 'test'
               ? new MemorySms()
@@ -324,7 +329,11 @@ export class AppModule {
                         config.SMS_CONNECTION_STRING,
                         'SMS_CONNECTION_STRING (checked when SMS_PROVIDER=acs)',
                       ),
-                      must(config.SMS_FROM, 'SMS_FROM (checked when SMS_PROVIDER=acs)'),
+                      () =>
+                        must(
+                          installation.get().smsFrom,
+                          'SMS_FROM (checked when SMS_PROVIDER=acs)',
+                        ),
                     )
                   : new ConsoleSms(config.NODE_ENV !== 'production')),
         },
@@ -409,6 +418,7 @@ export class AppModule {
         StatsService,
         BiService,
         AppSettingsService,
+        InstallationSettings,
         RegistryService,
         SweeperService,
         IdempotencyStore,
@@ -427,13 +437,18 @@ export class AppModule {
         SamplingService,
         {
           provide: GEOCODER,
-          useValue:
+          inject: [InstallationSettings],
+          useFactory: (installation: InstallationSettings) =>
             opts.geocoder !== undefined
               ? opts.geocoder
               : config.GEOCODER === 'nominatim'
                 ? new NominatimGeocoder(
                     config.GEOCODER_URL,
-                    must(config.GEOCODER_EMAIL, 'GEOCODER_EMAIL (checked when GEOCODER=nominatim)'),
+                    () =>
+                      must(
+                        installation.get().geocoderEmail,
+                        'GEOCODER_EMAIL (checked when GEOCODER=nominatim)',
+                      ),
                     // One request a second from the instance: each of its HTTP workers
                     // (WEB_CONCURRENCY) takes its share.
                     1000 * (webWorkerIndex() === null ? 1 : config.WEB_CONCURRENCY),

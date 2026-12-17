@@ -35,6 +35,14 @@ export const ADMIN_SECTIONS: readonly {
     group: 'organisation',
     permission: ['tenant.manage'],
   },
+  // Settings of the whole installation over the deployment's values; read only for who may not
+  // change them (with several organisations, only who runs the installation may).
+  {
+    to: '/admin/installation',
+    key: 'installation',
+    group: 'organisation',
+    permission: ['tenant.manage'],
+  },
   {
     to: '/admin/registry',
     key: 'peopleRegistry',

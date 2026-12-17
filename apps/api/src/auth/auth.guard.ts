@@ -44,6 +44,7 @@ import { AUTH_REPO, grantsOf, heldGrantsOf, type AuthRepo } from './auth-repo.js
 import { isUuid } from '../db/common.js';
 import { Tenancy } from '../tenants/tenancy.js';
 import { projectClosed } from '../common/errors.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const TOUCH_INTERVAL_MS = 60_000;
@@ -84,6 +85,7 @@ export class AuthGuard implements CanActivate {
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly keys: ApiKeysService,
     private readonly tenancy: Tenancy,
+    private readonly installation: InstallationSettings,
     @Inject(ThrottlerStorage) storage: ThrottlerStorage,
   ) {
     this.failures = new AuthFailureLimit(config.AUTH_FAILURES_PER_IP, storage);
@@ -179,7 +181,8 @@ export class AuthGuard implements CanActivate {
       RECENT_AUTH,
       targets,
     );
-    if (recent) requireRecentAuth(auth, recent.maxAgeMinutes ?? this.config.REAUTH_MAX_AGE_MINUTES);
+    if (recent)
+      requireRecentAuth(auth, recent.maxAgeMinutes ?? this.installation.get().reauthMaxAgeMinutes);
     return true;
   }
 
@@ -273,7 +276,7 @@ export class AuthGuard implements CanActivate {
         message: 'Your session has ended; sign in again',
       });
     const now = new Date();
-    const idleMs = this.config.SESSION_IDLE_MINUTES * 60_000;
+    const idleMs = this.installation.get().sessionIdleMinutes * 60_000;
 
     const session = await this.repo.session(
       cookie.tenantId,

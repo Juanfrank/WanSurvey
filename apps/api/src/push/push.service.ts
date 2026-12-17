@@ -13,6 +13,7 @@ import { resolveTarget, UnsafeUrlError } from '../webhooks/url-guard.js';
 import { post } from '../webhooks/webhooks.service.js';
 import { enqueuePush, PUSH_CATEGORIES, type PushCategory } from './outbox.js';
 import { encryptPayload, vapidAuthorization } from './webpush.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 
 /** Waits before each new try: 1, 5 and 30 minutes; then the notification is dropped. */
 export const PUSH_RETRY_MINUTES = [1, 5, 30];
@@ -80,6 +81,7 @@ export class PushService implements OnModuleInit {
     private readonly engine: Engine,
     private readonly jobs: JobsService,
     @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly installation: InstallationSettings,
   ) {}
 
   get enabled() {
@@ -284,7 +286,7 @@ export class PushService implements OnModuleInit {
             // All three or none (the configuration checks it), and none sends nothing.
             publicKey: must(this.config.VAPID_PUBLIC_KEY, 'VAPID_PUBLIC_KEY'),
             privateKey: must(this.config.VAPID_PRIVATE_KEY, 'VAPID_PRIVATE_KEY'),
-            subject: must(this.config.VAPID_SUBJECT, 'VAPID_SUBJECT'),
+            subject: must(this.installation.get().vapidSubject, 'VAPID_SUBJECT'),
           }),
         });
         if (status >= 200 && status < 300) ok++;

@@ -38,6 +38,8 @@ function apiEnv(): Record<string, string> {
     // asked only of owners and administrators here (refused in production; API tests cover
     // the rule for everyone).
     PASSWORD_2FA_REQUIRED: 'false',
+    // The demo administrator runs the installation: changes its settings (Ajustes de la instalación).
+    INSTALLATION_OPERATORS: 'admin@demo.wansurvey.test',
   };
 }
 

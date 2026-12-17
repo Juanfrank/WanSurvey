@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import type { AboutFacts, TechnicalFacts } from '@wansurvey/schema';
 import { Public } from '../common/auth-context.js';
 import { CONFIG, type AppConfig } from '../config.js';
+import { InstallationSettings } from '../settings/installation-settings.service.js';
 import { AUTHOR, VERSION } from '../version.js';
 
 /**
@@ -14,18 +15,23 @@ import { AUTHOR, VERSION } from '../version.js';
 @ApiTags('about')
 @Controller('public/about')
 export class AboutController {
-  constructor(@Inject(CONFIG) private readonly config: AppConfig) {}
+  constructor(
+    @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly installation: InstallationSettings,
+  ) {}
 
   @Public()
   @Get()
   about(): AboutFacts {
     const c = this.config;
+    // Set in the app (Ajustes de la instalación) over ORG_NAME, PRIVACY_CONTACT and APP_HOLDER.
+    const i = this.installation.get();
     return {
       version: VERSION,
-      organisation: c.ORG_NAME || null,
-      privacyContact: c.PRIVACY_CONTACT || null,
+      organisation: i.orgName,
+      privacyContact: i.privacyContact,
       author: AUTHOR,
-      holder: c.APP_HOLDER || null,
+      holder: i.appHolder,
       services: {
         geocoder: c.GEOCODER !== 'none',
         sms: c.SMS_PROVIDER === 'acs',
