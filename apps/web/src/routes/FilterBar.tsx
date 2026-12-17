@@ -252,7 +252,7 @@ export function FilterBar({
         </ul>
       ) : null}
       {count !== undefined || actions ? (
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {count !== undefined ? (
             <span
               role="status"

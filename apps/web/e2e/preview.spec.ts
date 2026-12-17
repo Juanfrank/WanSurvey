@@ -139,8 +139,12 @@ test('respondents on a phone get one question per page; PAPI prints routing as i
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByTestId('mode').selectOption('PAPI');
-  await expect(page.getByText('If Q4 is not “Casado/a” (1) → go to Q6')).toBeVisible();
-  await expect(page.getByText('If Q1 is “No” (2) → end the interview (refusal)')).toBeVisible();
+  await expect(
+    page.getByText("If Q4 is not “Casado/a” (1) or Q4 is Don't know or Q4 is Refused → go to Q6"),
+  ).toBeVisible();
+  await expect(
+    page.getByText('If Q1 is “No” (2) or Q1 is Refused → end the interview (refusal)'),
+  ).toBeVisible();
   // Grown from a phone's width, the window gets a laptop's side panel (nothing was chosen):
   // open, beside the page, and the page starts to its right.
   const sideRight = await page

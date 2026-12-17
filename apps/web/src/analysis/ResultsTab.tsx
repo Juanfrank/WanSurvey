@@ -344,7 +344,7 @@ export function ResultsTab({ projectId }: { projectId: string }) {
           active={chips}
           count={
             top.data ? (
-              <span className="font-medium" data-testid="n">
+              <span className="min-w-0 max-w-full font-medium break-words" data-testid="n">
                 {t('analysis.results.n', { count: top.data.n })}
                 {shownQ ? (
                   <span data-testid="n-questionnaire">
