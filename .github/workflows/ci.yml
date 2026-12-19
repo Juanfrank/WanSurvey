@@ -33,8 +33,9 @@ jobs:
       - run: node --test scripts/release.test.mjs
       - run: pnpm release:check
       - run: pnpm format:check
-      - run: pnpm lint
       - run: pnpm build
+      # After the build: type-aware rules read the workspace packages' types from their dist/.
+      - run: pnpm lint
       # The integration API's contract (docs/integration-api.md): the committed OpenAPI document is
       # the one the routes describe. After changing a route: `pnpm --filter @wansurvey/api
       # openapi:ext` (on the build) and commit the file.
