@@ -144,8 +144,10 @@ jobs:
   sqlserver:
     runs-on: ubuntu-latest
     services:
+      # A cumulative-update tag, not 2022-latest: the registry drops the older digests of a
+      # moving tag, which stops CI. Checked by hand (.github/dependabot.yml).
       mssql:
-        image: mcr.microsoft.com/mssql/server:2022-latest@sha256:4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f
+        image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb
         env:
           ACCEPT_EULA: 'Y'
           MSSQL_SA_PASSWORD: Wansurvey_Test1!
@@ -175,7 +177,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       mssql:
-        image: mcr.microsoft.com/mssql/server:2022-latest@sha256:4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f
+        image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb
         env:
           ACCEPT_EULA: 'Y'
           MSSQL_SA_PASSWORD: Wansurvey_Test1!
@@ -222,7 +224,7 @@ jobs:
       attestations: write
     services:
       mssql:
-        image: mcr.microsoft.com/mssql/server:2022-latest@sha256:4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f
+        image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb
         env:
           ACCEPT_EULA: 'Y'
           MSSQL_SA_PASSWORD: Wansurvey_Test1!
