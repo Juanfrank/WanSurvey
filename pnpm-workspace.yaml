@@ -14,8 +14,9 @@ onlyBuiltDependencies:
   - '@node-rs/argon2'
   - esbuild
 overrides:
-  # One Vite for the app and Vitest, pinned to a release at least two weeks old.
-  vite: 8.3.4
+  # One Vite for the app and Vitest, pinned to a release at least two weeks old. 8.4.1 (2026-12-02)
+  # also fixes the critical GHSA-p4f5-76q4-ffq7 of 8.3.4 (fixed in 8.3.7).
+  vite: 8.4.1
   # One set of Node types: apache-arrow (Blob Storage SDK) and mysql2 (Azurite) ask for newer
   # ones, and two copies split Vite's types.
   '@types/node': 24.19.2
