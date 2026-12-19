@@ -27,7 +27,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24.22.2, cache: pnpm }
+        with: { node-version: 24.23.0, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       # One product version in every package.json, and a CHANGELOG that agrees (docs/releasing.md).
       - run: node --test scripts/release.test.mjs
@@ -99,7 +99,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24.22.2, cache: pnpm }
+        with: { node-version: 24.23.0, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:coverage
 
@@ -160,7 +160,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24.22.2, cache: pnpm }
+        with: { node-version: 24.23.0, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       # The application starts whole in these tests, so the workspace packages it imports are built;
       # the API too, as cluster-http.test.ts starts the built `dist/main.js`.
@@ -195,7 +195,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24.22.2, cache: pnpm }
+        with: { node-version: 24.23.0, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm --filter @wansurvey/web exec playwright install --with-deps chromium
@@ -237,7 +237,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24.22.2, cache: pnpm }
+        with: { node-version: 24.23.0, cache: pnpm }
       - run: scripts/package-appservice.sh out
       - name: Start the package as App Service would
         run: scripts/smoke-appservice.sh out/wansurvey-appservice.zip
