@@ -116,8 +116,10 @@ describe('HttpShutdown', () => {
     await began;
     const closing = shutdown.close();
     expect(shutdown.isClosing).toBe(true);
-    // Not listening any more: a new connection is refused.
-    await expect(get(port, '/fast')).rejects.toThrow(/ECONNREFUSED/);
+    // Not listening any more: a new connection is refused. By its code: where localhost is both
+    // ::1 and 127.0.0.1 (the CI runners), Node tries both and rejects with an AggregateError
+    // whose message is empty.
+    await expect(get(port, '/fast')).rejects.toMatchObject({ code: 'ECONNREFUSED' });
     let closed = false;
     void closing.then(() => (closed = true));
     await new Promise((ok) => setTimeout(ok, 50));
