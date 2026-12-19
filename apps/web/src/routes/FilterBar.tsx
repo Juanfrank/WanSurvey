@@ -257,7 +257,8 @@ export function FilterBar({
             <span
               role="status"
               aria-live="polite"
-              className="whitespace-nowrap text-sm text-slate-700"
+              // Kept on one line while it fits; a long count (the questionnaire's name) wraps.
+              className="min-w-0 max-w-full break-words text-sm text-slate-700"
             >
               {count}
             </span>
