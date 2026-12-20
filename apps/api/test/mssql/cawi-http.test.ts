@@ -294,7 +294,8 @@ describe.skipIf(!configured)('SQL Server: web surveys by e-mail over HTTP', () =
     const pixel = /\/t\/o\/([A-Za-z0-9_-]+)\.gif/.exec(first.html!)![1]!;
     expect(pixel).not.toContain(token);
     expect(first.html!.match(new RegExp(token, 'g'))).toHaveLength(2); // the survey link only
-    expect(first.text).toMatch(/\/u\/[0-9a-f]{32}[A-Za-z0-9_-]{22}\b/);
+    // The whole unsubscribe token, even when it ends in - or _ (where \b would not match).
+    expect(first.text).toMatch(/\/u\/[0-9a-f]{32}[A-Za-z0-9_-]{22}(?![A-Za-z0-9_-])/);
     expect(first.headers!['List-Unsubscribe']).not.toContain(token);
     expect((await api().get(`/api/v1/public/s/${pixel}?device=browser-phone-1`)).status).toBe(404);
     await api().get(`/api/v1/t/o/${pixel}.gif`).expect(200).expect('content-type', 'image/gif');

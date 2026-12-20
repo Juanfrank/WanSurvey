@@ -282,7 +282,9 @@ describe('personal answers', () => {
 });
 
 describe('label language', () => {
-  const two = compile(
+  // Publishing now refuses a missing translation, but versions published before that rule are
+  // still exported: the option's English label is taken out of the stored (JSON) compiled form.
+  const compiled = compile(
     Questionnaire.parse({
       id: 'L',
       title: { es: 'L', en: 'L', pt: 'L' },
@@ -299,13 +301,18 @@ describe('label language', () => {
               name: 'A',
               type: 'single',
               text: { es: 'Texto', en: 'Text', pt: 'Texto pt' },
-              options: [{ code: 1, label: { pt: 'Sim', es: 'Sí' } }],
+              options: [{ code: 1, label: { pt: 'Sim', es: 'Sí', en: 'Yes' } }],
             },
           ],
         },
       ],
     }),
   );
+  const two = JSON.parse(JSON.stringify(compiled), (key, value: unknown) =>
+    key === 'label' && (value as { en?: string } | null)?.en === 'Yes'
+      ? { pt: 'Sim', es: 'Sí' }
+      : value,
+  ) as typeof compiled;
   const column = (language: string) =>
     buildTables(two, [], { rosters: 'wide', paradata: false, language }).main.columns.find(
       (c) => c.name === 'A',

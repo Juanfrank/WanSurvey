@@ -1988,7 +1988,8 @@ function CompleteDialog({
           >
             <option value="">{t('designer.qActions.noSuccessor')}</option>
             {others
-              .filter((o) => o.latestVersion?.status === 'published')
+              // Any questionnaire with a version in use: its latest one may be retired.
+              .filter((o) => o.publishedVersions > 0)
               .map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}

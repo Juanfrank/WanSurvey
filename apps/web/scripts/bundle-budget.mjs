@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
-const BUDGET_KB = Number(process.env.RESPONDENT_BUDGET_KB ?? 160);
+// 168 KB since 2026-12-19 (160 before): the page had grown to about 165 KB with the features of
+// December; raised by decision rather than trimmed.
+const BUDGET_KB = Number(process.env.RESPONDENT_BUDGET_KB ?? 168);
 // Chunks by name: the respondent page is shared by invitation and open links. The public pages
 // start from their own entry (no router, no query library), loaded after the app entry.
 const ROUTES = ['RespondentPage', 'OpenLinkPage'];
