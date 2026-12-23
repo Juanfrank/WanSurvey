@@ -21,6 +21,7 @@ import {
 import { themeProblems } from '@wansurvey/schema/cawi-theme';
 import { AuditService } from '../audit/audit.service.js';
 import { can, type AuthContext } from '../common/auth-context.js';
+import { BUS, projectChannel, type Bus } from '../jobs/bus.js';
 import { ruleProblem } from '../cases/cleaning.js';
 import { ORG_REPO, type OrgRepo, type OrgTx } from './org-repo.js';
 import type { ProjectBodyInput, ProjectPatchInput } from './projects.dto.js';
@@ -49,6 +50,7 @@ export class ProjectsService {
     private readonly audit: AuditService,
     private readonly setup: ProjectSetupService,
     private readonly installation: InstallationSettings,
+    @Inject(BUS) private readonly bus: Bus,
   ) {}
 
   list(ctx: AuthContext) {
@@ -107,13 +109,13 @@ export class ProjectsService {
     });
   }
 
-  update(
+  async update(
     ctx: AuthContext,
     id: string,
     body: ProjectPatchInput,
     sent?: { fieldwork?: Record<string, unknown> },
   ) {
-    return this.repo.inTenant(ctx.tenantId, async (t) => {
+    const updated = await this.repo.inTenant(ctx.tenantId, async (t) => {
       // Locked before anything is read: the settings below are merged with the stored ones, and
       // two people saving different fields at once must both keep theirs.
       await t.lockProject(id);
@@ -233,6 +235,10 @@ export class ProjectsService {
         ...(reopening ? { casesReopened } : {}),
       };
     });
+    // Announced once saved: the open dashboards show the target and the planned dates, and one
+    // opened within a second of another would be given the snapshot from before the change.
+    await this.bus.publish(projectChannel(id), { type: 'project' });
+    return updated;
   }
 
   closeout(ctx: AuthContext, id: string) {
