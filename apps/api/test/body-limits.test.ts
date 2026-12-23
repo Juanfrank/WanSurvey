@@ -44,10 +44,11 @@ describe('the JSON depth scan', () => {
   });
 
   it('scans a 5 MB body quickly', () => {
+    // Made before the clock starts: only the scan is timed.
     const body = Buffer.from(deep(2_500_000));
+    const flat = Buffer.from(JSON.stringify(Array.from({ length: 400_000 }, (_, i) => `v${i}`)));
     const began = performance.now();
     expect(jsonTooDeep(body)).toBe(true);
-    const flat = Buffer.from(JSON.stringify(Array.from({ length: 400_000 }, (_, i) => `v${i}`)));
     expect(jsonTooDeep(flat)).toBe(false);
     expect(performance.now() - began).toBeLessThan(200 * Number(process.env.TIMING_FACTOR ?? 1));
   });

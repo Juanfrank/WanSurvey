@@ -13,7 +13,7 @@ import { LinkBuilder } from './LinkBuilder.js';
 import { toCsv } from '../csv.js';
 import { InfoTip } from '../cases/samplingControls.js';
 import { maskLink } from './linkParams.js';
-import { Button, Drawer, type MenuEntry } from '../routes/ui.js';
+import { Button, Drawer, ErrorText, type MenuEntry } from '../routes/ui.js';
 import { DataTable, type DataColumn } from '../routes/DataTable.js';
 import { queryKeys, useProject, useSaveMutation } from '../queries.js';
 import { usesMode } from '../modes.js';
@@ -1280,13 +1280,16 @@ function OpenLinkSection({
     () => qs.data?.find((q) => q.id === questionnaireId && q.publishedVersions > 0)?.id,
     [qs.data, questionnaireId],
   );
+  const [error, setError] = useNote();
   const toggle = useSaveMutation({
+    onMutate: () => setError(null),
     mutationFn: (active: boolean) =>
       api<{ link: { active: boolean; url: string } }>(`/projects/${projectId}/open-link`, {
         method: 'PUT',
         body: { active, ...(link.data?.link ? {} : { questionnaireId: first }) },
       }),
     onSuccess: (r) => qc.setQueryData(['open-link', projectId], r),
+    setNote: setError,
   });
   const l = link.data?.link;
   // The link builder (answers and segments in the link) waits behind a button.
@@ -1307,6 +1310,7 @@ function OpenLinkSection({
         />
         {t('cawi.openLink.active')}
       </label>
+      <ErrorText>{error}</ErrorText>
       {l?.active ? (
         <>
           <p>

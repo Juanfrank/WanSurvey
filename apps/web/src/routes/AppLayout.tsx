@@ -206,11 +206,7 @@ export function AppLayout() {
   // not on a row of its own under it.
   const accountInBand = waiting && narrow;
   const account = (
-    <AccountMenu
-      me={me.data}
-      onSwitchTenant={(id) => void switchTenant(id)}
-      onSignOut={() => void logout()}
-    />
+    <AccountMenu me={me.data} onSwitchTenant={switchTenant} onSignOut={() => void logout()} />
   );
   // Nobody works before accepting the current terms of use and confidentiality undertaking
   // (an answer cached by an older version of the app carries no terms: it does not block).

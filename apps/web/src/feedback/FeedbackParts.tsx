@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { clipboard } from '../browser.js';
-import { Field } from '../routes/ui.js';
+import { ErrorText, Field } from '../routes/ui.js';
 import { EMOJI, Face } from './Faces.js';
 import { useNote } from '../i18n-messages.js';
 import { useSaveMutation } from '../queries.js';
@@ -255,7 +255,12 @@ export function FeedbackResults({ projectId, point }: { projectId: string; point
     queryFn: () => api<Results>(`/projects/${projectId}/feedback/${point.id}/results`),
   });
   const labels = t(`feedback.labels${point.faces}`, { returnObjects: true }) as string[];
+  const [error, setError] = useNote();
   const key = useSaveMutation({
+    onMutate: () => {
+      setStatus(null);
+      setError(null);
+    },
     mutationFn: (score: number) =>
       api(`/projects/${projectId}/feedback/${point.id}/paper`, { method: 'POST', body: { score } }),
     onSuccess: async (_r, score) => {
@@ -265,6 +270,7 @@ export function FeedbackResults({ projectId, point }: { projectId: string; point
       ['feedback-results', point.id],
       ['feedback', projectId],
     ],
+    setNote: setError,
   });
   const data = results.data;
   const total = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0;
@@ -337,6 +343,7 @@ export function FeedbackResults({ projectId, point }: { projectId: string; point
           <p role="status" className="text-xs text-emerald-ink-800">
             {status}
           </p>
+          <ErrorText>{error}</ErrorText>
         </div>
       </div>
       {point.items.some((it) => it.type !== 'text') ? (

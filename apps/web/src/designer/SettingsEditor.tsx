@@ -28,6 +28,7 @@ import type { VarOption } from './vars.js';
 import { dispositionLabel } from '../i18n-messages.js';
 import { useConfirm } from '../ui/confirm.js';
 
+const SET_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const LANG_RE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 /** Adds empty translations for a new language everywhere a text has the default language. */
@@ -100,6 +101,25 @@ export function SettingsEditor({
     change({ ...draft, ...patch }, coalesce ? `settings:${coalesce}` : undefined);
   const [newLang, setNewLang] = useState('');
   const [newSet, setNewSet] = useState('');
+  // Why the typed language or set cannot be added: «Add» would do nothing without a word.
+  const lang = newLang.trim();
+  const langError = !lang
+    ? null
+    : !LANG_RE.test(lang)
+      ? t('designer.settings.badLanguage')
+      : langs.includes(lang)
+        ? t('designer.settings.languageExists')
+        : null;
+  const setName = newSet.trim();
+  const setError = !setName
+    ? null
+    : !SET_RE.test(setName)
+      ? t('designer.settings.badSet')
+      : setName in (draft.answerSets ?? {})
+        ? t('designer.settings.setExists')
+        : null;
+  // An id that was typed and refused: the field keeps it, so it says it was not saved.
+  const [badId, setBadId] = useState(false);
   const specials = draft.settings?.specialCodes ?? DEFAULT_SPECIAL_CODES;
   const settings = draft.settings ?? {
     specialCodes: DEFAULT_SPECIAL_CODES,
@@ -126,7 +146,12 @@ export function SettingsEditor({
               mono
               value={draft.id}
               hint={t('designer.settings.idHelp')}
-              onCommit={(id) => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(id) && set({ id })}
+              error={badId ? t('designer.settings.badId') : null}
+              onCommit={(id) => {
+                const ok = /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(id);
+                setBadId(!ok);
+                if (ok) set({ id });
+              }}
             />
           </Group>
         </>
@@ -206,9 +231,8 @@ export function SettingsEditor({
               className="flex items-end gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                const l = newLang.trim();
-                if (LANG_RE.test(l) && !langs.includes(l)) {
-                  change(addLanguage(draft, l));
+                if (lang && !langError) {
+                  change(addLanguage(draft, lang));
                   setNewLang('');
                 }
               }}
@@ -220,11 +244,7 @@ export function SettingsEditor({
                   value={newLang}
                   placeholder="pt-BR"
                   onChange={setNewLang}
-                  error={
-                    newLang && !LANG_RE.test(newLang.trim())
-                      ? t('designer.settings.badLanguage')
-                      : null
-                  }
+                  error={langError}
                 />
               </div>
               <button type="submit" className={smallBtn}>
@@ -357,12 +377,11 @@ export function SettingsEditor({
               className="flex items-end gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                const n = newSet.trim();
-                if (/^[A-Za-z][A-Za-z0-9_]*$/.test(n) && !(n in (draft.answerSets ?? {}))) {
+                if (setName && !setError) {
                   set({
                     answerSets: {
                       ...draft.answerSets,
-                      [n]: [
+                      [setName]: [
                         { code: 1, label: empty() },
                         { code: 2, label: empty() },
                       ],
@@ -378,6 +397,7 @@ export function SettingsEditor({
                   mono
                   value={newSet}
                   onChange={setNewSet}
+                  error={setError}
                 />
               </div>
               <button type="submit" className={smallBtn}>

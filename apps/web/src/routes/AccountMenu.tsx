@@ -3,10 +3,11 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Me } from '../api.js';
 import { LANGUAGES, setLanguage } from '../i18n.js';
+import { useNote } from '../i18n-messages.js';
 import { THEMES, useTheme, type ThemePref } from '../theme.js';
 import { Notifications } from './Notifications.js';
 import { usePasswordLogin } from '../auth-methods.js';
-import { InfoLinks } from './ui.js';
+import { ErrorText, InfoLinks } from './ui.js';
 import { ChevronDownIcon, LogoutIcon } from './icons.js';
 
 /** Up to two initials from a person's name, or the first letter of their e-mail. */
@@ -34,13 +35,14 @@ export function AccountMenu({
   onSignOut,
 }: {
   me: Me;
-  onSwitchTenant(tenantId: string): void;
+  onSwitchTenant(tenantId: string): Promise<void>;
   onSignOut(): void;
 }) {
   const { t, i18n } = useTranslation();
   const passwords = usePasswordLogin();
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useTheme();
+  const [error, setError] = useNote();
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -121,7 +123,10 @@ export function AccountMenu({
             <select
               className={field}
               value={me.tenantId}
-              onChange={(e) => onSwitchTenant(e.target.value)}
+              onChange={(e) => {
+                setError(null);
+                onSwitchTenant(e.target.value).catch((err: unknown) => setError({ error: err }));
+              }}
             >
               {me.tenants.map((tn) => (
                 <option key={tn.id} value={tn.id}>
@@ -131,6 +136,7 @@ export function AccountMenu({
             </select>
           </label>
         )}
+        <ErrorText>{error}</ErrorText>
         <label className="flex flex-col gap-1">
           <span className="eyebrow">{t('app.language')}</span>
           <select

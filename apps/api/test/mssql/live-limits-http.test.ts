@@ -12,6 +12,7 @@ import {
   type MssqlTestApp,
   type Session,
 } from './harness.js';
+import { patch } from './fixtures.js';
 
 /** The cookies of a signed-in agent, for a request made without it. */
 function cookies(s: Session) {
@@ -48,7 +49,7 @@ function openStream(s: Session, project: string, port: number) {
   );
   req.on('error', () => undefined);
   req.end();
-  return { opened, close: () => req.destroy() };
+  return { opened, text: () => text, close: () => req.destroy() };
 }
 
 /** Live dashboard streams per person and per process (L15), through HTTP. */
@@ -111,5 +112,21 @@ describe.skipIf(!configured)('SQL Server: live dashboard stream limits', () => {
     }
     expect(again).not.toBeNull();
     again?.close();
+  }, 30_000);
+
+  it('tells the open dashboards of the fieldwork dates as soon as they are saved', async () => {
+    const stream = openStream(ben, project, port);
+    await stream.opened;
+    expect(stream.text()).toContain('"startsOn":null');
+
+    const saved = await patch(ana, `/projects/${project}`, {
+      settings: { fieldwork: { startsOn: '2026-03-02', endsOn: '2026-03-20' } },
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    // Not at the next refresh, a minute later.
+    await expect
+      .poll(stream.text, { timeout: 5_000 })
+      .toContain('"startsOn":"2026-03-02","endsOn":"2026-03-20"');
+    stream.close();
   }, 30_000);
 });

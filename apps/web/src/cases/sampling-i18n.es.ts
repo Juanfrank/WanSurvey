@@ -3,7 +3,7 @@ import { tipsEs } from './sampling-tips.es.js';
 
 export const samplingEs: typeof samplingEn = {
   tips: tipsEs,
-  tip: { label: 'Ayuda: {{term}}', standard: 'Estándar sugerido:' },
+  tip: { standard: 'Estándar sugerido:' },
   tab: 'Selector muestral',
   intro: 'Nada se convierte en caso hasta seleccionar la muestra.',
   layer1: '1 · Fuente de las unidades',

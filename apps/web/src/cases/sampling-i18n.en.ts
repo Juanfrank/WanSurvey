@@ -6,7 +6,7 @@ import { tipsEn } from './sampling-tips.en.js';
  */
 export const samplingEn = {
   tips: tipsEn,
-  tip: { label: 'About: {{term}}', standard: 'Suggested standard:' },
+  tip: { standard: 'Suggested standard:' },
   tab: 'Sampling selector',
   intro: 'Nothing becomes a case until the sample is selected.',
   layer1: '1 · Source of the units',

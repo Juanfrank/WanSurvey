@@ -124,11 +124,13 @@ export function ScriptsEditor({
                   <input
                     type="checkbox"
                     checked={s.modes.includes(m)}
+                    // A script needs a mode: the last one ticked stays.
+                    disabled={s.modes.length === 1 && s.modes[0] === m}
                     onChange={(e) => {
                       const modes = e.target.checked
                         ? [...s.modes, m]
                         : s.modes.filter((x) => x !== m);
-                      if (modes.length) update(i, { modes });
+                      update(i, { modes });
                     }}
                   />
                   {m}

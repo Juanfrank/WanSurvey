@@ -2,13 +2,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { switchTenant } from '../api.js';
 import { useMe } from './AppLayout.js';
-import { Button, Card } from './ui.js';
+import { useNote } from '../i18n-messages.js';
+import { Button, Card, ErrorText } from './ui.js';
 
 /** Shown to people who can sign in but have no role yet (e.g. after a first Microsoft sign-in). */
 export function WaitingPage() {
   const { t } = useTranslation();
   const me = useMe();
   const queryClient = useQueryClient();
+  const [error, setError] = useNote();
   if (!me.data) return null;
   // One organisation (SINGLE_TENANT): no other to offer.
   const others = me.data.singleTenant
@@ -38,7 +40,12 @@ export function WaitingPage() {
                   <Button
                     variant="secondary"
                     onClick={async () => {
-                      if (await switchTenant(tn.id)) await queryClient.invalidateQueries();
+                      setError(null);
+                      try {
+                        if (await switchTenant(tn.id)) await queryClient.invalidateQueries();
+                      } catch (err) {
+                        setError({ error: err });
+                      }
                     }}
                   >
                     {t('waiting.switch')}
@@ -46,6 +53,7 @@ export function WaitingPage() {
                 </li>
               ))}
             </ul>
+            <ErrorText>{error}</ErrorText>
           </div>
         ) : null}
       </Card>

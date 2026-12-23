@@ -19,6 +19,7 @@ import {
 } from '../routes/ui.js';
 import { locale } from '../format.js';
 import { useConfirm } from '../ui/confirm.js';
+import { useNote } from '../i18n-messages.js';
 import { useSaveMutation } from '../queries.js';
 
 export const WEBHOOK_EVENTS = [
@@ -398,9 +399,12 @@ function LogDialog({
     queryKey: ['webhook-deliveries', endpoint.id],
     queryFn: () => api<Delivery[]>(`/webhooks/${endpoint.id}/deliveries`),
   });
+  const [error, setError] = useNote();
   const again = useSaveMutation({
+    onMutate: () => setError(null),
     mutationFn: (id: string) => api(`/webhooks/deliveries/${id}/redeliver`, { method: 'POST' }),
     invalidate: [['webhook-deliveries']],
+    setNote: setError,
   });
   const when = new Intl.DateTimeFormat(locale(i18n.language), {
     dateStyle: 'short',
@@ -409,6 +413,7 @@ function LogDialog({
   return (
     <Dialog title={t('admin.webhooksPage.deliveries')} onClose={onClose} wide>
       <QueryState query={q}>{null}</QueryState>
+      <ErrorText>{error}</ErrorText>
       <DataTable
         label={t('admin.webhooksPage.deliveries')}
         className=""
