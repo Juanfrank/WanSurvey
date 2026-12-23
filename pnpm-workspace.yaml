@@ -42,6 +42,11 @@ overrides:
   # Production, through @azure/storage-blob → @azure/core-xml: GHSA-7cfw-w2rf-f3jc and
   # GHSA-474x-hrwr-fgx4, fixed in 5.12.1 (2026-11-13).
   fast-xml-parser: 5.12.1
+  # Tests only, through jsdom: high GHSA-wp8c-jm64-5g84, fixed in 8.1.1 (2026-11-07).
+  parse5: 8.1.1
+  # Production, through @nestjs/swagger (which never calls its `template`): high
+  # GHSA-mc5p-3gj7-h877, fixed in 1.53.1 (2026-10-30).
+  es-toolkit: 1.53.1
 auditConfig:
   ignoreGhsas:
     # @opentelemetry/instrumentation-http, only inside the Azurite storage emulator the tests use
