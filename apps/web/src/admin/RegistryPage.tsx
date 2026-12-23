@@ -18,6 +18,7 @@ import {
 } from '../routes/ui.js';
 import { parseTable, pick } from './registry-csv.js';
 import { dayPlain } from '../format.js';
+import { useNote } from '../i18n-messages.js';
 import { useSaveMutation } from '../queries.js';
 
 const REASONS = ['do_not_contact', 'not_interested', 'complaint', 'deceased', 'other'] as const;
@@ -116,9 +117,12 @@ export function RegistryPage() {
     invalidate: [['registry-no-contact']],
     onError: () => setAdded(null),
   });
+  const [liftError, setLiftError] = useNote();
   const lift = useSaveMutation({
+    onMutate: () => setLiftError(null),
     mutationFn: (id: string) => api(`/registry/no-contact/${id}`, { method: 'DELETE' }),
     invalidate: [['registry-no-contact']],
+    setNote: setLiftError,
   });
 
   // Country code for national numbers in typed values and in files
@@ -330,6 +334,7 @@ export function RegistryPage() {
           </label>
         </FilterBar>
         <QueryState query={list}>{null}</QueryState>
+        <ErrorText>{liftError}</ErrorText>
         {list.data ? (
           list.data.rows.length ? (
             <DataTable

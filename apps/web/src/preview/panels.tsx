@@ -13,8 +13,9 @@ import { MODES, Scenario, type Question, type StaticText, must } from '@wansurve
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RunOptions } from './usePreview.js';
-import { localiseCheck, localiseDiagnostic, modeLabel } from '../i18n-messages.js';
+import { localiseCheck, localiseDiagnostic, modeLabel, useNote } from '../i18n-messages.js';
 import { answerText } from '../answerText.js';
+import { ErrorText } from '../routes/ui.js';
 import { makeDescriber } from '../designer/useRouting.js';
 
 const STATUS_STYLE: Record<string, string> = {
@@ -424,6 +425,15 @@ function download(name: string, data: unknown) {
   URL.revokeObjectURL(url);
 }
 
+/** What a JSON file holds; undefined when it is not JSON. */
+function tryJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Saved runs that act as regression tests for the questionnaire. */
 export function ScenariosPanel({
   store,
@@ -441,6 +451,18 @@ export function ScenariosPanel({
   const list = store.list;
   const [results, setResults] = useState<Record<string, ScenarioResult>>({});
   const [name, setName] = useState('');
+  const [error, setError] = useNote();
+  /** Saves or deletes; false, with the reason on screen, when the server refused it. */
+  const attempt = async (action: () => void | Promise<void>) => {
+    setError(null);
+    try {
+      await action();
+      return true;
+    } catch (e) {
+      setError({ error: e });
+      return false;
+    }
+  };
   const run = (s: Scenario) =>
     setResults((r) => {
       let result: ScenarioResult;
@@ -471,12 +493,12 @@ export function ScenariosPanel({
       {toScenario ? (
         <form
           className="flex flex-wrap gap-2"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             const s = toScenario(name.trim() || t('preview.runDefault', { n: list.length + 1 }));
             if (!s) return;
-            void store.save(s);
-            setName('');
+            // Refused, the name stays to try again.
+            if (await attempt(() => store.save(s))) setName('');
           }}
         >
           <label className="sr-only" htmlFor="scenario-name">
@@ -514,15 +536,20 @@ export function ScenariosPanel({
             accept="application/json,.json"
             className="sr-only"
             onChange={async (e) => {
-              const file = e.target.files?.[0];
+              const input = e.target;
+              const file = input.files?.[0];
               if (!file) return;
-              const r = Scenario.safeParse(JSON.parse(await file.text()));
-              if (r.success) void store.save(r.data);
-              e.target.value = '';
+              const text = await file.text();
+              // The same file can be chosen again once it is corrected.
+              input.value = '';
+              const r = Scenario.safeParse(tryJson(text));
+              if (r.success) await attempt(() => store.save(r.data));
+              else setError({ key: 'preview.badScenario' });
             }}
           />
         </label>
       </div>
+      <ErrorText>{error}</ErrorText>
       {list.length === 0 ? (
         <p className="text-sm text-slate-600">{t('preview.noScenarios')}</p>
       ) : null}
@@ -560,7 +587,7 @@ export function ScenariosPanel({
                   <button
                     type="button"
                     className="rounded border border-slate-300 px-2 hover:bg-slate-50"
-                    onClick={() => void store.remove(s)}
+                    onClick={() => void attempt(() => store.remove(s))}
                   >
                     {t('common.delete')}
                   </button>

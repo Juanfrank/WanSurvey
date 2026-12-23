@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
+import { useNote } from '../i18n-messages.js';
 import { must } from '@wansurvey/schema';
+import { ErrorText } from './ui.js';
 
 const CATEGORIES = ['callbacks', 'assignments', 'returned', 'exports'] as const;
 type Category = (typeof CATEGORIES)[number];
@@ -39,6 +41,10 @@ export function usePushCategories() {
   const [chosen, setChosen] = useState<Category[]>([]);
   const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useNote();
+  // The server's own reason when it gave one; the browser's words are in English.
+  const failed = (e: unknown) =>
+    setError(e instanceof ApiError ? { error: e } : { key: 'app.notifications.failed' });
 
   const load = useCallback(async () => {
     if (!supported()) return;
@@ -57,6 +63,7 @@ export function usePushCategories() {
 
   const save = async (next: Category[]) => {
     setBusy(true);
+    setError(null);
     try {
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
@@ -84,12 +91,20 @@ export function usePushCategories() {
         },
       });
       setChosen(next);
+    } catch (e) {
+      failed(e);
     } finally {
       setBusy(false);
     }
   };
 
-  return { available: supported() && !!config.data?.enabled, chosen, denied, busy, save };
+  const test = async () => {
+    setError(null);
+    await api('/push/test', { method: 'POST' }).catch(failed);
+  };
+
+  const available = supported() && !!config.data?.enabled;
+  return { available, chosen, denied, busy, error, save, test };
 }
 
 /**
@@ -99,7 +114,7 @@ export function usePushCategories() {
  */
 export function Notifications() {
   const { t } = useTranslation();
-  const { available, chosen, denied, busy, save } = usePushCategories();
+  const { available, chosen, denied, busy, error, save, test } = usePushCategories();
   if (!available) return null;
 
   return (
@@ -122,11 +137,12 @@ export function Notifications() {
         <button
           type="button"
           className="touch-link self-start text-xs text-indigo-ink-700 underline"
-          onClick={() => void api('/push/test', { method: 'POST' })}
+          onClick={() => void test()}
         >
           {t('app.notifications.test')}
         </button>
       ) : null}
+      <ErrorText>{error}</ErrorText>
     </fieldset>
   );
 }
@@ -137,7 +153,7 @@ export function Notifications() {
  */
 export function CallbackReminders() {
   const { t } = useTranslation();
-  const { available, chosen, denied, busy, save } = usePushCategories();
+  const { available, chosen, denied, busy, error, save } = usePushCategories();
   if (!available) return null;
   const on = chosen.includes('callbacks');
   return (
@@ -157,6 +173,7 @@ export function CallbackReminders() {
       >
         {on ? t('cati.reminders.turnOff') : t('cati.reminders.turnOn')}
       </button>
+      <ErrorText>{error}</ErrorText>
     </div>
   );
 }

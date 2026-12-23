@@ -914,7 +914,9 @@ export const designerEn = {
     languages: 'Languages',
     default: 'default',
     addLanguage: 'Add language',
+    badId: 'Not saved: start with a letter; use letters, digits and _ only (up to 64).',
     badLanguage: 'Use a code such as es or pt-BR.',
+    languageExists: 'The questionnaire already has this language.',
     removeLanguage: 'Remove {{lang}}',
     confirmRemoveLanguage: 'Remove {{lang}} and every text in it?',
     defaultLanguage: 'Default language',
@@ -927,6 +929,8 @@ export const designerEn = {
     answerSets: 'Answer sets',
     answerSetsHelp: 'Option lists shared by several questions.',
     newSet: 'New answer set name',
+    badSet: 'Start with a letter; use letters, digits and _ only.',
+    setExists: 'There is already a set with this name.',
     removeSet: 'Remove answer set {{name}}',
     scripts: 'Interviewer scripts',
     scriptsGlobalHelp:

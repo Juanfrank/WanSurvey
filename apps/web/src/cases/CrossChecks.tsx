@@ -89,9 +89,10 @@ export function CrossChecks({
                   <input
                     type="checkbox"
                     checked={r.results.includes(d)}
+                    // A check needs a result: the last one ticked stays.
+                    disabled={r.results.length === 1 && r.results[0] === d}
                     onChange={(e) => {
-                      const next = toggle(r.results, d, e.target.checked);
-                      if (next.length) update(i, { results: next });
+                      update(i, { results: toggle(r.results, d, e.target.checked) });
                     }}
                   />
                   {t(`analysis.dispositionLabels.${d}`)}

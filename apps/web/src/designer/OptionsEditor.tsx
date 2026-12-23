@@ -127,7 +127,7 @@ export function OptionsEditor({
             {rows.map((r, i) => (
               <tr
                 key={i}
-                className="align-top row-card:grid row-card:grid-cols-[auto_auto] row-card:justify-between row-card:gap-x-2 row-card:gap-y-2 row-card:rounded-lg row-card:border row-card:border-slate-200 row-card:bg-white row-card:p-3"
+                className="align-top row-card:flex row-card:flex-wrap row-card:justify-between row-card:gap-x-2 row-card:gap-y-2 row-card:rounded-lg row-card:border row-card:border-slate-200 row-card:bg-white row-card:p-3"
                 data-testid="option-row"
                 onKeyDown={(e) => {
                   if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
@@ -137,7 +137,7 @@ export function OptionsEditor({
                   }
                 }}
               >
-                <td className="py-1 pr-2 row-card:col-span-2 row-card:p-0">
+                <td className="py-1 pr-2 row-card:w-full row-card:p-0">
                   <span
                     aria-hidden="true"
                     className="mb-1 hidden text-xs text-slate-600 row-card:block"
@@ -155,7 +155,7 @@ export function OptionsEditor({
                 </td>
                 {source ? (
                   <td
-                    className="py-2 pr-2 text-slate-700 row-card:col-span-2 row-card:p-0"
+                    className="py-2 pr-2 text-slate-700 row-card:w-full row-card:p-0"
                     data-testid="source-label"
                   >
                     <span
@@ -170,7 +170,7 @@ export function OptionsEditor({
                   </td>
                 ) : null}
                 {shown.map((l, li) => (
-                  <td key={l} className="py-1 pr-2 row-card:col-span-2 row-card:p-0">
+                  <td key={l} className="py-1 pr-2 row-card:w-full row-card:p-0">
                     <span
                       aria-hidden="true"
                       className="mb-1 hidden text-xs text-slate-600 row-card:block"
@@ -233,7 +233,7 @@ export function OptionsEditor({
                     </div>
                   </td>
                 ) : null}
-                <td className="whitespace-nowrap py-1 row-card:col-start-2 row-card:flex row-card:justify-end row-card:gap-1 row-card:p-0 row-card:[&>button]:min-w-11">
+                <td className="whitespace-nowrap py-1 row-card:ml-auto row-card:flex row-card:justify-end row-card:gap-1 row-card:p-0 row-card:[&>button]:min-w-11">
                   <button
                     type="button"
                     className={`${smallBtn} pointer-coarse:min-w-11`}

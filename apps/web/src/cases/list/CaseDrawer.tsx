@@ -100,6 +100,8 @@ export function CaseDrawer({
   const patch = useSaveMutation({
     mutationFn: (body: object) =>
       api(`/projects/${projectId}/cases/${caseId}`, { method: 'PATCH', body }),
+    onMutate: () => setNote(null),
+    setNote,
     invalidate: [
       ['case', caseId],
       ['cases', projectId],

@@ -34,6 +34,8 @@ export const catalogueEn = {
     loading: 'Loading…',
     download: 'Download',
     actions: 'Actions',
+    /** The name of an (i) button (InfoTip), on every page. */
+    about: 'About: {{term}}',
   },
   app: {
     language: 'Language',
@@ -42,6 +44,7 @@ export const catalogueEn = {
       title: 'Notifications on this device',
       denied: 'The browser has blocked notifications for this site; allow them in its settings.',
       test: 'Send a test',
+      failed: 'The notifications could not be changed. Try again.',
       categories: {
         callbacks: 'Callbacks about to be due',
         assignments: 'New cases assigned to me',
@@ -233,6 +236,7 @@ export const catalogueEn = {
     passed: 'passed',
     failed: 'failed',
     noScenarios: 'No saved scenarios for this questionnaire.',
+    badScenario: 'This file is not a scenario saved by the application.',
     printPaper: 'Print the paper form',
   },
   designer: designerEn,

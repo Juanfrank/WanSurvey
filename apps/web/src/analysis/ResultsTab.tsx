@@ -688,7 +688,9 @@ function ShareLinks({ projectId }: { projectId: string }) {
   const revoke = useSaveMutation({
     mutationFn: (id: string) =>
       api(`/projects/${projectId}/share-links/${id}/revoke`, { method: 'POST' }),
+    onMutate: () => setError(null),
     invalidate: [['share-links', projectId]],
+    setNote: setError,
   });
   const date = dayPlain;
   return (

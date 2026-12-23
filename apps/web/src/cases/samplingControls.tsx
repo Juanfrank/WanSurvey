@@ -151,7 +151,7 @@ export function InfoTip({
       <button
         type="button"
         className="group inline-flex size-6 shrink-0 items-center justify-center rounded-full"
-        aria-label={t('cases.sampling.tip.label', { term })}
+        aria-label={t('common.about', { term })}
         aria-describedby={tipId}
         aria-expanded={open}
         data-tip={id}

@@ -35,6 +35,8 @@ export const catalogueEs: Catalogue = {
     loading: 'Cargando…',
     download: 'Descargar',
     actions: 'Acciones',
+    /** The name of an (i) button (InfoTip), on every page. */
+    about: 'Ayuda: {{term}}',
   },
   app: {
     language: 'Idioma',
@@ -44,6 +46,7 @@ export const catalogueEs: Catalogue = {
       denied:
         'El navegador bloqueó las notificaciones de este sitio; permítalas en su configuración.',
       test: 'Enviar una prueba',
+      failed: 'No se pudieron cambiar las notificaciones. Inténtelo de nuevo.',
       categories: {
         callbacks: 'Rellamadas próximas',
         assignments: 'Casos nuevos que me asignan',
@@ -244,6 +247,7 @@ export const catalogueEs: Catalogue = {
     passed: 'aprobado',
     failed: 'fallido',
     noScenarios: 'No hay escenarios guardados para este cuestionario.',
+    badScenario: 'Este archivo no es un escenario guardado por la aplicación.',
     printPaper: 'Imprimir el formulario en papel',
   },
   designer: designerEs,

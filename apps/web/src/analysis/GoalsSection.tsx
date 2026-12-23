@@ -93,9 +93,12 @@ export function GoalsSection({
     },
     setNote: setError,
   });
+  const [removeError, setRemoveError] = useNote();
   const remove = useSaveMutation({
+    onMutate: () => setRemoveError(null),
     mutationFn: (id: string) => api(`/projects/${projectId}/goals/${id}`, { method: 'DELETE' }),
     invalidate: [queryKeys.goals(projectId)],
+    setNote: setRemoveError,
   });
   const qName = (id: string | null) =>
     id ? (questionnaires.data?.find((q) => q.id === id)?.name ?? '…') : t('analysis.goals.anyQ');
@@ -183,6 +186,7 @@ export function GoalsSection({
       )}
       {/* One line per goal (DataTable): a card each on a phone, with «⋯» to remove it. The
       details of the progress are in its title. */}
+      <ErrorText>{removeError}</ErrorText>
       <DataTable<Goal>
         label={t('analysis.goals.list')}
         rows={list}

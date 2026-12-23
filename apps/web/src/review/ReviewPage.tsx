@@ -22,7 +22,7 @@ import {
   type Note,
 } from '../i18n-messages.js';
 import { useMe } from '../routes/AppLayout.js';
-import { Button, PageHeader } from '../routes/ui.js';
+import { Button, ErrorText, PageHeader } from '../routes/ui.js';
 import { FlagChips, minutes } from './ReviewTab.js';
 import { dateTime, dateTimePlain } from '../format.js';
 import { must } from '@wansurvey/schema';
@@ -589,6 +589,18 @@ export function CommentList({
   onChange?: () => unknown;
 }) {
   const { t } = useTranslation();
+  // The comment whose last change failed, with why: said under that comment.
+  const [failed, setFailed] = useState<string | null>(null);
+  const [error, setError] = useNote();
+  const resolve = useSaveMutation({
+    mutationFn: (id: string) => api(`/review/comments/${id}/resolve`, { method: 'POST' }),
+    onMutate: () => setError(null),
+    onSuccess: () => void onChange?.(),
+    onError: (e, id) => {
+      setFailed(id);
+      setError({ error: e });
+    },
+  });
   if (!comments.length) return null;
   return (
     <ul className="flex flex-col gap-1" data-testid="comments">
@@ -607,13 +619,12 @@ export function CommentList({
             <button
               type="button"
               className="touch-link text-xs text-indigo-ink-700 underline"
-              onClick={() =>
-                void api(`/review/comments/${c.id}/resolve`, { method: 'POST' }).then(onChange)
-              }
+              onClick={() => resolve.mutate(c.id)}
             >
               {c.resolvedAt ? t('common.reopen') : t('review.screen.resolve')}
             </button>
           ) : null}
+          {failed === c.id ? <ErrorText>{error}</ErrorText> : null}
         </li>
       ))}
     </ul>

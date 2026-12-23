@@ -917,7 +917,9 @@ export const designerEs: typeof designerEn = {
     languages: 'Idiomas',
     default: 'predeterminado',
     addLanguage: 'Agregar idioma',
+    badId: 'No se guardó: empiece con una letra y use solo letras, dígitos y _ (hasta 64).',
     badLanguage: 'Use un código como es o pt-BR.',
+    languageExists: 'El cuestionario ya tiene este idioma.',
     removeLanguage: 'Quitar {{lang}}',
     confirmRemoveLanguage: '¿Quitar {{lang}} y todos sus textos?',
     defaultLanguage: 'Idioma predeterminado',
@@ -930,6 +932,8 @@ export const designerEs: typeof designerEn = {
     answerSets: 'Conjuntos de respuestas',
     answerSetsHelp: 'Listas de opciones compartidas por varias preguntas.',
     newSet: 'Nombre del nuevo conjunto',
+    badSet: 'Empiece con una letra y use solo letras, dígitos y _.',
+    setExists: 'Ya hay un conjunto con este nombre.',
     removeSet: 'Quitar el conjunto {{name}}',
     scripts: 'Guiones del entrevistador',
     scriptsGlobalHelp:
