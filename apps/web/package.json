@@ -43,7 +43,7 @@
     "axe-core": "4.14.0",
     "fake-indexeddb": "6.2.8",
     "hucre": "1.4.0",
-    "jsdom": "30.1.3",
+    "jsdom": "31.0.1",
     "tailwindcss": "4.3.5",
     "uuidv7": "1.2.1",
     "vite": "8.4.1"
